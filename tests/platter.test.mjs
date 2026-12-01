@@ -19,6 +19,40 @@ async function audited(h,action,actor,role,subject){const query=new URLSearchPar
 async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
 async function sent(h){const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}
 async function verified(h,path){let r=await h.send(path+'/action?name=code.request',{});assert.equal(r.status,200,r.text);const mail=(await h.state()).outbox.find(x=>x.subject.includes('verification code'));const code=mail.body.match(/\b\d{6}\b/)[0];r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);assert.ok(r.cookie);return r.cookie}
+test('Client categories are created by the owner, searched literally and exported in the same filtered order', async () => run(async h => {
+ const setup = await h.mf.dispatchFetch(h.origin+'/setup', {
+  method:'POST', headers:{origin:h.origin, cookie:h.owner, 'content-type':'application/x-www-form-urlencoded'},
+  body:'confirm=yes', redirect:'manual',
+ })
+ assert.equal(setup.status,303)
+ const old = await h.cmd('client.save', {name:'A legacy café', email:'old@example.test'})
+ const response = await h.mf.dispatchFetch(h.origin+'/app/action?name=client.save&returnTo=/app/clients', {
+  method:'POST', headers:{origin:h.origin, cookie:h.owner, 'content-type':'application/x-www-form-urlencoded'},
+  body:new URLSearchParams({name:'B café', email:'b@example.test', category:'=North, & City', contactName:'Aroha', address:'Auckland'}),
+ })
+ assert.equal(response.status,200)
+ const saved = (await h.state()).clients.find(client => client.email === 'b@example.test')
+ assert.equal(JSON.parse(saved.variable_fields).custom.Category, '=North, & City')
+ await h.cmd('client.save',{name:'C café',email:'c@example.test',category:'South'})
+ await h.cmd('client.save',{name:'Bad category',email:'bad@example.test',category:'x'.repeat(101)},h.owner,400)
+ const query = new URLSearchParams({q:'NORTH, &'}).toString()
+ const list = await h.send('/app/clients?'+query,undefined,h.owner)
+ assert.match(list.text,/Category · =North, &amp; City/)
+ assert.doesNotMatch(list.text,/A legacy café|C café/)
+ const download = await h.send('/api/platter/clients.csv?'+query,undefined,h.owner)
+ assert.equal(download.status,200)
+ assert.match(download.headers.get('content-disposition'),/attachment/)
+ assert.equal(download.text, 'Name,Email,Category,Contact name,First name,Last name,Contact title,Postal address\r\nB café,b@example.test,"\'=North, & City",Aroha,,,,Auckland\r\n')
+ const all = await h.send('/api/platter/clients.csv',undefined,h.owner)
+ assert.match(all.text,/A legacy café,old@example.test,,,,,,\r\n/)
+ assert.match(all.text,/C café,c@example.test,South,/)
+ assert.doesNotMatch(all.text,/bad@example.test/)
+ assert.equal(JSON.parse((await h.state()).clients.find(client => client.id === old.id).variable_fields).custom.Category,undefined)
+ await h.send('/auth/invite',{email:'sales@example.test',displayName:'Sales',role:'member',returnTo:'/app'},h.owner)
+ const sales = await h.signIn('sales@example.test')
+ assert.equal((await h.send('/api/platter/clients.csv',undefined,sales)).status,403)
+ assert.equal((await h.send('/api/platter/clients.csv')).status,401)
+}))
 test('EDIT-017 mailbox languages preserve authority, verification limits, authored content and actual certificate language',async()=>{const h=await harness({assetsDirectory:'public'});try{
  const {client,p}=await draft(h)
  const at=Date.parse('2030-06-01T15:00:00Z'),tick=async time=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(time),cron:'*/15 * * * *'})

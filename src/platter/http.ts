@@ -61,6 +61,7 @@ import { importCommand, documentImportCommand, importedOriginal } from './movein
 import { state } from './state'
 import { pipeline } from './pipeline'
 import { pipelineCsv } from './reports/pipeline-csv'
+import { clientCsv } from './client-list'
 import { clientContext,clientView,clientCommand } from './signing'
 import { renderApp,renderClient,renderMissing } from './ui'
 import { need,fail,type Actor } from './model'
@@ -162,6 +163,13 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(path==='/api/platter/followups'){need(reporters.includes(actor.role),'Your role cannot view sales follow-ups',403);const queue=(await state(env,actor)).followups!;const owner=url.searchParams.get('owner');const rows=queue.rows.filter(r=>!owner||(r.ownerId||'unrecorded')===owner);return json({...queue,rows,count:rows.length,totals:queue.totals.map(t=>({...t,count:rows.filter(r=>r.currency===t.currency).length,valueCents:rows.filter(r=>r.currency===t.currency).reduce((n,r)=>n+r.valueCents,0)})).filter(t=>t.count)})}
    if(path==='/api/platter/questions')return json({questions:await openQuestions(env.DB,actor)})
    if(path==='/api/platter/send-requests')return json({requests:await sendRequests(env.DB,actor)})
+   if(path==='/api/platter/clients.csv'){
+    need(actor.role==='owner','Only the owner exports the client list',403)
+    const clients=(await env.DB.prepare('SELECT id,name,email,variable_fields FROM p_clients ORDER BY name,id').all<{id:string;name:string;email:string;variable_fields:string|null}>()).results
+    const csv=clientCsv(clients,(url.searchParams.get('q')??'').slice(0,200))
+    await recordAudit(env.DB,actor,'report.export','clients')
+    return new Response(csv,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="platter-clients.csv"'}})
+   }
    if(path==='/api/platter/pipeline.csv'){need(administrators.includes(actor.role),'Only owner and admins export the pipeline report',403);const s=await state(env,actor),csv=pipelineCsv(pipeline(s.proposals,url.searchParams,await currentTime(env.DB),s.followups));await recordAudit(env.DB,actor,'report.export','pipeline');return new Response(csv,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="platter-pipeline.csv"'}})}
    if(path==='/api/platter/template-search'){await ensurePdfSearch(env.DB,actor);const rows=searchTemplates(await templateState(env.DB,actor),url.searchParams.get('q')??'',url.searchParams);return json({count:rows.length,rows:rows.map(t=>({id:t.id,name:t.name,version:t.version,shared:Boolean(t.shared),folderId:t.folder_id}))})}
    if(path==='/api/platter/pipeline'){need((url.searchParams.get('view')==='recorded-revenue'?revenueReaders:reporters).includes(actor.role),'Your role cannot view this report',403);const s=await state(env,actor,await searchCandidates(env.DB,actor,url.searchParams.get('q')??''));return json(pipeline(s.proposals,url.searchParams,await currentTime(env.DB),s.followups))}

@@ -2621,6 +2621,10 @@
       "sha256": "025862f70efb44fcad88e2fd211e39531acaa17505d53ad4433d29e1a4c5536e",
       "executable": false
     },
+    "src/platter/client-list.ts": {
+      "sha256": "f201e0bb8c1dfe31094cdc27fd7bdaa72c471e72b0fba5b6865919cdff93416a",
+      "executable": false
+    },
     "src/platter/client-mail-replies.ts": {
       "sha256": "5c042f45878d3be277379fb23f3d00878086d05351467ecbd6d92bd981288d0b",
       "executable": false
@@ -2642,7 +2646,7 @@
       "executable": false
     },
     "src/platter/commands.ts": {
-      "sha256": "02307edf0318a3ca14c61d875f287c421f6f470dfbc4d91ec9c47071a23a6efa",
+      "sha256": "c08ee49d1d0a459c593cfad96823591a6f5cb325bdaa5e7b648492b5f9f0ea80",
       "executable": false
     },
     "src/platter/completion-mail.ts": {
@@ -2826,7 +2830,7 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "79cd5be559f10bb585491596bdf400864accecb5b7b682ce7f492d5e16289282",
+      "sha256": "9ce53172fadd86d5c7aed31991d9a7811c6ca48572f6f293acdbd149e675fa74",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
@@ -3274,7 +3278,7 @@
       "executable": false
     },
     "src/platter/ui/clients.ts": {
-      "sha256": "b640c4b0ed3cda22e19fa78bc4c3a25df64c74467de30b63139086d1d1ed1c9f",
+      "sha256": "a7b35f98e74160f383f8fe24866d69689a9bd471d521c5294c1d252f43766f0e",
       "executable": false
     },
     "src/platter/ui/collaboration.ts": {
@@ -3358,7 +3362,7 @@
       "executable": false
     },
     "src/platter/ui/index.ts": {
-      "sha256": "07157a36569136cbddd34bf624e90deced26472cf18c5108c23f6d892ec37fc9",
+      "sha256": "56abd55d7429a5e0ca7a1793b4b4a8a5171b5c31f0f12322312ecbf9dab277af",
       "executable": false
     },
     "src/platter/ui/internal-pricing.ts": {
@@ -3870,7 +3874,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "3a34ec0431da92c7ce45dfbc6461e7f0e3c6ee51c55d7facf40ffe20734d45ce",
+      "sha256": "9b79dfd609137fe8db4036eeefa9654024a55f8161018e094ffcf89d6167c741",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

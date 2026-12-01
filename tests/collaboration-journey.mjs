@@ -152,11 +152,14 @@ export async function collaborationJourney() {
   await expect(member.getByRole('link', { name: 'Reload proposal to review and approve' })).toBeVisible()
 
   // Correct a failed autosave directly in the field, without losing live edits.
+  const move = section(member, 'scope').getByRole('button', { name: 'Move down' })
+  await move.focus()
   await owner.getByRole('combobox', { name: 'Block type' }).selectOption('signature')
   await owner.getByRole('button', { name: 'Add block', exact: true }).click()
   const signatures = pages.map(page => page.getByRole('region', { name: /^Signature block\b/ }))
   const titles = signatures.map(block => block.getByRole('textbox', { name: 'Block heading' }))
   await expect(titles[1]).toHaveValue('Client signature')
+  await expect(move).toBeFocused()
   await titles[0].fill('')
   await expect(owner.locator('[data-document-error]')).toContainText('Name each field or signature block')
   await expect(titles[1]).toHaveValue('Client signature')

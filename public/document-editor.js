@@ -117,6 +117,8 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
   }
   function replaceDocument(next,refreshControls=false){
    next=structuredClone(next);
+   const focused=document.activeElement;
+   const focusedCard=focused?.closest('[data-block-id]');
    const active=activeText(),cursor=active&&selectionIn(active);
    const selection=active&&[active.selectionStart,active.selectionEnd,active.selectionDirection];
    const previousValue=active?.value,brandChanged=!same(doc.brand,next.brand);
@@ -137,7 +139,17 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
     });
    }
    doc=next;
-   if(!canReuse)render();
+   if(!canReuse){
+    render();
+    if(!cursor&&focusedCard){
+     const card=container.querySelector(`[data-block-id="${focusedCard.dataset.blockId}"]`);
+     const label=focused.getAttribute('aria-label');
+     if(card&&label){
+      const replacement=Array.from(card.querySelectorAll('button,input,textarea,select')).find(node=>node.tagName===focused.tagName&&node.getAttribute('aria-label')===label);
+      replacement?.focus({preventScroll:true});
+     }
+    }
+   }
    if(brandChanged)fillBrand();
    if(cursor){
     const control=textControl(cursor.block,cursor.field);
@@ -242,7 +254,8 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
     history=history.map(entry=>JSON.stringify(mergeDraft(base,JSON.parse(entry),result.document).document));
    }
    base=result.document;version=result.version;
-   const settingsChanged=!same(options,result.options)||!same(media,result.media)||!same(blockLocks,result.lockedSections)||!same(recipientSlots,result.recipientSlots);
+   const optionChoices=values=>values.map(option=>[option.id,option.label,option.tables?.map(table=>table.name),option.optionalItems?.map(item=>[item.id,item.label])]);
+   const settingsChanged=!same(optionChoices(options),optionChoices(result.options))||!same(media,result.media)||!same(blockLocks,result.lockedSections)||!same(recipientSlots,result.recipientSlots);
    options=result.options;media=result.media;blockLocks=result.lockedSections;recipientSlots=result.recipientSlots;
    form.elements.version.value=String(version);form.dataset.revision=String(result.revision);
    for(const [key,conflict] of merged.conflicts)conflicts.set(key,conflict);
@@ -281,11 +294,11 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
   }
   async function poll(){
    if(closed)return;
-   if(!pending&&!polling&&!composing&&!document.hidden){
+   if(!pending&&!polling&&!composing&&!dragged&&!document.hidden){
     polling=true;
     try{
      const result=await exchange();
-     if(!pending&&!composing&&!closed&&result.version>=version){
+     if(!pending&&!composing&&!dragged&&!closed&&result.version>=version){
       if(result.document&&result.version>version)acceptRemote(result);
       showPresence(result.presence);
      }

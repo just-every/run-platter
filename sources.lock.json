@@ -838,7 +838,7 @@
       "executable": false
     },
     "public/document-editor.js": {
-      "sha256": "cdac8a0e0d19ad171d1814c5f357ca1f1d50ef41425cf0591f60c694a8ac4877",
+      "sha256": "56f46f82b640714a4216f25d614f1ba1578bdf49e76893345e98eeed5c4643d1",
       "executable": false
     },
     "public/document-movein.js": {
@@ -3670,7 +3670,7 @@
       "executable": false
     },
     "tests/collaboration-journey.mjs": {
-      "sha256": "7a0cd6b37850770df9b376281cd8e70779d8077e3bc869f9dea99c5a819533ef",
+      "sha256": "acfde4dc4b9dac9945fc79ed82cf675fbc4878d6998aa7bb05f2af5f587d3fda",
       "executable": false
     },
     "tests/collection-browser.mjs": {

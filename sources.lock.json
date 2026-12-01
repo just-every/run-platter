@@ -3174,7 +3174,7 @@
       "executable": false
     },
     "src/platter/signing.ts": {
-      "sha256": "e8b472e4836dde5d5a2a351ac3fefcf1001163ddf20c2af5a5e613e53bcd586b",
+      "sha256": "62f94656cd8ce92fb7a7a3975411b68b7dab3097aeb5f62fb32a59347c52312b",
       "executable": false
     },
     "src/platter/sms-completion.ts": {
@@ -3870,7 +3870,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "569da9bb0183833e6d71f3321a2a50a1cf1e93961d9ba7266b0203802709a4bc",
+      "sha256": "13dd4dc5b2c69ad99484dae3da2100446f8bc06bfa248375f1f2afa4d78f3299",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

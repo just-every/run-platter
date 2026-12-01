@@ -1612,6 +1612,8 @@ test('PRICE-001 / COLLAB-003 / EDIT-009 / EDIT-012 / EDIT-014 / EDIT-018 / PROP-
 
 test('PRICE-002 required quantities recalculate taxable prices and are scoped to the offered package',()=>run(async h=>{
  const {configureTaxes,taxRequest}=await import('./taxes-fixture.mjs')
+ const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+ assert.equal(setup.status,303)
  await configureTaxes(h.cmd)
  const client=await h.cmd('client.save',{name:'Dinner customer',email:'dinner@studio.example'})
  const line={name:'Guest count',quantity:'120',minQuantity:100,maxQuantity:160,unit:'guests',unitPrice:'68',taxable:true,taxCode:'catering'}
@@ -1621,8 +1623,21 @@ test('PRICE-002 required quantities recalculate taxable prices and are scoped to
   await h.cmd('proposal.prepare',{...input,pricingTables:[{...first,lines:[{...line,...invalid}]},second]},h.owner,400)
  }
  const proposal=await h.cmd('proposal.prepare',input)
- await h.cmd('proposal.approve',{id:proposal.id,version:1,revision:1})
- const shared=await h.cmd('proposal.send',{id:proposal.id,version:2}),path=new URL(shared.shareUrl).pathname
+ const image=await readFile('public/brand/apple-touch-icon.png')
+ const blocks=[]
+ for(const condition of ['one','two']){
+  const form=new FormData()
+  for(const [key,value] of Object.entries({id:proposal.id,version:'1',consent:'yes'}))form.set(key,value)
+  form.set('file',new File([image],condition+'.png',{type:'image/png'}))
+  const request=new Request(h.origin+'/app/document-media',{method:'POST',headers:{origin:h.origin,cookie:h.owner,accept:'application/json'},body:form})
+  const response=await h.mf.dispatchFetch(request.url,{method:'POST',headers:request.headers,body:await request.arrayBuffer(),redirect:'manual'})
+  assert.equal(response.status,200)
+  const {media}=await response.json()
+  blocks.push({id:'layout-'+condition,title:'Layout '+condition,type:'image',text:'Dinner layout',alt:'Dinner layout',assetId:media.id,condition})
+ }
+ const revised=await h.cmd('proposal.document',{id:proposal.id,version:1,document:{version:1,blocks}})
+ await h.cmd('proposal.approve',{id:proposal.id,version:revised.version,revision:revised.revision})
+ const shared=await h.cmd('proposal.send',{id:proposal.id,version:revised.version+1}),path=new URL(shared.shareUrl).pathname
  const reviewed=await h.send(path+'?optionId=one&itemsOptionId=one&quantity.0.0=140')
  assert.equal(reviewed.status,200)
  for(const amount of ['Sales tax: USD 785.40','10,305.40','3,091.62','7,213.78'])assert.ok(reviewed.text.includes(amount),amount)
@@ -1648,6 +1663,10 @@ test('PRICE-002 required quantities recalculate taxable prices and are scoped to
  assert.equal(ownerRead.options[0].tables[0].lines[0].quantity,'120')
  assert.equal(ownerRead.internalPricing.lines.find(line=>line.optionId==='one').quantity,'140')
  assert.equal(ownerRead.internalPricing.total.revenueCents,952000)
+ const mediaResponse=await h.mf.dispatchFetch(h.origin+path+'/media/'+blocks[0].assetId+'?optionId=two&quantity.0.0=161',{headers:{cookie}})
+ assert.equal(mediaResponse.status,200)
+ assert.deepEqual(Buffer.from(await mediaResponse.arrayBuffer()),image)
+ assert.equal((await h.send(path+'/media/'+blocks[1].assetId+'?optionId=two',undefined,cookie)).status,404)
 }))
 
 test('PRICE-002 and APPROVE-001 approval uses the offered range for gross, discount and margin rules',()=>run(async h=>{

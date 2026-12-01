@@ -7,6 +7,7 @@ import { documentFixture } from './document-fixture.mjs'
 import { templatesHttp } from './templates-http.mjs'
 import { thirtyProposalFixture, followupReportingJourney } from './followup-reporting-journey.mjs'
 import { followupJourney } from './followup-journey.mjs'
+import { salesPerformanceJourney } from './sales-performance-journey.mjs'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -15,6 +16,7 @@ import { unstable_splitSqlQuery } from 'wrangler'
 import { run, harness } from './harness.mjs'
 import { pdfPages } from './pdf-document.mjs'
 const offer={title:'Northstar brand photography',scope:'One studio shoot, edited photographs, and usage licence.',optionOne:'Studio essentials',priceOne:'2400.00',optionTwo:'Full campaign',priceTwo:'4200.00',depositPercent:'25'}
+test('REPORT-002 reconciles 100 decisions across five groupings and applies live proposal scope', { timeout:120000 }, () => run(salesPerformanceJourney))
 async function audited(h,action,actor,role,subject){const query=new URLSearchParams({action,actor,subject}),r=await h.send('/api/platter/audit?'+query,undefined,h.owner);assert.equal(r.status,200,r.text);assert.ok(r.value.rows.some(row=>row.action===action&&row.actor_id===actor&&row.actor_role===role&&row.subject===subject&&Number.isSafeInteger(row.occurred_at)&&row.occurred_at>0),'audit identifies the acting role and exact resource for '+action)}
 async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
 async function sent(h){const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}

@@ -16,7 +16,8 @@ const verbs: Record<string, string> = {
 
  'proposal.data':'read structured proposal data for',
  'sms.invitation.prepare':'prepared a text-only invitation for', 'sms.reenable':'SMS number explicitly re-enabled', 'sms.consent': 'recorded recipient SMS assent for', 'sms.revoke': 'revoked SMS authorization for',
- 'client.save': 'saved the client', 'client.erase': 'erased an unused client',
+ 'client.save': 'saved the client', 'client.segment': 'updated the client segment', 'client.erase': 'erased an unused client',
+ 'proposal.service': 'updated the proposal service',
  'proposal.prepare': 'prepared', 'proposal.revise': 'saved a new revision of', 'proposal.restore': 'restored an earlier revision of',
  'proposal.approve': 'approved', 'proposal.send': 'sent', 'proposal.negotiate': 'prepared a negotiated revision of',
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
@@ -34,7 +35,7 @@ const verbs: Record<string, string> = {
  'import.preview': 'previewed a client import', 'import.apply': 'applied a client import', 'import.journal': 'opened an import journal', 'import.undo': 'undid a client import',
  'business-import.promote-preview':'reviewed imported prices','business-import.promote':'promoted reviewed catalog items',
  'business-import.preview': 'previewed a catalog and records import', 'business-import.apply': 'imported catalog and records',
- 'report.time-zone': 'set the installation time zone', 'report.schedule': 'scheduled a pipeline report email', 'report.unschedule': 'stopped a pipeline report email', 'report.export': 'exported the pipeline report',
+ 'report.time-zone': 'set the installation time zone', 'report.schedule': 'scheduled a pipeline report email', 'report.unschedule': 'stopped a pipeline report email', 'report.export': 'exported a pipeline report',
  'native.auth.bootstrap': 'claimed this installation', 'native.setup': 'finished first-run setup', 'native.auth.invite': 'invited',
  'native.auth.magic-link': 'asked for a sign-in link', 'native.auth.confirm': 'signed in', 'native.auth.signout': 'signed out',
  'native.auth.operator.role': 'changed the role of', 'native.auth.operator.status': 'changed the access of', 'native.auth.settings.identity': 'changed the sign-in settings',

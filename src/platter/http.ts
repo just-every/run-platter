@@ -3,6 +3,8 @@ import { offlineAccountingState } from './offline-accounting'
 import { financeRoles } from './payment-allocations'
 import { captureLearning, learningVersions, readLearning, learningSource } from './reports/template-learning'
 import { templateLearningPage } from './ui/template-learning'
+import { salesPerformance, salesPerformanceCsv, salesPerformanceTitle, salesPerformanceView } from './reports/sales-performance'
+import { salesPerformancePage } from './ui/sales-performance'
 import { hubspotCardData, hubspotCardResponse } from './crm/hubspot-card'
 import { crmDraftSources } from './crm/hubspot-draft'
 import { driveAuthorize, driveCallback } from './drive-oauth'
@@ -140,6 +142,15 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if(request.method==='POST'&&path==='/app/attachment'){need(request.headers.get('content-type')?.includes('multipart/form-data'),'Use a file upload form',415);const data=await request.formData();if(!data.get('kind'))await permitted(env.DB,actor,data.get('id'),'edit');const result=await attachmentUpload(env.DB,actor,data);await recordAudit(env.DB,actor,data.get('kind')?'vendor-document.save':'attachment.upload',String(result.id??data.get('kind')));return renderApp(await state(env,actor),result.id?'/app/proposal?id='+encodeURIComponent(result.id):'/app/settings',{message:result.id?'Document saved. Review the revision before approving.':'Document saved. Existing revisions retain their files.'})}
   if(request.method==='POST'&&path==='/app/paper-acceptance'){need(request.headers.get('content-type')?.includes('multipart/form-data'),'Use a file upload form',415);const result=await paperAcceptance(env.DB,actor,await request.formData());await recordAudit(env.DB,actor,'acceptance.upload',result.id);return renderApp(await state(env,actor),'/app/proposal?id='+encodeURIComponent(result.id),{message:'Accepted by upload. The deposit invoice is ready to export.'})}
   if(request.method==='GET'){
+   if(url.searchParams.get('view')===salesPerformanceView&&['/app','/api/platter/pipeline','/api/platter/pipeline.csv'].includes(path)){
+    const canExport=administrators.includes(actor.role)
+    if(path.endsWith('.csv'))need(canExport,'Only owner and admins export the pipeline report',403)
+    const report=await salesPerformance(env.DB,actor,url.searchParams)
+    if(path==='/app')return document(salesPerformanceTitle,salesPerformancePage(report,canExport),{actor,path,zone:await installationZone(env.DB)})
+    if(path==='/api/platter/pipeline')return json(report)
+    await recordAudit(env.DB,actor,'report.export',salesPerformanceView)
+    return new Response(salesPerformanceCsv(report),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="platter-sales-performance.csv"'}})
+   }
    const media=path.match(/^\/api\/platter\/document-media\/([\w-]+)\/([\w-]+)$/);if(media){const row=await permitted(env.DB,actor,media[1]);return await documentMedia(env.DB,negotiatedView(row,await pendingNegotiation(env.DB,row.id)),media[2])}
    const dispute=path.match(/^\/api\/platter\/disputes\/([^/]+)\/evidence\.pdf$/);if(dispute){const response=await disputePdf(env,actor,decodeURIComponent(dispute[1]),url.searchParams.get('submission'),url.searchParams.get('packet'));await recordAudit(env.DB,actor,'dispute.evidence',decodeURIComponent(dispute[1]));return response}
    if(path==='/api/platter/agreement.pdf'||path==='/api/platter/certificate.pdf'||path==='/api/platter/certificate.json')return await agreementArtifact(env,String(url.searchParams.get('id')),path.split('/').at(-1)!,{actor})

@@ -1,4 +1,5 @@
 import { providerSyncCommand } from './crm/provider-sync'
+import { salesLabel, setClientSegment, setProposalService } from './reports/sales-classification'
 import { failureNoticeCommand } from './payment-failure-notices'
 import { xeroCommand } from './accounting/xero-jobs'
 import { configureHubspotCard } from './crm/hubspot-card'
@@ -168,8 +169,14 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='attachments.refresh')return refreshVendorDocuments(db,a,p)
  if(name==='suggestions.allow'||name==='suggestion.resolve')return suggestionCommand(env,a,name,p)
  if(name==='proposal.restore'){const fields=await restoreFields(db,a,p);return command(env,a,'proposal.revise',fields,fields.restoredAttachments,undefined,Number(p.revision),fields.restoredTax)}
+ if(name==='proposal.service')return setProposalService(db,a,p)
+ if(name==='client.segment')return setClientSegment(db,a,p)
  if(name==='client.save'){
-  need(a.role!=='agent','A person adds clients',403);const id=crypto.randomUUID();await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),email(p.email),JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
+  need(a.role!=='agent','A person adds clients',403)
+  const id=crypto.randomUUID(),segment=salesLabel(p.segment,'a client segment')
+  const variableFields=clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))
+  await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields,segment) VALUES(?,?,?,?,?)').bind(id,text(p.name,'a client name'),email(p.email),JSON.stringify(variableFields),segment)])
+  return{id}
  }
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');

@@ -38,6 +38,8 @@ import { suggestionsPanel } from './suggestions'
 import { historyPanel } from './history'
 import { acceptanceMethod, paperAcceptanceForm } from './paper'
 import { pipelinePanel } from './pipeline'
+import { reporters } from '../permissions'
+import { proposalServicePanel, salesPerformanceLink } from './sales-performance'
 import { reportSchedulesPanel } from './report-schedules'
 import { composerForm, composerShelf, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
 import { date, empty, escape, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
@@ -46,13 +48,20 @@ export function proposalsPage(state: any, selection = new URLSearchParams(), fee
   const proposals = state.proposals ?? []
   const list = proposals.length ? `<ul class="records">${proposals.map((p: any) => `<li><a href="${escape(proposalPath(p.id))}">${escape(p.title)}</a><span>${escape(p.clientName)} · ${statusPill(p.status)}</span></li>`).join('')}</ul>` : empty('No proposals yet. Prepare your first proposal below.')
   const canPrepare = ['owner','admin','manager','sales','content_editor'].includes(state.actor?.role)
-  const owner = ['owner','admin','manager','sales','viewer'].includes(state.actor?.role)||(state.actor?.role==='billing'&&selection.get('view')==='recorded-revenue')
+  const canSeePipeline = reporters.includes(state.actor?.role)
+  const owner = canSeePipeline || (state.actor?.role==='billing'&&selection.get('view')==='recorded-revenue')
   // Exceptions appear only when there is one, above the line they interrupt (owner pick A).
   const exceptions = (state.openQuestions?.length ? openQuestionsPanel(state) : '') + ((state.bounceNotices?.length || state.replyCapNotices?.length) ? bounceInbox(state) : '')
   const prepare = canPrepare ? `<section class="prepare" aria-labelledby="prepare-title"><h2 id="prepare-title">Prepare a proposal</h2>` + (state.clients?.length
     ? composerShelf(state) + composerForm(state, undefined, 'prepare', 'composer-new') + (exceptionBand(state, undefined, feedback, 'composer-new') ?? '') + receipt('<p class="receipt-sum muted">The client chooses one of the two options and pays the deposit percentage of it.</p>', '<button form="composer-new">Prepare proposal</button>')
     : '<p>Add a client before preparing a proposal.</p>' + (owner ? '<a href="/app/clients">Manage clients</a>' : '<p>Ask the owner to add a client.</p>')) + '</section>' : ''
-  return (exceptions ? `<div class="exceptions">${exceptions}</div>` : '') + (['owner','admin','manager','sales','viewer','billing'].includes(state.actor?.role)?panel('Report views','<a href="/app?view=recorded-revenue">Recorded revenue</a>'+(state.actor?.role==='owner'?' · <a href="/app/template-learning">Template learning</a>':'')+ (state.actor?.role!=='billing'?' · <a href="/app">Proposal pipeline</a>':'')):'') + followupQueuePanel(state, selection.get('owner')) + (owner ? pipelinePanel(proposals, selection, state.followups) + reportSchedulesPanel(state, selection) : panel('Your proposals', list)) + personalTemplates(state,selection.get('q')??'',selection) + starterTemplatesPanel(state) + prepare
+  const reports = [
+    canSeePipeline ? '<a href="/app">Proposal pipeline</a>' : '',
+    canSeePipeline ? salesPerformanceLink : '',
+    canSeePipeline || state.actor?.role === 'billing' ? '<a href="/app?view=recorded-revenue">Recorded revenue</a>' : '',
+    state.actor?.role === 'owner' ? '<a href="/app/template-learning">Template learning</a>' : '',
+  ].filter(Boolean)
+  return (exceptions ? `<div class="exceptions">${exceptions}</div>` : '') + (reports.length ? panel('Report views',reports.join(' · ')) : '') + followupQueuePanel(state, selection.get('owner')) + (owner ? pipelinePanel(proposals, selection, state.followups) + reportSchedulesPanel(state, selection) : panel('Your proposals', list)) + personalTemplates(state,selection.get('q')??'',selection) + starterTemplatesPanel(state) + prepare
 }
 
 /** The tracked-caps line over the heading: stage, status, revision and client. */
@@ -106,6 +115,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   html += !frozen&&person?blockEditor(p):documentBlocks(p,'/api/platter/document-media/'+encodeURIComponent(p.id)+'/')
   const itemised = pricingTables(p.options ?? [], p.currency)
   const dossier: string[] = [failureHistoryPanel(p.collection),expiryNoticePanel(state,p),renewalNoticePanel(state,p),trackingPanel(state,p),collaborationPanel(state,p),p.canSend?collectionPolicyPanel(p):'',p.acceptance&&p.collection?.enabled?panel('Deposit status','<p>'+escape(p.collection.payment?.status??'Deposit due')+' · '+(p.collection.complete?'Acceptance complete':'Acceptance waiting for payment')+'</p>'):'',libraryInsertion(state,p),disputesPanel(state,p),catalogPanel(state,p),sectionLocksPanel(state,p),paymentsPanel(state,p),internalPricingPanel(p,selection.get('costOption')),approvalPanel(p),sharingPanel(state,p),followupPanel(state, p), withdrawalPanel(state, p), itemised ? `<section class="panel wide"><h2>Itemised pricing</h2>${itemised}</section>` : '', panel('Offer record', people(state, p)), proposalAttachments(state, p), p.status === 'withdrawn' ? '' : pdfPanel(state, p), expiryPanel(state, p), reminderPanel(state,p),smsPanel(p)]
+  if (person && state.actor?.role !== 'agent') dossier.push(proposalServicePanel(p))
   if (['sent', 'expired', 'withdrawn'].includes(p.status) && person) dossier.push(`<section class="panel wide"><h2>Negotiate a new revision</h2><p>The sent offer stays frozen. Prepare changed terms for a new approval before replacing the client invitation.</p>${composerForm(state, p, 'negotiate', `negotiate-${p.id}`, 'Prepare negotiated revision')}</section>`)
   dossier.push(paperAcceptanceForm(state, p, selection))
   if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd><dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd><dt>${p.collection?.enabled?'Agreed deposit':'Deposit due'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd><dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>`))

@@ -1,0 +1,100 @@
+import { Buffer } from 'node:buffer'
+import { assertNoCredentials, CredentialError } from '../../modules/import-kit/src/provenance/credentials.ts'
+import { canonicalJson, sha256, type Diagnostic, type SourceBundle } from '../../modules/import-kit/src/d1/index.ts'
+import { parseBusinessCsv } from './business-csv.ts'
+import { documentNamespace, type UploadedDocument } from './document-source.ts'
+import { fail } from './errors.ts'
+
+export const qwilrPageDisposition = 'retained-qwilr-page'
+const statuses = new Set(['Draft', 'Configure', 'Live', 'Disabled', 'Accepted', 'Declined'])
+
+function isUtcDate(value: string) {
+  const date = new Date(value)
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value) && Number.isFinite(date.getTime())
+    && date.toISOString().replace('.000Z', 'Z') === value
+}
+
+export async function qwilrPagesExport(files: UploadedDocument[], moveinId: string, ownerId: string,
+  findExisting: (ids: string[]) => Promise<Set<string>>) {
+  const [file] = files
+  if (files.length !== 1 || !/\.csv$/i.test(file.filename)) {
+    fail('invalid_qwilr_export', 400, 'Upload one Qwilr Pages CSV from Analytics → Export data.')
+  }
+  let csv: string
+  try { csv = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file.bytes) }
+  catch { fail('invalid_qwilr_export', 400, 'Upload the original Qwilr Pages CSV in UTF-8.') }
+  const { headers, rows } = parseBusinessCsv(csv, ',')
+  const columns = headers.map(header => header.trim().toLowerCase())
+  if (new Set(columns).size !== columns.length || ['page id', 'page name', 'status', 'created date'].some(name => !columns.includes(name))) {
+    fail('invalid_qwilr_headers', 400, 'The Qwilr Pages CSV needs Page ID, Page name, Status and Created date headers. Choose Pages in Qwilr’s data export.')
+  }
+
+  const artifact = `uploads/${file.sha256}/${file.filename}`
+  const issues: Diagnostic[] = []
+  const warn = (row: number, code: string, message: string) =>
+    issues.push({ severity: 'warning', code, message, location: { artifact, row } })
+  let withholdOriginal = false
+  const pages = rows.flatMap(({ cells, line }) => {
+    const fields = Object.fromEntries(columns.map((column, index) => [column, cells[index]]))
+    try { assertNoCredentials(fields) }
+    catch (error) {
+      if (!(error instanceof CredentialError)) throw error
+      withholdOriginal = true
+      warn(line, 'qwilr_credentials', 'This row contains access credentials. The original CSV is unavailable in the journal.')
+    }
+    const pageId = fields['page id'].trim(), title = fields['page name'], date = fields['created date'], status = fields.status
+    if (!pageId || pageId.length > 200 || /[\u0000-\u001f\u007f]/.test(pageId) || !title.trim() || !isUtcDate(date) || !statuses.has(status)) {
+      warn(line, 'qwilr_invalid_page', 'Skipped this row. It needs a valid Page ID, Page name, Status and UTC Created date.')
+      return []
+    }
+    const id = 'qwilr_' + sha256(canonicalJson([ownerId, pageId]))
+    const relevant = {
+      pageId, title, date, status,
+      folder: fields.folder ?? '', currency: fields.currency ?? '', pageValue: fields['page value'] ?? '',
+      manualPageValue: fields['manual page value'] ?? '', acceptanceStatus: fields['acceptance status'] ?? '',
+      acceptedTotal: fields['accepted total'] ?? '',
+    }
+    try { assertNoCredentials(relevant) }
+    catch (error) {
+      if (!(error instanceof CredentialError)) throw error
+      warn(line, 'qwilr_credential_page', 'Skipped this row because a page field contains access credentials.')
+      return []
+    }
+    return [{ id, line, rowHash: sha256(canonicalJson(cells)), ...relevant }]
+  })
+
+  const firstById = new Map<string, typeof pages[number]>()
+  const conflicts = new Set<string>()
+  for (const page of pages) {
+    const first = firstById.get(page.id)
+    if (!first) firstById.set(page.id, page)
+    else if (page.rowHash !== first.rowHash) conflicts.add(page.id)
+  }
+  const existing = await findExisting([...firstById.keys()])
+  const documents = pages.flatMap(({ rowHash, line, ...page }) => {
+    if (conflicts.has(page.id)) warn(line, 'qwilr_conflicting_page', 'Skipped this row. Multiple rows disagree for this Page ID.')
+    else if (existing.has(page.id)) warn(line, 'qwilr_existing_page', 'Skipped this row. This Page ID is already in your import history.')
+    else if (firstById.get(page.id)!.line !== line) warn(line, 'qwilr_repeated_page', 'Skipped this duplicate Page ID.')
+    else return [{ ...page, line, moveinId, provider: 'qwilr', disposition: qwilrPageDisposition }]
+    return []
+  })
+  issues.sort((a, b) => a.location!.row! - b.location!.row!)
+  const source: SourceBundle = {
+    artifacts: [{
+      name: artifact, sha256: file.sha256, size: file.bytes.length,
+      original: withholdOriginal ? { status: 'unavailable', reason: 'credentials-removed' }
+        : { status: 'available', base64: Buffer.from(file.bytes).toString('base64') },
+    }],
+    diagnostics: issues,
+    records: documents.map(value => {
+      const payload = { value }
+      return {
+        namespace: documentNamespace, kind: 'documents', sourceId: value.id, payload,
+        payloadHash: sha256(canonicalJson(payload)), artifactHash: file.sha256,
+        location: { artifact, row: value.line },
+      }
+    }),
+  }
+  const report = { provider: 'qwilr' as const, totalRows: rows.length, retainedPages: documents.length, issues }
+  return { source, documents, report, canApply: documents.length > 0 }
+}

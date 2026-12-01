@@ -8,6 +8,7 @@ import { proposifyReview, proposifyTemplateCommand } from './proposify-export'
 import { documentSource, documentNamespace, type UploadedDocument } from './document-source'
 import { documentDestination, documentTargets } from './document-targets'
 import { betterProposalsExport, betterProposalsReview } from './betterproposals-export'
+import { qwilrPagesExport } from './qwilr-export'
 import { businessImportConflicts } from './business-import'
 import { fail, requiredText } from './errors'
 import type { Actor } from './index'
@@ -57,9 +58,10 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if(!['documents','betterproposals'].includes(sourceKind))fail('invalid_input',400,'Choose an available exported-file source')
    if (!label || label.length>150) fail('invalid_input',400,'Name the move-in in 150 characters or fewer')
    const provider=String(input.provider==='betterproposals'?'generic':input.provider??'generic')
-   if(!['generic','proposify'].includes(provider))fail('invalid_import_provider',400)
+   if(!['generic','proposify','qwilr'].includes(provider)||provider==='qwilr'&&sourceKind!=='documents')fail('invalid_import_provider',400)
+   const documentKind=provider!=='qwilr'&&[...contentKinds,'pandadoc-documents'].includes(kind)?kind:'documents'
    await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' THEN 1 ELSE 0 END').bind(actor.id),
-    db.prepare('INSERT INTO p_document_moveins(id,owner_id,label,provider,source_kind,kind) VALUES(?,?,?,?,?,?)').bind(id,actor.id,label,provider,sourceKind,[...contentKinds,'pandadoc-documents'].includes(kind)?kind:'documents')])
+    db.prepare('INSERT INTO p_document_moveins(id,owner_id,label,provider,source_kind,kind) VALUES(?,?,?,?,?,?)').bind(id,actor.id,label,provider,sourceKind,documentKind)])
    return {id}
   }
   const movein=await session(db,actor,input.id),id=movein.id
@@ -67,10 +69,12 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if (movein.fingerprint) fail('import_frozen',409,'This reviewed move-in is frozen. Start another move-in for additional files')
    const hash=String(input.sha256),size=Number(input.size),filename=String(input.filename)
    if (!/^[a-f0-9]{64}$/.test(hash)||!Number.isSafeInteger(size)||size<1||size>5*1024*1024||filename.length>200||!/^([^/\\\x00-\x1f]+)\.(zip|pdf|csv|docx)$/i.test(filename)) fail('invalid_upload',400,'Choose a ZIP, PDF, Word document or report CSV up to 5 MiB')
+   if(movein.provider==='qwilr'&&(!/\.csv$/i.test(filename)||size>2_000_000))fail('invalid_qwilr_export',400,'Choose a Qwilr Pages CSV up to 2 MB.')
    const prior=await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? AND sha256=?').bind(id,hash).first<any>()
    if (prior) { if(prior.size!==size)fail('upload_conflict',409);return {sha256:hash,received:prior.received,complete:Boolean(prior.complete)} }
    const total=await db.prepare('SELECT COALESCE(SUM(size),0) AS bytes,COUNT(*) AS count FROM p_document_uploads WHERE movein_id=?').bind(id).first<any>()
    if(total.bytes+size>20*1024*1024||total.count>=32)fail('upload_limit',413,'Use up to 32 files and 20 MiB per move-in')
+   if(movein.provider==='qwilr'&&total.count>0)fail('invalid_qwilr_export',400,'Use a separate move-in for each Qwilr Pages CSV.')
    await db.batch([assertion(db,actor,id),db.prepare('INSERT INTO p_document_uploads(movein_id,sha256,filename,size) VALUES(?,?,?,?)').bind(id,hash,filename,size)])
    return {sha256:hash,received:0,complete:false}
   }
@@ -112,21 +116,30 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
     if(movein.job_id)return {id,job:await applyD1ImportBatches(movein.job_id,kit),report:JSON.parse(movein.report_json)}
    }
    const files=await uploaded(db,id)
-   const prepared=movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):await documentSource(files,selected,id,review as ReturnType<typeof proposifyReview> | undefined,movein.kind==='pandadoc-documents'?actor.id:undefined)
+   const qwilr=movein.provider==='qwilr'
+   if(qwilr&&Object.keys(selected).length)fail('invalid_report_choice',400,'Qwilr Pages do not require PDF matching.')
+   const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,async ids=>{
+    const {results}=await db.prepare("SELECT d.id FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? AND d.id IN (SELECT value FROM json_each(?))").bind(actor.id,id,JSON.stringify(ids)).all<{id:string}>()
+    return new Set(results.map(row=>row.id))
+   }):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):await documentSource(files,selected,id,review as ReturnType<typeof proposifyReview> | undefined,movein.kind==='pandadoc-documents'?actor.id:undefined)
    const plan=await planD1Import(prepared.source,mapping,kit)
    // A second import never replaces an already retained original or its attribution.
-   const prior=await db.prepare('SELECT id FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?').bind(documentDestination,actor.id,id).first<any>()
    const existing:string[]=[]
-   if(!prior)for(const p of prepared.documents)if(await db.prepare('SELECT 1 FROM p_imported_documents WHERE id=?').bind(p.id).first())existing.push(p.id)
-   if(existing.length) {
-    const newlyHeld=prepared.source.records.filter(r=>existing.includes(r.sourceId)&&(r.payload as any).value.disposition==='retained-agreement').length
-    prepared.report.held+=newlyHeld
-    prepared.report.arrived-=newlyHeld
+   let businessConflicts:Awaited<ReturnType<typeof businessImportConflicts>>=[]
+   if('arrived' in prepared.report){
+    const prior=await db.prepare('SELECT id FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?').bind(documentDestination,actor.id,id).first<any>()
+    if(!prior)for(const p of prepared.documents)if(await db.prepare('SELECT 1 FROM p_imported_documents WHERE id=?').bind(p.id).first())existing.push(p.id)
+    if(existing.length) {
+     const newlyHeld=prepared.source.records.filter(r=>existing.includes(r.sourceId)&&(r.payload as any).value.disposition==='retained-agreement').length
+     prepared.report.held+=newlyHeld
+     prepared.report.arrived-=newlyHeld
+    }
+    if(movein.source_kind==='betterproposals')businessConflicts=await businessImportConflicts(db,plan,Boolean(prior))
    }
-   const businessConflicts=movein.source_kind==='betterproposals'?await businessImportConflicts(db,plan,Boolean(prior)):[]
    const canApply=prepared.canApply&&existing.length===0&&businessConflicts.length===0
-   if(name==='document-import.preview')return {id,kind:'Document move-in',fingerprint:plan.fingerprint,...prepared,source:undefined,canApply,choices:selected,existing,businessConflicts,configuration:movein.provider==='proposify'?review??null:null}
+   if(name==='document-import.preview')return {id,kind:qwilr?'Qwilr Pages':'Document move-in',fingerprint:plan.fingerprint,...prepared,source:undefined,canApply,choices:selected,existing,businessConflicts,configuration:movein.provider==='proposify'?review??null:null}
    if(input.fingerprint!==plan.fingerprint)fail('review_fingerprint_mismatch',409,'Preview the exact uploaded bytes and report choices again')
+   if(qwilr&&!canApply)fail('document_import_needs_review',409,'This CSV has no new Qwilr pages to retain. Review the skipped rows in the preview.')
    if(!canApply)fail('document_import_needs_review',409,'Resolve ambiguous report matches and existing-document conflicts before applying')
    await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND (fingerprint IS NULL OR fingerprint=?)) THEN 1 ELSE 0 END').bind(actor.id,id,plan.fingerprint),
     db.prepare('UPDATE p_document_moveins SET fingerprint=?,choices_json=?,report_json=?,review_json=?,configuration_json=? WHERE id=?').bind(plan.fingerprint,canonicalJson(selected),canonicalJson(prepared.report),canonicalJson(review??{}),canonicalJson(movein.provider==='proposify'?review??{}:{}),id)])

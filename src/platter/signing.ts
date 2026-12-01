@@ -113,7 +113,7 @@ async function atomic(env:Bindings,c:ClientContext,writes:D1PreparedStatement[],
 }
 export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof clientContext>>,name:string,p:Record<string,unknown>){const{row,share}=c,db=env.DB,at=await currentTime(env.DB)
  if(c.publicSubmission&&['accept','recipient.approve'].includes(name)){
-  need(Object.keys(p).every(key=>['name','consent','optionId','items','signatureMethod','signatureImage','signatureAdoption'].includes(key)||/^(field|signature):/.test(key)),
+  need(Object.keys(p).every(key=>['name','consent','optionId','items','signatureMethod','signatureImage','signatureAdoption'].includes(key)||/^(field|signature):/.test(key)||Boolean(c.hosted&&key==='step')),
    'Only the offered package, item quantities and signing fields can be submitted')
   const items=selectionItems(p)
   need(Array.isArray(items)&&items.every(item=>item&&typeof item==='object'&&Object.keys(item).every(key=>['id','quantity'].includes(key))),

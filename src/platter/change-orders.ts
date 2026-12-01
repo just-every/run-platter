@@ -1,5 +1,5 @@
 import { catalogLine } from './catalog'
-import { exact, hash, need, text, type Actor } from './model'
+import { exact, hash, isUnpriced, need, text, type Actor } from './model'
 import { editors, permitted } from './permissions'
 import type { CostPatch } from './internal-pricing'
 
@@ -27,6 +27,7 @@ export async function changeOrderDraft(db: D1Database, actor: Actor, input: Reco
  need(changeOrderEditors.includes(actor.role), 'A proposal editor drafts change orders', 403)
  const source = await permitted(db, actor, input.id, 'edit')
  exact(source, input)
+ need(!isUnpriced(source), 'Choose a signed agreement with pricing', 409)
  const accepted = await db.prepare('SELECT revision,snapshot FROM p_acceptances WHERE proposal_id=?')
   .bind(source.id).first<{ revision: number, snapshot: string }>()
  need(accepted && source.status === 'accepted' && accepted.revision === source.revision, 'Choose a signed agreement', 409)

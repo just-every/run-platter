@@ -48,11 +48,23 @@ test('SEND-009 a single-signer public submission keeps its own identity and copi
  assert.ok(submission.expiry.deadlineAt>submission.expiry.sentAt)
  assert.deepEqual(submission.deliveryDefaults.reminderDays,[4,9])
  assert.equal((await h.send(path+'/action?name=accept',{name:visitor.name,optionId:'one',consent:true})).status,401)
+ const host=await h.signIn(h.auth.OWNER_EMAIL)
+ const handoff=await h.send('/hosted-signing/start',{id:submission.id,version:submission.version,signerName:'Another Name'},host)
+ assert.equal(handoff.status,303,handoff.text)
+ assert.deepEqual(await h.db.prepare('SELECT require_mailbox,single_signer_name FROM p_hosted_signing WHERE proposal_id=?').bind(submission.id).first(),
+  {require_mailbox:1,single_signer_name:visitor.name})
  const cookie=await verified(h,path)
- assert.equal((await h.send(path+'/action?name=accept',{name:visitor.name,optionId:'one',consent:true},cookie)).status,200)
+ assert.equal((await h.send(path+'/action?name=accept',{
+  name:visitor.name,optionId:'one',consent:true,signatureMethod:'uploaded',signatureImage,signatureAdoption:'yes',
+ },cookie)).status,200)
  const signed=await h.send(path+'/data.json',undefined,cookie)
  assert.equal(signed.value.acceptance.name,visitor.name)
  assert.equal(signed.value.acceptance.depositCents,60000)
+ const retained=await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(submission.id).first()
+ const mark=JSON.parse(retained.snapshot).signatureMark
+ assert.equal(mark.method,'uploaded')
+ assert.ok(mark.png===signatureImage.split(',')[1],'the accepted record keeps the adopted image')
+ assert.match((await h.send(path,undefined,cookie)).text,/Adopted uploaded signature/)
  await h.cmd('approval.policy',{version:0,required:true,defaultRole:'admin'})
  assert.equal((await h.send(publication.path)).status,410)
  assert.equal((await h.send(publication.path,visitor)).status,410)

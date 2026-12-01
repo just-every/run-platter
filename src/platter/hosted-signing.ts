@@ -8,7 +8,7 @@ import { currentTime, expiryFor, expiryOpenSql } from './expiry'
 import { clearHostedStep, deviceHandoff, handoffRedirect, hostedCookie, hostedLifetime, hostedPath, type HostedSession } from './hosted-session'
 import { commit, exact, hash, need, secret, snapshot, text, type Actor } from './model'
 import { permitted, senders } from './permissions'
-import { nextHostedRecipient, recipientPlan } from './recipients'
+import { nextHostedRecipient, recipientContent, recipientPlan } from './recipients'
 import { signerMethod } from './signer-methods'
 import { clientCommand, clientContext, hostedClientView } from './signing'
 import { renderClient } from './ui/client'
@@ -34,14 +34,16 @@ async function start(env:Bindings,request:Request,input:Record<string,unknown>){
  exact(row,input)
  need(native&&native.operator.id===host.id,'Sign in to host signing',401)
  need(row.status==='sent'&&!(await expiryFor(db,row)).expired,'Send the current proposal before hosting signing',409)
- const singleSignerName=recipientPlan(row).length?null:input.signerName
+ const publicName=await db.prepare('SELECT name FROM p_public_signing_submissions WHERE proposal_id=?').bind(row.id).first<string>('name')
+ const singleSignerName=recipientPlan(row).length?null:publicName??(input.signerName
   ?text(input.signerName,'the name of the person signing',200)
-  :await db.prepare('SELECT name FROM p_clients WHERE id=?').bind(row.client_id).first<string>('name')
+  :await db.prepare('SELECT name FROM p_clients WHERE id=?').bind(row.client_id).first<string>('name'))
+ const requireMailbox=Boolean(publicName)||input.requireMailbox==='yes'||input.requireMailbox===true
  const device=secret(),at=Date.now(),logical=await currentTime(db)
  await commit(db,host,[
   db.prepare('DELETE FROM p_hosted_signing WHERE started_at<=?').bind(at-86400000),
   db.prepare('INSERT INTO p_hosted_signing(device_hash,proposal_id,revision,host_id,started_at,require_mailbox,single_signer_name) VALUES(?,?,?,?,?,?,?)')
-   .bind(await hash(device),row.id,row.revision,host.id,at,input.requireMailbox==='yes'||input.requireMailbox===true?1:0,singleSignerName),
+   .bind(await hash(device),row.id,row.revision,host.id,at,Number(requireMailbox),singleSignerName),
   db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE id=?').bind(at,native.id),
   audit(db,host,'hosted-signing.start',row.id,at),
  ],false,{sql:`EXISTS(SELECT 1 FROM p_proposals p WHERE p.id=? AND p.version=? AND p.status='sent' AND ${expiryOpenSql('p')})
@@ -128,7 +130,8 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
   const sms=recipientSlot
    ? await env.DB.prepare('SELECT 1 FROM p_hosted_sms_choices WHERE proposal_id=? AND slot_id=?').bind(row.id,recipientSlot).first()
    : await signerMethod(env.DB,row.id,row.revision)==='SMS code'
-  const method=sms?'SMS code':session.require_mailbox||plan.some(r=>r.id===session.slot_id&&r.role==='countersigner')?'mailbox code':null
+  const publicSubmission=await env.DB.prepare('SELECT 1 FROM p_public_signing_submissions WHERE proposal_id=?').bind(row.id).first()
+  const method=publicSubmission?'mailbox code':sms?'SMS code':session.require_mailbox||plan.some(r=>r.id===session.slot_id&&r.role==='countersigner')?'mailbox code':null
   const hosted={session,host,hostName:hostName??host.email,method,recipientSlot}
   const current=await clientContext(env,share.token,request,hosted)
   need(!current.progress||current.progress.ready&&!current.progress.signed,'This signing step changed. Sign in again to restart the handoff.',409)
@@ -151,7 +154,7 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
    need(context.verified,'Verify the signing step before opening attachments or media',401)
    const selected=selectedContent(snapshot(row),context.optionId,context.selection?.items??[])
    if(file[1]==='media'){
-    if(selected.document?.fixedPdf?.fileId===file[2])return await fixedPagePreview(env,{...row,...selected},true)
+    if(selected.document?.fixedPdf?.fileId===file[2])return await fixedPagePreview(env,recipientContent({...row,...selected},context.progress),true)
     return await documentMedia(env.DB,selected,file[2])
    }
    const attachment=copyAttachments(selected.attachments).find(f=>f.id===file[2])

@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -871,15 +871,15 @@ Core · target · **done** · Cites BASE-MAIL-001, BASE-ROLE-001 · Rules D-1 ·
 
 #### SEND-009 — Reusable public signing link
 
-Core · target · **missing** · Cites BASE-PUBLIC-001, BASE-PUBLIC-002, BASE-INPUT-001 · Rules D-1
+Core · target · **partial** · Cites BASE-PUBLIC-001, BASE-PUBLIC-002, BASE-INPUT-001 · Rules D-1
 
 **Requirement.** A template can be published as a reusable public link or site embed, like PandaDoc Forms: any visitor enters their name, email and company and the template's form fields (`SIGN-007`), chooses optional items, verifies their mailbox (`SIGN-001`) and signs (`SIGN-003`) as the template role the firm marks as the public signer, while the template's other roles, such as a pre-assigned countersigner, keep their assignment (`SIGN-011`); each submission creates its own proposal and agreement from the template revision that was approved for publishing under `APPROVE-003`. The visitor cannot change prices or terms. The firm sets a submission cap and an expiry for the link itself; each submission's proposal takes the template's reminder schedule and expiry period, counted from the submission (`FOLLOW-006`). The firm can require its countersignature (`SIGN-004`) before an agreement completes, and can disable the link at once. Submissions reach the CRM (`CRM-001` to `CRM-004`), follow-up (`FOLLOW-002`), payment (`PAY-002`) and reports like any proposal. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#send-009).
 
 **Acceptance.**
 1. Publish a template with a $500.00 deposit as a public link and submit it as two visitors: two separate agreements exist, each with its own signer, field values, certificate and deposit; a request that changes a line price is refused (400); with countersignature required, neither completes until the owner countersigns; disable the link and see the next visit refused (410); edit the template and see the link refused until the new revision is approved for publishing.
 
-**Evidence.** None.
-**Gap.** Every proposal has one invited recipient; there is no public link or embeddable form.
+**Evidence.** `tests/site.test.mjs` — “SEND-009 compiled public signing forms publish an approved version and issue independent verified agreements” (registered through `tests/site-lifecycle.mjs`)
+**Gap.** Owners publish a policy-approved template version under a capped, expiring, revocable link. Each submission gets a private mailbox invitation, independent offer, frozen pricing, assigned fields and certificate, with optional ordered countersigning. Template edits pause the link pending approval of the new version. Remaining: site embeds, address-based tax and merge-driven templates, automatic reminder enrollment and provider CRM and deposit collection journeys.
 
 #### SEND-010 — Withdraw a sent proposal
 

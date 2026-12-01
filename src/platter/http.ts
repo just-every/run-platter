@@ -1,3 +1,5 @@
+import { openSigningForm, submitSigningForm } from './public-signing'
+import { publicSigningPage, publicSigningSubmitted } from './ui/public-signing'
 import { clientOfflineInvoices } from './offline-invoice-view'
 import { offlineAccountingState } from './offline-accounting'
 import { financeRoles } from './payment-allocations'
@@ -68,7 +70,7 @@ const headers={'cache-control':'no-store','x-content-type-options':'nosniff','re
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers})
 const pages=new Set(['/app/template-learning','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
 async function body(request:Request,maxBytes=150000){const raw=await request.text();need(new TextEncoder().encode(raw).length<=maxBytes,'Request too large',413);if(request.headers.get('content-type')?.includes('application/json')){let v;try{v=JSON.parse(raw)}catch{fail('Invalid JSON')}need(v&&typeof v==='object'&&!Array.isArray(v),'Expected an object');return v as Record<string,unknown>}need(request.headers.get('content-type')?.includes('application/x-www-form-urlencoded'),'Use JSON or a form',415);return Object.fromEntries(new URLSearchParams(raw))}
-export async function platterResponse(request:Request,original:Bindings):Promise<Response|null>{const env=runtimeBindings(original),url=new URL(request.url),path=url.pathname,isClient=path.startsWith('/p/'),isAgent=path.startsWith('/api/platter/agent/');if(!isClient&&!path.startsWith('/api/platter/')&&path!=='/app'&&!path.startsWith('/app/'))return null
+export async function platterResponse(request:Request,original:Bindings):Promise<Response|null>{const env=runtimeBindings(original),url=new URL(request.url),path=url.pathname,isClient=path.startsWith('/p/'),isSigningForm=path.startsWith('/forms/'),isAgent=path.startsWith('/api/platter/agent/');if(!isClient&&!isSigningForm&&!path.startsWith('/api/platter/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  let actor:Actor|undefined;const requestedBack=new URL(url.searchParams.get('returnTo')||'/app',env.AUTH_ORIGIN);const back=requestedBack.origin===env.AUTH_ORIGIN&&pages.has(requestedBack.pathname)?requestedBack.pathname+requestedBack.search:'/app';let context:any,submitted:Record<string,unknown>|undefined
  try{
   const api=await publicApi(request,env);if(api)return api
@@ -78,7 +80,21 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if(path==='/api/platter/question-replies')return await questionReplyResponse(request,env)
   if(path==='/api/platter/mail/events')return await deliveryWebhook(request,env)
   if(request.method==='POST'&&!isAgent)need(request.headers.get('origin')===env.AUTH_ORIGIN&&request.headers.get('sec-fetch-site')!=='cross-site','Cross-site request refused',403)
+  if(isSigningForm){
+   if(request.method==='GET'&&/^\/forms\/[a-f0-9]{64}\/submitted$/.test(path))return publicSigningSubmitted()
+   const match=path.match(/^\/forms\/([a-f0-9]{64})$/)
+   need(match,'Signing form not found',404)
+   if(request.method==='POST'){
+    await submitSigningForm(env,match[1],await body(request,4096))
+    return new Response(null,{status:303,headers:{...headers,location:path+'/submitted'}})
+   }
+   const link=await openSigningForm(env.DB,match[1])
+   return publicSigningPage(path,JSON.parse(link.snapshot).title)
+  }
   if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare('SELECT COALESCE(l.client_locale,lang.locale) AS client_locale FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?').bind(match[1]).first();if(replaced)return path.endsWith('.json')?json({error:'This signer invitation was replaced'},410):replacedInvitationPage(clientLocale(replaced));context=await clientContext(env,match[1],request)
+   if(context.publicSubmission&&!context.verified)need((request.method==='GET'&&!match[2])||
+    (request.method==='POST'&&match[2]==='/action'&&['code.request','code.verify'].includes(url.searchParams.get('name')??'')),
+    'Verify your mailbox before accessing this proposal',401)
    if(match[2]==='/stakeholder'){need(request.method==='POST','Use stakeholder identification',405);return await stakeholderResponse(env,context,await body(request))}
    if(match[2]==='/engagement'){need(request.method==='POST','Use a tracking event',405);return json(await readingEvent(env,context,await body(request)))}
    if(['/agreement.pdf','/certificate.json','/certificate.pdf'].includes(match[2])){need(request.method==='GET','Use an agreement download',405);return await agreementArtifact(env,context.row.id,match[2].slice(1),{client:context})}
@@ -177,8 +193,10 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }
   return path.startsWith('/app')?renderMissing():json({error:'Not found'},404)
  }catch(error){const status=Number((error as any)?.status)||500;const message=status<500?(error as Error).message:'The change could not be completed. Reload and try again.';if(status>=500)console.error(error)
+  if(isSigningForm&&status===410)return publicSigningPage(path,'Signing link unavailable',410)
+  if(isSigningForm&&status===400)return publicSigningPage(path,'Public signing form',400,message)
   if(isClient&&path.endsWith('.json'))return json({error:context?clientText(message,clientLocale(context.row)):message},status)
-  if(isClient&&context&&status!==403){const r=renderClient(await clientView(env,context),context.token,{error:message});return new Response(r.body,{status,headers:r.headers})}
+  if(isClient&&context&&status!==403&&(!context.publicSubmission||context.verified||path.endsWith('/action'))){const r=renderClient(await clientView(env,context),context.token,{error:message});return new Response(r.body,{status,headers:r.headers})}
   if((path==='/app/attachment'||path==='/app/document-media'||path==='/app/paper-acceptance')&&actor){const response=renderApp(await state(env,actor),back,{error:message});return new Response(response.body,{status,headers:response.headers})}
   if(path==='/app/action'&&actor)return renderApp(await state(env,actor),back,{error:message,status,field:(error as any)?.field,command:url.searchParams.get('name')??undefined,input:submitted})
   if(pages.has(path)&&status===401)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(path+url.search)}})

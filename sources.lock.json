@@ -2646,7 +2646,7 @@
       "executable": false
     },
     "src/platter/commands.ts": {
-      "sha256": "bf0076e197c48df1813f0485361fb007f10bea385a635e204a5623fb9893a826",
+      "sha256": "37483933923ba9a7620011d5a0970d41c4469bcf17e4404890a2fea6610332a9",
       "executable": false
     },
     "src/platter/completion-mail.ts": {
@@ -3826,7 +3826,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "bd1730d613f56a3c541a1921c57faf08d9c0bcffacab6b51358f5c91c1e40194",
+      "sha256": "4570120af7c2e1ae2b547594930e9d96a0d5f7fd5656b3f076abc559080bff44",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

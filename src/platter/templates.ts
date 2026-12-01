@@ -124,7 +124,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
 type DraftClient = {id: string; name: string; email: string; version: number}
 type TemplatePersonalization = {
  variables: Record<string, string>
- recipients: (plan: Recipient[], client: DraftClient) => Recipient[]
+ recipients: (plan: Recipient[]) => Recipient[]
 }
 
 /** Prepare the same independent template draft for an individual start or an atomic batch. */
@@ -141,7 +141,7 @@ export async function prepareTemplateDraft(env: Bindings, a: Actor, input: Recor
  if(content.importedContent){const percent=Number(input.depositPercent);need(input.depositPercent!==undefined&&Number.isFinite(percent)&&percent>=0.01&&percent<=100,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:Math.round(percent*100)}}
  if(!content.options?.length){need(input.price!==undefined&&input.price!=='','This content has no source price. Enter a new proposal price before starting a draft',409);content={...content,options:[{id:'imported',label:'Reviewed content',cents:dollars(input.price)}]}}
  if(documentOf(content).merge||personalization&&Object.keys(personalization.variables).length){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{}),...(personalization?{variableValues:personalization.variables}:{})},true);content={...content,...proposalFields(fill.fields),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
- if(personalization)content.recipient_plan=personalization.recipients(content.recipient_plan??[],client)
+ if(personalization)content.recipient_plan=personalization.recipients(content.recipient_plan??[])
  const resolved=await resolveTemplateDelivery(db,personal),expiry=resolved.expiry,notices=await templateNotices(db,personal?.id)
  const sections: string[] = starter ? [] : JSON.parse(personal.suggestion_sections)
  need(content.currency === 'USD', 'Personal templates require USD content', 409)
@@ -172,7 +172,7 @@ export async function prepareTemplateDraft(env: Bindings, a: Actor, input: Recor
   sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=? AND version=?) AND '+access.sql,
   values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,client.version,...access.values],
  }
- return { result: { id, revision: 1, version: 1 }, row, writes, guard }
+ return { result: { id, revision: 1, version: 1 }, client, row, writes, guard }
 }
 
 async function templateDeliveryCommand(db:D1Database,a:Actor,p:Record<string,unknown>,at:number){

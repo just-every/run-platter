@@ -38,6 +38,62 @@ const template=archiveTemplate()
 before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
+
+test('RENEW-001 / PORT-002 public CLI restores batch results without restoring scheduled sends', {timeout: 180_000}, async () => {
+ const temporary = await mkdtemp(join(tmpdir(), 'platter-batch-archive-'))
+ const source = join(temporary, 'source'), target = join(temporary, 'target')
+ const archive = join(temporary, 'batch.rer')
+ const at = Date.parse('2030-06-01T12:00:00Z'), minute = 60_000
+ let h
+ const tick = async time => (await h.mf.getWorker()).scheduled({scheduledTime: new Date(time), cron: '*/15 * * * *'})
+ const review = async (id, cookie = h.owner) => (await h.send('/api/platter/bulk-proposals?id='+id, undefined, cookie)).value
+ try {
+  await checkout(source)
+  await checkout(target, {migrated: false})
+  h = await harness({root: source})
+  await tick(at)
+  const client = await h.cmd('client.save', {name: 'First', email: 'first@client.example'})
+  await h.cmd('client.save', {name: 'Second', email: 'second@client.example'})
+  const proposal = await h.cmd('proposal.prepare', {clientId: client.id, title: 'Renewal', scope: 'Support', optionOne: 'Basic', priceOne: '100', optionTwo: 'Full', priceTwo: '200', depositPercent: '25'})
+  const saved = await h.cmd('template.save', {id: proposal.id, version: 1, name: 'Renewal'})
+  const prepare = csv => h.cmd('bulk-proposal.prepare', {templateId: saved.id, templateVersion: 1, paceMinutes: 30, csv: 'client_email\n'+csv})
+  const batch = await prepare('first@client.example\nsecond@client.example\nunknown@client.example')
+  const unscheduled = await prepare('first@client.example')
+  await h.cmd('bulk-proposal.approve', {id: batch.id, consent: true})
+  await tick(at + 15 * minute)
+  const before = await review(batch.id)
+  assert.deepEqual(before.rows.map(r => r.status), ['sent', 'queued', 'held'])
+  const invitation = (await h.state()).outbox[0].body.match(/https?:\/\/\S+/)[0]
+  const invitationPath = new URL(invitation).pathname
+  await h.close(); h = null
+  await command(source, ['export', '--output', archive, '--no-queue'])
+  const bytes = await readFile(archive, 'utf8')
+  assert.ok(!bytes.includes(invitationPath) && !bytes.includes('unknown@client.example'))
+  await command(target, ['import', '--input', archive, '--yes', '--no-queue'])
+  h = await harness({root: target, unclaimed: true})
+  const owner = await h.signIn(h.auth.OWNER_EMAIL)
+  const restored = await review(batch.id, owner)
+  assert.equal(restored.batch.restored, 1)
+  assert.equal(restored.batch.next_at, null)
+  assert.equal(restored.batch.owner_id, before.batch.owner_id)
+  assert.deepEqual(restored.rows[0], before.rows[0])
+  assert.deepEqual(restored.rows[2], before.rows[2])
+  assert.deepEqual(restored.rows[1], {...before.rows[1], status: 'held', issue: 'Restored draft. Review and send it individually.'})
+  assert.equal((await review(unscheduled.id, owner)).rows[0].status, 'held')
+  await h.cmd('bulk-proposal.approve', {id: unscheduled.id, consent: true}, owner, 409)
+  await tick(at + 90 * minute)
+  assert.deepEqual((await h.state(owner)).outbox, [])
+  assert.equal((await h.send(invitationPath)).status, 404)
+  const draft = restored.rows[1]
+  await h.cmd('proposal.approve', {id: draft.proposal_id, version: draft.proposal_version, revision: draft.proposal_revision}, owner)
+  await h.cmd('proposal.send', {id: draft.proposal_id, version: draft.proposal_version + 1}, owner)
+  assert.deepEqual((await h.state(owner)).outbox.map(mail => mail.recipient), ['second@client.example'])
+ } finally {
+  await h?.close()
+  await rm(temporary, {recursive: true, force: true})
+ }
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {

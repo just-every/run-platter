@@ -23,7 +23,7 @@ export function bulkProposalsPage(review: Review, templates: TemplateChoice[], p
     + field('Minutes between proposals', 'paceMinutes', feedback?.input?.paceMinutes ?? '15', 'type="number" required min="15" max="1440" step="15"')
     + '<button>Prepare batch for review</button>')
  }
- const history = review.batches.length ? '<ul class="records">'+review.batches.map(b => `<li><a href="${escape(reviewPath(b.id))}">${escape(b.template_name)} · version ${escape(b.template_version)}</a><span>${date(b.created_at)} · ${b.approved_at === null ? 'Review' : 'Results'}</span></li>`).join('')+'</ul>' : '<p>No proposal batches yet.</p>'
+ const history = review.batches.length ? '<ul class="records">'+review.batches.map(b => `<li><a href="${escape(reviewPath(b.id))}">${escape(b.template_name)} · version ${escape(b.template_version)}</a><span>${date(b.created_at)} · ${b.restored ? 'Restored' : b.approved_at === null ? 'Review' : 'Results'}</span></li>`).join('')+'</ul>' : '<p>No proposal batches yet.</p>'
  return panel('Prepare from a template', create) + panel('Batch history', history)
 }
 
@@ -34,23 +34,24 @@ function reviewBatch(batch: NonNullable<Review['batch']>, rows: Review['rows'], 
  const sent = rows.filter(r => r.status === 'sent')
  const item = (r: Review['rows'][number]) => {
   const preview = `/app/preview?id=${encodeURIComponent(r.proposal_id ?? '')}&amp;revision=${encodeURIComponent(r.proposal_revision ?? '')}`
-  const link = r.status === 'sent' && r.proposal_id
+  const link = r.title && r.proposal_id && (r.status === 'sent' || r.status === 'held' || !r.unchanged)
    ? `<a href="${escape(proposalPath(r.proposal_id))}">Open proposal and timeline</a>`
    : r.proposal_id && r.unchanged ? `<a href="${preview}">Preview draft</a>` : ''
   return `<li><article><h3>${escape(r.client_label)}</h3><p>CSV line ${escape(r.line)}${r.title ? ' · '+escape(r.title) : ''}</p>${link}`
    + (r.recipients.length ? '<ul>'+r.recipients.map(recipient => '<li>'+escape(recipient.name)+' · '+escape(recipient.email ?? 'No mailbox')+'</li>').join('')+'</ul>' : '')
-   + (r.status === 'sent' ? `<p>Invitations created ${date(r.sent_at)} · ${r.deliveries.map(deliveryLabel).join(' · ')}</p>` : '')
+   + (r.status === 'sent' ? `<p>Invitations created ${date(r.sent_at)}${r.deliveries.length ? ' · '+r.deliveries.map(deliveryLabel).join(' · ') : ''}</p>` : '')
    + (r.issue || !r.unchanged && r.status === 'ready' ? '<p>'+escape(r.issue ?? 'Draft changed after batch preparation.')+'</p>' : '') + '</article></li>'
  }
  const list = (items: Review['rows'], empty: string) => items.length ? '<ul class="records">'+items.map(item).join('')+'</ul>' : '<p>'+empty+'</p>'
- const approve = owner && ready.length && batch.approved_at === null
+ const approve = owner && ready.length && batch.approved_at === null && !batch.restored
   ? form('bulk-proposal.approve', reviewPath(batch.id), hidden('id', batch.id)
    + '<label><input type="checkbox" name="consent" value="yes" required> I reviewed the sample drafts and held rows. Send the ready proposals using the standard invitation email at this interval.</label><button>Approve batch and schedule sends</button>')
-  : !owner && batch.approved_at === null ? '<p>The owner reviews the drafts and approves scheduled sending.</p>' : ''
+  : !owner && batch.approved_at === null && !batch.restored ? '<p>The owner reviews the drafts and approves scheduled sending.</p>' : ''
  const count = (n: number, label: string) => statusPill(n+' '+label)
  return '<p><a href="'+bulkPath+'">All batches</a></p>'
   + panel(batch.template_name, `<p>Template version ${escape(batch.template_version)} · One proposal every ${escape(batch.pace_minutes)} minutes</p><p>${[count(ready.length,'ready'), count(held.length,'held'), count(queued.length,'queued'), count(sent.length,'with invitations')].join(' ')}</p>`
-   + (batch.approved_at === null ? '' : '<p>Approved '+date(batch.approved_at)+(batch.next_at === null ? '' : ' · Next check '+date(batch.next_at))+'</p>'))
+   + (batch.approved_at === null ? '' : '<p>Approved '+date(batch.approved_at)+(batch.next_at === null ? '' : ' · Next check '+date(batch.next_at))+'</p>')
+   + (batch.restored ? '<p>Restored batch history. Review and send any remaining drafts individually.</p>' : ''))
   + (batch.approved_at === null ? panel('Sample drafts', list(ready.slice(0, 3), 'No drafts are ready to send.')
    + (ready.length > 3 ? '<details><summary>Other ready drafts</summary>'+list(ready.slice(3), '')+'</details>' : '')) : '')
   + panel('Held rows', list(held, 'No exceptions.'))
@@ -59,5 +60,5 @@ function reviewBatch(batch: NonNullable<Review['batch']>, rows: Review['rows'], 
 }
 
 function deliveryLabel(status: string) {
- return escape(({ local: 'Captured locally', pending: 'Waiting for mail', sending: 'Outcome unconfirmed', accepted: 'Accepted by mail provider', uncertain: 'Delivery unconfirmed' } as Record<string, string>)[status] ?? status)
+ return escape(({ local: 'Captured locally', pending: 'Waiting for mail', sending: 'Outcome unconfirmed', accepted: 'Accepted by mail provider', uncertain: 'Delivery unconfirmed', interrupted: 'Delivery interrupted by restore' } as Record<string, string>)[status] ?? status)
 }

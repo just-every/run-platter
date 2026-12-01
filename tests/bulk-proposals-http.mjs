@@ -131,7 +131,7 @@ export async function bulkApprovalChanges() {
  const h = await harness()
  try {
   const client = await h.cmd('client.save', {name: 'First', email: 'first@client.example'})
-  await h.cmd('client.save', {name: 'Second', email: 'second@client.example'})
+  const second = await h.cmd('client.save', {name: 'Second', email: 'second@client.example'})
   const fields = {clientId: client.id, title: 'Retainer', scope: 'Six months', optionOne: 'Base', priceOne: '1200', optionTwo: 'Plus', priceTwo: '2300', depositPercent: '25'}
   const source = await h.cmd('proposal.prepare', fields)
   const template = await h.cmd('template.save', {id: source.id, version: source.version, name: 'Retainer'})
@@ -152,11 +152,70 @@ export async function bulkApprovalChanges() {
   assert.equal(current[1].status, 'sent')
   assert.deepEqual(current[1].deliveries, ['local'])
   assert.deepEqual((await h.state()).outbox.map(mail => mail.recipient), ['second@client.example'])
+  const sent = (await h.state()).proposals.find(p => p.id === current[1].proposal_id)
+  assert.deepEqual(JSON.parse(sent.recipient_plan), [], 'ordinary single-signer workflow is preserved')
+  await h.cmd('reminder.configure', {id: sent.id, version: sent.version, enabled: true, consent: true, timeZone: 'UTC'})
+  assert.ok((await h.state()).proposals.find(p => p.id === sent.id).reminderSettings.authorized)
+  await h.db.prepare('UPDATE p_clients SET email=?,version=version+1 WHERE id=?').bind('renamed@client.example', second.id).run()
+  assert.equal((await h.db.prepare('SELECT recipient FROM p_shares WHERE proposal_id=?').bind(sent.id).first()).recipient, 'second@client.example')
   const later = await prepare()
   await h.cmd('bulk-proposal.approve', {id: later.id, consent: true})
   await h.cmd('approval.policy', {version: 0, required: false, defaultRole: 'owner'})
   await tick(at + 45 * 60_000)
-  assert.ok((await review(later.id)).every(row => row.status === 'held' && /approval policy changed/.test(row.issue)))
+  assert.ok((await review(later.id)).every(row => row.status === 'held'))
+  assert.match((await review(later.id))[0].issue, /approval policy changed/)
   assert.equal((await h.state()).outbox.length, 1)
+  const changedEmail = await prepare()
+  await h.cmd('bulk-proposal.approve', {id: changedEmail.id, consent: true})
+  await h.db.prepare('UPDATE p_clients SET email=?,version=version+1 WHERE id=?').bind('changed@client.example', client.id).run()
+  await tick(at + 60 * 60_000)
+  assert.match((await review(changedEmail.id))[0].issue, /client email changed/)
+  assert.equal((await h.state()).outbox.length, 1)
+ } finally { await h.close() }
+}
+
+export async function bulkHostedRecovery() {
+ const delivered = []
+ const h = await harness({
+  origin: 'https://platter.example', auth: {AUTH_LOCAL: 'false', MAIL_PROVIDER: 'development', MAIL_FROM: ''},
+  outboundService: async request => {
+   assert.equal(new URL(request.url).origin, 'https://api.resend.com')
+   delivered.push(await request.json())
+   return Response.json({id: 'batch-fixture-' + delivered.length})
+  },
+ })
+ const minute = 60_000, at = Date.parse('2030-06-01T12:00:00Z')
+ const tick = async time => (await h.mf.getWorker()).scheduled({scheduledTime: new Date(time), cron: '*/15 * * * *'})
+ try {
+  await tick(at)
+  const addresses = ['first@client.example', 'second@client.example', 'third@client.example']
+  const first = await h.cmd('client.save', {name: 'First', email: addresses[0]})
+  await h.cmd('client.save', {name: 'Second', email: addresses[1]})
+  await h.cmd('client.save', {name: 'Third', email: addresses[2]})
+  const source = await h.cmd('proposal.prepare', {clientId: first.id, title: 'Seasonal retainer', scope: 'Support', optionOne: 'Basic', priceOne: '1200', optionTwo: 'Plus', priceTwo: '2000', depositPercent: '25'})
+  const template = await h.cmd('template.save', {id: source.id, version: 1, name: 'Seasonal retainer'})
+  const batch = await h.cmd('bulk-proposal.prepare', {templateId: template.id, templateVersion: 1, paceMinutes: 30, csv: ['client_email', ...addresses].join('\n')})
+  const review = async () => (await h.send('/api/platter/bulk-proposals?id='+batch.id, undefined, h.owner)).value.rows
+  await h.cmd('bulk-proposal.approve', {id: batch.id, consent: true})
+  await tick(at + 15 * minute)
+  assert.deepEqual((await review()).map(r => r.deliveries), [['pending'], [], []])
+  assert.deepEqual(delivered, [])
+  await h.restart({MAIL_PROVIDER: 'resend', MAIL_FROM: 'sender@studio.example', MAIL_API_KEY: crypto.randomUUID()})
+  await tick(at + 30 * minute)
+  assert.equal(delivered.length, 0, 'a restart cannot dispatch pending mail before the next slot')
+  const resumed = at + 45 * minute
+  await Promise.all([tick(resumed), tick(resumed)])
+  assert.deepEqual((await review()).map(r => r.deliveries), [['accepted'], [], []])
+  assert.deepEqual(delivered.map(m => m.to), [[addresses[0]]])
+  await tick(resumed + 30 * minute)
+  assert.deepEqual(delivered.map(m => m.to), [[addresses[0]], [addresses[1]]])
+  await h.restart({MAIL_PROVIDER: 'development', MAIL_FROM: ''})
+  await tick(resumed + 60 * minute)
+  assert.deepEqual((await review()).map(r => r.deliveries), [['accepted'], ['accepted'], ['pending']])
+  await h.cmd('approval.policy', {version: 0, required: false, defaultRole: 'owner'})
+  await h.restart({MAIL_PROVIDER: 'resend', MAIL_FROM: 'sender@studio.example'})
+  await tick(resumed + 90 * minute)
+  assert.deepEqual((await review()).map(r => r.deliveries), [['accepted'], ['accepted'], ['uncertain']])
+  assert.deepEqual(delivered.map(m => m.to), [[addresses[0]], [addresses[1]]])
  } finally { await h.close() }
 }

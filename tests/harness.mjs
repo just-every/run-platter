@@ -51,8 +51,9 @@ export async function harness(options = {}) {
       assert.equal(r.status, 303, JSON.stringify(r.value)); return r.cookie
     }
     const signIn = async email => { const response = await send('/auth/magic-link', {email}); assert.equal(response.status,202,response.text); return confirmMail(email) }
-    const restart = async () => {
+    const restart = async (bindings = {}) => {
       await mf.dispose()
+      Object.assign(auth, bindings)
       mf = startWorker()
       db = await mf.getD1Database('DB')
     }

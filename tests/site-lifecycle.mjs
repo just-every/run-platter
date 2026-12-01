@@ -13,6 +13,50 @@ import { chromium } from '@playwright/test'
 import { pdfPages } from './pdf-document.mjs'
 import { builtSite, installedApp } from './site-harness.mjs'
 
+test('RENEW-001 compiled app prepares, reviews and sends a CSV batch on a phone', {timeout: 120000}, async () => {
+ let app, browser
+ try {
+  app = await installedApp({scheduled: true})
+  browser = await chromium.launch({headless: true, executablePath: process.env.PLATTER_CHROMIUM, args: ['--use-mock-keychain', '--password-store=basic']})
+  const context = await browser.newContext({viewport: {width: 390, height: 900}})
+  const page = await context.newPage()
+  const post = (path, data) => context.request.post(app.origin + path, {headers: {origin: app.origin}, data, maxRedirects: 0})
+  const command = async (name, input) => {
+   const response = await post('/api/platter/command', {name, input})
+   assert.equal(response.status(), 200)
+   return response.json()
+  }
+  assert.equal((await post('/auth/bootstrap', {token: app.token, displayName: 'Jordan Northstar'})).status(), 303)
+  await page.goto(app.origin + '/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', {name: 'Finish setup'}).click()
+  const client = await command('client.save', {name: 'Northstar Coffee', email: 'buyer@northstar.example'})
+  const source = await command('proposal.prepare', {clientId: client.id, title: 'Seasonal retainer', scope: 'Campaign support', optionOne: 'Basic', priceOne: '1200', optionTwo: 'Extended', priceTwo: '2400', depositPercent: '25'})
+  await command('template.save', {id: source.id, version: 1, name: 'Seasonal retainer'})
+  await page.goto(app.origin + '/app')
+  await page.getByRole('link', {name: 'Prepare or review a proposal batch'}).click()
+  await page.getByLabel('Client CSV').fill('client_email\nbuyer@northstar.example\nunknown@northstar.example')
+  await page.getByRole('button', {name: 'Prepare batch for review'}).click()
+  const review = page.url()
+  assert.match(await page.locator('main').innerText(), /1 ready[\s\S]*1 held[\s\S]*Existing client not found/)
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await page.getByRole('link', {name: 'Preview draft'}).click()
+  assert.match(await page.locator('main').innerText(), /Seasonal retainer/)
+  await page.goto(review)
+  await page.getByRole('checkbox', {name: /I reviewed the sample drafts/}).check()
+  await page.getByRole('button', {name: 'Approve batch and schedule sends'}).click()
+  assert.match(await page.locator('main').innerText(), /1 queued/)
+  await app.fireCron(Date.now() + 15 * 60_000)
+  await page.reload()
+  assert.match(await page.locator('main').innerText(), /1 with invitations[\s\S]*Captured locally/)
+  await page.getByRole('link', {name: 'Open proposal and timeline'}).click()
+  assert.match(await page.locator('main').innerText(), /Invitation email history/)
+ } finally {
+  await browser?.close()
+  await app?.close()
+ }
+})
+
 test('SITE-001 built homepage opens run instructions, Markdown docs work without JavaScript, installed root remains the Lobby', { timeout: 120000 }, async () => {
   let site, app, browser
   const screenshots = process.env.PLATTER_SCREENSHOTS

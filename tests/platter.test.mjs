@@ -49,6 +49,10 @@ test('SEND-009 a single-signer public submission keeps its own identity and copi
  const signed=await h.send(path+'/data.json',undefined,cookie)
  assert.equal(signed.value.acceptance.name,visitor.name)
  assert.equal(signed.value.acceptance.depositCents,60000)
+ await h.cmd('approval.policy',{version:0,required:true,defaultRole:'admin'})
+ assert.equal((await h.send(publication.path)).status,410)
+ assert.equal((await h.send(publication.path,visitor)).status,410)
+ assert.deepEqual((await h.send(path+'/data.json',undefined,cookie)).value.acceptance,signed.value.acceptance)
 }))
 
 test('EDIT-017 mailbox languages preserve authority, verification limits, authored content and actual certificate language',async()=>{const h=await harness({assetsDirectory:'public'});try{

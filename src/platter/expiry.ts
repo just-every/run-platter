@@ -104,6 +104,8 @@ export async function runExpiry(env: Bindings, at: number) {
  WHERE p.status='sent' AND e.warning_days IS NOT NULL AND e.warning_sent_at IS NULL AND e.deadline_at>?
  AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)
  AND (p.recipient_plan='[]' OR EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE json_extract(r.value,'$.id')=s.slot_id AND json_extract(r.value,'$.role') IN ('signer','countersigner')))
+ AND (NOT EXISTS(SELECT 1 FROM p_public_signing_submissions pub WHERE pub.proposal_id=p.id)
+      OR EXISTS(SELECT 1 FROM p_invitation_messages m WHERE m.proposal_id=p.id AND m.revision=p.revision AND m.recipient=COALESCE(s.recipient,c.email)))
  AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures sig WHERE sig.proposal_id=p.id AND sig.revision=p.revision AND sig.slot_id=s.slot_id)`).bind(now).all<any>()).results
  const handled=new Set<string>()
  for (const e of due) {

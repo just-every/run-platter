@@ -2,6 +2,7 @@ import { approvalRequestInput } from './approval-request.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
 import {managerApprovalPreview} from './approval-preview-fixture.mjs'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { pdfPages } from './pdf-document.mjs'
 import { documentFixture } from './document-fixture.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
 import { pricingFixture, pricingExpected } from './pricing-fixture.mjs'
@@ -38,37 +39,75 @@ const template=archiveTemplate()
 before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
-test('SEND-009 public CLI retains public submission history without restoring publication authority',{timeout:240000},async()=>{
+test('SEND-009 public CLI retains public submission and signed agreement history without restoring publication authority',{timeout:240000},async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'platter-public-signing-')),source=join(temporary,'source'),target=join(temporary,'target')
  let h
  try{
   await checkout(source)
   await checkout(target)
-  h=await harness({root:source})
+  h=await harness({root:source,assetsDirectory:'public'})
   const client=await h.cmd('client.save',{name:'Review client',email:'review@public-form.example'})
   const draft=await h.cmd('proposal.prepare',{clientId:client.id,title:'Portable public offer',scope:'Studio services',
-   optionOne:'Studio',priceOne:'2000',optionTwo:'Extended',priceTwo:'2400',depositPercent:'25'})
+   optionOne:'Studio',priceOne:'2000',optionTwo:'Extended',priceTwo:'2400',depositPercent:'25',
+   document:{version:1,blocks:[{id:'reference',type:'field',title:'Project reference',recipientRole:'client',fieldKind:'text',required:true}]}})
   const template=await h.cmd('template.save',{id:draft.id,version:1,name:'Portable template'})
   const review=await h.cmd('template.start',{id:template.id,version:template.version,clientId:client.id})
   await h.cmd('proposal.approve',{id:review.id,version:review.version,revision:1})
   const {path}=await h.cmd('template.public.publish',{id:template.id,version:template.version,reviewId:review.id,cap:2,
    expiresOn:new Date(Date.now()+3*86400000).toISOString().slice(0,10),consent:true})
-  assert.equal((await h.send(path,{name:'Archive Visitor',email:'archive@public-form.example',company:'Archive Company'})).status,303)
-  const pending=(await h.state()).proposals.find(p=>p.publicSigningCompany==='Archive Company')
-  assert.ok(pending)
+  const visitor={name:'Archive Visitor',email:'archive@public-form.example',company:'Archive Company'}
+  assert.equal((await h.send(path,visitor)).status,303)
+  const {proposals,outbox}=await h.state()
+  const {id}=proposals.find(p=>p.publicSigningCompany===visitor.company)
+  const invitation=outbox.find(m=>m.proposal_id===id&&m.recipient===visitor.email)
+  const clientPath=new URL(invitation.body.split('\n').at(-1)).pathname
+  assert.equal((await h.send(clientPath+'/action?name=code.request',{})).status,200)
+  const code=(await h.state()).outbox.find(m=>m.proposal_id===id&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+  const verified=await h.send(clientPath+'/action?name=code.verify',{code})
+  assert.equal(verified.status,200)
+  const pdf=async(path,cookie)=>{
+   const response=await h.mf.dispatchFetch(h.origin+path,{headers:{cookie}})
+   assert.equal(response.status,200)
+   return new Uint8Array(await response.arrayBuffer())
+  }
+  const unsigned=await pdf(clientPath+'/download.pdf?optionId=one',verified.cookie)
+  assert.match((await pdfPages(unsigned)).join(' '),/Company: Archive Company/)
+  assert.equal((await h.send(clientPath+'/action?name=accept',{name:visitor.name,optionId:'one',consent:true,'field:reference':'Archive reference'},verified.cookie)).status,200)
+  const agreement=await pdf(clientPath+'/agreement.pdf',verified.cookie)
+  assert.match((await pdfPages(agreement.slice())).join(' '),/Company: Archive Company/)
+  const certificate=await h.send(clientPath+'/certificate.json',undefined,verified.cookie)
+  assert.equal(certificate.status,200)
+  assert.equal(certificate.value.signers[0].email,visitor.email)
+  const invoice=await h.cmd('invoice.export',{id})
+  const invoicePath='/api/platter/invoices/'+invoice.id+'.csv'
+  const csv=(await h.send(invoicePath,undefined,h.owner)).text
+  const submission=await h.db.prepare('SELECT * FROM p_public_signing_submissions WHERE proposal_id=?').bind(id).first()
+  assert.deepEqual(submission,{proposal_id:id,review_id:review.id,name:visitor.name,company:visitor.company})
   const ownerEmail=h.auth.OWNER_EMAIL
   await h.close();h=undefined
   const archive=join(temporary,'public-signing.rer')
   await command(source,['export','--output',archive,'--no-queue'])
-  assert.equal((await readFile(archive,'utf8')).includes(path.split('/').at(-1)),false,'publication credentials stay local')
+  const archiveText=await readFile(archive,'utf8')
+  for(const link of [path,clientPath])assert.equal(archiveText.includes(link.split('/').at(-1)),false,'link credentials stay local')
   await command(target,['import','--input',archive,'--yes','--no-queue'])
-  h=await harness({root:target,unclaimed:true,auth:{OWNER_EMAIL:ownerEmail}})
+  h=await harness({root:target,assetsDirectory:'public',unclaimed:true,auth:{OWNER_EMAIL:ownerEmail}})
   const cookie=await h.signIn(ownerEmail),state=await h.state(cookie)
   assert.equal((await h.send(path)).status,410)
   assert.equal(state.templates.find(t=>t.id===template.id).publicSigning,undefined)
-  const restored=state.proposals.find(p=>p.id===pending.id)
-  assert.deepEqual([restored.clientName,restored.publicSigningCompany,restored.shareToken],['Archive Visitor','Archive Company',undefined])
+  assert.equal((await h.send(clientPath+'/agreement.pdf',undefined,verified.cookie)).status,404)
+  const restored=state.proposals.find(p=>p.id===id)
+  assert.deepEqual([restored.clientName,restored.publicSigningCompany,Boolean(restored.shareToken)],[visitor.name,visitor.company,false])
   assert.equal(restored.approval.complete,true)
+  assert.equal(restored.acceptance.fieldValues.reference,'Archive reference')
+  assert.equal(restored.acceptance.depositCents,50000)
+  assert.deepEqual(await h.db.prepare('SELECT * FROM p_public_signing_submissions WHERE proposal_id=?').bind(id).first(),submission)
+  assert.deepEqual(await pdf('/api/platter/agreement.pdf?id='+id,cookie),agreement)
+  const restoredCertificate=await h.send('/api/platter/certificate.json?id='+id,undefined,cookie)
+  assert.equal(restoredCertificate.status,200)
+  assert.equal(restoredCertificate.text,certificate.text)
+  const restoredCsv=await h.send(invoicePath,undefined,cookie)
+  assert.equal(restoredCsv.status,200)
+  assert.equal(restoredCsv.text,csv)
  }finally{
   await h?.close()
   await rm(temporary,{recursive:true,force:true})

@@ -20,6 +20,7 @@ export async function publicSigningBrowser() {
   await page.getByRole('checkbox').check()
   await page.getByRole('button',{name:'Finish setup'}).click()
   const ownerEmail=(await state()).actor.email
+  await cmd('workspace.defaults',{version:0,expiryDays:7,warningDays:7})
   const sample=await cmd('client.save',{name:'Sample review client',email:'sample@public-form.example'})
   const offer={
    clientId:sample.id,title:'Studio services agreement',scope:'Studio work at the published prices.',terms:'Delivery in two weeks.',
@@ -92,6 +93,10 @@ export async function publicSigningBrowser() {
     'An unverified public submission cannot send the assigned invitation')
    assert.equal((await post(context,invitation.path+'/action?name=accept',{name:details.name,optionId:'studio',consent:true})).status(),401)
    if(i===0){
+    await app.fireCron(new Date().toISOString())
+    assert.ok(await outbox(details.email,'Expiry warning: '+offer.title,invitation.id))
+    assert.equal(Boolean(await outbox(ownerEmail,'Expiry warning: '+offer.title,invitation.id)),false,
+     'Expiry warnings cannot release a countersigner invitation ahead of the public signature')
     const {version}=(await state()).proposals.find(p=>p.id===invitation.id)
     await cmd('recipient.share',{id:invitation.id,version,recipientName:'Shared Viewer',recipientEmail:manualViewer,shareConsent:true})
    }
@@ -132,6 +137,7 @@ export async function publicSigningBrowser() {
   }
   assert.notEqual(agreements[0].invitation.id,agreements[1].invitation.id)
   assert.notEqual(agreements[0].invitation.path,agreements[1].invitation.path)
+  assert.equal((await agreements[1].context.request.get(at(agreements[0].invitation.path+'/data.json'))).status(),401)
 
   // An edited template fences the same URL, and only new approval can reopen it.
   const revised=await cmd('proposal.revise',{...offer,id:source.id,version:configured.version,terms:'Delivery in four weeks.'})

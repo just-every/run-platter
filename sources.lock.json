@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "17b0e0603a0ec514eed66051df7c5b0020587061cfcc408232a2b50839884eb2",
+      "sha256": "661566053f006556a844b3549d126cc20a80ceec5d2bcc9ef0a333241c01724c",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "e88991d7cb1a1e6f46b271fe1fd6239d8b2ef5e88c18df54a53483d6829efaad",
+      "sha256": "1ad2e117b054c935b074a1db7681ee128be602d2ff75456bdce5c20e02a3ab32",
       "executable": false
     },
     "deploy-demo.json": {
@@ -2810,7 +2810,7 @@
       "executable": false
     },
     "src/platter/expiry.ts": {
-      "sha256": "a72764cf9ca6b4d664fd57992d60ceeea56c20e3152bd2bafa1888b3adced5e5",
+      "sha256": "2ac81d705d176cb2b85b380d388baa5a4843228dffaf375520974cd69c9824df",
       "executable": false
     },
     "src/platter/folders.ts": {
@@ -3182,7 +3182,7 @@
       "executable": false
     },
     "src/platter/signing.ts": {
-      "sha256": "fa39d4fa0de5b3d922e5fedcd59206c261e5f2e82569681e4b1ad3228397ae31",
+      "sha256": "d175a3ff178dcc5dbb5a3f7463902dd0b76eb7d1c0c2b1a2826171c3af50ac68",
       "executable": false
     },
     "src/platter/sms-completion.ts": {
@@ -3642,7 +3642,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e2760d6089ff3f5fa6688d1e98a23cc5789498ddc1d482f42b6130816fd3ff07",
+      "sha256": "7cba73c6ca8441bd46111ffa33afc91ba51554e0c7e24377563e98d720566557",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3882,7 +3882,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "b320045934aca2e8f9b47d758d8e38ce3370225f6107bf65ae1240621117b89e",
+      "sha256": "73adeb8646f2db21c4cd4131dcdb5a4288b6f65af03719201cf5e589dea9d94b",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3898,7 +3898,7 @@
       "executable": false
     },
     "tests/public-signing-browser.mjs": {
-      "sha256": "b93d3856a5289ecdb67ace2047a9b8b4ecc5ede061be0512dcb1686dbef15fd3",
+      "sha256": "058254f4f2bdd2545136dad88cc75fbbf97ac6d20038afe4bb5d0534bdfec54a",
       "executable": false
     },
     "tests/recipients-browser.mjs": {

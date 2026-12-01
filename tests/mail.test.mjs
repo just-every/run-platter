@@ -1980,6 +1980,99 @@ test('SIGN-005 completion mail attaches the retained PDFs to both parties once, 
  }
 })
 
+test('AGENT-005 owner reviews and sends a failed deposit recovery draft, settlement blocks stale approval and replay retains one invoice', {timeout:120000}, async()=>{
+ const {depositEdge,preparedNoticeDeposit}=await import('./collection-journey.mjs')
+ const edge=depositEdge()
+ const h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-10501'},outboundService:edge.outboundService})
+ try{
+  await finishSetup(h)
+  await h.cmd('provider.connect',{provider:'stripe',version:0,token:'synthetic-platter-10502',publishableKey:'synthetic-platter-10503',consent:true})
+  const p=await preparedNoticeDeposit(h),refresh=()=>h.send(p.path+'/payment-status.json',{},p.cookie)
+  const invoice=await h.cmd('invoice.export',{id:p.id})
+  const ownerPath='/app/proposal?id='+p.id
+  const recovery=async()=>(await h.state()).proposals.find(row=>row.id===p.id).collection.recovery
+  const deliveries=()=>edge.mail.filter(mail=>mail.subject==='Complete deposit payment for '+invoice.number)
+  const before=edge.mail.length
+  assert.doesNotMatch((await h.send(ownerPath,undefined,h.owner)).text,/Review recovery email/)
+  const intent=edge.fail(p.saved)
+  assert.equal((await refresh()).status,200)
+  assert.equal((await refresh()).status,200)
+  await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'*/15 * * * *'})
+
+  const page=await h.send(ownerPath,undefined,h.owner)
+  assert.equal(page.status,200)
+  assert.match(page.text,/Failed deposit recovery/)
+  assert.match(page.text,/The payment method has insufficient funds\./)
+  assert.match(page.text,/Outstanding deposit<\/dt><dd>\$600\.00/)
+  assert.ok(page.text.includes('/api/platter/invoices/'+invoice.id+'.csv">'+invoice.number))
+  assert.match(page.text,/Review recovery email/)
+  const {draft}=await recovery()
+  assert.equal(draft.recipient,'avery@northstar.example')
+  assert.ok(page.text.includes(draft.subject))
+  assert.doesNotMatch(page.text,/private diagnostic|synthetic-platter-client/)
+  const form=page.text.match(/<form method="post" action="([^"]*name=payment\.recovery-send[^"]*)">/)
+  assert.ok(form)
+  const submit=consent=>h.mf.dispatchFetch(new URL(form[1].replaceAll('&amp;','&'),h.origin),{
+   method:'POST',headers:{host:new URL(h.origin).host,origin:h.origin,cookie:h.owner},redirect:'manual',
+   body:new URLSearchParams({id:p.id,review:draft.review,...(consent?{consent:'yes'}:{})}),
+  })
+  assert.equal((await submit(false)).status,400)
+  const input={id:p.id,review:draft.review,consent:true}
+  await h.cmd('payment.recovery-send',{...input,review:'different-review'},h.owner,409)
+  await h.cmd('payment.recovery-send',input,p.cookie,401)
+  assert.equal(edge.mail.length,before,'Provider decline, draft review and refused approvals send no mail')
+
+  const approved=await submit(true)
+  assert.equal(approved.status,200)
+  assert.match(await approved.text(),/Accepted by the mail provider/)
+  assert.equal(deliveries().length,1)
+  assert.deepEqual(deliveries()[0].to,[draft.recipient])
+  assert.equal(deliveries()[0].text,draft.body)
+  const link=new URL(deliveries()[0].text.split('\n').at(-1))
+  assert.equal(link.origin,h.origin)
+  assert.equal(link.pathname,p.path)
+  assert.equal(link.hash,'#deposit-payment')
+  const unverified=await h.send(link.pathname)
+  assert.match(unverified.text,/Verify your email to review the deposit/)
+  assert.doesNotMatch(unverified.text,/Continue to secure payment|Failed deposit recovery/)
+  assert.equal((await h.send(link.pathname+'/payment.json',{method:'card',consent:true})).status,401)
+  // Model the recovery email being opened after the verification-code cooldown.
+  await h.db.prepare('UPDATE p_shares SET code_sent_at=0 WHERE proposal_id=?').bind(p.id).run()
+  assert.equal((await h.send(link.pathname+'/action?name=code.request',{})).status,200)
+  const code=edge.mail.at(-1).text.match(/\b\d{6}\b/)[0]
+  const verified=await h.send(link.pathname+'/action?name=code.verify',{code})
+  assert.equal(verified.status,200)
+  assert.ok(verified.cookie)
+  p.cookie=verified.cookie
+  assert.match(verified.text,/id="deposit-payment"/)
+  assert.match(verified.text,/Continue to secure payment/)
+  assert.doesNotMatch(verified.text,/Failed deposit recovery|Approve and send recovery email/)
+  await h.cmd('payment.recovery-send',input,h.owner,409)
+
+  edge.fail(p.saved,'expired_card','synthetic-platter-recovery-later-attempt')
+  assert.equal((await refresh()).status,200)
+  const stale=await recovery()
+  assert.equal(stale.reason,'The card has expired.')
+  assert.ok(stale.draft)
+  Object.assign(intent,{status:'succeeded',latest_charge:{
+   id:'synthetic-platter-settled',payment_intent:intent.id,paid:true,status:'succeeded',amount:intent.amount,currency:intent.currency,
+  }})
+  const staleInput={...input,review:stale.draft.review}
+  await h.cmd('payment.recovery-send',staleInput,h.owner,409)
+  assert.equal((await refresh()).value.status,'succeeded')
+  await h.cmd('payment.recovery-send',staleInput,h.owner,409)
+  assert.equal((await recovery()).outstanding,0)
+  assert.doesNotMatch((await h.send(ownerPath,undefined,h.owner)).text,/Approve and send recovery email/)
+  assert.match((await h.send(link.pathname,undefined,p.cookie)).text,/Deposit paid/)
+  await refresh()
+  await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'*/15 * * * *'})
+  assert.equal(deliveries().length,1)
+  assert.deepEqual(await h.cmd('invoice.export',{id:p.id}),invoice)
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_invoices').first()).n,1)
+  assert.equal(edge.calls.filter(call=>call.path==='/v1/payment_intents'&&call.method==='POST').length,1)
+ }finally{await h.close()}
+})
+
 test('PAY-005 confirmed deposit attempts notify both parties once and hold revoked, obsolete, uncertain or interrupted mail without replay', {timeout:180000}, async()=>{
  const {depositEdge,preparedNoticeDeposit}=await import('./collection-journey.mjs')
  const edge=depositEdge(),h=await harness({origin:'https://platter.example',assetsDirectory:'public',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-10001'},outboundService:edge.outboundService})

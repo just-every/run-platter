@@ -1,5 +1,6 @@
 import { clientLocale, clientText } from './locales'
 import { recordPaymentFailure, failureHistory } from './payment-failure-notices'
+import { depositRecoveryView, observeDepositFailure } from './deposit-recovery'
 import { currentTime } from './expiry-time'
 import { queueReadyCompletionMail } from './completion-mail'
 import { dispatchMail } from './mail'
@@ -7,13 +8,20 @@ import { collectionQuote } from './collection-fees'
 import type { Bindings } from '../auth.server'
 import { providerCredential, providerFetch, type ProviderCredential } from './connections'
 import { collectionPolicy } from './collection-policy'
-import { need, fail } from './model'
+import { need, fail, type Actor } from './model'
 
-export async function collectionView(db:D1Database,id:string,accepted?:any,showFailures=false){
+export async function collectionView(db:D1Database,id:string,accepted?:any,showFailures=false,owner?:{env:Bindings;actor:Actor}){
  const frozen=accepted?JSON.parse(accepted.snapshot).collectionPolicy:null
  const policy=accepted?(frozen??{enabled:false,completion:'off',methods:[]}):await collectionPolicy(db,id)
  const intent=await db.prepare('SELECT method,status,cents,deposit_cents,fee_cents,billing_state,currency,authorization,authorized_at,provider_mandate FROM p_collection_intents WHERE proposal_id=? AND revision=?').bind(id,accepted?.revision??0).first<any>()
- return {...policy,payment:intent,failures:showFailures?await failureHistory(db,id):[],agreementState:!accepted?'unsigned':!policy.enabled||policy.completion==='due'||accepted.deposit_cents===0||intent?.status==='succeeded'&&Boolean(intent.authorized_at)?'complete':'waiting_for_payment',complete:!policy.enabled||policy.completion==='due'||accepted?.deposit_cents===0||intent?.status==='succeeded'&&Boolean(intent.authorized_at)}
+ return {...policy,payment:intent,failures:showFailures?await failureHistory(db,id):[],...(owner&&intent?{recovery:await depositRecoveryView(owner.env,owner.actor,id)}:{}),agreementState:!accepted?'unsigned':!policy.enabled||policy.completion==='due'||accepted.deposit_cents===0||intent?.status==='succeeded'&&Boolean(intent.authorized_at)?'complete':'waiting_for_payment',complete:!policy.enabled||policy.completion==='due'||accepted?.deposit_cents===0||intent?.status==='succeeded'&&Boolean(intent.authorized_at)}
+}
+
+export async function readCollectionIntent(env:Bindings,credential:ProviderCredential,saved:any){
+ need(saved.provider_intent,'Payment preparation is held for reconciliation. Contact the firm.',409)
+ const intent=await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'?expand[]=latest_charge')
+ need(intent.id===saved.provider_intent&&intent.amount===saved.cents&&intent.currency===saved.currency.toLowerCase()&&intent.metadata?.platter_proposal_id===saved.proposal_id&&intent.metadata?.platter_revision===String(saved.revision),'Stripe deposit binding changed. Contact the firm.',409)
+ return intent
 }
 
 async function stripe(env:Bindings,credential:ProviderCredential,path:string,body?:URLSearchParams,idempotency?:string){
@@ -65,9 +73,7 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
   await db.prepare('UPDATE p_collection_intents SET provider_intent=?,status=?,updated_at=? WHERE id=?').bind(intent.id,intent.status,Date.now(),id).run()
   saved=await db.prepare('SELECT * FROM p_collection_intents WHERE id=?').bind(id).first<any>()
  }
- need(saved.provider_intent,'Payment preparation is held for reconciliation. Contact the firm.',409)
- const intent=await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'?expand[]=latest_charge')
- need(intent.id===saved.provider_intent&&intent.amount===saved.cents&&intent.currency===saved.currency.toLowerCase()&&intent.metadata?.platter_proposal_id===accepted.proposal_id&&intent.metadata?.platter_revision===String(accepted.revision),'Stripe deposit binding changed. Contact the firm.',409)
+ const intent=await readCollectionIntent(env,credential,saved)
  await boundClient(env,c)
  need(await db.prepare("SELECT 1 FROM p_connections WHERE id='workspace:stripe' AND version=? AND account_id=? AND status='connected' AND broken_at IS NULL").bind(connection.version,saved.account_id).first(),'The Stripe connection changed. Refresh with the firm.',409)
  const mandate=intent.latest_charge?.payment_method_details?.us_bank_account?.mandate
@@ -79,7 +85,11 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
  }
  await db.prepare('UPDATE p_collection_intents SET status=?,provider_mandate=COALESCE(?,provider_mandate),updated_at=? WHERE id=? AND (status!=\'succeeded\' OR ?=\'succeeded\')').bind(intent.status,typeof mandate==='string'?mandate:null,Date.now(),saved.id,intent.status).run()
  const status=(await db.prepare('SELECT status FROM p_collection_intents WHERE id=?').bind(saved.id).first<{status:string}>())!.status
- if(status!=='succeeded'){await recordPaymentFailure(env,saved,intent);await dispatchMail(env,accepted.proposal_id)}
+ if(status!=='succeeded'){
+  await observeDepositFailure(env,saved,intent,connection.version)
+  await recordPaymentFailure(env,saved,intent)
+  await dispatchMail(env,accepted.proposal_id)
+ }
  if(status==='succeeded'){await queueReadyCompletionMail(env,accepted.proposal_id);await dispatchMail(env,accepted.proposal_id)}
  return {quote:{depositCents:saved.deposit_cents,feeCents:saved.fee_cents,cents:saved.cents},status,complete:policy.completion==='due'||status==='succeeded'&&Boolean(saved.authorized_at),...(refresh||status==='succeeded'?{}:{clientSecret:intent.client_secret,publishableKey:secret.publishableKey,methods:policy.methods,method:saved.method}),authorization:saved.authorization}
 }

@@ -1,5 +1,6 @@
 import { providerSyncCommand } from './crm/provider-sync'
 import { failureNoticeCommand } from './payment-failure-notices'
+import { sendDepositRecovery } from './deposit-recovery'
 import { xeroCommand } from './accounting/xero-jobs'
 import { configureHubspotCard } from './crm/hubspot-card'
 import { hubspotSyncCommand } from './crm/hubspot-sync'
@@ -144,6 +145,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='payment.surcharge')return surchargeCommand(db,a,p)
  if(name==='payment.failure-notices')return failureNoticeCommand(env,a,p)
  if(name==='payment.collection')return collectionPolicyCommand(env,a,name,p)
+ if(name==='payment.recovery-send')return sendDepositRecovery(env,a,p)
  if(name.startsWith('payment.'))return paymentCommand(env,a,name,p)
  if(name.startsWith('archive.'))return archiveCommand(env,a,name,p)
  if(name.startsWith('provider.'))return connectionCommand(env,a,name,p)

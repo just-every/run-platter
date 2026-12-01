@@ -2205,8 +2205,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. A duplicate invoice, failed ACH and unmatched check produce three exceptions with causes.
 2. Under the held policy, after the owner approves the money and external fixes, reconciliation shows no mismatch and no second invoice exists.
 
-**Evidence.** `src/platter/invoices.ts`, `tests/platter.test.mjs`
-**Gap.** Legacy preparation exists only in part. Complete sourced proposal work and seed-wide risk classification/company-policy execution are not proved; the old implementation boundary is recorded in CHANGELOG.
+**Evidence.** `tests/mail.test.mjs` — “AGENT-005 owner reviews and sends a failed deposit recovery draft, settlement blocks stale approval and replay retains one invoice” exercises the owner proposal page, approval form, verified client payment page and local Stripe and mail fixtures.
+**Gap.** A provider-confirmed deposit decline shows the recorded reason, outstanding amount and retained Platter invoice. The owner reviews the exact email and explicitly approves sending a link to the existing deposit behind client verification. The send path rechecks the provider and settlement evidence. Replaying approval, payment refresh and the scheduler retains one invoice. The broader exception triage, accounting reconciliation, money corrections and Base company-policy execution remain unproved.
 
 #### AGENT-006 — Out-of-scope delivery turned into a change order
 

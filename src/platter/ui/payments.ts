@@ -1,8 +1,31 @@
 import { escape, area, date, field, form, hidden, money, panel, proposalPath } from './shared'
+
+const recoveryStatus:Record<string,string>={
+ local:'Captured locally',pending:'Approved and awaiting delivery',sending:'Delivery in progress',
+ accepted:'Accepted by the mail provider',uncertain:'Held for review',recorded:'Approval recorded',
+}
+
+function recoveryPanel(s:any,p:any,back:string){
+ const recovery=p.collection?.recovery
+ if(s.actor.role!=='owner'||!recovery)return ''
+ const {draft}=recovery
+ const invoice=recovery.invoiceId?'<a href="/api/platter/invoices/'+encodeURIComponent(recovery.invoiceId)+'.csv">'+escape(recovery.invoiceNumber)+'</a>':'No retained deposit invoice'
+ return panel('Failed deposit recovery',
+  '<dl><dt>Recorded decline</dt><dd>'+escape(recovery.reason)+' · '+date(recovery.attemptedAt)+'</dd>'+
+  '<dt>Outstanding deposit</dt><dd>'+money(recovery.outstanding,recovery.currency)+'</dd>'+
+  '<dt>Existing invoice</dt><dd>'+invoice+'</dd></dl>'+
+  (recovery.status?'<p role="status">'+escape(recoveryStatus[recovery.status]??'Held for review')+'</p>':'')+
+  (draft?'<details><summary>Review recovery email</summary>'+
+   '<p>To '+escape(draft.recipient)+'</p><p>Subject · '+escape(draft.subject)+'</p><p class="preserve">'+escape(draft.body)+'</p>'+
+   form('payment.recovery-send',back,hidden('id',p.id)+hidden('review',draft.review)+
+    '<label class="choice"><input type="checkbox" name="consent" value="yes" required><span>I approve sending this recovery email to the verified client.</span></label><button>Approve and send recovery email</button>')+'</details>':
+   !recovery.status&&recovery.outstanding>0?'<p>'+(recovery.invoiceId?'A recovery email is unavailable for the current payment status.':'Export the deposit invoice to review a recovery email.')+'</p>':''))
+}
+
 export function paymentsPanel(s:any,p:any){
  if(!['owner','admin','billing'].includes(s.actor.role)||!p.acceptance)return ''
  const back=proposalPath(p.id),confirm='<label><input type="checkbox" name="consent" value="yes" required>I confirm this financial action.</label>'
- return panel('Payments and refunds','<p>Record money already received, or verify an existing Stripe deposit before an explicit refund. Linking requires Stripe metadata platter_proposal_id and platter_revision matching the accepted deposit. Refunds with an uncertain result remain held for provider reconciliation; do not create a new request for the same refund. Online deposits appear here after Stripe confirms payment.</p>'+form('payment.record',back,hidden('id',p.id)+hidden('revision',p.acceptance.revision)+hidden('currency',p.acceptance.currency)+hidden('requestId',crypto.randomUUID())+'<label>Payment method<select name="method"><option value="check">Check</option><option value="wire">Wire</option><option value="ach_credit">ACH credit</option></select></label>'+field('Amount received','amount','','required inputmode="decimal"')+field('Payment reference','reference','','required maxlength="200"')+field('Payment received on','receivedOn',new Date().toISOString().slice(0,10),'type="date" required')+confirm+'<button>Record received payment</button>')+form('payment.bind',back,hidden('id',p.id)+field('Stripe deposit charge id','chargeId','','required maxlength="200"')+confirm+'<button>Verify and link Stripe deposit</button>')+s.paymentRecords.filter((r:any)=>r.proposal_id===p.id).map((r:any)=>'<article><h3>'+escape(r.method)+' · '+money(r.cents,r.currency)+'</h3><p>Reference: '+escape(r.reference)+'</p><p>Received: '+escape(r.received_on??'Provider confirmed')+(r.method==='stripe'?'':' · Unallocated: '+money(r.unallocatedCents,r.currency))+'</p><ul>'+r.refunds.map((f:any)=>'<li>'+money(f.cents,r.currency)+' · '+escape(f.status)+'</li>').join('')+'</ul>'+(r.method==='stripe'?form('payment.refund',back,hidden('id',p.id)+hidden('paymentId',r.id)+hidden('requestId',crypto.randomUUID())+field('Refund amount','amount','','required inputmode="decimal"')+field('Refund reason','reason','','required maxlength="1000"')+confirm+'<button>Refund Stripe deposit</button>'):'')+'</article>').join('')+allocationControls(s,p,back,confirm))
+ return recoveryPanel(s,p,back)+panel('Payments and refunds','<p>Record money already received, or verify an existing Stripe deposit before an explicit refund. Linking requires Stripe metadata platter_proposal_id and platter_revision matching the accepted deposit. Refunds with an uncertain result remain held for provider reconciliation; do not create a new request for the same refund. Online deposits appear here after Stripe confirms payment.</p>'+form('payment.record',back,hidden('id',p.id)+hidden('revision',p.acceptance.revision)+hidden('currency',p.acceptance.currency)+hidden('requestId',crypto.randomUUID())+'<label>Payment method<select name="method"><option value="check">Check</option><option value="wire">Wire</option><option value="ach_credit">ACH credit</option></select></label>'+field('Amount received','amount','','required inputmode="decimal"')+field('Payment reference','reference','','required maxlength="200"')+field('Payment received on','receivedOn',new Date().toISOString().slice(0,10),'type="date" required')+confirm+'<button>Record received payment</button>')+form('payment.bind',back,hidden('id',p.id)+field('Stripe deposit charge id','chargeId','','required maxlength="200"')+confirm+'<button>Verify and link Stripe deposit</button>')+s.paymentRecords.filter((r:any)=>r.proposal_id===p.id).map((r:any)=>'<article><h3>'+escape(r.method)+' · '+money(r.cents,r.currency)+'</h3><p>Reference: '+escape(r.reference)+'</p><p>Received: '+escape(r.received_on??'Provider confirmed')+(r.method==='stripe'?'':' · Unallocated: '+money(r.unallocatedCents,r.currency))+'</p><ul>'+r.refunds.map((f:any)=>'<li>'+money(f.cents,r.currency)+' · '+escape(f.status)+'</li>').join('')+'</ul>'+(r.method==='stripe'?form('payment.refund',back,hidden('id',p.id)+hidden('paymentId',r.id)+hidden('requestId',crypto.randomUUID())+field('Refund amount','amount','','required inputmode="decimal"')+field('Refund reason','reason','','required maxlength="1000"')+confirm+'<button>Refund Stripe deposit</button>'):'')+'</article>').join('')+allocationControls(s,p,back,confirm))
 }
 
 function allocationControls(s:any,p:any,back:string,confirm:string){

@@ -41,7 +41,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    }else fallback=Boolean(mailbox)
    if(!result){
     route='installation';address=env.MAIL_FROM??''
-    await sendingActor(env,row)
+    await sendingActor(env,row,true)
     if(!sender){await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending' WHERE id=?").bind(row.id),failureDeliveryStatement(env,row.id,'pending')]);continue}
     result=await demoEffect(()=>sender.send({from:env.MAIL_FROM!,to:[row.recipient],deliveryId:row.id,subject:row.subject,text:row.body,html:row.body.replace(/[&<>]/g,(c:string)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!)),headers:{},...(attachments?{attachments}:{}),...(replyTo?{replyTo}:{})}),()=>({provider:'demo',status:'accepted' as const,providerMessageId:null}))
    }
@@ -52,7 +52,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    const outcome=(error as any)?.status===403?'withheld':'uncertain'
    await env.DB.batch([env.DB.prepare('UPDATE p_mail SET status=?,provider=?,held_reason=? WHERE id=?').bind('uncertain',route==='installation'?env.MAIL_PROVIDER??null:route,outcome==='withheld'?'sender_not_authorized':null,row.id),failureDeliveryStatement(env,row.id,outcome)])
    await recordSender(env,row,route,address,outcome,fallback)
-   if(outcome==='withheld'&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=?').bind(row.id,row.id).first())throw error
+   if(outcome==='withheld'&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=? UNION ALL SELECT 1 FROM p_deposit_recovery WHERE mail_id=?').bind(row.id,row.id,row.id).first())throw error
   }
  }
 }
@@ -62,6 +62,6 @@ export async function runCompletionMail(env:Bindings){
  await holdInterruptedFailureNotices(env)
  const waiting=(await env.DB.prepare('SELECT g.proposal_id FROM p_completion_authority g WHERE NOT EXISTS(SELECT 1 FROM p_completion_mail m WHERE m.proposal_id=g.proposal_id) LIMIT 10').all<{proposal_id:string}>()).results
  for(const row of waiting)await queueReadyCompletionMail(env,row.proposal_id)
- const rows=(await env.DB.prepare("SELECT DISTINCT m.proposal_id FROM p_mail m WHERE m.status='pending' AND (EXISTS(SELECT 1 FROM p_completion_mail c JOIN p_completion_authority g ON g.proposal_id=c.proposal_id WHERE c.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_payment_failure_deliveries d WHERE d.mail_id=m.id)) LIMIT 10").all<{proposal_id:string}>()).results
+ const rows=(await env.DB.prepare("SELECT DISTINCT m.proposal_id FROM p_mail m WHERE m.status='pending' AND (EXISTS(SELECT 1 FROM p_completion_mail c JOIN p_completion_authority g ON g.proposal_id=c.proposal_id WHERE c.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_payment_failure_deliveries d WHERE d.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_deposit_recovery r WHERE r.mail_id=m.id)) LIMIT 10").all<{proposal_id:string}>()).results
  for(const row of rows)try{await dispatchMail(env,row.proposal_id)}catch{ /* Revoked authority remains held, without provider contact. */ }
 }

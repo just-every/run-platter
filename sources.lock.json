@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6e5f7d17af0ec923af204597e1f4d2db8160d3470835cf15ba02b71ff27e79d5",
+      "sha256": "0440978e09d417993415789d2752c2cdda1e3066d676aedab3b2b316263a8254",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "09ef88c02e5db4e892ac4ac3a8efb2d5391a9ac73517e8fa521db4467d9d86b5",
+      "sha256": "420863ca86caa9d017a849e0732c3a7f225444e2f78ecc3b256e39a3063a59ff",
       "executable": false
     },
     "deploy-demo.json": {
@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "d40df5be3bc0fc69133328523f99faebc369869d1ff918a0ea4cff791523698c",
+      "sha256": "3c5c1b10a935df44d5b80d9eb4a3b8d33f8100ee05d02c2ae5b45f9c28467c2f",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -2638,11 +2638,11 @@
       "executable": false
     },
     "src/platter/collection.ts": {
-      "sha256": "ee280e60bbd32ad2641737b4756de05895b6d6a2b47cf0b908f9064ad25f0f77",
+      "sha256": "089885c56ade31159915fc427f627a574f0fc8bc79d6f15ad5653b7a74f30553",
       "executable": false
     },
     "src/platter/commands.ts": {
-      "sha256": "02307edf0318a3ca14c61d875f287c421f6f470dfbc4d91ec9c47071a23a6efa",
+      "sha256": "f507db2e8e81e3410bd2d105179650abb95a9551e4421002a85ade7a58232d1d",
       "executable": false
     },
     "src/platter/completion-mail.ts": {
@@ -2882,11 +2882,11 @@
       "executable": false
     },
     "src/platter/mail.ts": {
-      "sha256": "cfe1346db4219fc516efd9ae5e9fa8e183080e74a0d16746fdd5beedd65cf111",
+      "sha256": "5ac6091f4777cd06779286646eb5dab14ab5e394d19073e5f9653beca98be978",
       "executable": false
     },
     "src/platter/mailboxes.ts": {
-      "sha256": "216cd81895d4af5f090fe29952a32963a18a1edb707ef3f95f1a63fc3aa99e7a",
+      "sha256": "384ed43cf8a67750ec37126252875c4d136c071f45039374edc6af2ae9266241",
       "executable": false
     },
     "src/platter/mcp.ts": {
@@ -3058,7 +3058,7 @@
       "executable": false
     },
     "src/platter/payment-failure-notices.ts": {
-      "sha256": "57e5b961c2a6257337a2ead6caf2170cf64696121b0fa3cb69585bd79fecf6d1",
+      "sha256": "be1d30527feb2015277c3cd02801369d2a12b878dd35126dadff5ba1083dd164",
       "executable": false
     },
     "src/platter/payment-terms.ts": {
@@ -3194,7 +3194,7 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "d7c51b54e407ab8d43a22681446688a9ed55ec8584f9d5c8c32191f52a7f515c",
+      "sha256": "273a887ba712f379018320b053318119d0f88086ee6a81b6f3691e510905c649",
       "executable": false
     },
     "src/platter/suggestions.ts": {
@@ -3270,7 +3270,7 @@
       "executable": false
     },
     "src/platter/ui/client.ts": {
-      "sha256": "db92d7eb0aa317aa13f71ed60a5566a8bdb8b4e05781bb556f1ef15e120ac296",
+      "sha256": "d160051e3399c3641f07977a390b5ac7cef124f2c0ab1442b7bf67c571a9ae76",
       "executable": false
     },
     "src/platter/ui/clients.ts": {
@@ -3290,7 +3290,7 @@
       "executable": false
     },
     "src/platter/ui/collection.ts": {
-      "sha256": "59d153600c80bc15b17d128d346ebddd181581ced4bea2194706e4d221f5cfd2",
+      "sha256": "62acc148c2e308b08637dcea373ec809f28a4584b144a34e31b977000a536be2",
       "executable": false
     },
     "src/platter/ui/composer.ts": {
@@ -3390,7 +3390,7 @@
       "executable": false
     },
     "src/platter/ui/payments.ts": {
-      "sha256": "62d09f961ac125da9efbf58fc601f8081e77562898f03be6b1de6e0392539dc0",
+      "sha256": "5b913550a56abbac301da173b7dbc5e231ab714261b15eabd40393f1c6cd5f69",
       "executable": false
     },
     "src/platter/ui/pipeline.ts": {
@@ -3822,7 +3822,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "696a2e6d6d1d5c31043e56b2290f83fe3b8cd524f06b8563e71d87cfefd77484",
+      "sha256": "64dc71f7d0728cb2d0baa22759d3d3d35b8b2665f5a994619e39b052ddbff6dc",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

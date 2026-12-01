@@ -54,21 +54,28 @@ export async function failureNoticeCommand(env:Bindings,actor:Actor,input:Record
 }
 
 /** Accept only an independently identified failed charge from a bound provider read. */
-export async function recordPaymentFailure(env:Bindings,saved:any,intent:any){
- const charge=intent.latest_charge,at=await currentTime(env.DB)
+export function confirmedPaymentFailure(saved:any,intent:any,at:number){
+ const charge=intent.latest_charge
  if(intent.status!=='requires_payment_method'||!saved.authorized_at||!charge||typeof charge!=='object'||typeof charge.id!=='string'||! /^[A-Za-z0-9_-]{1,200}$/.test(charge.id)||charge.status!=='failed'||charge.paid!==false||charge.payment_intent!==saved.provider_intent||charge.amount!==saved.cents||charge.currency!==saved.currency.toLowerCase()||!Number.isSafeInteger(charge.created)||charge.created<Math.floor(saved.authorized_at/1000)||charge.created>Math.floor(at/1000))return
- const db=env.DB,g=await db.prepare(`SELECT * FROM (${eligible}) WHERE intent_id=?`).bind(saved.id).first<any>()
- if(!g||charge.created<Math.floor(g.authorized_at/1000))return
  const error=intent.last_payment_error,code=error?.charge===charge.id?error.decline_code??charge.failure_code:charge.failure_code
- const reason=Object.hasOwn(reasons,code)?code:'payment_failed',id=crypto.randomUUID()
+ return {attempt:charge.id,attemptedAt:charge.created*1000,reason:Object.hasOwn(reasons,code)?String(code):'payment_failed'}
+}
+
+export async function recordPaymentFailure(env:Bindings,saved:any,intent:any){
+ const at=await currentTime(env.DB),failure=confirmedPaymentFailure(saved,intent,at)
+ if(!failure)return
+ const {attempt,attemptedAt,reason}=failure
+ const db=env.DB,g=await db.prepare(`SELECT * FROM (${eligible}) WHERE intent_id=?`).bind(saved.id).first<any>()
+ if(!g||attemptedAt<Math.floor(g.authorized_at/1000)*1000)return
+ const id=crypto.randomUUID()
  await db.batch([
-  db.prepare(`INSERT INTO p_payment_failures SELECT ?,g.proposal_id,g.revision,g.intent_id,g.account_id,?,g.id,?,?,?, ?,? FROM (${eligible}) g WHERE g.id=? ON CONFLICT DO NOTHING`).bind(id,charge.id,saved.cents,saved.currency,reason,charge.created*1000,at,g.id),
-  ...['client','firm'].map(party=>db.prepare(`INSERT INTO p_payment_failure_deliveries SELECT lower(hex(randomblob(16))),f.id,?,?,? FROM p_payment_failures f JOIN (${eligible}) g ON g.id=f.authority_id WHERE f.account_id=? AND f.provider_attempt=? ON CONFLICT DO NOTHING`).bind(party,env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'?'local':'pending',at,saved.account_id,charge.id)),
+  db.prepare(`INSERT INTO p_payment_failures SELECT ?,g.proposal_id,g.revision,g.intent_id,g.account_id,?,g.id,?,?,?, ?,? FROM (${eligible}) g WHERE g.id=? ON CONFLICT DO NOTHING`).bind(id,attempt,saved.cents,saved.currency,reason,attemptedAt,at,g.id),
+  ...['client','firm'].map(party=>db.prepare(`INSERT INTO p_payment_failure_deliveries SELECT lower(hex(randomblob(16))),f.id,?,?,? FROM p_payment_failures f JOIN (${eligible}) g ON g.id=f.authority_id WHERE f.account_id=? AND f.provider_attempt=? ON CONFLICT DO NOTHING`).bind(party,env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'?'local':'pending',at,saved.account_id,attempt)),
   db.prepare(`INSERT INTO p_mail(id,proposal_id,recipient,subject,body,status,created_at,sender_id,provider,proposal_revision)
    SELECT d.mail_id,f.proposal_id,CASE d.party WHEN 'client' THEN g.recipient ELSE g.firm_email END,
    'Deposit payment failed',?,d.status,?,g.owner_id,?,f.revision
    FROM p_payment_failure_deliveries d JOIN p_payment_failures f ON f.id=d.failure_id JOIN (${eligible}) g ON g.id=f.authority_id
-   WHERE f.account_id=? AND f.provider_attempt=? AND d.status IN ('local','pending') ON CONFLICT DO NOTHING`).bind(`The one-time deposit payment of ${(saved.cents/100).toFixed(2)} ${saved.currency} failed. ${failureReason(reason)}\nNo automatic retry or future charge is authorized. Contact the firm to arrange payment.`,at,env.MAIL_PROVIDER??null,saved.account_id,charge.id),
+   WHERE f.account_id=? AND f.provider_attempt=? AND d.status IN ('local','pending') ON CONFLICT DO NOTHING`).bind(`The one-time deposit payment of ${(saved.cents/100).toFixed(2)} ${saved.currency} failed. ${failureReason(reason)}\nNo automatic retry or future charge is authorized. Contact the firm to arrange payment.`,at,env.MAIL_PROVIDER??null,saved.account_id,attempt),
  ])
 }
 

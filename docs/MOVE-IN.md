@@ -122,7 +122,8 @@ folder or the whole account and a creation-date range, then save the emailed CSV
 In Platter, open **Import → Move in exported documents**, select **Qwilr Pages CSV**
 as the export source and start a move-in. Upload the CSV (up to 2 MB and 1,000
 rows), preview the pages and skipped rows, then **Apply reviewed Qwilr pages**.
-Use **Continue document move-in** until it finishes.
+Use **Continue document move-in** until it finishes. For larger exports, choose
+smaller date ranges or folders in Qwilr.
 
 **Retained Qwilr pages** shows the read-only history with original statuses,
 dates and amounts. The journal holds the CSV with its other columns when it

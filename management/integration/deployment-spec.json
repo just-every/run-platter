@@ -726,6 +726,12 @@
       "name": "0120_pandadoc_folders.sql",
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
       "sql": "-- Exported folder trees retain private owner custody and participate in import undo.\nALTER TABLE p_proposal_folders ADD COLUMN parent_id TEXT REFERENCES p_proposal_folders(id);\nALTER TABLE p_proposal_folders ADD COLUMN owner_id TEXT;\nALTER TABLE p_proposal_folders ADD COLUMN movein_id TEXT REFERENCES p_document_moveins(id);\nCREATE TABLE p_pandadoc_folder_trees (\n id TEXT PRIMARY KEY REFERENCES p_document_moveins(id),\n value_json TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n-- Explicit new drafts keep their original and never inherit invitation authority.\nCREATE TABLE p_document_reissues (\n document_id TEXT PRIMARY KEY REFERENCES p_imported_documents(id),\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n fingerprint TEXT NOT NULL,\n created_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0121_milestone_invoices.sql",
+      "sha256": "98983d72cde44b78548f378825abcac497a2de0c2ec2c5793a3f4287f1885895",
+      "sql": "-- An operational grant binds the existing accepted revision to its current invitation.\nCREATE TABLE p_milestone_invoice_grants (\n proposal_id TEXT PRIMARY KEY REFERENCES p_proposals(id),\n revision INTEGER NOT NULL,\n grant_id TEXT NOT NULL UNIQUE,\n invitation TEXT NOT NULL,\n remittance TEXT NOT NULL,\n authorized_by TEXT NOT NULL REFERENCES oa_operators(id),\n authorized_at INTEGER NOT NULL\n);\nCREATE TABLE p_milestone_invoices (\n id TEXT PRIMARY KEY,\n proposal_id TEXT NOT NULL REFERENCES p_acceptances(proposal_id),\n revision INTEGER NOT NULL,\n row_index INTEGER NOT NULL,\n agreement_hash TEXT NOT NULL,\n row_hash TEXT NOT NULL,\n number TEXT NOT NULL UNIQUE,\n label TEXT NOT NULL,\n issuer TEXT NOT NULL,\n currency TEXT NOT NULL,\n total_cents INTEGER NOT NULL CHECK(total_cents>0),\n issued_on TEXT NOT NULL,\n due_on TEXT NOT NULL,\n remittance TEXT NOT NULL,\n UNIQUE(proposal_id,revision,row_index)\n);\n\n-- Delivery is local transport. Restoring the financial record never requeues it.\nCREATE TABLE p_milestone_invoice_mail (\n invoice_id TEXT PRIMARY KEY REFERENCES p_milestone_invoices(id),\n grant_id TEXT NOT NULL,\n started_at INTEGER\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

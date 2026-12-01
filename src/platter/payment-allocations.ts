@@ -27,7 +27,7 @@ export async function allocationState(env: Bindings, actor: Actor) {
  const db = env.DB, visibility = scope(actor, 'view')
  const agreements = (await db.prepare(`SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id WHERE (${visibility.sql}) AND p.status='accepted' AND p.revision=a.revision ORDER BY a.proposal_id`).bind(...visibility.values).all<any>()).results
  const allocations = (await db.prepare(`SELECT x.* FROM p_payment_allocations x JOIN p_proposals p ON p.id=x.proposal_id WHERE (${visibility.sql}) ORDER BY x.allocated_at,x.id`).bind(...visibility.values).all<any>()).results
- const invoices = (await db.prepare(`SELECT i.* FROM p_milestone_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE (${visibility.sql})`).bind(...visibility.values).all<any>()).results
+ const invoices = (await db.prepare(`SELECT i.*,m.status AS mail_status FROM p_milestone_invoices i JOIN p_proposals p ON p.id=i.proposal_id LEFT JOIN p_mail m ON m.id=i.id WHERE (${visibility.sql})`).bind(...visibility.values).all<any>()).results
  const grants = new Set((await db.prepare(`SELECT g.proposal_id FROM p_milestone_invoice_grants g JOIN p_proposals p ON p.id=g.proposal_id AND p.revision=g.revision WHERE (${visibility.sql})`).bind(...visibility.values).all<{proposal_id:string}>()).results.map(g=>g.proposal_id))
  const today = localDate(await currentTime(db), await installationZone(db))
  const completions = (await db.prepare('SELECT * FROM p_payment_milestone_events').all<any>()).results
@@ -38,11 +38,11 @@ export async function allocationState(env: Bindings, actor: Actor) {
   const agreementHash = await hash(a.snapshot), rows = []
   for (const [index, row] of schedule.rows.entries()) {
    if (!['milestone', 'recurring', 'retainer', 'balance'].includes(row.kind) || (!row.date && !row.event) || !Number.isSafeInteger(row.amountCents) || row.amountCents <= 0) continue
-   const rowHash = await hash(JSON.stringify(row)), allocatedCents = allocations.filter(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash).reduce((n, x) => n + x.cents, 0)
+   const rowHash = await hash(JSON.stringify(row)), allocatedCents = allocations.filter(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.currency === a.currency && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash).reduce((n, x) => n + x.cents, 0)
    const completion = completions.find(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash)
    const ready = Boolean(row.date || row.event === 'Acceptance' && row.kind === 'balance' || completion)
    const invoice = invoices.find(i => i.proposal_id === a.proposal_id && i.revision === a.revision && i.row_index === index && i.agreement_hash === agreementHash && i.row_hash === rowHash)
-   rows.push({ ...row, invoice: invoice ? { number: invoice.number, dueOn: invoice.due_on, status: invoiceBalanceStatus(row.amountCents - allocatedCents, invoice.due_on, today) } : null, index, rowHash, ready, completion, allocatedCents, remainingCents: row.amountCents - allocatedCents, status: !ready ? 'awaiting completion' : allocatedCents === row.amountCents ? 'paid' : allocatedCents ? 'partially paid' : 'unpaid' })
+   rows.push({ ...row, invoice: invoice ? { number: invoice.number, dueOn: invoice.due_on, mailStatus: invoice.mail_status, status: invoiceBalanceStatus(row.amountCents - allocatedCents, invoice.due_on, today) } : null, index, rowHash, ready, completion, allocatedCents, remainingCents: row.amountCents - allocatedCents, status: !ready ? 'awaiting completion' : allocatedCents === row.amountCents ? 'paid' : allocatedCents ? 'partially paid' : 'unpaid' })
   }
   if (rows.length) paymentSchedules.push({ proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, invoiceEnabled: grants.has(a.proposal_id), rows })
  }

@@ -4788,22 +4788,104 @@ test('AGENT-007 owner compares 200 distinct decided proposals at exact revisions
  console.log('PROBE AGENT-007 2: capture and replay -> complete templates, prices, proposals, catalog and approvals unchanged; admin and agent refused; no apply door')
 }))
 
-test('PAY-008 dated milestones issue once and show their balance only to the verified client',()=>run(async h=>{
- const {allocationAgreement,receiptInput,allocationInput}=await import('./payment-allocation-fixture.mjs')
- const worker=await h.mf.getWorker(),tick=at=>worker.scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
- await tick('2031-02-28T12:00:00Z')
- const agreement=await allocationAgreement(h,{paymentTerms:{netDays:30,milestones:[{label:'March delivery',date:'2031-03-01',percent:100}]}})
- const remittance='Make checks payable to Example Studio.'
- await h.cmd('payment.milestone-invoices',{id:agreement.id,enabled:'yes',remittance,consent:true})
- const invoices=async cookie=>(await h.send(agreement.path+'/invoices.json',undefined,cookie)).value.invoices
- assert.deepEqual(await invoices(agreement.cookie),[])
- await tick('2031-03-01T01:00:00Z')
- await tick('2031-03-01T01:00:00Z')
- assert.equal((await h.send(agreement.path+'/invoices.json')).status,401)
- const [invoice]=await invoices(agreement.cookie)
- assert.deepEqual([invoice.totalCents,invoice.balanceCents,invoice.issuedOn,invoice.dueOn,invoice.status,invoice.remittance],[70000,70000,'2031-03-01','2031-03-31','due',remittance])
- assert.equal((await invoices(agreement.cookie)).length,1)
- const receipt=await h.cmd('payment.record',receiptInput(agreement.id,'check','700'))
- await h.cmd('payment.allocate',await allocationInput(h,agreement.id,receipt.id,'700'))
- assert.equal((await invoices(agreement.cookie))[0].status,'paid')
-}))
+test('PAY-008 net-terms milestone invoices send a PDF once and age and clear through verified public doors',async()=>{
+ const mail=[]
+ const h=await harness({assetsDirectory:'public',origin:'https://platter.example',
+  auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-invoice-edge'},
+  outboundService:async request=>{
+   assert.equal(new URL(request.url).origin,'https://api.resend.com')
+   mail.push(await request.json())
+   return Response.json({id:'synthetic-invoice-mail-'+mail.length})
+  }})
+ try{
+  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',
+   headers:{host:new URL(h.origin).host,origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},
+   body:'confirm=yes',redirect:'manual'})
+  await setup.text()
+  assert.equal(setup.status,303)
+  const {allocationAgreement,receiptInput,allocationInput,completeEventInput}=await import('./payment-allocation-fixture.mjs')
+  const worker=await h.mf.getWorker(),tick=at=>worker.scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
+  await h.cmd('report.time-zone',{timeZone:'America/Los_Angeles'})
+  await tick('2031-02-28T23:00:00Z')
+  const dated=await allocationAgreement(h,{packages:[{id:'main',label:'Delivery',price:'8000'}],depositPercent:'25',
+   paymentTerms:{netDays:30,milestones:[{label:'March delivery',date:'2031-03-01',percent:100}]}})
+  const event=await allocationAgreement(h,{paymentTerms:{netDays:15,milestones:[{label:'Reviewed delivery',event:'Owner records completion',percent:100}]}})
+  const remittance='Make checks payable to Example Studio.\nQuote the invoice number on a wire.'
+  const activate=id=>({id,enabled:'yes',remittance,consent:true})
+  const staff=async id=>{
+   const response=await h.send('/app/proposal?id='+id,undefined,h.owner)
+   assert.equal(response.status,200)
+   return response.text
+  }
+  assert.match(await staff(dated.id),/Enable automatic milestone invoices/)
+  await h.cmd('payment.milestone-invoices',{...activate(dated.id),consent:false},h.owner,400)
+  await h.cmd('payment.milestone-invoices',activate(dated.id))
+  await h.cmd('payment.milestone-invoices',activate(event.id))
+  const invoiceMail=()=>mail.filter(message=>message.subject.startsWith('Invoice PL-M-'))
+  const invoices=async (agreement,cookie=agreement.cookie)=>{
+   const response=await h.send(agreement.path+'/invoices.json',undefined,cookie)
+   assert.equal(response.status,200,response.text)
+   return response.value.invoices
+  }
+  await tick('2031-03-01T07:45:00Z')
+  assert.deepEqual(await invoices(dated),[])
+  assert.deepEqual(invoiceMail(),[])
+  await Promise.all([tick('2031-03-01T08:00:00Z'),tick('2031-03-01T08:00:00Z')])
+  await tick('2031-03-01T08:00:00Z')
+  const datedInvoices=await invoices(dated)
+  assert.equal(datedInvoices.length,1)
+  const [invoice]=datedInvoices
+  assert.deepEqual([invoice.totalCents,invoice.balanceCents,invoice.issuedOn,invoice.dueOn,invoice.status,invoice.remittance],
+   [600000,600000,'2031-03-01','2031-03-31','due',remittance])
+  assert.deepEqual(await invoices(event),[],'an event milestone needs a recorded completion')
+  assert.equal(invoiceMail().length,1)
+  const [message]=invoiceMail()
+  assert.equal(message.subject,'Invoice '+invoice.number)
+  assert.deepEqual(message.to,[(await h.state()).clients.find(client=>client.id===dated.clientId).email])
+  assert.match(message.text,/Amount USD 6000\.00\nDue 2031-03-31/)
+  assert.ok(!message.text.includes(remittance))
+  assert.equal(message.attachments.length,1)
+  assert.equal(message.attachments[0].filename,invoice.number+'.pdf')
+  const pdf=(await pdfPages(Buffer.from(message.attachments[0].content,'base64'))).join(' ')
+  for (const value of [invoice.number,'March delivery','USD 6000.00','Issued by Jordan Venue','Issued 2031-03-01','Due 2031-03-31']) assert.ok(pdf.includes(value),pdf)
+  const url=new URL(message.text.match(/https:\/\/[^\s]+/)[0])
+  assert.equal(url.pathname,dated.path)
+  const payLink=url.pathname+url.search
+  const guest=await h.send(payLink)
+  assert.equal(guest.status,200)
+  assert.match(guest.text,/Verify your email to view invoices/)
+  assert.ok(!guest.text.includes('Make checks payable'))
+  for (const cookie of ['',event.cookie]) assert.equal((await h.send(dated.path+'/invoices.json',undefined,cookie)).status,401)
+
+  await h.cmd('payment.milestone-complete',{...await completeEventInput(h,event.id),completedOn:'2031-03-01'})
+  await tick('2031-03-01T08:15:00Z')
+  await tick('2031-03-01T08:15:00Z')
+  const eventInvoices=await invoices(event)
+  assert.deepEqual(eventInvoices.map(i=>[i.issuedOn,i.dueOn,i.totalCents]),[['2031-03-01','2031-03-16',70000]])
+  assert.equal(invoiceMail().length,2)
+
+  await tick('2031-03-31T08:00:00Z')
+  assert.equal((await h.send(dated.path+'/invoices.json',undefined,dated.cookie)).status,401)
+  const requestCode=await h.send(dated.path+'/action?name=code.request&invoice=1',{})
+  assert.equal(requestCode.status,200,requestCode.text)
+  const code=mail.at(-1).text.match(/\b\d{6}\b/)[0]
+  const refreshed=await h.send(dated.path+'/action?name=code.verify&invoice=1',{code})
+  assert.equal(refreshed.status,200,refreshed.text)
+  assert.ok(refreshed.cookie)
+  assert.match(refreshed.text,/Make checks payable to Example Studio/)
+  const due=async()=> (await invoices(dated,refreshed.cookie))[0]
+  await tick('2031-04-01T06:45:00Z')
+  assert.equal((await due()).status,'due','it is still March 31 at the firm')
+  await tick('2031-04-01T07:00:00Z')
+  assert.equal((await due()).status,'overdue')
+  assert.ok((await staff(dated.id)).includes(' · overdue · Due 2031-03-31'))
+  const receipt=await h.cmd('payment.record',{...receiptInput(dated.id,'check','6000'),receivedOn:'2031-04-01'})
+  assert.equal((await due()).balanceCents,600000,'recording a receipt alone does not allocate it')
+  await h.cmd('payment.allocate',await allocationInput(h,dated.id,receipt.id,'2500'))
+  assert.deepEqual([(await due()).balanceCents,(await due()).status],[350000,'overdue'])
+  await h.cmd('payment.allocate',await allocationInput(h,dated.id,receipt.id,'3500'))
+  assert.deepEqual([(await due()).balanceCents,(await due()).status],[0,'paid'])
+  assert.ok((await staff(dated.id)).includes(' · paid · Due 2031-03-31'))
+  assert.equal(invoiceMail().length,2)
+ }finally{await h.close()}
+})

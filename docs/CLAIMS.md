@@ -37,7 +37,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 29 | Certificate of completion with document hash | `SIGN-005` partial | partial |
 | 30 | Emailed to all, filed to Google Drive, Salesforce Closed Won | `AUTO-002` partial; `CRM-002` missing | partial |
 | 31 | Stripe ACH deposit, fee and payout cleared in QuickBooks Online, balance $0.00 | `PAY-001` partial; `ACCT-001` missing; `ACCT-006` missing | partial |
-| 32 | One invoice per amount, created on its issue day; net 15 | `ACCT-004` partial; `ACCT-007` missing; `PAY-008` missing | partial |
+| 32 | One invoice per amount, created on its issue day; net 15 | `ACCT-004` partial; `ACCT-007` missing; `PAY-008` partial | partial |
 | 33 | Card declined, the client told why, ACH from the same invoice link | `PAY-004` missing; `PAY-005` partial | partial |
 | 34 | The agent’s exception card carries evidence; money and outbound corrections follow company policy | `AGENT-005` partial; `AGENT-009` partial | partial |
 | 35 | Reconciled: 1 amount, 1 invoice, 2 attempts, 0 mismatches | `ACCT-004` partial | partial |

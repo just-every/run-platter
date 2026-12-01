@@ -1,3 +1,4 @@
+import { milestoneInvoiceAttachment, milestoneInvoiceMailAuthority } from './invoices'
 import { failureDeliveryStatement, holdInterruptedFailureNotices } from './payment-failure-notices'
 import { completionAttachments, queueReadyCompletionMail } from './completion-mail'
 import { clientText, type ClientLocale } from './locales'
@@ -10,7 +11,7 @@ import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
 // Local development captures mail for the outbox; a demo sends it through the demo guard instead.
 export const capturesMail=(env:Bindings)=>env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'
 export const proposalMail=(title:string,shareUrl:string,locale:ClientLocale='en'):[string,string]=>[clientText('Your proposal: ',locale)+title,clientText('Review your proposal and verify your email before accepting:',locale)+'\n'+shareUrl]
-export function queueMail(env:Bindings,proposalId:string,to:string,subject:string,body:string,senderId:string|null=null,replyTo:SealedReplyAddress|null=null,mailId=crypto.randomUUID(),requiresApproval=false,replyConsent=false){return env.DB.prepare('INSERT INTO p_mail(id,proposal_id,recipient,subject,body,status,created_at,sender_id,provider,reply_to,requires_approval,reply_consent,proposal_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,(SELECT revision FROM p_proposals WHERE id=?))').bind(mailId,proposalId,to,subject,body,capturesMail(env)?'local':'pending',Date.now(),senderId,env.MAIL_PROVIDER??null,replyTo,requiresApproval?1:0,replyConsent?1:0,proposalId)}
+export function queueMail(env:Bindings,proposalId:string,to:string,subject:string,body:string,senderId:string|null=null,replyTo:SealedReplyAddress|null=null,mailId=crypto.randomUUID(),requiresApproval=false,replyConsent=false,guard?:{sql:string;values:unknown[]}){return env.DB.prepare('INSERT INTO p_mail(id,proposal_id,recipient,subject,body,status,created_at,sender_id,provider,reply_to,requires_approval,reply_consent,proposal_revision) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,(SELECT revision FROM p_proposals WHERE id=?)'+(guard?' WHERE '+guard.sql:'')).bind(mailId,proposalId,to,subject,body,capturesMail(env)?'local':'pending',Date.now(),senderId,env.MAIL_PROVIDER??null,replyTo,requiresApproval?1:0,replyConsent?1:0,proposalId,...(guard?.values??[]))}
 // Claim before contacting the provider; an uncertain attempt is never resent blindly.
 export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string){if(capturesMail(env)){
  // Captured messages retain the same artifact references without external provider contact.
@@ -21,11 +22,13 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
  const rows=(await env.DB.prepare("SELECT * FROM p_mail WHERE proposal_id=? AND status='pending' AND (? IS NULL OR id=?)").bind(proposalId,mailId??null,mailId??null).all<any>()).results
  for(const row of rows){
   if(!sender&&(!row.sender_id||!await env.DB.prepare("SELECT id FROM p_connections WHERE operator_id=? AND provider IN ('gmail','microsoft') AND status='connected' AND broken_at IS NULL").bind(row.sender_id).first()))continue
-  const [claimed]=await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='sending' WHERE id=? AND status='pending'").bind(row.id),failureDeliveryStatement(env,row.id,'sending')]);if(!claimed.meta.changes)continue
+  const [claimed]=await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='sending' WHERE id=? AND status='pending'").bind(row.id),failureDeliveryStatement(env,row.id,'sending'),env.DB.prepare(`UPDATE p_milestone_invoice_mail SET started_at=?
+   WHERE invoice_id=? AND started_at IS NULL AND EXISTS(SELECT 1 FROM p_mail WHERE id=? AND status='sending')`).bind(Date.now(),row.id,row.id)]);if(!claimed.meta.changes)continue
   let route='installation',address=env.MAIL_FROM??'',fallback=false
   try{
    let actor=await sendingActor(env,row)
-   const attachments=await completionAttachments(env,row)
+   const invoice=await milestoneInvoiceAttachment(env,row)
+   const attachments=invoice?[invoice]:await completionAttachments(env,row)
    let mailbox:Awaited<ReturnType<typeof memberMailbox>>=null
    try{mailbox=actor?await memberMailbox(env,actor):null}
    catch(error){await sendingActor(env,row);throw error}
@@ -43,6 +46,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
     route='installation';address=env.MAIL_FROM??''
     await sendingActor(env,row)
     if(!sender){await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending' WHERE id=?").bind(row.id),failureDeliveryStatement(env,row.id,'pending')]);continue}
+    if(invoice)await milestoneInvoiceMailAuthority(env,row)
     result=await demoEffect(()=>sender.send({from:env.MAIL_FROM!,to:[row.recipient],deliveryId:row.id,subject:row.subject,text:row.body,html:row.body.replace(/[&<>]/g,(c:string)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!)),headers:{},...(attachments?{attachments}:{}),...(replyTo?{replyTo}:{})}),()=>({provider:'demo',status:'accepted' as const,providerMessageId:null}))
    }
    const status=result?.status==='accepted'?'accepted':'uncertain',held=result?.code==='mail_off'?'mail_off':null
@@ -52,7 +56,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    const outcome=(error as any)?.status===403?'withheld':'uncertain'
    await env.DB.batch([env.DB.prepare('UPDATE p_mail SET status=?,provider=?,held_reason=? WHERE id=?').bind('uncertain',route==='installation'?env.MAIL_PROVIDER??null:route,outcome==='withheld'?'sender_not_authorized':null,row.id),failureDeliveryStatement(env,row.id,outcome)])
    await recordSender(env,row,route,address,outcome,fallback)
-   if(outcome==='withheld'&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=?').bind(row.id,row.id).first())throw error
+   if(outcome==='withheld'&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=? UNION ALL SELECT 1 FROM p_milestone_invoice_mail WHERE invoice_id=?').bind(row.id,row.id,row.id).first())throw error
   }
  }
 }

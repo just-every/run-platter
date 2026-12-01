@@ -24,11 +24,11 @@ If `sources.lock.json` conflicts, select one side as a temporary input, resolve 
 
 ```sh
 rer install
-node src/base/contract-docs.mjs write
-node src/base/contract-docs.mjs check
+rer run --script src/base/contract-docs.mjs write
+rer run --script src/base/contract-docs.mjs check
 git add ACCEPTANCE.md docs/CLAIMS.md
-node scripts/edition-authoring/cli.mjs lock
-node scripts/edition-authoring/cli.mjs check
+rer run --script scripts/edition-authoring/cli.mjs lock
+rer run --script scripts/edition-authoring/cli.mjs check
 git add sources.lock.json
 ```
 

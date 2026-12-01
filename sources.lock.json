@@ -170,11 +170,11 @@
       "executable": false
     },
     "docs/TEAM.md": {
-      "sha256": "2bfa64b388643d802f3a974627a73036a9efb533f246e51e45662db2b406b7b1",
+      "sha256": "6047c7b1c5c0d08f4c11c87f596b799cecb5ec119864b449cf95cf09fb9d6f82",
       "executable": false
     },
     "docs/UPGRADE.md": {
-      "sha256": "1a253e33926736bb760a78d881ed6fadbd7a567c1c8d09c5b44351b2e1955713",
+      "sha256": "aad11c01ced80c2379e5e9efd963a6e8d4cea236e8389f59c9aca1b2cab83765",
       "executable": false
     },
     "edition.json": {

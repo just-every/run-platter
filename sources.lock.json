@@ -3762,7 +3762,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "11e99bbeace944743265949ce0ca46bf536b57175bd99be1ed8185e6d71f0773",
+      "sha256": "a75dffc26220bd7109c25f3bb6b6c86e801f7e50d3b426a1af07f39e2ccd37a7",
       "executable": false
     },
     "tests/browser-edge.mjs": {

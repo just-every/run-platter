@@ -1,14 +1,14 @@
 import { shareOfflineInvoice } from './offline-invoice-view'
 import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-issue'
 import { offlineAccountingCommand } from './offline-accounting'
+import { authorizeMilestoneInvoices } from './invoices'
 import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequestId } from './payment-allocations'
 import { permitted } from './permissions'
 import type { Bindings } from '../auth.server'
 import { providerCredential, connectedJson, providerFetch } from './connections'
 import { commit, dollars, need, text, type Actor } from './model'
-const finance=financeRoles
 export async function paymentState(env:Bindings,a:Actor){
- if(!finance.includes(a.role))return []
+ if(!financeRoles.includes(a.role))return []
  const allocations=(await env.DB.prepare('SELECT payment_id,cents FROM p_payment_allocations').all<any>()).results
  const refunds=(await env.DB.prepare('SELECT * FROM p_refunds ORDER BY requested_at,id').all<any>()).results
  return (await env.DB.prepare('SELECT * FROM p_payment_records ORDER BY recorded_at,id').all<any>()).results.map(p=>({...p,allocatedCents:allocations.filter(x=>x.payment_id===p.id).reduce((n,x)=>n+x.cents,0),unallocatedCents:p.cents-allocations.filter(x=>x.payment_id===p.id).reduce((n,x)=>n+x.cents,0),refunds:refunds.filter(r=>r.payment_id===p.id),heldCents:refunds.filter(r=>r.payment_id===p.id).reduce((n,r)=>n+r.cents,0)}))
@@ -19,12 +19,13 @@ async function chargeFor(env:Bindings,id:string){
  return {charge,credential,accountId:credential.secret.accountId}
 }
 export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
- need(finance.includes(a.role),'Only owner, admins and billing manage payments and refunds',403)
+ need(financeRoles.includes(a.role),'Only owner, admins and billing manage payments and refunds',403)
  const db=env.DB
  if(name==='payment.invoice-share')return shareOfflineInvoice(env,a,p)
  if(name==='payment.invoice-prepare')return prepareOfflineInvoice(env,a,p)
  if(name==='payment.invoice-issue')return issueOfflineInvoice(env,a,p)
  if(['payment.invoice-link','payment.invoice-refresh','payment.accounting-sync'].includes(name))return offlineAccountingCommand(env,a,name,p)
+ if(name==='payment.milestone-invoices')return authorizeMilestoneInvoices(env,a,p)
  if(name==='payment.milestone-complete')return completePaymentMilestone(env,a,p)
  if(name==='payment.allocate')return allocatePayment(env,a,p)
  if(name==='payment.record'){

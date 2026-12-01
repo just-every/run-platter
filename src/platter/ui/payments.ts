@@ -9,9 +9,15 @@ function allocationControls(s:any,p:any,back:string,confirm:string){
  const schedule=s.paymentSchedules.find((x:any)=>x.proposalId===p.id)
  if(!schedule)return ''
  const receipts=s.paymentRecords.filter((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.currency===schedule.currency&&['check','wire','ach_credit'].includes(x.method)&&x.unallocatedCents>0)
- return '<h3>Accepted milestone reconciliation</h3><p>Allocations record received money against the frozen schedule. These informational milestones are not provider invoices.</p>'+schedule.rows.map((row:any)=>{
+ const invoiceSettings=s.actor.role==='owner'&&schedule.rows.some((row:any)=>row.kind==='milestone'&&row.netDays>0)
+  ?form('payment.milestone-invoices',back,hidden('id',p.id)+hidden('enabled',schedule.invoiceEnabled?'no':'yes')+
+   (schedule.invoiceEnabled?'':area('Check or wire instructions','remittance','','required maxlength="4000"'))+
+   '<label><input type="checkbox" name="consent" value="yes" required>I confirm this change to automatic Platter invoice delivery.</label><button>'+
+   (schedule.invoiceEnabled?'Stop automatic milestone invoices':'Enable automatic milestone invoices')+'</button>'):''
+ return '<h3>Accepted milestone reconciliation</h3>'+invoiceSettings+schedule.rows.map((row:any)=>{
   const history=s.paymentAllocations.filter((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.row_index===row.index)
   return '<article data-payment-milestone="'+row.index+'"><h4>'+escape(row.label)+' · '+escape(row.status)+'</h4><p>'+escape(row.date??row.event)+' · Scheduled '+money(row.amountCents,schedule.currency)+' · Allocated '+money(row.allocatedCents,schedule.currency)+' · Remaining '+money(row.remainingCents,schedule.currency)+'</p>'+
+   (row.invoice?'<p>Platter invoice '+escape(row.invoice.number)+' · '+escape(row.invoice.status)+' · Due '+escape(row.invoice.dueOn)+'</p>':'')+
    '<ul>'+history.map((x:any)=>{const r=s.paymentRecords.find((r:any)=>r.id===x.payment_id);return '<li>'+money(x.cents,x.currency)+' · '+escape(r?.method)+' · '+escape(r?.reference)+' · '+escape(r?.received_on)+'</li>'}).join('')+'</ul>'+completionControl(s,p,schedule,row,back,confirm)+invoiceCreationControls(s,p,schedule,row,back,confirm)+accountingControls(s,p,schedule,row,history,back,confirm)+
    (row.ready&&row.remainingCents>0&&receipts.length?form('payment.allocate',back,hidden('id',p.id)+hidden('revision',schedule.revision)+hidden('currency',schedule.currency)+hidden('agreementHash',schedule.agreementHash)+hidden('rowIndex',row.index)+hidden('rowHash',row.rowHash)+hidden('remainingCents',row.remainingCents)+hidden('requestId',crypto.randomUUID())+receipts.map((r:any)=>hidden('receiptVersion:'+r.id,r.version)).join('')+'<label>Received payment<select name="paymentId">'+receipts.map((r:any)=>'<option value="'+escape(r.id)+'">'+escape(r.method)+' · '+escape(r.reference)+' · '+money(r.unallocatedCents,r.currency)+' available</option>').join('')+'</select></label>'+field('Amount to allocate','amount','','required inputmode="decimal"')+confirm+'<button>Allocate received payment</button>'):'')+'</article>'
  }).join('')

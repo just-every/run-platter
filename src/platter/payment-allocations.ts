@@ -4,6 +4,10 @@ import type { Bindings } from '../auth.server'
 import { commit, dollars, hash, need, text, type Actor } from './model'
 import { permitted, scope } from './permissions'
 
+export function invoiceBalanceStatus(balanceCents: number, dueOn: string, today: string) {
+ return balanceCents === 0 ? 'paid' : dueOn < today ? 'overdue' : 'due'
+}
+
 export const financeRoles = ['owner', 'admin', 'billing']
 export function paymentRequestId(value: unknown) {
  const id = text(value, 'a payment request id', 100)
@@ -11,7 +15,7 @@ export function paymentRequestId(value: unknown) {
  return id
 }
 
-function allocationBoundary(agreement: any, collection: boolean) {
+export function allocationBoundary(agreement: any, collection: boolean) {
  const frozen = JSON.parse(agreement.snapshot), schedule = frozen.paymentSchedule
  // Allocation records received money only; frozen installments already subtract deposit credits.
  return !collection && !frozen.recipient_plan?.length && !frozen.selection?.tax && !frozen.tax &&
@@ -23,6 +27,9 @@ export async function allocationState(env: Bindings, actor: Actor) {
  const db = env.DB, visibility = scope(actor, 'view')
  const agreements = (await db.prepare(`SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id WHERE (${visibility.sql}) AND p.status='accepted' AND p.revision=a.revision ORDER BY a.proposal_id`).bind(...visibility.values).all<any>()).results
  const allocations = (await db.prepare(`SELECT x.* FROM p_payment_allocations x JOIN p_proposals p ON p.id=x.proposal_id WHERE (${visibility.sql}) ORDER BY x.allocated_at,x.id`).bind(...visibility.values).all<any>()).results
+ const invoices = (await db.prepare(`SELECT i.* FROM p_milestone_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE (${visibility.sql})`).bind(...visibility.values).all<any>()).results
+ const grants = new Set((await db.prepare(`SELECT g.proposal_id FROM p_milestone_invoice_grants g JOIN p_proposals p ON p.id=g.proposal_id AND p.revision=g.revision WHERE (${visibility.sql})`).bind(...visibility.values).all<{proposal_id:string}>()).results.map(g=>g.proposal_id))
+ const today = localDate(await currentTime(db), await installationZone(db))
  const completions = (await db.prepare('SELECT * FROM p_payment_milestone_events').all<any>()).results
  const paymentSchedules = []
  for (const a of agreements) {
@@ -34,9 +41,10 @@ export async function allocationState(env: Bindings, actor: Actor) {
    const rowHash = await hash(JSON.stringify(row)), allocatedCents = allocations.filter(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash).reduce((n, x) => n + x.cents, 0)
    const completion = completions.find(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash)
    const ready = Boolean(row.date || row.event === 'Acceptance' && row.kind === 'balance' || completion)
-   rows.push({ ...row, index, rowHash, ready, completion, allocatedCents, remainingCents: row.amountCents - allocatedCents, status: !ready ? 'awaiting completion' : allocatedCents === row.amountCents ? 'paid' : allocatedCents ? 'partially paid' : 'unpaid' })
+   const invoice = invoices.find(i => i.proposal_id === a.proposal_id && i.revision === a.revision && i.row_index === index && i.agreement_hash === agreementHash && i.row_hash === rowHash)
+   rows.push({ ...row, invoice: invoice ? { number: invoice.number, dueOn: invoice.due_on, status: invoiceBalanceStatus(row.amountCents - allocatedCents, invoice.due_on, today) } : null, index, rowHash, ready, completion, allocatedCents, remainingCents: row.amountCents - allocatedCents, status: !ready ? 'awaiting completion' : allocatedCents === row.amountCents ? 'paid' : allocatedCents ? 'partially paid' : 'unpaid' })
   }
-  if (rows.length) paymentSchedules.push({ proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, rows })
+  if (rows.length) paymentSchedules.push({ proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, invoiceEnabled: grants.has(a.proposal_id), rows })
  }
  return { paymentAllocations: allocations, paymentSchedules }
 }
@@ -79,13 +87,14 @@ export async function completePaymentMilestone(env: Bindings, actor: Actor, inpu
  const proposal=await permitted(env.DB,actor,input.id),db=env.DB
  need(input.consent===true||input.consent==='yes','Confirm this completion explicitly')
  const requestId=paymentRequestId(input.requestId),completedOn=calendarDate(input.completedOn),note=text(input.note,'the completion record',1000)
- need(completedOn<=localDate(await currentTime(db),await installationZone(db)),'Completion cannot be in the future',409)
+ const at=await currentTime(db)
+ need(completedOn<=localDate(at,await installationZone(db)),'Completion cannot be in the future',409)
  const schedule=(await allocationState(env,actor)).paymentSchedules.find(x=>x.proposalId===proposal.id),row=schedule?.rows.find(x=>x.index===Number(input.rowIndex))
  need(schedule&&row&&row.kind==='milestone'&&row.event&&!row.date&&schedule.agreementHash===input.agreementHash&&row.rowHash===input.rowHash,'Choose the exact frozen event milestone',409)
  const previous=await db.prepare('SELECT * FROM p_payment_milestone_events WHERE request_id=?').bind(requestId).first<any>()
  if(previous){need(previous.proposal_id===proposal.id&&previous.revision===schedule.revision&&previous.row_index===row.index&&previous.agreement_hash===schedule.agreementHash&&previous.row_hash===row.rowHash&&previous.completed_on===completedOn&&previous.note===note,'This request already names another completion',409);return {id:requestId,proposalId:proposal.id}}
  const accepted=await db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(proposal.id).first<any>()
  need(accepted&&await hash(accepted.snapshot)===schedule.agreementHash,'The accepted agreement changed. Reload.',409)
- await commit(db,actor,[db.prepare('INSERT INTO p_payment_milestone_events(request_id,proposal_id,revision,row_index,agreement_hash,row_hash,completed_on,note,completed_by,completed_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(requestId,proposal.id,schedule.revision,row.index,schedule.agreementHash,row.rowHash,completedOn,note,actor.id,Date.now())],false,{sql:"EXISTS(SELECT 1 FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id WHERE p.id=? AND p.status='accepted' AND p.revision=? AND a.revision=? AND a.snapshot=?) AND NOT EXISTS(SELECT 1 FROM p_collection_policy WHERE proposal_id=?)",values:[proposal.id,schedule.revision,schedule.revision,accepted.snapshot,proposal.id]})
+ await commit(db,actor,[db.prepare('INSERT INTO p_payment_milestone_events(request_id,proposal_id,revision,row_index,agreement_hash,row_hash,completed_on,note,completed_by,completed_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(requestId,proposal.id,schedule.revision,row.index,schedule.agreementHash,row.rowHash,completedOn,note,actor.id,at)],false,{sql:"EXISTS(SELECT 1 FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id WHERE p.id=? AND p.status='accepted' AND p.revision=? AND a.revision=? AND a.snapshot=?) AND NOT EXISTS(SELECT 1 FROM p_collection_policy WHERE proposal_id=?)",values:[proposal.id,schedule.revision,schedule.revision,accepted.snapshot,proposal.id]})
  return {id:requestId,proposalId:proposal.id}
 }

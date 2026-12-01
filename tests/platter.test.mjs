@@ -4787,3 +4787,23 @@ test('AGENT-007 owner compares 200 distinct decided proposals at exact revisions
  console.log('PROBE AGENT-007 1: public comparison -> 100 decided per cohort; 30% and 70%; 200 exact sources; only revision three counted for revised sources')
  console.log('PROBE AGENT-007 2: capture and replay -> complete templates, prices, proposals, catalog and approvals unchanged; admin and agent refused; no apply door')
 }))
+
+test('PAY-008 dated milestones issue once and show their balance only to the verified client',()=>run(async h=>{
+ const {allocationAgreement,receiptInput,allocationInput}=await import('./payment-allocation-fixture.mjs')
+ const worker=await h.mf.getWorker(),tick=at=>worker.scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
+ await tick('2031-02-28T12:00:00Z')
+ const agreement=await allocationAgreement(h,{paymentTerms:{netDays:30,milestones:[{label:'March delivery',date:'2031-03-01',percent:100}]}})
+ const remittance='Make checks payable to Example Studio.'
+ await h.cmd('payment.milestone-invoices',{id:agreement.id,enabled:'yes',remittance,consent:true})
+ const invoices=async cookie=>(await h.send(agreement.path+'/invoices.json',undefined,cookie)).value.invoices
+ assert.deepEqual(await invoices(agreement.cookie),[])
+ await tick('2031-03-01T01:00:00Z')
+ await tick('2031-03-01T01:00:00Z')
+ assert.equal((await h.send(agreement.path+'/invoices.json')).status,401)
+ const [invoice]=await invoices(agreement.cookie)
+ assert.deepEqual([invoice.totalCents,invoice.balanceCents,invoice.issuedOn,invoice.dueOn,invoice.status,invoice.remittance],[70000,70000,'2031-03-01','2031-03-31','due',remittance])
+ assert.equal((await invoices(agreement.cookie)).length,1)
+ const receipt=await h.cmd('payment.record',receiptInput(agreement.id,'check','700'))
+ await h.cmd('payment.allocate',await allocationInput(h,agreement.id,receipt.id,'700'))
+ assert.equal((await invoices(agreement.cookie))[0].status,'paid')
+}))

@@ -1,4 +1,16 @@
 export default {
+ "Verify by email for questions, edits, and invoices": [
+  "Verifique su correo electrónico para hacer preguntas, sugerir cambios y ver facturas",
+  "Vérifiez votre adresse e-mail pour poser des questions, suggérer des modifications et consulter les factures",
+  "Bestätigen Sie Ihre E-Mail-Adresse für Fragen, Änderungsvorschläge und Rechnungen",
+  "Verifique seu e-mail para fazer perguntas, sugerir alterações e consultar faturas"
+ ],
+ "Send mailbox code": [
+  "Enviar código por correo electrónico",
+  "Envoyer un code par e-mail",
+  "Code per E-Mail senden",
+  "Enviar código por e-mail"
+ ],
  "Sign with your email link": [
   "Firme con su enlace de correo electrónico",
   "Signer avec votre lien reçu par e-mail",

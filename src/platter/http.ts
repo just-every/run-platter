@@ -62,7 +62,6 @@ import { state } from './state'
 import { pipeline } from './pipeline'
 import { pipelineCsv } from './reports/pipeline-csv'
 import { clientContext,clientView,clientCommand } from './signing'
-import { emailLinkMethod } from './signer-methods'
 import { renderApp,renderClient,renderMissing } from './ui'
 import { need,fail,type Actor } from './model'
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}
@@ -90,7 +89,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(match[2]==='/download.pdf'){const input=request.method==='POST'?await body(request):Object.fromEntries(url.searchParams);return await clientPdf(env,context,String(input.optionId??''),input)}
    if(request.method==='GET'&&match[3]){if(context.progress)need(context.verified,'Verify your mailbox before downloading attachments',401);const file=copyAttachments(snapshot(context.row).attachments).find(f=>f.id===match[3]);need(file,'Attachment not found',404);const response=await downloadAttachment(env.DB,file);const viewId=url.searchParams.get('viewId');if(viewId)await attachmentOpen(env,context,viewId,file);await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},'attachment.download',context.row.id);return response}
    if(request.method==='GET'&&!match[2]){
-    const codeVerified=context.verified&&context.share.session_method!==emailLinkMethod
+    const codeVerified=context.codeVerified
     const measured=await recordView(env,{...context,verified:codeVerified},request)
     await recordAudit(env.DB,{id:codeVerified?context.row.client_id:'unidentified',role:codeVerified?'client':'invitation'},'proposal.view',context.row.id)
     return renderClient({...await clientView(env,context),measured},match[1])

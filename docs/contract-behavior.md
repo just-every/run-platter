@@ -20,7 +20,7 @@ A client invitation grants access only to its own frozen offer. Acceptance needs
 
 ## SIGN-002
 
-Acceptance requires a verified mailbox, a typed full name, one offered option and explicit consent. One D1 transaction retains the exact approved snapshot, signer, consent text and time, and calculates the deposit in integer cents, rounding to the nearest cent. A second acceptance returns the first; nothing in the product edits an accepted agreement.
+Acceptance requires the signing invitation’s identity check (SIGN-001 and SIGN-006), a typed full name, one offered option and explicit consent. One D1 transaction retains the exact approved snapshot, signer, consent text and time, and calculates the deposit in integer cents, rounding to the nearest cent. A second acceptance returns the first; nothing in the product edits an accepted agreement.
 
 ## INV-001
 
@@ -398,7 +398,7 @@ On completion, Platter produces the signed agreement PDF and a certificate of co
 
 Per proposal, the firm chooses the identity check for each signer: mailbox code (`SIGN-001`, the default), link only, a text-message code to a US mobile number through Twilio, or government ID verification through Stripe Identity or Persona. Link only matches the incumbents' default for low-risk documents: possession of the personal link delivered to that recipient's mailbox is the check, it must be chosen explicitly per proposal or template, and a link opened on a new device and network after a forward (`TRACK-003`) still asks for the mailbox code before it can sign. The method used is recorded in the certificate.
 
-For a low-risk single-recipient email invitation, the sender can opt in while sending. The recipient opens the personal email and selects “Continue without a code.” This establishes a 24-hour browser cookie for the exact invitation and a one-way digest of the network address supplied at the Cloudflare edge. A later browser, a network change, an expired session, or a missing network address in production requires the original recipient’s mailbox code. Forwarding the personal link before starting gives the first person who uses it the same option, so the recipient should keep it private. A fresh or replacement invitation defaults to the mailbox code unless the sender explicitly opts in when sending. Certificates record “email link only” for a link-only signature and “mailbox code” when the recipient used the fallback. Archives retain the signature facts and exclude the invitation, browser session and network binding.
+For a low-risk single-recipient email invitation, the sender can opt in while sending. The recipient opens the personal email and selects “Continue without a code.” This establishes a 24-hour browser cookie for the exact invitation and a one-way digest of the network address supplied at the Cloudflare edge. A later browser, a network change, an expired session, or a missing network address in production requires the original recipient’s mailbox code. Forwarding the personal link before starting gives the first person who uses it the same option, so the recipient should keep it private. A fresh or replacement invitation defaults to the mailbox code unless the sender explicitly opts in when sending. Certificates record “email link only” for a link-only signature and “mailbox code” when the recipient used the fallback. Questions, text suggestions and client invoices still require code verification. Archives retain the signature facts and exclude the invitation, browser session and network binding.
 
 ## SIGN-007
 

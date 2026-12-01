@@ -13,7 +13,7 @@ export async function suggestionState(db:D1Database,id:string,revision?:number){
 }
 function replace(source:string,original:string,replacement:string){need(source.includes(original)&&source.indexOf(original)===source.lastIndexOf(original),'Select text that occurs exactly once in this section',409);return source.replace(original,()=>replacement)}
 export async function suggest(env:Bindings,c:any,input:Record<string,unknown>){
- need(c.verified,'Verify your email before suggesting edits',401)
+ need(c.codeVerified,'Verify your email before suggesting edits',401)
  const section=String(input.section),block=section.startsWith('block:');need(block||['scope','terms'].includes(section),'Only text sections allow suggestions')
  const selected=selectedDocument(c.row.document,c.optionId,c.selection?.items??[]),target=block?blockTextTarget({document:selected},section):null,source=target?(selected.blocks.find(b=>b.id===target.id) as any)[target.key]:c.row[section]??''
  need(Number(input.revision)===c.row.revision,'This offer changed. Reload before suggesting.',409)

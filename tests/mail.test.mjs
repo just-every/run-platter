@@ -1770,7 +1770,14 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
    assert.ok((await pdfPages(Buffer.from(await pdf.arrayBuffer()))).join(' ').includes('Verification method: '+method))
   }
 
-  const first=await sendLinkOnly(),originalCookie=await openAndForward(first.path)
+  const first=await sendLinkOnly()
+  await h.cmd('suggestions.allow',{id:first.id,version:3,section:'scope',enabled:true})
+  const originalCookie=await openAndForward(first.path)
+  const question={revision:1,section:'scope',text:'Does the price include delivery?'}
+  const suggestion={revision:1,section:'scope',original:offer.scope,replacement:'Updated scope'}
+  assert.equal((await h.send(first.path+'/action?name=question.create',question,originalCookie,original)).status,401)
+  assert.equal((await h.send(first.path+'/action?name=suggestion.create',suggestion,originalCookie,original)).status,401)
+  assert.equal((await h.send(first.path+'/invoices.json',undefined,originalCookie,original)).status,401)
   const accepted=await h.send(first.path+'/action?name=accept',accept,originalCookie,original)
   assert.equal(accepted.status,200)
   assert.ok(accepted.text.includes('Signed using the personal email link'))
@@ -1779,6 +1786,7 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
   assert.equal((await h.send(first.path+'/certificate.json',undefined,'',forwarded)).status,401)
 
   const second=await sendLinkOnly()
+  await h.cmd('suggestions.allow',{id:second.id,version:3,section:'scope',enabled:true})
   await openAndForward(second.path)
   assert.equal((await h.send(second.path+'/action?name=code.request',{},'',forwarded)).status,200)
   const mail=(await h.state()).outbox.find(m=>m.proposal_id===second.id&&m.subject==='Your Platter verification code')
@@ -1787,7 +1795,10 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
   const verified=await h.send(second.path+'/action?name=code.verify',{code},'',forwarded)
   assert.equal(verified.status,200)
   assert.ok(verified.cookie)
+  assert.equal((await h.send(second.path+'/action?name=question.create',question,verified.cookie,forwarded)).status,200)
+  assert.equal((await h.send(second.path+'/action?name=suggestion.create',suggestion,verified.cookie,forwarded)).status,200)
   assert.equal((await h.send(second.path+'/action?name=accept',accept,verified.cookie,forwarded)).status,200)
+  assert.equal((await h.send(second.path+'/invoices.json',undefined,verified.cookie,forwarded)).status,200)
   await certificate(second.path,verified.cookie,forwarded,'mailbox code')
 
   const rotateClient=await h.cmd('client.save',{name:'Locale fallback client',email:'locale-fallback@studio.example'})

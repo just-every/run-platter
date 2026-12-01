@@ -14,7 +14,7 @@ export async function shareOfflineInvoice(env: Bindings, actor: Actor, input: Re
  return { id: invoiceId, proposalId: proposal.id, visible: enabled }
 }
 export async function clientOfflineInvoices(env: Bindings, context: any) {
- need(context.verified, 'Verify your mailbox before reading invoices', 401)
+ need(context.codeVerified, 'Verify your mailbox before reading invoices', 401)
  const at = await currentTime(env.DB), today = localDate(at, await installationZone(env.DB))
  const invoices = (await env.DB.prepare("SELECT i.document_number,i.currency,i.total_cents,i.balance_cents,i.due_on,i.remittance,i.invoice_json FROM p_offline_invoices i JOIN p_offline_invoice_visibility v ON v.invoice_id=i.id JOIN p_proposals p ON p.id=i.proposal_id JOIN p_acceptances a ON a.proposal_id=p.id JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.status='accepted' AND p.revision=i.revision AND a.revision=i.revision AND s.token=? AND s.revision=i.revision AND s.session_hash=? AND s.session_expires>? AND COALESCE(p.recipient_plan,'[]')='[]' ORDER BY i.due_on,i.id").bind(context.row.id, context.token, context.share.session_hash, at).all<any>()).results
  return invoices.map(i => ({ number: i.document_number, currency: i.currency, totalCents: i.total_cents, balanceCents: i.balance_cents, issuedOn: JSON.parse(i.invoice_json).TxnDate ?? null, dueOn: i.due_on, remittance: i.remittance, status: i.balance_cents === 0 ? 'paid' : i.due_on < today ? 'overdue' : 'due' }))

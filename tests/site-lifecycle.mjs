@@ -749,6 +749,9 @@ test('SIGN-006 link-only signing works through the compiled sender and client fo
   assert.equal((await original.cookies()).some(cookie=>cookie.name==='platter_client'),false)
   await recipient.getByRole('button',{name:'Continue without a code'}).click()
   assert.ok(await recipient.getByText('You can sign using your personal email link.',{exact:false}).isVisible())
+  assert.equal(await recipient.getByRole('button',{name:'Send mailbox code'}).isVisible(),false)
+  await recipient.getByText('Verify by email for questions, edits, and invoices',{exact:true}).click()
+  assert.ok(await recipient.getByRole('button',{name:'Send mailbox code'}).isVisible())
 
   const forwarded=await browser.newContext({ignoreHTTPSErrors:true})
   const other=await forwarded.newPage()

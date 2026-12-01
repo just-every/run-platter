@@ -22,7 +22,7 @@ export interface QuestionThread {
 }
 export interface QuestionGuard { sql:string; values:any[] }
 type ClientContext = {
- verified:boolean; token:string;
+ codeVerified:boolean; token:string;
  row:{id:string; revision:number; client_id:string; clientEmail:string; status:string; title:string;document?:unknown};
  share:{session_hash:string|null}
 }
@@ -41,7 +41,7 @@ export async function questionState(db:D1Database,id?:string,revision?:number):P
 
 /** Unverified invitations reveal no question text. Accepted packages retain all revisions for this client. */
 export async function clientQuestionState(db:D1Database,c:ClientContext) {
- if(!c.verified)return {questions:[]}
+ if(!c.codeVerified)return {questions:[]}
  const state=await questionState(db,c.row.id,c.row.status==='accepted'?undefined:c.row.revision)
  return {questions:state.questions.filter(q=>q.client_id===c.row.client_id&&(c.row.status==='accepted'||q.client_email.toLowerCase()===c.row.clientEmail.toLowerCase()))}
 }
@@ -63,7 +63,7 @@ export async function openQuestions(db:D1Database,a:Actor) {
 
 /** A current sent revision remains discussable while its acceptance is expired. */
 export async function createQuestion(env:Bindings,c:ClientContext,input:Record<string,unknown>) {
- need(c.verified&&c.share.session_hash,'Verify your email before asking a question',401)
+ need(c.codeVerified&&c.share.session_hash,'Verify your email before asking a question',401)
  need(c.row.status==='sent','Ask questions on the current sent proposal',409)
  need(Number(input.revision)===c.row.revision,'This offer changed. Reload before asking.',409)
  const requested=String(input.section),block=requested.startsWith('block:')?selectedDocument(c.row.document,(c as any).optionId,(c as any).selection?.items??[]).blocks.find(b=>b.id===requested.slice(6)&&b.type!=='page_break'):undefined

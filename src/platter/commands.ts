@@ -42,7 +42,8 @@ import { approvalCommand, approvalPlan } from './approvals'
 import { authorizeCommand, teamCommand } from './permissions'
 import { invitationMail, smsOnlyDelivery } from './invitation-mail'
 import { sendTestMail } from './test-mail'
-import { pricedOptions, pricingInput, tableInputs, packageInputs, editablePackages } from './pricing'
+import { pricedOptions, pricingInput, tableInputs, packageInputs, editablePackages, requiredQuantityLimit } from './pricing'
+import { offerSelection } from './selection'
 import { templateCommand } from './templates'
 import { sectionConditions } from './conditional'
 import { followupCommand } from './followup/commands'
@@ -76,7 +77,12 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
  const conditions=sectionConditions(p.sectionConditions??Object.fromEntries(['scope','terms'].filter(k=>p[k+'Option']).map(k=>[k,p[k+'Option']==='variable'?'variable:'+String(p[k+'Variable']??'')+'='+String(p[k+'VariableValue']??''):p[k+'Option']])),options??[{id:'one'},{id:'two'}])
  const rawPriced=pricedOptions(options??[{id:'one',label:text(p.optionOne,'the first option',200),cents:price('one',p.priceOne)},{id:'two',label:text(p.optionTwo,'the second option',200),cents:price('two',p.priceTwo)}],tables)
  const priced=rawPriced.map(o=>tax?{...o,tax}:o);validateTaxOptions(priced,schedule)
- return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:Math.round(deposit*100),options:priced}
+ const deposit_bps=Math.round(deposit*100)
+ for(const option of priced) for(const limit of ['minQuantity','maxQuantity'] as const){
+  const quantities=requiredQuantityLimit(option,limit)
+  if(quantities.length)offerSelection([option],deposit_bps,option.id,[],{payment_terms:schedule},quantities)
+ }
+ return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps,options:priced}
 }
 export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
  await authorizeCommand(db,a,name,p)

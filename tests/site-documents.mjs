@@ -1,4 +1,4 @@
-import { duplicatePackagesJourney } from './packages-journey.mjs'
+import { duplicatePackagesJourney, requiredQuantityBrowser } from './packages-journey.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
 import { localeBrowser } from './locale-browser.mjs'
 import { collectionBrowser } from './collection-browser.mjs'
@@ -12,6 +12,8 @@ import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 import { pdfPages } from './pdf-document.mjs'
 import { builtSite, installedApp } from './site-harness.mjs'
+
+test('PRICE-002 required guest count updates preview, client review and signed PDF within the offered range', {timeout:120000}, requiredQuantityBrowser)
 
 test('EDIT-017 owner-selected mailbox languages and ordered recipients preserve authored content through the compiled client', {timeout:120000},()=>localeBrowser())
 

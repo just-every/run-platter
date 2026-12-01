@@ -6,6 +6,7 @@ import { dollars, need, text } from './model'
 
 export interface PriceLine {
  incomeAccount?:string; taxable?:boolean; taxCode?:string; catalogId?:string; recurrence?:Recurrence; name: string; description: string; quantity: string; unit: string; unitPrice: string; group: string; lineTotalCents: number; grossCents?:number; discountBps?:number; discountFixedCents?:number; groupDiscountBps?:number; groupDiscountFixedCents?:number
+ minQuantity?: number; maxQuantity?: number
 }
 export interface PriceTable {
  name: string; lines: PriceLine[]; groups: { name: string; subtotalCents: number }[]; subtotalCents: number; thresholdBps?:number
@@ -14,6 +15,22 @@ const object = (value: unknown): value is Record<string, any> => !!value && type
 const boundedTotal = (value: bigint) => {
  need(value <= 1000000000n, 'Package total must not exceed $10,000,000')
  return Number(value)
+}
+
+function wholeQuantity(value: unknown) {
+ const written = String(value ?? '')
+ need(/^\d{1,7}$/.test(written), 'Quantity limits must be positive whole numbers')
+ const quantity = Number(written)
+ need(quantity >= 1 && quantity <= 1000000, 'Quantity limits must be from 1 to 1,000,000')
+ return quantity
+}
+
+function quantityRange(line: Record<string, any>, quantity: string) {
+ if ((line.minQuantity ?? '') === '' && (line.maxQuantity ?? '') === '') return {}
+ const minQuantity = wholeQuantity(line.minQuantity), maxQuantity = wholeQuantity(line.maxQuantity)
+ const defaultQuantity = wholeQuantity(quantity)
+ need(minQuantity <= defaultQuantity && defaultQuantity <= maxQuantity, 'Default quantity must be within its minimum and maximum')
+ return { minQuantity, maxQuantity }
 }
 
 /** Quantity is thousandths of a unit; round each extended line half up to a cent. */
@@ -49,7 +66,7 @@ export function pricedOptions(options: { id: string; label: string; cents: numbe
    groups.set(group.trim(), boundedTotal(BigInt(groups.get(group.trim()) ?? 0) + BigInt(lineTotalCents)))
    const catalogId=line.catalogId===undefined||line.catalogId===''?undefined:text(line.catalogId,'a catalog reference',200)
    const incomeAccount=line.incomeAccount?text(line.incomeAccount,'an income account',100):undefined
-   return { ...(incomeAccount?{incomeAccount}:{}),...taxFlags(line),...(catalogId?{catalogId}:{}),...recurring,name, description, quantity, unit, unitPrice: (cents / 100).toFixed(2), group: group.trim(), lineTotalCents,...(discountBps||discountFixedCents||groupDiscountBps||groupDiscountFixedCents?{grossCents,discountBps,discountFixedCents,groupDiscountBps,groupDiscountFixedCents}:{}) }
+   return { ...(incomeAccount?{incomeAccount}:{}),...taxFlags(line),...(catalogId?{catalogId}:{}),...recurring,...quantityRange(line,quantity),name, description, quantity, unit, unitPrice: (cents / 100).toFixed(2), group: group.trim(), lineTotalCents,...(discountBps||discountFixedCents||groupDiscountBps||groupDiscountFixedCents?{grossCents,discountBps,discountFixedCents,groupDiscountBps,groupDiscountFixedCents}:{}) }
   })
   let thresholdBps=Math.max(0,...lines.map(l=>l.grossCents?Math.ceil((l.grossCents-l.lineTotalCents)*10000/l.grossCents):0))
   for(const group of groups.keys()){
@@ -75,8 +92,59 @@ export function pricedOptions(options: { id: string; label: string; cents: numbe
 export function pricingInput(options: any[]) {
  return options.flatMap(option => (option.tables ?? []).map((table: PriceTable) => ({
   optionId: option.id, name: table.name,
-  lines: table.lines.map(({ incomeAccount,taxable,taxCode,catalogId,recurrence,name, description, quantity, unit, unitPrice, group, discountBps, discountFixedCents, groupDiscountBps, groupDiscountFixedCents }) => ({ ...(incomeAccount?{incomeAccount}:{}),...taxFlags({taxable,taxCode}),...(catalogId?{catalogId}:{}),...(recurrence?{recurrence}:{}),name, description, quantity, unit, unitPrice, group,...(discountBps||discountFixedCents||groupDiscountBps||groupDiscountFixedCents?{discountPercent:(discountBps??0)/100,discountAmount:((discountFixedCents??0)/100).toFixed(2),groupDiscountPercent:(groupDiscountBps??0)/100,groupDiscountAmount:((groupDiscountFixedCents??0)/100).toFixed(2)}:{}) })),
+  lines: table.lines.map(({ incomeAccount,taxable,taxCode,catalogId,recurrence,name, description, quantity, unit, unitPrice, group, minQuantity, maxQuantity, discountBps, discountFixedCents, groupDiscountBps, groupDiscountFixedCents }) => ({ ...(incomeAccount?{incomeAccount}:{}),...taxFlags({taxable,taxCode}),...(catalogId?{catalogId}:{}),...(recurrence?{recurrence}:{}),...(minQuantity!==undefined?{minQuantity,maxQuantity}:{}),name, description, quantity, unit, unitPrice, group,...(discountBps||discountFixedCents||groupDiscountBps||groupDiscountFixedCents?{discountPercent:(discountBps??0)/100,discountAmount:((discountFixedCents??0)/100).toFixed(2),groupDiscountPercent:(groupDiscountBps??0)/100,groupDiscountAmount:((groupDiscountFixedCents??0)/100).toFixed(2)}:{}) })),
  })))
+}
+
+type QuantityChoice = { tableIndex: number; lineIndex: number; quantity: number }
+export const hasAdjustableLines = (option: { tables?: PriceTable[] }) =>
+ Boolean(option.tables?.some(table => table.lines.some(line => line.minQuantity !== undefined)))
+
+export function requiredQuantityLimit(option: { tables?: PriceTable[] }, limit: 'minQuantity' | 'maxQuantity') {
+ return (option.tables ?? []).flatMap((table, tableIndex) => table.lines.flatMap((line, lineIndex) => {
+  const quantity = line[limit]
+  return quantity === undefined ? [] : [{tableIndex, lineIndex, quantity}]
+ }))
+}
+
+/** References are scoped to the selected package and its exact revision. */
+export function requiredLinePricing(option: any, input: unknown) {
+ need(Array.isArray(input), 'Required-line quantities must be a list')
+ const choices = new Map<string, number>()
+ for (const choice of input) {
+  need(object(choice) && Number.isSafeInteger(choice.tableIndex) && Number.isSafeInteger(choice.lineIndex), 'Choose an adjustable pricing line')
+  const line: PriceLine | undefined = option.tables?.[choice.tableIndex]?.lines[choice.lineIndex]
+  const key = `${choice.tableIndex}.${choice.lineIndex}`
+  need(line?.minQuantity !== undefined && line.maxQuantity !== undefined && !choices.has(key), 'Choose each adjustable pricing line at most once')
+  const raw = String(choice.quantity ?? ''), quantity = Number(raw)
+  need(/^\d{1,7}$/.test(raw) && quantity >= line.minQuantity && quantity <= line.maxQuantity, `Quantity for ${line.name} must be a whole number from ${line.minQuantity} to ${line.maxQuantity}`)
+  choices.set(key, quantity)
+ }
+ const quantities: QuantityChoice[] = []
+ let changed = false
+ if (hasAdjustableLines(option)) {
+  (option.tables as PriceTable[]).forEach((table, tableIndex) => table.lines.forEach((line, lineIndex) => {
+   if (line.minQuantity === undefined) return
+   const defaultQuantity = Number(line.quantity)
+   const quantity = choices.get(`${tableIndex}.${lineIndex}`) ?? defaultQuantity
+   quantities.push({tableIndex, lineIndex, quantity})
+   changed ||= quantity !== defaultQuantity
+  }))
+ }
+ if (!changed) return { option, quantities }
+ const tables = pricingInput([option])
+ for (const {tableIndex, lineIndex, quantity} of quantities) tables[tableIndex].lines[lineIndex].quantity = String(quantity)
+ const {tables: _tables, discount, pricingGrossCents: _gross, ...base} = option
+ const [priced] = pricedOptions([{...base, discountBps: discount?.bps, discountFixedCents: discount?.fixedCents}], tables)
+ return { option: priced, quantities }
+}
+
+export function maximumRequiredGross(option: any): bigint {
+ let gross = BigInt(option.pricingGrossCents ?? option.discount?.grossCents ?? option.cents)
+ for (const table of (option.tables ?? []) as PriceTable[]) for (const line of table.lines) {
+  if (line.maxQuantity !== undefined) gross += BigInt(line.maxQuantity - Number(line.quantity)) * BigInt(dollars(line.unitPrice)) * BigInt(line.recurrence?.term ?? 1)
+ }
+ return gross
 }
 
 /** Native package input; historical two-option commands remain valid. */

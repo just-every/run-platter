@@ -6,6 +6,101 @@ import { join } from 'node:path'
 import { installedApp } from './site-harness.mjs'
 import { pdfPages } from './pdf-document.mjs'
 
+export async function requiredQuantityBrowser() {
+ const browser = await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+ let app
+ try {
+  app = await installedApp()
+  const owner = await browser.newContext({viewport:{width:1440,height:900}})
+  const client = await browser.newContext({viewport:{width:390,height:900},javaScriptEnabled:false})
+  const page = await owner.newPage(), headers = {origin:app.origin}
+  const state = async () => (await owner.request.get(app.origin+'/api/platter/state')).json()
+  assert.equal((await owner.request.post(app.origin+'/auth/bootstrap',{headers,data:{token:app.token,displayName:'Magnolia & Thyme'},maxRedirects:0})).status(),303)
+  await page.goto(app.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  const contact = await owner.request.post(app.origin+'/api/platter/command',{headers,data:{name:'client.save',input:{name:'Priya Raman',email:'priya@northstar.example'}}})
+  assert.equal(contact.status(),200)
+  await page.goto(app.origin+'/app')
+  await page.locator('[name=clientId]').selectOption((await contact.json()).id)
+  const title = 'Raman–Whitley wedding dinner'
+  for (const [name,value] of Object.entries({title,scope:'Plated dinner service.',optionOne:'Plated dinner',optionTwo:'Fixed buffet',priceTwo:'7000',depositPercent:'30'}))
+   await page.locator(`[name=${name}]`).fill(value)
+  await page.getByLabel('Include schedule',{exact:true}).selectOption('yes')
+  await page.getByLabel('Milestone 1 timing',{exact:true}).selectOption('event')
+  for (const [name,value] of Object.entries({milestoneLabel1:'Final balance',milestonePercent1:'100',milestoneWhen1:'Wedding day'}))
+   await page.locator(`[name=${name}]`).fill(value)
+  const pricing = page.locator('[data-pricing-option=one]')
+  await pricing.getByRole('button',{name:'Add table',exact:true}).click()
+  await pricing.getByLabel('Table name',{exact:true}).fill('Catering')
+  const line = pricing.locator('[data-pricing-line]')
+  for (const [label,value] of Object.entries({'Item name':'Guest count','Quantity':'120','Unit':'guests','Unit price in USD':'68','Client minimum quantity':'100','Client maximum quantity':'160'}))
+   await line.getByLabel(label,{exact:true}).fill(value)
+  await page.getByRole('button',{name:'Prepare proposal',exact:true}).click()
+  const proposal = (await state()).proposals.find(p=>p.title===title)
+  assert.ok(proposal)
+  await page.goto(app.origin+'/app/proposal?id='+proposal.id)
+  assert.equal(await line.getByLabel('Client maximum quantity',{exact:true}).inputValue(),'160')
+  await page.getByRole('link',{name:'Preview client page',exact:true}).click()
+  const frame = page.frameLocator('iframe')
+  const quantityLabel = 'Quantity for Guest count'
+  const assertAmounts = async view => {
+   assert.match(await view.getByLabel('Selected total').innerText(),/9,520\.00/)
+   assert.match(await view.getByLabel('Selected deposit').innerText(),/2,856\.00/)
+   assert.match(await view.getByText(/Final balance.*Wedding day/).innerText(),/6,664\.00/)
+  }
+  assert.equal(await frame.getByLabel(quantityLabel).inputValue(),'120')
+  assert.match(await frame.getByLabel('Selected total').innerText(),/8,160\.00/)
+  await frame.getByLabel(quantityLabel).fill('140')
+  await frame.getByRole('button',{name:'Update preview selection'}).click()
+  await assertAmounts(frame)
+  await page.goto(app.origin+'/app/proposal?id='+proposal.id)
+  await page.getByRole('button',{name:'Approve this revision',exact:true}).click()
+  await page.getByRole('button',{name:'Send approved proposal',exact:true}).click()
+  const path = '/p/'+(await state()).proposals.find(p=>p.id===proposal.id).shareToken
+  const review = await client.newPage()
+  await review.goto(app.origin+path)
+  assert.equal(await review.getByLabel(quantityLabel).inputValue(),'120')
+  await review.getByLabel(quantityLabel).fill('140')
+  await review.getByRole('button',{name:'Review package',exact:true}).click()
+  await assertAmounts(review)
+  await review.getByRole('button',{name:'Send verification code',exact:true}).click()
+  const mail = (await state()).outbox.find(m=>m.proposal_id===proposal.id&&m.subject.includes('verification code'))
+  await review.getByLabel('Email verification code').fill(mail.body.match(/\b\d{6}\b/)[0])
+  await review.getByRole('button',{name:'Verify email',exact:true}).click()
+  await assertAmounts(review)
+  const refused = await client.request.post(app.origin+path+'/action?name=accept',{headers,data:{optionId:'one',name:'Priya Raman',consent:true,quantities:[{tableIndex:0,lineIndex:0,quantity:161}]}})
+  assert.equal(refused.status(),400)
+  assert.match(await refused.text(),/Quantity for Guest count must be a whole number from 100 to 160/)
+  assert.equal((await state()).proposals.find(p=>p.id===proposal.id).status,'sent')
+  const unsignedDownload = review.waitForEvent('download')
+  await review.getByRole('button',{name:'Download unsigned proposal PDF',exact:true}).click()
+  const pdfText = async download => (await pdfPages(await readFile(await download.path()))).join(' ')
+  const assertPdf = text => {
+   assert.match(text,/Selected option total: USD 9,520\.00/)
+   assert.match(text,/Deposit due: USD 2,856\.00/)
+   assert.match(text,/140 guests x USD 68\.00 = USD 9,520\.00/)
+   assert.match(text,/Final balance: USD 6664\.00 .* Wedding day/)
+   assert.doesNotMatch(text,/120 guests/)
+  }
+  assertPdf(await pdfText(await unsignedDownload))
+  await review.getByLabel('Your full name').fill('Priya Raman')
+  await review.locator('[name=consent]').check()
+  await review.getByRole('button',{name:'Accept proposal',exact:true}).click()
+  await assertAmounts(review)
+  const signed = await client.request.get(app.origin+await review.getByRole('link',{name:'Signed agreement PDF',exact:true}).getAttribute('href'))
+  assert.equal(signed.status(),200)
+  const signedText = (await pdfPages(await signed.body())).join(' ')
+  assertPdf(signedText)
+  assert.match(signedText,/Signed by: Priya Raman/)
+  const accepted = (await state()).proposals.find(p=>p.id===proposal.id).acceptance
+  assert.deepEqual(accepted.selection.quantities,[{tableIndex:0,lineIndex:0,quantity:140}])
+ } finally {
+  await browser.close()
+  await app?.close()
+ }
+}
+
 export async function packagesJourney() {
  const browser=await chromium.launch({headless:true,...(process.env.PLATTER_CHROMIUM?{executablePath:process.env.PLATTER_CHROMIUM}:{}),args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
  const screenshots=process.env.PLATTER_SCREENSHOTS

@@ -11,6 +11,9 @@ function lineEditor(line: any = {}): string {
   return `<fieldset data-pricing-line${line.lineTotalCents!==undefined?' data-saved-line':''}><legend>Line item</legend><input type="hidden" data-pricing-field="incomeAccount" value="${escape(line.incomeAccount??'')}"><input type="hidden" data-pricing-field="catalogId" value="${escape(line.catalogId??'')}">${textInput('Item name', 'name', line.name, 'required maxlength="200"')}
     <label>Description<textarea data-pricing-field="description" rows="3" maxlength="2000">${escape(line.description)}</textarea></label>
     ${textInput('Quantity', 'quantity', line.quantity ?? '1', 'required inputmode="decimal" pattern="(?=.*[1-9])[0-9]+([.][0-9]{1,3})?" title="Enter a positive quantity with up to three decimal places, at most 1000000."')}
+    <fieldset><legend>Client-adjustable required quantity</legend><p>Enter both limits to let the client change the quantity. The quantity above is the default.</p>
+    ${textInput('Client minimum quantity', 'minQuantity', line.minQuantity, 'type="number" min="1" max="1000000" step="1"')}
+    ${textInput('Client maximum quantity', 'maxQuantity', line.maxQuantity, 'type="number" min="1" max="1000000" step="1"')}</fieldset>
     ${textInput('Unit', 'unit', line.unit, 'required maxlength="40" placeholder="e.g. hours, guests, items"')}
     ${textInput('Unit price in USD', 'unitPrice', line.unitPrice, 'required inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" title="Enter a USD amount with up to two decimal places, at most 10000000."')}
     ${recurrenceEditor(line,'pricing')}${taxFields(line,'pricing')}

@@ -3,7 +3,7 @@ import { taxFields } from './taxes'
 import { taxLines } from '../taxes'
 import { feeLines } from '../recurring'
 import { recurrenceEditor } from './recurring'
-import { editablePackages } from '../pricing'
+import { editablePackages, hasAdjustableLines, type PriceTable } from '../pricing'
 import { escape, field, hidden, money, panel } from './shared'
 
 export function optionalEditor(item: any = {}): string {
@@ -40,10 +40,16 @@ export function packagesEditor(options: any[]): string {
  <script src="/packages.js" defer></script></div>`
 }
 
-export const hasExpandedSelection = (options: any[]) => options.length!==2 || options.some((o:any,i:number)=>o.id!==['one','two'][i] || o.tax || o.optionalItems?.length || o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence)))
-export const selectionChoices = (selection:any) => (selection?.items??[]).map((x:any)=>({id:x.id,quantity:x.quantity}))
-export function itemChoices(option:any, selection:any): string {
- return (option.optionalItems??[]).map((item:any)=>{
+export const hasExpandedSelection = (options: any[]) => options.length!==2 || options.some((o:any,i:number)=>o.id!==['one','two'][i] || o.tax || o.optionalItems?.length || hasAdjustableLines(o) || o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence)))
+export function packageChoices(option:any, selection:any): string {
+ const required = ((option.tables ?? []) as PriceTable[]).map((table, tableIndex) =>
+  table.lines.map((line, lineIndex) => {
+   if (line.minQuantity === undefined) return ''
+   const chosen = selection?.quantities?.find((x:any) => x.tableIndex === tableIndex && x.lineIndex === lineIndex)
+   return ui`<label>Quantity for ${escape(line.name)}<input type="number" name="quantity.${tableIndex}.${lineIndex}" value="${escape(chosen?.quantity ?? line.quantity)}" min="${line.minQuantity}" max="${line.maxQuantity}" step="1" required></label><p class="muted">Choose ${line.minQuantity} to ${line.maxQuantity}.</p>`
+  }).join('')
+ ).join('')
+ return required + (option.optionalItems??[]).map((item:any)=>{
   const chosen=selection?.items?.find((x:any)=>x.id===item.id)
   return ui`<fieldset><legend>${escape(item.label)}</legend><label class="choice"><input type="checkbox" name="add.${escape(item.id)}" value="yes"${chosen?' checked':''}><span>Add ${escape(item.label)} — ${money(item.unitCents,'USD')}${item.recurrence?ui` per ${escape(clientEnum(item.recurrence.interval))} for ${item.recurrence.term} installments from ${escape(item.recurrence.startsOn)}`:ui(" each")}</span></label>
   <label>Quantity for ${escape(item.label)}<input type="number" name="qty.${escape(item.id)}" value="${escape(chosen?.quantity??item.quantity)}" min="${item.min}" max="${item.max}" step="1"${item.editable?'':' readonly'} required></label>

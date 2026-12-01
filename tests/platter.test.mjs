@@ -1610,6 +1610,40 @@ test('PRICE-001 / COLLAB-003 / EDIT-009 / EDIT-012 / EDIT-014 / EDIT-018 / PROP-
  assert.ok(audit.some(r=>r.kind==='proposal.prepare'||r.action==='proposal.prepare'))
 }finally{await h.close()}})
 
+test('PRICE-002 required quantities recalculate taxable prices and are scoped to the offered package',()=>run(async h=>{
+ const {configureTaxes,taxRequest}=await import('./taxes-fixture.mjs')
+ await configureTaxes(h.cmd)
+ const client=await h.cmd('client.save',{name:'Dinner customer',email:'dinner@studio.example'})
+ const line={name:'Guest count',quantity:'120',minQuantity:100,maxQuantity:160,unit:'guests',unitPrice:'68',taxable:true,taxCode:'catering'}
+ const input={...offer,clientId:client.id,depositPercent:30,tax:taxRequest(),paymentTerms:{netDays:15,milestones:[{label:'Final balance',percent:100,event:'Wedding day'}]},pricingTables:[{optionId:'one',name:'Dinner',lines:[line]},{optionId:'two',name:'Dinner',lines:[{...line,quantity:'130'}]}]}
+ for(const invalid of [{minQuantity:undefined},{maxQuantity:119},{quantity:'120.5'},{minQuantity:0}]){
+  const [first,second]=input.pricingTables
+  await h.cmd('proposal.prepare',{...input,pricingTables:[{...first,lines:[{...line,...invalid}]},second]},h.owner,400)
+ }
+ const proposal=await h.cmd('proposal.prepare',input)
+ await h.cmd('proposal.approve',{id:proposal.id,version:1,revision:1})
+ const shared=await h.cmd('proposal.send',{id:proposal.id,version:2}),path=new URL(shared.shareUrl).pathname
+ const reviewed=await h.send(path+'?optionId=one&itemsOptionId=one&quantity.0.0=140')
+ assert.equal(reviewed.status,200)
+ for(const amount of ['Sales tax: USD 785.40','10,305.40','3,091.62','7,213.78'])assert.ok(reviewed.text.includes(amount),amount)
+ const switched=await h.send(path+'?optionId=two&itemsOptionId=one&quantity.0.0=140')
+ assert.equal(switched.status,200)
+ assert.match(switched.text,/name="quantity\.0\.0" value="130"/)
+ for(const raw of ['99','161','140.5'])assert.equal((await h.send(path+'?optionId=one&quantity.0.0='+raw)).status,400)
+ assert.equal((await h.send(path+'?optionId=one&quantity.0.1=140')).status,400)
+ const cookie=await verified(h,path)
+ const quantities=[{tableIndex:0,lineIndex:0,quantity:140}]
+ assert.equal((await h.send(path+'/action?name=accept',{name:'Dinner customer',consent:true,optionId:'one',quantities:[...quantities,...quantities]},cookie)).status,400)
+ assert.equal((await h.send(path+'/action?name=accept',{name:'Dinner customer',consent:true,optionId:'one',quantities},cookie)).status,200)
+ const accepted=(await h.send(path+'/data.json?optionId=two&quantity.0.0=150',undefined,cookie)).value
+ assert.deepEqual(accepted.selection.quantities,quantities)
+ assert.equal(accepted.selection.tax.taxCents,78540)
+ assert.equal(accepted.acceptance.totalCents,1030540)
+ assert.equal(accepted.acceptance.depositCents,309162)
+ assert.deepEqual(accepted.paymentSchedule.rows.map(row=>row.amountCents),[309162,721378])
+ assert.equal(accepted.options.find(option=>option.id==='one').tables[0].lines[0].quantity,'140')
+}))
+
 test('PRICE-002 / EDIT-009 / EDIT-012 / EDIT-014 / EDIT-018 / COLLAB-003 / PORT-002 arbitrary packages and bounded optional quantities share server totals and immutable selection',async()=>{
  const h=await harness({assetsDirectory:'public'});try{
   const {packageFixture,packageSelection:items,packageExpected:expected,scheduleFixture,scheduleExpected}=await import('./packages-fixture.mjs')

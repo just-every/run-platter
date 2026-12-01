@@ -28,7 +28,7 @@
             optionId: option.dataset.pricingOption,
             name: value(table, 'name'),
             lines: Array.from(table.querySelectorAll('[data-pricing-line]'), line =>
-              Object.fromEntries(['incomeAccount','taxable','taxCode','catalogId','name', 'description', 'quantity', 'unit', 'unitPrice', 'group', 'discountPercent', 'discountAmount', 'groupDiscountPercent', 'groupDiscountAmount','interval','term','startsOn'].map(key => [key, value(line, key)]))),
+              Object.fromEntries(['incomeAccount','taxable','taxCode','catalogId','name', 'description', 'quantity', 'minQuantity', 'maxQuantity', 'unit', 'unitPrice', 'group', 'discountPercent', 'discountAmount', 'groupDiscountPercent', 'groupDiscountAmount','interval','term','startsOn'].map(key => [key, value(line, key)]))),
           });
         }
       }
@@ -87,7 +87,15 @@
       catch(error){quantityHalted=true;confirmation.textContent=error.message+' Quantity was not confirmed. Reload before continuing.';}
       finally{quantityPending=false;if(quantities.size&&!quantityHalted){const [next]=quantities;quantities.delete(next);quantityTimer=setTimeout(()=>saveQuantity(next),120);}}
     };
-    editor.addEventListener('input',event=>{if(!event.target.matches('[data-pricing-field="quantity"]')||!event.target.closest('[data-saved-line]')||!form.elements.id||quantityStructureDirty||!documentActive())return;quantityDirty=true;quantities.add(event.target);clearTimeout(quantityTimer);quantityTimer=setTimeout(()=>{const [next]=quantities;quantities.delete(next);saveQuantity(next)},120);});
+    editor.addEventListener('input',event=>{
+      if(event.target.matches('[data-pricing-field="minQuantity"], [data-pricing-field="maxQuantity"]')){
+        quantityStructureDirty=true;
+        form.dataset.pricingStructureDirty='yes';
+        return;
+      }
+      if(!event.target.matches('[data-pricing-field="quantity"]')||!event.target.closest('[data-saved-line]')||!form.elements.id||quantityStructureDirty||!documentActive())return;
+      quantityDirty=true;quantities.add(event.target);clearTimeout(quantityTimer);quantityTimer=setTimeout(()=>{const [next]=quantities;quantities.delete(next);saveQuantity(next)},120);
+    });
     form.addEventListener('submit',()=>{clearTimeout(quantityTimer);quantityDirty=false;serialize();});form.addEventListener('platter:serialize',serialize);form.addEventListener('platter:pricing-saved',()=>{quantityStructureDirty=false;quantityDirty=false;delete form.dataset.pricingStructureDirty;quantities.clear();for(const line of editor.querySelectorAll('[data-pricing-line]'))line.dataset.savedLine='';});
     window.addEventListener('beforeunload',event=>{if(quantityDirty||quantityPending){event.preventDefault();event.returnValue='';}});
     editor.querySelector('[data-pricing-controls]').disabled = false;

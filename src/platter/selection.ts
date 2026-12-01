@@ -3,6 +3,7 @@ import { recurringSelection } from './recurring'
 import { paymentTerms, paymentSchedule } from './payment-terms'
 import { scopedNet } from './discounts'
 import { need } from './model'
+import { requiredLinePricing } from './pricing'
 
 export function selectionItems(input: Record<string, any>): unknown {
  if (input.items !== undefined) {
@@ -18,10 +19,34 @@ export function reviewItems(input: Record<string, any>): unknown {
  return selectionItems(input)
 }
 
+export function selectionQuantities(input: Record<string, any>, review = false): unknown {
+ if (input.quantities !== undefined) {
+  if (typeof input.quantities !== 'string') return input.quantities
+  try { return JSON.parse(input.quantities) } catch { need(false, 'Invalid required-line quantities') }
+ }
+ if (review && typeof input.itemsOptionId === 'string' && input.itemsOptionId !== input.optionId) return []
+ return Object.keys(input).filter(key => key.startsWith('quantity.')).map(key => {
+  const match = /^quantity\.(\d+)\.(\d+)$/.exec(key)
+  need(match, 'Choose an adjustable pricing line')
+  return { tableIndex: Number(match[1]), lineIndex: Number(match[2]), quantity: input[key] }
+ })
+}
+
+export function selectionParams(selection: any) {
+ return {
+  ...(selection?.items?.length ? {items: JSON.stringify(selection.items.map(({id, quantity}: any) => ({id, quantity})))} : {}),
+  ...(selection?.quantities?.length ? {quantities: JSON.stringify(selection.quantities)} : {}),
+ }
+}
+
+export const selectedPricingOptions = (options: any[], baseOption?: any) =>
+ baseOption ? options.map(option => option.id === baseOption.id ? baseOption : option) : options
+
 /** One server calculation for preview, review, PDF and the frozen agreement. */
-export function offerSelection(options: any[], depositBps: number, optionId: unknown, input: unknown = [], terms?:any) {
- const offered = options.find(option => option.id === optionId)
- need(offered, 'Choose one offered option')
+export function offerSelection(options: any[], depositBps: number, optionId: unknown, input: unknown = [], terms?:any, required: unknown = []) {
+ const original = options.find(option => option.id === optionId)
+ need(original, 'Choose one offered option')
+ const { option: offered, quantities } = requiredLinePricing(original, required)
  need(Array.isArray(input), 'Optional-item selection must be a list')
  const seen = new Set<string>()
  const items = input.map((choice: any) => {
@@ -47,5 +72,5 @@ export function offerSelection(options: any[], depositBps: number, optionId: unk
  const t=paymentTerms(terms),deposit=t?.depositFixedCents??Math.round(cents*depositBps/10000),schedule=paymentSchedule(cents,deposit,t)
  const recurring=recurringSelection(offered,items,cents,deposit,t)
  need(!recurring||!t?.retainer,'Use recurring pricing lines instead of an additional schedule retainer')
- return {...(tax?{tax}:{}),...(schedule?{paymentSchedule:schedule}:{}),...(recurring??{}),option:{...offered,cents,...(discount?{discount}:{})},items,baseCents:offered.cents,deposit,...(discount?{grossCents:gross,discountCents:gross-subtotalCents,discountBps:bps}:{})}
+ return {...(tax?{tax}:{}),...(schedule?{paymentSchedule:schedule}:{}),...(recurring??{}),...(quantities.length?{quantities,baseOption:offered}:{}),option:{...offered,cents,...(discount?{discount}:{})},items,baseCents:offered.cents,deposit,...(discount?{grossCents:gross,discountCents:gross-subtotalCents,discountBps:bps}:{})}
 }

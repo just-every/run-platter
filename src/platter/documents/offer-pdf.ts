@@ -4,7 +4,7 @@ import { feeLines } from '../recurring'
 import { depositCents, paymentTerms, scheduleLines } from '../payment-terms'
 import { displayOptions } from '../discounts'
 import { documentOf } from './blocks'
-import { offerSelection } from '../selection'
+import { offerSelection, selectedPricingOptions } from '../selection'
 import { selectedContent } from '../conditional'
 import { need } from '../model'
 import { PdfText } from './pdf-text'
@@ -16,10 +16,11 @@ function amount(cents: number, currency: string) {
 }
 
 /** Render the current offer only. Caller owns authorization and revision selection. */
-export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Array | ArrayBuffer)[] = [], items: unknown = [],media?:(id:string)=>Promise<Uint8Array>,mediaLink?:(id:string)=>string,signer?:{name:string;email:string;method:string;acceptedAt:number;consent:string}): Promise<Uint8Array> {
- const options = typeof view.options === 'string' ? JSON.parse(view.options) : view.options
- need(Array.isArray(options), 'Offer options are missing')
- const selection = offerSelection(options,view.deposit_bps,optionId,items,view), selected = selection.option
+export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Array | ArrayBuffer)[] = [], items: unknown = [],media?:(id:string)=>Promise<Uint8Array>,mediaLink?:(id:string)=>string,signer?:{name:string;email:string;method:string;acceptedAt:number;consent:string},quantities:unknown=[]): Promise<Uint8Array> {
+ const offered = typeof view.options === 'string' ? JSON.parse(view.options) : view.options
+ need(Array.isArray(offered), 'Offer options are missing')
+ const selection = offerSelection(offered,view.deposit_bps,optionId,items,view,quantities), selected = selection.option
+ const options = selectedPricingOptions(offered,selection.baseOption)
  need(selected, 'Choose one offered option')
  view = selectedContent(view,optionId,selection.items)
  const revision = Number(view.revision)
@@ -48,7 +49,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  pdf.text(`Selected option: ${selected.label}`, 13)
  if(selected.discount&&!selected.concealDiscount)pdf.text(`Package discount: ${selected.discount.bps/100}% off ${amount(selected.discount.grossCents,currency)}; discount ${amount(selected.discount.cents,currency)}${selected.discount.fixedCents?`; fixed reduction ${amount(selected.discount.fixedCents,currency)}`:''}`)
  pdf.text(`Selected option total: ${amount(selected.cents, currency)}`)
- pdf.text(`Deposit due: ${amount(deposit(selected.cents), currency)}`)
+ pdf.text(`Deposit due: ${amount(selection.deposit, currency)}`)
  for(const line of taxLines(selection.tax,currency))pdf.text(line)
  for(const line of feeLines(selection.fees,currency))pdf.text(line)
  if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text('Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.');for(const line of scheduleLines(selection.paymentSchedule,currency))pdf.text(line)}

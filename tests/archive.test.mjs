@@ -438,6 +438,35 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
   } finally { if(h)await h.close();await rm(temporary,{recursive:true,force:true}) }
 })
 
+test('COLLAB-001 public CLI restores saved draft revisions without live presence', {timeout:300000}, async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'platter-draft-archive-')),source=join(temporary,'source'),target=join(temporary,'target')
+ let h
+ try{
+  await checkout(source);await checkout(target)
+  h=await harness({root:source})
+  const client=await h.cmd('client.save',{name:'Retained client',email:'synthetic-platter-8201@example.com'})
+  const document={version:1,blocks:[{id:'archive-draft',type:'text',title:'Retained draft',text:'Retain the draft and its revisions.'}]}
+  const draft=await h.cmd('proposal.prepare',{clientId:client.id,title:'Retained draft',scope:'Draft scope',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25',document})
+  const amended={...document,blocks:[{...document.blocks[0],text:'Retain the amended draft and its revisions.'}]}
+  const saved=await h.cmd('proposal.document',{id:draft.id,version:draft.version,liveDraft:true,document:amended})
+  const sync=await h.send('/api/platter/draft-sync',{id:draft.id,version:saved.version,cursor:{block:'archive-draft',field:'text',offset:12}},h.owner)
+  assert.equal(sync.status,200)
+  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_draft_presence').first()).n,1)
+  const auth=h.auth;await h.close();h=null
+  const archiveFile=join(temporary,'draft.rer')
+  await command(source,['export','--output',archiveFile,'--no-queue'])
+  const archive=(await readFile(archiveFile,'utf8')).trimEnd().split('\n').map(JSON.parse)
+  assert.ok(archive[0].excludedTables.includes('p_draft_presence'))
+  assert.equal(archive.filter(part=>part.kind==='part').flatMap(part=>part.items).filter(item=>item.kind==='row'&&item.table==='p_draft_presence').length,0)
+  await command(target,['import','--input',archiveFile,'--yes','--no-queue'])
+  h=await harness({root:target,unclaimed:true,auth})
+  const owner=await h.signIn(auth.OWNER_EMAIL),restored=await h.state(owner)
+  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_draft_presence').first()).n,0)
+  assert.deepEqual(restored.proposals.find(row=>row.id===draft.id).document,amended)
+  assert.deepEqual(restored.revisions.filter(row=>row.proposal_id===draft.id).sort((a,b)=>a.revision-b.revision).map(row=>row.snapshot.document),[document,amended])
+ }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
+})
+
 test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains accepted money through the later erasure journal', {timeout:300000}, async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'platter-erasure-')),source=join(temporary,'source'),erased=join(temporary,'erased');let h
  try{
@@ -449,18 +478,8 @@ test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains a
   await h.send(path+'/action?name=code.request',{});const code=(await h.state()).outbox.find(x=>x.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0],verified=await h.send(path+'/action?name=code.verify',{code})
   assert.equal((await h.send(path+'/action?name=accept',{name:'Synthetic signer',optionId:'two',consent:true},verified.cookie)).status,200);await h.cmd('invoice.export',{id:proposal.id})
   await h.cmd('tracking.settings',{enabled:'yes',alerts:'yes',retentionDays:90,quietMinutes:30,consent:'yes'});assert.equal((await h.send(path,undefined,verified.cookie)).status,200);assert.equal((await h.state()).tracking.views.length,1)
-  const draftDocument={version:1,blocks:[{id:'archive-draft',type:'text',title:'Retained draft',text:'Retain the draft and its revisions.'}]}
-  const draft=await h.cmd('proposal.prepare',{clientId:client.id,title:'Retained draft',scope:'Draft scope',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25',document:draftDocument})
-  const amended={...draftDocument,blocks:[{...draftDocument.blocks[0],text:'Retain the amended draft and its revisions.'}]}
-  const saved=await h.cmd('proposal.document',{id:draft.id,version:draft.version,liveDraft:true,document:amended})
-  const sync=await h.send('/api/platter/draft-sync',{id:draft.id,version:saved.version,cursor:{block:'archive-draft',field:'text',offset:12}},h.owner)
-  assert.equal(sync.status,200)
-  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_draft_presence').first()).n,1)
   const identity={auth:h.auth,owner:h.owner};await h.close();h=null
   const old=join(temporary,'before.rer'),later=join(temporary,'later.rer');await command(source,['export','--output',old,'--no-queue']);const bytes=await readFile(old,'utf8')
-    const archive=bytes.trimEnd().split('\n').map(JSON.parse)
-    assert.ok(archive[0].excludedTables.includes('p_draft_presence'))
-    assert.equal(archive.filter(part=>part.kind==='part').flatMap(part=>part.items).filter(item=>item.kind==='row'&&item.table==='p_draft_presence').length,0)
     const corrupt=join(temporary,'corrupt.rer');await writeFile(corrupt,bytes.replace('Temporary joiner','Changed joiner'),{mode:0o600})
     // Checksum damage and tracking erasure own different checkouts.
     const independent=await Promise.allSettled([
@@ -491,9 +510,6 @@ test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains a
     await command(erased,['import','--input',later,'--yes','--no-queue'],4)
     h=await harness({root:erased,unclaimed:true,auth:identity.auth})
     const restoredOwner=await h.signIn(identity.auth.OWNER_EMAIL),restoredState=await h.state(restoredOwner)
-    assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_draft_presence').first()).n,0)
-    assert.deepEqual(restoredState.proposals.find(row=>row.id===draft.id).document,amended)
-    assert.deepEqual(restoredState.revisions.filter(row=>row.proposal_id===draft.id).sort((a,b)=>a.revision-b.revision).map(row=>row.snapshot.document),[draftDocument,amended])
     assert.ok(!restoredState.clients.some(row=>row.id===p.id),'erased clients stay absent through the restored app door')
     const retained=restoredState.proposals.find(row=>row.id===proposal.id)
     assert.equal(retained.acceptance.depositCents,105000)

@@ -21,12 +21,13 @@ import { changes } from './history'
 import { acceptanceMethod } from './paper'
 import { date, escape, field, hidden, inZone, money, optionPair, panel, type Feedback } from './shared'
 import { document } from './shell'
+import { hostedPath } from '../hosted-session'
 
 // The client reads every time in the installation's zone, the same as the owner sees the same event.
 export function renderClient(view: any, token: string, feedback?: Feedback): Response {
   view={...view,clientLocale:view.clientLocale??clientLocale(view)}
   feedback=feedback?{...feedback,...(feedback.error?{error:clientText(feedback.error,view.clientLocale??'en')}:{}),...(feedback.message?{message:clientText(feedback.message,view.clientLocale??'en')}:{})}:feedback
-  const response=inClientLocale(view.clientLocale??'en',()=>inZone(view.timeZone, () => view.verificationRequired&&!view.verified?recipientVerification(view,token,feedback):clientDocument(view, token, feedback)))
+  const response=inClientLocale(view.clientLocale??'en',()=>inZone(view.timeZone, () => view.verificationRequired&&!view.verified?(view.hosted?hostedVerification(view,feedback):recipientVerification(view,token,feedback)):clientDocument(view, token, feedback)))
   if(view.embedOrigin)response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("frame-ancestors 'none'",'frame-ancestors '+view.embedOrigin))
   if(view.verified&&!view.preview)response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("img-src 'self'","img-src 'self' data:"))
   return response
@@ -63,17 +64,19 @@ function unplacedSignatures(view:any) {
 }
 function clientDocument(view: any, token: string, feedback?: Feedback): Response {
   const selectedId = view.acceptance?.optionId ?? view.preview?.selection.option.id ?? view.selectedOptionId ?? 'one'
-  const endpoint = view.preview ? '/app/preview/client/action?name=' : `/p/${encodeURIComponent(token)}/action?name=`
+  const base=view.hosted?hostedPath:`/p/${encodeURIComponent(token)}`
+  const endpoint = view.preview ? '/app/preview/client/action?name=' : base+'/action?name='
   const items=selectionChoices(view.selection),embedQuery=view.embedded?'&amp;embed=1':'',itemsQuery=items.length?'&amp;items='+encodeURIComponent(JSON.stringify(items)):''
-  const publicForm = (name: string, body: string): string => `<form${['accept','recipient.approve'].includes(name)?' id="platter-acceptance"':''} method="post" action="${endpoint}${name}${embedQuery}&amp;optionId=${encodeURIComponent(selectedId)}${itemsQuery}">${hidden('items',JSON.stringify(items))}${view.preview ? `<fieldset disabled>${body}</fieldset>` : body}</form>`
+  const publicForm = (name: string, body: string): string => `<form${['accept','recipient.approve'].includes(name)?' id="platter-acceptance"':''} method="post" action="${endpoint}${name}${embedQuery}&amp;optionId=${encodeURIComponent(selectedId)}${itemsQuery}">${hidden('items',JSON.stringify(items))}${view.hosted?hidden('step',view.hosted.step):''}${view.preview ? `<fieldset disabled>${body}</fieldset>` : body}</form>`
   const options = view.options ?? []
   const currency = view.currency ?? 'AUD'
   const acceptanceLabel=ui('I accept the scope of work, chosen option, total price, and deposit')+(paymentTerms(view)?ui(' and payment schedule'):'')+ui(' shown above.')
+  const hostedChoice=view.hosted&&view.recipientProgress?.choice
   const expanded=hasExpandedSelection(options),conditional=Boolean(paymentTerms(view))||Boolean(view.documentConditional)||expanded||Object.keys(sectionConditions(view.section_conditions)).length>0
   const pricing = currency === 'AUD' ? ui('All prices are GST-free in AUD.') : options.some((o:any)=>o.tax)?ui('All prices are in USD. Package prices exclude tax; your selection includes sales tax.'):ui('All prices are in USD. Sales tax is not calculated.')
-  let html = view.preview ? previewBanner(view) : ''
-  html+=panel(ui('View privacy'),view.tracking?.enabled?ui('<p>Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ')+escape(view.tracking.retention_days)+ui(' days, unless held, and the firm can erase it.</p>'):ui('<p>View measurement is off for this proposal. No third-party trackers are used.</p>'))
-  html += documentBlocks(view,view.preview?'/app/preview/client/media/':`/p/${encodeURIComponent(token)}/media/`,view.preview?'?'+view.preview.query:(view.selectedOptionId?'?optionId='+encodeURIComponent(view.selectedOptionId)+(items.length?'&items='+encodeURIComponent(JSON.stringify(items)):''):''))
+  let html = view.preview ? previewBanner(view) : view.hosted?hostedIntro(view):''
+  if(!view.hosted)html+=panel(ui('View privacy'),view.tracking?.enabled?ui('<p>Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ')+escape(view.tracking.retention_days)+ui(' days, unless held, and the firm can erase it.</p>'):ui('<p>View measurement is off for this proposal. No third-party trackers are used.</p>'))
+  html += documentBlocks(view,view.preview?'/app/preview/client/media/':base+'/media/',view.preview?'?'+view.preview.query:(view.selectedOptionId?'?optionId='+encodeURIComponent(view.selectedOptionId)+(items.length?'&items='+encodeURIComponent(JSON.stringify(items)):''):''))
   if(view.measured)html+=`<div data-engagement-view="${escape(view.measured.id)}" data-engagement-endpoint="/p/${encodeURIComponent(token)}/engagement" data-engagement-option="${escape(selectedId)}" data-engagement-items="${escape(JSON.stringify(items))}"></div>`
   if(!view.hiddenSections?.includes('scope')) html += panel(ui('Scope of work'), `<p class="preserve">${escape(view.scope)}</p>`)
   html += panel(ui('Offer options'), ui`${expanded?ui('<p>Package prices below exclude optional items. Your selection shows the final total and deposit.</p>'):''}<p>${pricing} Deposit: ${paymentTerms(view)?.depositFixedCents!=null?money(paymentTerms(view).depositFixedCents,currency)+ui(' fixed deposit.'):escape(Number(view.deposit_bps) / 100)+ui('% of the chosen option.')}</p>${optionPair(options, view.deposit_bps, view.acceptance?.optionId, currency,view)}${pricingTables(options,currency)}`)
@@ -81,18 +84,21 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   html+=options.filter((o:any)=>o.discountExpiresOn).map((o:any)=>'<p>'+escape(o.label)+ui(' offer price expires on ')+escape(o.discountExpiresOn)+ui(' (UTC). After expiry, contact the firm for a new revision.</p>')).join('')
   if(options.some((o:any)=>o.discount&&!o.concealDiscount))html+=panel(ui('Package discounts'),options.filter((o:any)=>o.discount&&!o.concealDiscount).map((o:any)=>'<p>'+escape(o.label)+': '+escape(o.discount.bps/100)+ui('% off ')+money(o.discount.grossCents,currency)+' = '+money(o.cents,currency)+(o.discount.fixedCents?ui(' with a fixed reduction of ')+money(o.discount.fixedCents,currency):'')+ui('. The percentage applies to selected optional items; a fixed reduction applies once.</p>')).join(''))
   if(!view.hiddenSections?.includes('terms')) html += panel(ui('Terms'),`<p class="preserve">${escape(view.terms||ui('No additional terms.'))}</p>`)
-  html += panel(view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),attachmentList(view.attachments??[],view.preview?'/app/preview/client/attachments/':`/p/${encodeURIComponent(token)}/attachments/`,view.preview?'?id='+encodeURIComponent(view.id)+'&revision='+encodeURIComponent(view.revision):''))
-  html += clientExpiryPanel(view,publicForm)
-  if(view.verified&&!view.preview&&view.status==='sent')html+=panel(ui('Email reminders'),view.reminderOptedOut?ui('<p>Email reminders are stopped for this revision. Your proposal decision is unchanged.</p>'):ui('<p>You can stop reminder email for this revision without accepting or declining the proposal.</p>')+publicForm('reminder.opt-out',ui('<button class="secondary">Stop email reminders</button>')))
-  html += clientQuestions(view,publicForm)
-  if(!view.expiry?.expired) html += clientSuggestions(view,publicForm)
+  html += panel(view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),attachmentList(view.attachments??[],view.preview?'/app/preview/client/attachments/':base+'/attachments/',view.preview?'?id='+encodeURIComponent(view.id)+'&revision='+encodeURIComponent(view.revision):''))
+  if(!view.hosted)html += clientExpiryPanel(view,publicForm)
+  if(!view.hosted&&view.verified&&!view.preview&&view.status==='sent')html+=panel(ui('Email reminders'),view.reminderOptedOut?ui('<p>Email reminders are stopped for this revision. Your proposal decision is unchanged.</p>'):ui('<p>You can stop reminder email for this revision without accepting or declining the proposal.</p>')+publicForm('reminder.opt-out',ui('<button class="secondary">Stop email reminders</button>')))
+  if(!view.hosted){
+    html += clientQuestions(view,publicForm)
+    if(!view.expiry?.expired) html += clientSuggestions(view,publicForm)
+  }
   if(view.previous) html += panel(ui('Changes since your previous offer'), ui`<p>Revision ${escape(view.previous.revision)} compared with revision ${escape(view.revision)}</p>${changes(view.previous,view)}`)
   if(conditional&&!view.preview)html+=selectedSummary(view.selection,currency,options.find((o:any)=>o.id===selectedId)?.label)
   if(view.preview)html+=previewSelection(view)
-  else if(conditional&&view.status!=='accepted'&&!view.recipientProgress?.choice)html+=panel(ui('Choose your package'),ui`<form method="get" action="/p/${encodeURIComponent(token)}#selection-review">${hidden('itemsOptionId',selectedId)}<label>Review sections for<select name="optionId">${options.map((o:any)=>`<option value="${escape(o.id)}"${o.id===selectedId?' selected':''}>${escape(o.label)}</option>`).join('')}</select></label>${itemChoices(options.find((o:any)=>o.id===selectedId),view.selection)}<button>Review package</button></form><p>Scope and terms above match this selection. Review them before accepting.</p>`)
+  else if(conditional&&view.status!=='accepted'&&!view.recipientProgress?.choice)html+=panel(ui('Choose your package'),ui`<form method="get" action="${base}#selection-review">${hidden('itemsOptionId',selectedId)}<label>Review sections for<select name="optionId">${options.map((o:any)=>`<option value="${escape(o.id)}"${o.id===selectedId?' selected':''}>${escape(o.label)}</option>`).join('')}</select></label>${itemChoices(options.find((o:any)=>o.id===selectedId),view.selection)}<button>Review package</button></form><p>Scope and terms above match this selection. Review them before accepting.</p>`)
   if(view.measured&&!view.verified)html+=panel(ui('Received a forwarded link?'),ui`<p>Identify yourself using your own mailbox. Your verified name and email will be shared with the proposal owner. This grants no signing authority.</p><form method="post" action="/p/${encodeURIComponent(token)}/stakeholder">${field(ui('Your stakeholder name'),'name','','required maxlength="200"')}${field(ui('Your stakeholder email'),'email','','required type="email"')}<label class="choice"><input type="checkbox" name="consent" value="yes" required><span>Send me a verification code and share my verified identity with the owner.</span></label><button>Identify stakeholder</button></form>`)
-  html+=recipientClientPanel(view,publicForm)
+  if(!view.hosted)html+=recipientClientPanel(view,publicForm)
   html+=electronicRecordsPanel(view,publicForm)
+  if(view.hosted&&view.recipientProgress?.recipient.role==='approver')html+=recipientClientPanel(view,publicForm)
   const maySign=(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)&&(view.preview||view.recipientProgress.ready&&!view.recipientProgress.signed))&&!view.electronic?.blocked
   if (view.acceptance) {
     const accepted = view.acceptance
@@ -103,13 +109,13 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   } else if (!view.verified) {
     html += panel(view.verificationMethod==='SMS code'?ui('Verify by text'):ui('Verify your email'), (view.verificationMethod==='SMS code'?ui('<p>A verification code will be sent to the mobile number recorded with your consent. Texts respect your quiet hours. Reply STOP to stop or HELP for help.</p>'):ui`<p>A verification code will be sent to ${escape(view.clientEmail)}. Verify your email to accept this offer.</p>`) + publicForm('code.request', ui('<button>Send verification code</button>')) + publicForm('code.verify', field(view.verificationMethod==='SMS code'?ui('Text verification code'):ui('Email verification code'), 'code', '', 'required autocomplete="one-time-code" inputmode="numeric"') + (view.verificationMethod==='SMS code'?ui('<button>Verify text code</button>'):ui('<button>Verify email</button>'))))
   } else if (!view.expiry?.expired&&maySign) {
-    html += panel(ui('Accept this proposal'), ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+ui(' is verified. Choose one option and confirm your acceptance below.</p>') + publicForm('accept', ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!conditional||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||view.preview?.selection.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??option.cents):option.cents,currency)}<br><span class="muted">Deposit due: ${money(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view).deposit,currency)}</span></span></label>`).join('')}</fieldset>` + field(ui('Your full name'), 'name', '', 'required autocomplete="name"') + '<label class="choice"><input type="checkbox" name="consent" value="yes" aria-label="'+escape(acceptanceLabel)+'" aria-describedby="platter-electronic-consent" required><span><span id="platter-electronic-consent">'+escape(electronicConsent(view.clientLocale??'en'))+'</span>'+escape(acceptanceLabel)+'</span></label>'+(!view.preview?signatureControls():'')+ui('<p>Acceptance is permanent. Check your chosen option before continuing.</p><button type="submit">Accept proposal</button>') + (view.pdfDownloadsEnabled ? ui`<p>Choose an option above to download the unsigned revision.</p><button formnovalidate formaction="${view.preview?'/app/preview/client/download.pdf':`/p/${encodeURIComponent(token)}/download.pdf`}">Download unsigned proposal PDF</button>` : '')))
+    html += panel(ui('Accept this proposal'), (view.hosted?ui('<p>Confirm the name shown above and sign for yourself.</p>'):ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+ui(' is verified. Choose one option and confirm your acceptance below.</p>')) + publicForm('accept', ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!(conditional||hostedChoice)||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||hostedChoice||view.preview?.selection.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??option.cents):option.cents,currency)}<br><span class="muted">Deposit due: ${money(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view).deposit,currency)}</span></span></label>`).join('')}</fieldset>` + field(ui('Your full name'), 'name', '', view.hosted?'required maxlength="200" autocomplete="off"':'required autocomplete="name"') + '<label class="choice"><input type="checkbox" name="consent" value="yes" aria-label="'+escape(acceptanceLabel)+'" aria-describedby="platter-electronic-consent" required><span><span id="platter-electronic-consent">'+escape(electronicConsent(view.clientLocale??'en'))+'</span>'+escape(acceptanceLabel)+'</span></label>'+(!view.preview?signatureControls():'')+ui('<p>Acceptance is permanent. Check your chosen option before continuing.</p><button type="submit">Accept proposal</button>') + (view.pdfDownloadsEnabled ? ui`<p>Choose an option above to download the unsigned revision.</p><button formnovalidate formaction="${view.preview?'/app/preview/client/download.pdf':`/p/${encodeURIComponent(token)}/download.pdf`}">Download unsigned proposal PDF</button>` : '')))
   }
   if(view.verified&&view.offlineInvoices?.length)html+=panel('Invoices',view.offlineInvoices.map((i:any)=>'<article data-client-invoice><h3>Invoice '+escape(i.number)+' · '+escape(i.status)+'</h3><p>Total '+money(i.totalCents,i.currency)+' · Remaining '+money(i.balanceCents,i.currency)+'</p><p>Issued '+escape(i.issuedOn??'Not recorded')+' · Due '+escape(i.dueOn)+'</p><p>Remittance instructions: '+escape(i.remittance)+'</p></article>').join(''))
-  if(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role))html+=collectionPanel(view,token)
-  if(view.status!=='accepted'&&view.verified&&maySign)html+=panel(ui('Decline this proposal'),ui('<p>Declining closes this offer and revokes its client links. The firm can send a new revision for a fresh decision.</p>')+publicForm('decline',hidden('revision',view.revision)+field(ui('Decline reason'),'reason','','required maxlength="1000"')+ui('<button class="secondary">Decline proposal</button>')))
+  if(!view.hosted&&(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)))html+=collectionPanel(view,token)
+  if(!view.hosted&&view.status!=='accepted'&&view.verified&&maySign)html+=panel(ui('Decline this proposal'),ui('<p>Declining closes this offer and revokes its client links. The firm can send a new revision for a fresh decision.</p>')+publicForm('decline',hidden('revision',view.revision)+field(ui('Decline reason'),'reason','','required maxlength="1000"')+ui('<button class="secondary">Decline proposal</button>')))
   for(const [heading,key] of [[ui('Scope of work'),'scope'],[ui('Offer options'),'pricing'],[ui('Terms'),'terms'],[view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),'attachments']])html=html.replace('<h2>'+heading+'</h2>','<h2 data-engagement-section="'+key+'">'+heading+'</h2>')
-  return document(view.title, html, { client: true, collection:Boolean(view.collection?.enabled&&view.verified), styles:documentBrandCss(view)+(view.collection?.enabled?'[data-stripe-payment][hidden],[data-collection][hidden]{display:none}':''), feedback, eyebrow: ui`<p class="eyebrow">Proposal · Revision ${escape(view.revision)}${view.status === 'accepted' ? view.collection?.enabled&&!view.collection.complete?ui(' · signed · payment pending'):ui(' · accepted') : ''}</p>` })
+  return document(view.title, html, { client: true, handoff:Boolean(view.hosted), status:feedback?.status, collection:Boolean(view.collection?.enabled&&view.verified), styles:documentBrandCss(view)+(view.collection?.enabled?'[data-stripe-payment][hidden],[data-collection][hidden]{display:none}':''), feedback, eyebrow: ui`<p class="eyebrow">Proposal · Revision ${escape(view.revision)}${view.status === 'accepted' ? view.collection?.enabled&&!view.collection.complete?ui(' · signed · payment pending'):ui(' · accepted') : ''}</p>` })
 }
 
 function recipientVerification(view:any,token:string,feedback?:Feedback){
@@ -119,4 +125,21 @@ function recipientVerification(view:any,token:string,feedback?:Feedback){
   '<form method="post" action="'+endpoint+'code.verify">'+field(ui('Email verification code'),'code','','required autocomplete="one-time-code" inputmode="numeric"')+ui('<button>Verify email</button></form>')+
   (view.embedded?ui`<p><a href="/p/${encodeURIComponent(token)}" target="_blank" rel="noopener noreferrer">Open proposal in a new tab</a> if your browser blocks embedded verification.</p>`:'')
  return document(ui('Verify your email'),panel(ui('Personal invitation'),body),{client:true,feedback})
+}
+
+function hostedIntro(view:any){
+ return panel(ui('In-person signing'),ui('<p>Signing as ')+escape(view.hosted.name)+ui('. Return the device to the host when you finish.</p>')+
+  `<p><a href="/signin?returnTo=${encodeURIComponent(hostedPath)}">${ui('Staff sign-in')}</a></p>`)
+}
+
+function hostedVerification(view:any,feedback?:Feedback){
+ const sms=view.verificationMethod==='SMS code',step=hidden('step',view.hosted.step)
+ const endpoint=hostedPath+'/action?name='
+ const controls=ui('<p>Send a code to the contact details on file for this signer.</p>')+
+  '<form method="post" action="'+endpoint+'code.request">'+step+ui('<button>Send verification code</button></form>')+
+  '<form method="post" action="'+endpoint+'code.verify">'+step+
+  field(sms?ui('Text verification code'):ui('Email verification code'),'code','','required autocomplete="off" inputmode="numeric"')+
+  ui('<button>Verify code</button></form>')
+ return document(sms?ui('Verify by text'):ui('Verify your email'),hostedIntro(view)+panel(ui('Signer verification'),controls),
+  {client:true,handoff:true,feedback,status:feedback?.status})
 }

@@ -2075,3 +2075,162 @@ test('PAY-005 confirmed deposit attempts notify both parties once and hold revok
   }finally{await h.close()}
  }
 })
+
+test('SIGN-010 hosted SMS keeps the invitation separate and enforces the five-attempt limit', {timeout:120000}, async()=>{
+ const texts=[]
+ const h=await harness({cf:false,origin:'https://platter.example',assetsDirectory:'public',
+  auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9400',TWILIO_ACCOUNT_SID:'synthetic-platter-9401',TWILIO_AUTH_TOKEN:'synthetic-platter-9402',TWILIO_FROM:'+15005550006'},
+  outboundService:async request=>{
+   if(new URL(request.url).hostname==='api.twilio.com'){
+    texts.push(Object.fromEntries(new URLSearchParams(await request.text())))
+    return Response.json({sid:'synthetic-platter-'+(9410+texts.length)},{status:201})
+   }
+   return Response.json({id:'synthetic-platter-9403'})
+  }})
+ try{
+  await finishSetup(h)
+  const tick=async at=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
+  await tick('2030-06-01T15:00:00Z')
+  const id=await approved(h),sent=await h.cmd('proposal.send',{id,version:2}),link=new URL(sent.shareUrl).pathname
+  const {version}=(await h.state()).proposals.find(p=>p.id===id)
+  await h.cmd('sms.configure',{...smsAssent,id,version,consent:true,phone:'+12025550128',timeZone:'America/Los_Angeles',evidence:'synthetic-platter-9404'})
+  await h.cmd('signer.method',{id,version,method:'SMS code'})
+  const path='/hosted-signing',started=await h.send(path+'/start',{id,version,signerName:'Avery Chen'},h.owner)
+  assert.equal(started.status,303,started.text)
+  assert.equal((await h.send(path+'/next',{},started.cookie)).status,303)
+  const stepPage=await h.send(path,undefined,started.cookie)
+  assert.match(stepPage.text,/Text verification code/)
+  const step=stepPage.text.match(/name="step" value="([^"]+)"/)[1]
+  const action=(command,p={})=>h.send(path+'/action?name='+command,{step,...p},started.cookie)
+  const accept={name:'Avery Chen',optionId:'one',consent:true}
+  assert.equal((await action('accept',accept)).status,401)
+  const firstRequest=await action('code.request')
+  assert.equal(firstRequest.status,200,firstRequest.text)
+  assert.equal(texts.length,1)
+  const first=texts[0].Body.match(/\b\d{6}\b/)[0],wrong=first==='000000'?'000001':'000000'
+  assert.equal((await action('code.request')).status,429)
+  assert.equal((await h.send(link+'/action?name=code.verify',{code:first})).status,401)
+  for(let i=0;i<5;i++)assert.match((await action('code.verify',{code:wrong})).text,/Incorrect verification code/)
+  const limited=await action('code.verify',{code:first})
+  assert.equal(limited.status,401);assert.match(limited.text,/attempt limit/)
+  await tick('2030-06-01T15:01:00Z')
+  assert.equal((await action('code.request')).status,200)
+  const code=texts.at(-1).Body.match(/\b\d{6}\b/)[0]
+  const verified=await action('code.verify',{code})
+  assert.equal(verified.status,200,verified.text)
+  assert.equal(verified.cookie,undefined,'hosted verification issues no remote signer cookie')
+  assert.equal((await action('code.verify',{code})).status,401)
+  const signed=await action('accept',accept)
+  assert.equal(signed.status,303,signed.text)
+  const fresh=await h.signIn(h.auth.OWNER_EMAIL)
+  assert.equal((await h.send(path+'/finish',{},started.cookie+'; '+fresh)).status,303)
+  const certificate=await h.send('/api/platter/certificate.json?id='+id,undefined,fresh)
+  assert.equal(certificate.status,200,certificate.text)
+  const [signer]=certificate.value.signers
+  assert.equal(signer.name,'Avery Chen')
+  assert.equal(signer.method,'in person')
+  assert.equal(signer.verificationMethod,'SMS code')
+  assert.equal(signer.verifiedAt,Date.parse('2030-06-01T15:01:00Z'))
+ }finally{await h.close()}
+})
+
+test('SIGN-010 hosted recipients have independent text codes, assent, and suppression', {timeout:120000}, async()=>{
+ const texts=[]
+ const h=await harness({cf:false,origin:'https://platter.example',assetsDirectory:'public',
+  auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9500',TWILIO_ACCOUNT_SID:'synthetic-platter-9501',TWILIO_AUTH_TOKEN:'synthetic-platter-9502',TWILIO_FROM:'+15005550006'},
+  outboundService:async request=>{
+   if(new URL(request.url).hostname==='api.twilio.com'){
+    texts.push(Object.fromEntries(new URLSearchParams(await request.text())))
+    return Response.json({sid:'synthetic-platter-'+(9510+texts.length)},{status:201})
+   }
+   return Response.json({id:'synthetic-platter-9503'})
+  }})
+ try{
+  await finishSetup(h)
+  const tick=async at=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
+  await tick('2030-06-01T13:00:00Z')
+  const clients=[
+   {id:'ceo',role:'signer',name:'Avery Chen',email:recipient,group:1},
+   {id:'cfo',role:'signer',name:'Jules Park',email:'jules@northstar.example',group:2},
+  ]
+  const phones=['+12025550147','+12025550148']
+  const company=await h.cmd('client.save',{name:'Northstar Coffee',email:recipient})
+  const {id}=await h.cmd('proposal.prepare',{...offer,clientId:company.id})
+  const plan=await h.cmd('recipient.save',{id,version:1,recipients:clients})
+  await h.cmd('proposal.approve',{id,version:plan.version,revision:plan.revision})
+  const sent=await h.cmd('proposal.send',{id,version:plan.version+1})
+  const link=new URL(sent.recipients.find(r=>r.id===clients[0].id).shareUrl).pathname
+  const version=(await h.state()).proposals.find(p=>p.id===id).version
+  const assent=async(i,overrides={},status=200)=>h.cmd('sms.configure',{
+   ...smsAssent,id,version,slotId:clients[i].id,recipient:clients[i].email,
+   purposes:['identity'],consent:true,phone:phones[i],timeZone:'America/Los_Angeles',
+   evidence:'Signer showed their written assent',...overrides,
+  },h.owner,status)
+  await assent(0,{recipient:clients[1].email},400)
+  await assent(0)
+  await assent(1)
+  const workspace=await h.send('/app/proposal?id='+id,undefined,h.owner)
+  for(const signer of clients)assert.match(workspace.text,new RegExp('Require a text code for '+signer.name))
+  const path='/hosted-signing',started=await h.send(path+'/start',{id,version},h.owner)
+  assert.equal(started.status,303,started.text)
+  const advance=async()=>{
+   const next=await h.send(path+'/next',{},started.cookie)
+   assert.equal(next.status,303,next.text)
+   const page=await h.send(path,undefined,started.cookie)
+   assert.match(page.text,/Text verification code/)
+   const step=page.text.match(/name="step" value="([^"]+)"/)[1]
+   return (command,p={})=>h.send(path+'/action?name='+command,{step,...p},started.cookie)
+  }
+  const first=await advance()
+  const quiet=await first('code.request')
+  assert.equal(quiet.status,429,quiet.text)
+  assert.equal(texts.length,0)
+  await tick('2030-06-01T15:00:00Z')
+  assert.equal((await first('code.request')).status,200)
+  assert.equal(texts[0].To,phones[0])
+  const firstCode=texts[0].Body.match(/\b\d{6}\b/)[0]
+  assert.equal((await h.send(link+'/action?name=code.verify',{code:firstCode})).status,401)
+  assert.equal((await first('code.verify',{code:firstCode})).status,200)
+  assert.equal((await first('accept',{name:clients[0].name,optionId:'one',consent:true})).status,303)
+
+  const second=await advance()
+  assert.equal((await first('code.request')).status,409)
+  assert.equal((await second('code.verify',{code:firstCode})).status,401)
+  const requested=await second('code.request')
+  assert.equal(requested.status,200,requested.text)
+  assert.equal(texts[1].To,phones[1])
+  const secondCode=texts[1].Body.match(/\b\d{6}\b/)[0]
+  assert.equal((await second('code.verify',{code:secondCode})).status,200)
+
+  // A signed STOP invalidates proof for this signer. START is eligibility only.
+  const {createHmac}=await import('node:crypto')
+  const opt=async word=>{
+   const url=h.origin+'/api/platter/sms/inbound'
+   const values={AccountSid:h.auth.TWILIO_ACCOUNT_SID,Body:word,From:phones[1],MessageSid:'synthetic-platter-'+word,OptOutType:word,To:h.auth.TWILIO_FROM}
+   const signature=createHmac('sha1',h.auth.TWILIO_AUTH_TOKEN).update(url+Object.keys(values).sort().map(k=>k+values[k]).join('')).digest('base64')
+   const response=await h.mf.dispatchFetch(url,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','x-twilio-signature':signature},body:new URLSearchParams(values).toString()})
+   assert.equal(response.status,200)
+   await response.text()
+  }
+  await opt('STOP')
+  await opt('START')
+  const blocked=await second('accept',{name:clients[1].name,optionId:'one',consent:true})
+  assert.equal(blocked.status,401,blocked.text)
+  assert.equal((await second('code.request')).status,429)
+  await tick('2030-06-01T15:01:00Z')
+  assert.equal((await second('code.request')).status,409)
+  assert.equal(texts.length,2)
+  const staff=await h.signIn(h.auth.OWNER_EMAIL)
+  const currentVersion=(await h.state(staff)).proposals.find(p=>p.id===id).version
+  await h.cmd('sms.reenable',{...smsAssent,id,version:currentVersion,slotId:clients[1].id,recipient:clients[1].email,
+   purposes:['identity'],consent:true,reenableConsent:true,phone:phones[1],timeZone:'America/Los_Angeles',
+   assentedAt:'2030-06-01T15:00:30Z',evidence:'Signer provided fresh written assent'},staff)
+  assert.equal((await second('code.request')).status,200)
+  assert.equal(texts[2].To,phones[1])
+  assert.equal((await second('code.verify',{code:texts[2].Body.match(/\b\d{6}\b/)[0]})).status,200)
+  assert.equal((await second('accept',{name:clients[1].name,optionId:'one',consent:true})).status,303)
+  const certificate=await h.send('/api/platter/certificate.json?id='+id,undefined,staff)
+  assert.equal(certificate.status,200,certificate.text)
+  assert.deepEqual(certificate.value.signers.map(s=>[s.name,s.method,s.verificationMethod]),clients.map(s=>[s.name,'in person','SMS code']))
+ }finally{await h.close()}
+})

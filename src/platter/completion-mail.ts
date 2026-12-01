@@ -18,9 +18,11 @@ export function completionMailStatements(env:Bindings,id:string){
  FROM p_acceptances a JOIN p_signature_facts f ON f.proposal_id=a.proposal_id AND f.revision=a.revision
  JOIN p_proposals p ON p.id=a.proposal_id JOIN p_clients c ON c.id=p.client_id
  JOIN oa_operators o ON o.role='owner' AND o.status='active'
- WHERE a.proposal_id=? AND f.method='mailbox code' AND f.verified_at IS NOT NULL
+ WHERE a.proposal_id=? AND ((f.method='mailbox code' AND f.verified_at IS NOT NULL)
+  OR (f.method='in person' AND json_extract(f.context,'$.hostedBy.id') IS NOT NULL))
  AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures s WHERE s.proposal_id=a.proposal_id AND s.revision=a.revision
-                AND (s.method!='mailbox code' OR s.verified_at IS NULL))
+                AND NOT ((s.method='mailbox code' AND s.verified_at IS NOT NULL)
+                     OR (s.method='in person' AND json_extract(s.snapshot,'$.context.hostedBy.id') IS NOT NULL)))
  ORDER BY o.id LIMIT 1 ON CONFLICT DO NOTHING`).bind(id)]
  return [...writes,...readyCompletionStatements(env,id)]
 }

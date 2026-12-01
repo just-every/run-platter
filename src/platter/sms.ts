@@ -1,11 +1,12 @@
 import { clientText, type ClientLocale } from './locales'
-import { recipientPlan } from './recipients'
+import { recipientPlan, requiredRecipient } from './recipients'
 import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { currentTime, localDate } from './expiry-time'
 import { expiryFor, expiryOpenSql } from './expiry'
-import { commit, exact, hash, need, text, type Actor } from './model'
+import { authority, commit, exact, hash, need, text, type Actor } from './model'
+import { hostedStepGuard, type HostedSigning } from './hosted-session'
 import { permitted, senders } from './permissions'
 import { reminderPolicy } from './reminders'
 import { afterQuietHours, reminderSlots } from './reminder-schedule'
@@ -64,15 +65,51 @@ export function smsGuard(ctx:Awaited<ReturnType<typeof smsContext>>){
 
 const live=(env:Bindings,id:string,kind='invitation')=>smsContext(env,id,purposeFor(kind),kind==='completion')
 function clearVerification(db:D1Database,id:string){return db.prepare("UPDATE p_shares SET code_hash=NULL,session_hash=NULL,session_expires=NULL WHERE proposal_id=? AND (code_method='SMS code' OR session_method='SMS code')").bind(id)}
+function clearHostedSmsProof(db:D1Database,id:string,slotId:string){
+ return [
+  db.prepare("UPDATE p_shares SET code_hash=NULL WHERE proposal_id=? AND slot_id=? AND code_method='SMS code' AND code_scope IS NOT NULL").bind(id,slotId),
+  db.prepare("UPDATE p_hosted_signing SET verification_method=NULL,verified_at=NULL,code_generation=NULL WHERE proposal_id=? AND slot_id=? AND verification_method='SMS code'").bind(id,slotId),
+  db.prepare(`UPDATE p_sms_code_runs SET status='cancelled' WHERE status='queued' AND assent_id=(
+   SELECT assent_id FROM p_hosted_sms_authority WHERE proposal_id=? AND slot_id=?)`).bind(id,slotId),
+ ]
+}
 async function suppress(env:Bindings,phone:string,source:string){
  const db=env.DB,at=await currentTime(db)
- await db.batch([db.prepare('DELETE FROM p_sms_reenable_eligibility WHERE phone=?').bind(phone),db.prepare('INSERT INTO p_sms_optouts(phone,stopped_at,source) VALUES(?,?,?) ON CONFLICT DO NOTHING').bind(phone,at,source),db.prepare("UPDATE p_sms_runs SET status='cancelled' WHERE phone=? AND status='queued'").bind(phone),db.prepare("UPDATE p_sms_code_runs SET status='cancelled' WHERE proposal_id IN (SELECT proposal_id FROM p_sms_consent WHERE phone=?) AND status='queued'").bind(phone),db.prepare("UPDATE p_shares SET code_hash=NULL,session_hash=NULL,session_expires=NULL WHERE proposal_id IN (SELECT proposal_id FROM p_sms_consent WHERE phone=?) AND (code_method='SMS code' OR session_method='SMS code')").bind(phone),db.prepare('DELETE FROM p_sms_authority WHERE proposal_id IN (SELECT proposal_id FROM p_sms_consent WHERE phone=?)').bind(phone)])
+ await db.batch([
+  db.prepare('DELETE FROM p_sms_reenable_eligibility WHERE phone=?').bind(phone),
+  db.prepare('INSERT INTO p_sms_optouts(phone,stopped_at,source) VALUES(?,?,?) ON CONFLICT DO NOTHING').bind(phone,at,source),
+  db.prepare("UPDATE p_sms_runs SET status='cancelled' WHERE phone=? AND status='queued'").bind(phone),
+  db.prepare("UPDATE p_sms_code_runs SET status='cancelled' WHERE assent_id IN (SELECT id FROM p_sms_assents WHERE phone=?) AND status='queued'").bind(phone),
+  db.prepare("UPDATE p_shares SET code_hash=NULL,session_hash=NULL,session_expires=NULL WHERE proposal_id IN (SELECT proposal_id FROM p_sms_consent WHERE phone=?) AND (code_method='SMS code' OR session_method='SMS code')").bind(phone),
+  db.prepare('DELETE FROM p_sms_authority WHERE proposal_id IN (SELECT proposal_id FROM p_sms_consent WHERE phone=?)').bind(phone),
+  db.prepare(`UPDATE p_shares AS s SET code_hash=NULL WHERE s.code_method='SMS code' AND s.code_scope IS NOT NULL
+   AND EXISTS(SELECT 1 FROM p_hosted_sms_authority a JOIN p_sms_assents f ON f.id=a.assent_id WHERE a.proposal_id=s.proposal_id AND a.slot_id=s.slot_id AND f.phone=?)`).bind(phone),
+  db.prepare(`UPDATE p_hosted_signing AS h SET verification_method=NULL,verified_at=NULL,code_generation=NULL
+   WHERE h.verification_method='SMS code' AND EXISTS(SELECT 1 FROM p_hosted_sms_authority a JOIN p_sms_assents f ON f.id=a.assent_id
+   WHERE a.proposal_id=h.proposal_id AND a.slot_id=h.slot_id AND f.phone=?)`).bind(phone),
+  db.prepare('UPDATE p_hosted_sms_authority SET revoked_at=? WHERE revoked_at IS NULL AND assent_id IN (SELECT id FROM p_sms_assents WHERE phone=?)').bind(at,phone),
+ ])
 }
 export async function smsCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
  need(senders.includes(a.role),'Your role cannot send SMS',403)
  const db=env.DB,row=await permitted(db,a,p.id,'send'),at=await currentTime(db)
+ const plan=recipientPlan(row),slot=p.slotId===undefined?null:plan.find(r=>r.id===p.slotId&&requiredRecipient(r))
+ if(p.slotId!==undefined)need(slot,'Choose a required recipient for in-person text verification',409)
  if(name==='sms.revoke'){
+  need(!plan.length||slot,'Choose a required recipient for in-person text verification',409)
   exact(row,p)
+  if(slot){
+   const active=await db.prepare('SELECT assent_id FROM p_hosted_sms_authority WHERE proposal_id=? AND slot_id=? AND revoked_at IS NULL').bind(row.id,slot.id).first<{assent_id:string|null}>()
+   need(active?.assent_id,'This signer has no active text authorization',409)
+   await commit(db,a,[
+    db.prepare('INSERT INTO p_sms_revocations VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),row.id,active.assent_id,a.id,at),
+    ...clearHostedSmsProof(db,row.id,slot.id),
+    db.prepare('UPDATE p_hosted_sms_authority SET revoked_at=? WHERE proposal_id=? AND slot_id=?').bind(at,row.id,slot.id),
+    audit(db,a,'sms.revoke',row.id,at),
+   ],false,{sql:`EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?)
+    AND EXISTS(SELECT 1 FROM p_hosted_sms_authority WHERE proposal_id=? AND slot_id=? AND assent_id=? AND revoked_at IS NULL)`,values:[row.id,row.version,row.id,slot.id,active.assent_id]})
+   return {id:row.id}
+  }
   const active=await db.prepare('SELECT assent_id FROM p_sms_authority WHERE proposal_id=?').bind(row.id).first<any>()
   await commit(db,a,[db.prepare('INSERT INTO p_sms_revocations VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),row.id,active?.assent_id??null,a.id,at),db.prepare('DELETE FROM p_sms_authority WHERE proposal_id=?').bind(row.id),db.prepare("UPDATE p_sms_runs SET status='cancelled' WHERE proposal_id=? AND status='queued'").bind(row.id),db.prepare("UPDATE p_sms_code_runs SET status='cancelled' WHERE proposal_id=? AND status='queued'").bind(row.id),clearVerification(db,row.id),audit(db,a,'sms.revoke',row.id,at)],false,{sql:'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?)',values:[row.id,row.version]})
   return {id:row.id}
@@ -81,7 +118,7 @@ export async function smsCommand(env:Bindings,a:Actor,name:string,p:Record<strin
   const reenabling=name==='sms.reenable'
   if(reenabling)need(a.role==='owner'&&(p.reenableConsent===true||p.reenableConsent==='yes'),'Only the owner explicitly re-enables a number with new recipient assent',403)
   exact(row,p);need(row.status==='sent'&&!(await expiryFor(db,row,at)).expired,'Send an approved invitation before configuring SMS',409)
-  need(!recipientPlan(row).length,'Configure mailbox verification for multiple recipients',409)
+  need(!plan.length||slot,'Choose a required recipient for in-person text verification',409)
   need(p.consent===true||p.consent==='yes','Record explicit recipient SMS assent')
   const phone=phoneNumber(p.phone),zone=text(p.timeZone,'the recipient IANA time zone',100),evidence=text(p.evidence,'the recipient evidence supporting this assent',1000)
   need(validZone(zone),'Supply the recipient IANA time zone')
@@ -92,15 +129,24 @@ export async function smsCommand(env:Bindings,a:Actor,name:string,p:Record<strin
   need(Number.isSafeInteger(assentedAt)&&assentedAt>0&&assentedAt<=at,'Supply the actual assent time with its UTC offset')
   const selected=Array.isArray(p.purposes)?p.purposes:purposes.filter(purpose=>p['purpose:'+purpose]==='yes')
   need(selected.length>0&&selected.length<=purposes.length&&new Set(selected).size===selected.length&&selected.every(purpose=>purposes.includes(purpose as Purpose)),'Choose the SMS purposes the recipient permitted')
+  if(slot)need(selected.length===1&&selected[0]==='identity','A hosted signer can authorize identity codes only')
   const eligibility=reenabling?await reenableEligibility(env,phone):null
   if(reenabling)need(eligibility&&assentedAt>eligibility.stopped_at,'A new recipient assent and a current authenticated provider opt-in are required',409)
   else need(!await db.prepare('SELECT 1 FROM p_sms_optouts WHERE phone=?').bind(phone).first(),'STOP remains in force; sending cannot be reactivated here',409)
-  const share=await db.prepare('SELECT * FROM p_shares WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first<any>();need(share,'Send a current invitation first',409)
+  const share=await db.prepare('SELECT * FROM p_shares WHERE proposal_id=? AND revision=? AND slot_id=?').bind(row.id,row.revision,slot?.id??'client').first<any>();need(share,'Send a current invitation first',409)
   for(const value of [firm,disclosure,method,evidence])withoutInvitation(value,share.token)
   const client=await db.prepare('SELECT email FROM p_clients WHERE id=?').bind(row.client_id).first<any>(),recipient=text(p.recipient,'the assenting recipient',254)
   need(recipient===(share.recipient||client?.email),'Record assent from this invitation recipient')
   const assentId=crypto.randomUUID(),invitationHash=await hash(share.token),operator=await db.prepare('SELECT version FROM oa_operators WHERE id=?').bind(a.id).first<any>()
-  await commit(db,a,[db.prepare('INSERT INTO p_sms_assents VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(assentId,row.id,row.revision,invitationHash,recipient,phone,firm,JSON.stringify(selected),disclosure,assentedAt,method,evidence,zone,a.id,at),db.prepare('INSERT INTO p_sms_consent VALUES(?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET revision=excluded.revision,phone=excluded.phone,time_zone=excluded.time_zone,evidence=excluded.evidence,actor_id=excluded.actor_id,consented_at=excluded.consented_at').bind(row.id,row.revision,phone,zone,evidence,a.id,at),db.prepare('INSERT INTO p_sms_authority(proposal_id,revision,share_hash,actor_id,member_version,consented_at,assent_id,operator_version) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET revision=excluded.revision,share_hash=excluded.share_hash,actor_id=excluded.actor_id,member_version=excluded.member_version,consented_at=excluded.consented_at,assent_id=excluded.assent_id,operator_version=excluded.operator_version').bind(row.id,row.revision,invitationHash,a.id,a.memberVersion??0,at,assentId,operator.version),db.prepare("UPDATE p_sms_runs SET status='cancelled' WHERE proposal_id=? AND status='queued'").bind(row.id),clearVerification(db,row.id),...(reenabling?reenableStatements(db,phone,row.id,assentId,a.id,at,eligibility):[]),audit(db,a,reenabling?'sms.reenable':'sms.consent',row.id,at)],reenabling,{sql:`EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND revision=? AND status='sent') AND EXISTS(SELECT 1 FROM p_shares WHERE proposal_id=? AND token=?) AND ${reenabling?'EXISTS(SELECT 1 FROM p_sms_optouts o JOIN p_sms_reenable_eligibility e ON e.phone=o.phone AND e.stopped_at=o.stopped_at WHERE o.phone=? AND e.event_id=?)':'NOT EXISTS(SELECT 1 FROM p_sms_optouts WHERE phone=?)'} AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?) AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=?)`,values:[row.id,row.version,row.revision,row.id,share.token,phone,...(reenabling?[eligibility.event_id]:[]),row.id,row.revision,a.id,operator.version]})
+  const assent=db.prepare('INSERT INTO p_sms_assents VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(assentId,row.id,row.revision,invitationHash,recipient,phone,firm,JSON.stringify(selected),disclosure,assentedAt,method,evidence,zone,a.id,at)
+  const settings=slot?[
+   db.prepare('INSERT INTO p_hosted_sms_choices VALUES(?,?) ON CONFLICT DO NOTHING').bind(row.id,slot.id),
+   ...clearHostedSmsProof(db,row.id,slot.id),
+   db.prepare(`INSERT INTO p_hosted_sms_authority(proposal_id,slot_id,assent_id,member_version,operator_version) VALUES(?,?,?,?,?)
+    ON CONFLICT(proposal_id,slot_id) DO UPDATE SET assent_id=excluded.assent_id,revoked_at=NULL,member_version=excluded.member_version,operator_version=excluded.operator_version`)
+    .bind(row.id,slot.id,assentId,a.memberVersion??0,operator.version),
+  ]:[db.prepare('INSERT INTO p_sms_consent VALUES(?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET revision=excluded.revision,phone=excluded.phone,time_zone=excluded.time_zone,evidence=excluded.evidence,actor_id=excluded.actor_id,consented_at=excluded.consented_at').bind(row.id,row.revision,phone,zone,evidence,a.id,at),db.prepare('INSERT INTO p_sms_authority(proposal_id,revision,share_hash,actor_id,member_version,consented_at,assent_id,operator_version) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET revision=excluded.revision,share_hash=excluded.share_hash,actor_id=excluded.actor_id,member_version=excluded.member_version,consented_at=excluded.consented_at,assent_id=excluded.assent_id,operator_version=excluded.operator_version').bind(row.id,row.revision,invitationHash,a.id,a.memberVersion??0,at,assentId,operator.version),db.prepare("UPDATE p_sms_runs SET status='cancelled' WHERE proposal_id=? AND status='queued'").bind(row.id),clearVerification(db,row.id)]
+  await commit(db,a,[assent,...settings,...(reenabling?reenableStatements(db,phone,row.id,assentId,a.id,at,eligibility):[]),audit(db,a,reenabling?'sms.reenable':'sms.consent',row.id,at)],reenabling,{sql:`EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND revision=? AND status='sent') AND EXISTS(SELECT 1 FROM p_shares WHERE proposal_id=? AND token=?) AND ${reenabling?'EXISTS(SELECT 1 FROM p_sms_optouts o JOIN p_sms_reenable_eligibility e ON e.phone=o.phone AND e.stopped_at=o.stopped_at WHERE o.phone=? AND e.event_id=?)':'NOT EXISTS(SELECT 1 FROM p_sms_optouts WHERE phone=?)'} AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?) AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=?)`,values:[row.id,row.version,row.revision,row.id,share.token,phone,...(reenabling?[eligibility.event_id]:[]),row.id,row.revision,a.id,operator.version]})
   return {id:row.id,assentId}
  }
  need(name==='sms.send','Unknown SMS command',404)
@@ -110,9 +156,9 @@ export async function smsCommand(env:Bindings,a:Actor,name:string,p:Record<strin
  withoutInvitation(message,context.share.token)
  const requestId=text(p.requestId,'an SMS request id',100),prior=await db.prepare('SELECT * FROM p_sms_runs WHERE request_id=?').bind(requestId).first<any>()
  if(prior){need(prior.proposal_id===row.id&&prior.revision===row.revision&&prior.actor_id===a.id&&prior.kind===kind&&prior.message===message,'SMS request id was already used',409);return {id:row.id,smsId:prior.id,replayed:true}}
- const slot=kind==='manual'?localDate(at,context.c.time_zone):crypto.randomUUID()
- if(kind==='manual')need(!await db.prepare("SELECT 1 FROM p_sms_runs WHERE proposal_id=? AND phone=? AND kind='manual' AND slot=?").bind(row.id,context.c.phone,slot).first(),'One manual SMS reminder per recipient calendar day is allowed',429)
- const id=await enqueueSms(env,context,kind,slot,message,requestId)
+ const deliverySlot=kind==='manual'?localDate(at,context.c.time_zone):crypto.randomUUID()
+ if(kind==='manual')need(!await db.prepare("SELECT 1 FROM p_sms_runs WHERE proposal_id=? AND phone=? AND kind='manual' AND slot=?").bind(row.id,context.c.phone,deliverySlot).first(),'One manual SMS reminder per recipient calendar day is allowed',429)
+ const id=await enqueueSms(env,context,kind,deliverySlot,message,requestId)
  await flushSms(env)
  return {id:row.id,smsId:id}
 }
@@ -132,7 +178,19 @@ export async function smsState(env:Bindings,a:Actor,id:string){
  let authorized=false
  if(authorization?.assent_id)for(const purpose of purposes){try{const ctx=await smsContext(env,id,purpose,purpose==='completion');authorized=ctx.a.id===a.id;if(authorized)break}catch(error){if(![400,403,409].includes((error as any).status))throw error}}
  const reenables=(await db.prepare('SELECT * FROM p_sms_reenable_history WHERE proposal_id=? ORDER BY reenabled_at,id').bind(id).all()).results
- return {consent,assents,revocations,reenables,suppression,canReenable:a.role==='owner',reenablement:consent&&suppression?Boolean(await reenableEligibility(env,consent.phone)):false,authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,messages:(await db.prepare('SELECT id,revision,phone,kind,message,queued_at,due_at,status,assent_id FROM p_sms_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results,codes:(await db.prepare('SELECT id,revision,generation,queued_at,status,assent_id FROM p_sms_code_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results}
+ const hosted=await Promise.all((await db.prepare(`SELECT c.slot_id,a.assent_id,a.revoked_at,f.phone,f.revision,o.stopped_at
+  FROM p_hosted_sms_choices c LEFT JOIN p_hosted_sms_authority a ON a.proposal_id=c.proposal_id AND a.slot_id=c.slot_id
+  LEFT JOIN p_sms_assents f ON f.id=a.assent_id LEFT JOIN p_sms_optouts o ON o.phone=f.phone
+  WHERE c.proposal_id=?`).bind(id).all<any>()).results.map(async setting=>{
+   let current=false
+   if(setting.assent_id&&setting.revoked_at===null){
+    try{await hostedSmsContext(env,id,setting.slot_id);current=true}catch(error){
+     if(![400,403,409].includes((error as {status?:number}).status??500))throw error
+    }
+   }
+   return {...setting,current,canReenable:a.role==='owner'&&setting.stopped_at!==null&&Boolean(await reenableEligibility(env,setting.phone))}
+  }))
+ return {hosted,consent,assents,revocations,reenables,suppression,canReenable:a.role==='owner',reenablement:consent&&suppression?Boolean(await reenableEligibility(env,consent.phone)):false,authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,messages:(await db.prepare('SELECT id,revision,phone,kind,message,queued_at,due_at,status,assent_id FROM p_sms_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results,codes:(await db.prepare('SELECT id,revision,generation,queued_at,status,assent_id FROM p_sms_code_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results}
 }
 export async function smsHistory(env:Bindings,a:Actor,id:unknown){
  const row=await permitted(env.DB,a,id,'send');need(senders.includes(a.role),'Only proposal senders read SMS history',403)
@@ -205,27 +263,66 @@ export async function smsWebhook(request:Request,env:Bindings,status:boolean){
  return new Response(word==='HELP'?'<?xml version="1.0"?><Response><Message>Platter proposal messages. Contact the sender for help. Reply STOP to stop. Message and data rates may apply.</Message></Response>':'<?xml version="1.0"?><Response/>',{headers:{'content-type':'text/xml; charset=utf-8'}})
 }
 
+async function hostedSmsContext(env:Bindings,id:string,slotId:string){
+ const db=env.DB
+ const c=await db.prepare(`SELECT f.*,f.id AS assent_id,f.invitation_hash AS share_hash,f.recorded_by AS actor_id,
+   a.member_version,a.operator_version FROM p_hosted_sms_authority a JOIN p_sms_assents f ON f.id=a.assent_id
+   JOIN oa_operators o ON o.id=f.recorded_by AND o.status='active' AND o.version=a.operator_version
+   WHERE a.proposal_id=? AND a.slot_id=? AND a.revoked_at IS NULL AND f.proposal_id=a.proposal_id`).bind(id,slotId).first<any>()
+ need(c&&validZone(c.time_zone)&&JSON.parse(c.purposes).includes('identity'),'Record fresh SMS assent for this signer',409)
+ const a=await actorById(db,c.actor_id)
+ need(a&&senders.includes(a.role)&&(a.memberVersion??0)===c.member_version,'SMS sender authority changed',409)
+ const row=await permitted(db,a,id,'send'),at=await currentTime(db)
+ const share=await db.prepare('SELECT * FROM p_shares WHERE proposal_id=? AND slot_id=? AND revision=?').bind(id,slotId,row.revision).first<any>()
+ need(row.status==='sent'&&row.revision===c.revision&&!(await expiryFor(db,row,at)).expired
+  &&recipientPlan(row).some(r=>r.id===slotId&&requiredRecipient(r)&&r.email===c.recipient)
+  &&share?.recipient===c.recipient&&await hash(share.token)===c.share_hash,'SMS invitation is no longer current',409)
+ need(!await db.prepare('SELECT 1 FROM p_sms_optouts WHERE phone=?').bind(c.phone).first(),'This number is suppressed for all SMS',409)
+ return {a,c,row,share,at,slotId}
+}
+
 /** User-requested verification codes use the same explicit consent and quiet hours. */
-export async function smsCodeContext(env:Bindings,id:string,quiet=true){
- const ctx=await smsContext(env,id,'identity',true)
+export async function smsCodeContext(env:Bindings,id:string,quiet=true,hosted?:HostedSigning){
+ const ctx=hosted?.recipientSlot?await hostedSmsContext(env,id,hosted.recipientSlot):await smsContext(env,id,'identity',true)
  need(smsTransportConfigured(env),'Configure SMS transport before requesting a text code',409)
  if(quiet)need(afterQuietHours(ctx.at,ctx.c.time_zone,await reminderPolicy(env.DB))===ctx.at,'Text verification waits until recipient quiet hours end',429)
  return ctx
 }
-export async function reserveSmsCode(env:Bindings,id:string,token:string,codeHash:string,generation:number){
- const ctx=await smsCodeContext(env,id),db=env.DB,guard=smsGuard(ctx),at=ctx.at
+
+export function smsCodeGuard(ctx:Awaited<ReturnType<typeof smsCodeContext>>){
+ if(!('slotId' in ctx))return smsGuard(ctx)
+ const {a,c,row,share,at,slotId}=ctx
+ return {sql:`EXISTS(SELECT 1 FROM p_hosted_sms_authority a JOIN p_sms_assents f ON f.id=a.assent_id
+  JOIN oa_operators o ON o.id=f.recorded_by AND o.version=a.operator_version AND o.status='active'
+  JOIN p_proposals p ON p.id=a.proposal_id AND p.id=f.proposal_id AND p.revision=f.revision
+  JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision AND s.slot_id=a.slot_id AND s.recipient=f.recipient
+  WHERE a.proposal_id=? AND a.slot_id=? AND a.assent_id=? AND a.revoked_at IS NULL AND a.member_version=? AND a.operator_version=?
+   AND f.recorded_by=? AND f.invitation_hash=? AND s.token=? AND p.status='sent'
+   AND NOT EXISTS(SELECT 1 FROM p_sms_optouts x WHERE x.phone=f.phone)
+   AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)
+   AND ${expiryOpenSql('p')})`,values:[row.id,slotId,c.assent_id,c.member_version,c.operator_version,a.id,c.share_hash,share.token,at]}
+}
+export async function reserveSmsCode(env:Bindings,id:string,token:string,codeHash:string,generation:number,hosted?:HostedSigning){
+ const ctx=await smsCodeContext(env,id,true,hosted),db=env.DB,guard=smsCodeGuard(ctx),at=ctx.at
  need(ctx.share.token===token,'SMS invitation changed',409)
- const runId=crypto.randomUUID()
- await commit(db,ctx.a,[db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=? WHERE token=?').bind(codeHash,at+600000,generation,at,'SMS code',token),db.prepare("INSERT INTO p_sms_code_runs(id,proposal_id,revision,invitation_hash,assent_id,generation,queued_at,status) VALUES(?,?,?,?,?,?,?,'queued')").bind(runId,id,ctx.row.revision,ctx.c.share_hash,ctx.c.assent_id,generation,at)],false,{sql:guard.sql+" AND EXISTS(SELECT 1 FROM p_shares WHERE token=? AND code_generation=? AND code_generation<10 AND (code_sent_at IS NULL OR code_sent_at<=?)) AND NOT EXISTS(SELECT 1 FROM p_sms_code_runs WHERE proposal_id=? AND invitation_hash=? AND status IN ('queued','sending','held'))",values:[...guard.values,token,generation-1,at-60000,id,ctx.c.share_hash]})
+ const runId=crypto.randomUUID(),handoff=hosted?hostedStepGuard(hosted,token):null
+ await commit(db,ctx.a,[...(hosted?[authority(db,hosted.host)]:[]),db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=?,code_scope=? WHERE token=?').bind(codeHash,at+600000,generation,at,'SMS code',hosted?.session.step??null,token),db.prepare("INSERT INTO p_sms_code_runs(id,proposal_id,revision,invitation_hash,assent_id,generation,queued_at,status) VALUES(?,?,?,?,?,?,?,'queued')").bind(runId,id,ctx.row.revision,ctx.c.share_hash,ctx.c.assent_id,generation,at)],false,{sql:guard.sql+" AND EXISTS(SELECT 1 FROM p_shares WHERE token=? AND code_generation=? AND code_generation<10 AND (code_sent_at IS NULL OR code_sent_at<=?)) AND NOT EXISTS(SELECT 1 FROM p_sms_code_runs WHERE proposal_id=? AND invitation_hash=? AND status IN ('queued','sending','held'))"+(handoff?' AND '+handoff.sql:''),values:[...guard.values,token,generation-1,at-60000,id,ctx.c.share_hash,...(handoff?.values??[])]})
  return runId
 }
-export async function deliverSmsCode(env:Bindings,id:string,code:string,runId:string,locale:ClientLocale='en'){
+export async function deliverSmsCode(env:Bindings,id:string,token:string,code:string,runId:string,locale:ClientLocale='en',hosted?:HostedSigning){
  const db=env.DB
  try{
-  const ctx=await smsCodeContext(env,id),guard=smsGuard(ctx)
-  await commit(db,ctx.a,[db.prepare("UPDATE p_sms_code_runs SET status='sending' WHERE id=? AND status='queued'").bind(runId)],false,{sql:guard.sql+" AND EXISTS(SELECT 1 FROM p_sms_code_runs r JOIN p_shares s ON s.proposal_id=r.proposal_id WHERE r.id=? AND r.status='queued' AND r.assent_id=? AND r.generation=s.code_generation AND s.code_hash IS NOT NULL)",values:[...guard.values,runId,ctx.c.assent_id]})
-  const ready=await smsCodeContext(env,id)
-  need(ready.c.assent_id===ctx.c.assent_id&&ready.c.phone===ctx.c.phone&&ready.share.token===ctx.share.token,'SMS authorization changed before transport',409)
+  const ctx=await smsCodeContext(env,id,true,hosted),guard=smsCodeGuard(ctx),handoff=hosted?hostedStepGuard(hosted,token):null
+  need(ctx.share.token===token,'SMS invitation changed',409)
+  await commit(db,ctx.a,[...(hosted?[authority(db,hosted.host)]:[]),db.prepare("UPDATE p_sms_code_runs SET status='sending' WHERE id=? AND status='queued'").bind(runId)],false,{
+   sql:guard.sql+` AND EXISTS(SELECT 1 FROM p_sms_code_runs r JOIN p_shares s ON s.proposal_id=r.proposal_id AND s.revision=r.revision
+    WHERE r.id=? AND r.status='queued' AND r.assent_id=? AND r.generation=s.code_generation
+    AND s.token=? AND s.code_scope IS ? AND s.code_method='SMS code' AND s.code_hash IS NOT NULL)`+(handoff?' AND '+handoff.sql:''),
+   values:[...guard.values,runId,ctx.c.assent_id,token,hosted?.session.step??null,...(handoff?.values??[])],
+  })
+  const ready=await smsCodeContext(env,id,true,hosted)
+  need(ready.c.assent_id===ctx.c.assent_id&&ready.c.phone===ctx.c.phone&&ready.share.token===token,'SMS authorization changed before transport',409)
+  if(handoff)need(await db.prepare('SELECT 1 WHERE '+handoff.sql).bind(...handoff.values).first(),'Signing step changed before transport',409)
   const body=new URLSearchParams({To:ctx.c.phone,From:env.TWILIO_FROM!,Body:clientText('Your Platter verification code is ',locale)+code+clientText('. It expires in 10 minutes. Reply STOP to stop. HELP for help.',locale),StatusCallback:env.AUTH_ORIGIN+'/api/platter/sms/status'})
   const response=await demoEffect(()=>fetch('https://api.twilio.com/2010-04-01/Accounts/'+encodeURIComponent(env.TWILIO_ACCOUNT_SID!)+'/Messages.json',{method:'POST',headers:{authorization:'Basic '+btoa(env.TWILIO_ACCOUNT_SID+':'+env.TWILIO_AUTH_TOKEN),'content-type':'application/x-www-form-urlencoded'},body,redirect:'manual',signal:AbortSignal.timeout(15000)}),()=>Response.json({sid:'synthetic-platter-demo'}))
   const receipt=await response.json() as any
@@ -233,7 +330,7 @@ export async function deliverSmsCode(env:Bindings,id:string,code:string,runId:st
   need(response.ok&&typeof receipt.sid==='string'&&receipt.sid.length<=100,'The text code outcome is uncertain',409)
   await db.prepare("UPDATE p_sms_code_runs SET status='accepted',provider_id=? WHERE id=? AND status='sending'").bind(receipt.sid,runId).run()
  }catch(error){
-  await db.batch([db.prepare("UPDATE p_shares SET code_hash=NULL WHERE proposal_id=? AND code_generation=(SELECT generation FROM p_sms_code_runs WHERE id=?) AND code_method='SMS code'").bind(id,runId),db.prepare("UPDATE p_sms_code_runs SET status='held' WHERE id=? AND status IN ('queued','sending')").bind(runId)])
+  await db.batch([db.prepare("UPDATE p_shares SET code_hash=NULL WHERE token=? AND code_generation=(SELECT generation FROM p_sms_code_runs WHERE id=?) AND code_method='SMS code'").bind(token,runId),db.prepare("UPDATE p_sms_code_runs SET status='held' WHERE id=? AND status IN ('queued','sending')").bind(runId)])
   throw Object.assign(new Error('The text code was not confirmed. Reissue the invitation and record fresh assent before trying again.'),{status:409})
  }
 }

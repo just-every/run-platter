@@ -1,3 +1,4 @@
+import { recipientPlan } from '../recipients'
 import { failureHistoryPanel } from './collection'
 import { renewalNoticePanel } from './renewal-notices'
 import { expiryNoticePanel } from './expiry-notices'
@@ -40,7 +41,8 @@ import { acceptanceMethod, paperAcceptanceForm } from './paper'
 import { pipelinePanel } from './pipeline'
 import { reportSchedulesPanel } from './report-schedules'
 import { composerForm, composerShelf, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
-import { date, empty, escape, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
+import { hostedPath } from '../hosted-session'
+import { date, empty, escape, field, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
 
 export function proposalsPage(state: any, selection = new URLSearchParams(), feedback?: Feedback): string {
   const proposals = state.proposals ?? []
@@ -107,6 +109,11 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const itemised = pricingTables(p.options ?? [], p.currency)
   const dossier: string[] = [failureHistoryPanel(p.collection),expiryNoticePanel(state,p),renewalNoticePanel(state,p),trackingPanel(state,p),collaborationPanel(state,p),p.canSend?collectionPolicyPanel(p):'',p.acceptance&&p.collection?.enabled?panel('Deposit status','<p>'+escape(p.collection.payment?.status??'Deposit due')+' · '+(p.collection.complete?'Acceptance complete':'Acceptance waiting for payment')+'</p>'):'',libraryInsertion(state,p),disputesPanel(state,p),catalogPanel(state,p),sectionLocksPanel(state,p),paymentsPanel(state,p),internalPricingPanel(p,selection.get('costOption')),approvalPanel(p),sharingPanel(state,p),followupPanel(state, p), withdrawalPanel(state, p), itemised ? `<section class="panel wide"><h2>Itemised pricing</h2>${itemised}</section>` : '', panel('Offer record', people(state, p)), proposalAttachments(state, p), p.status === 'withdrawn' ? '' : pdfPanel(state, p), expiryPanel(state, p), reminderPanel(state,p),smsPanel(p)]
   if (['sent', 'expired', 'withdrawn'].includes(p.status) && person) dossier.push(`<section class="panel wide"><h2>Negotiate a new revision</h2><p>The sent offer stays frozen. Prepare changed terms for a new approval before replacing the client invitation.</p>${composerForm(state, p, 'negotiate', `negotiate-${p.id}`, 'Prepare negotiated revision')}</section>`)
+  if(p.canSend&&p.status==='sent'&&!p.negotiating)dossier.unshift(panel('In-person signing',
+    '<p>Pass this device to each signer in order. You’ll need to sign in again before opening the workspace.</p>'
+    +`<form method="post" action="${hostedPath}/start">`+hidden('id',p.id)+hidden('version',p.version)
+    +(recipientPlan(p).length?'':field('Name of the person signing','signerName',p.clientName,'required maxlength="200" autocomplete="off"'))
+    +'<label class="choice"><input type="checkbox" name="requireMailbox" value="yes"><span>Require a code for each signer. Codes go by email unless text verification is already required.</span></label><button>Start in-person signing</button></form>'))
   dossier.push(paperAcceptanceForm(state, p, selection))
   if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd><dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd><dt>${p.collection?.enabled?'Agreed deposit':'Deposit due'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd><dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>`))
   if(p.acceptance?.paymentSchedule)dossier.push(schedulePanel(p.acceptance.paymentSchedule,p.currency))

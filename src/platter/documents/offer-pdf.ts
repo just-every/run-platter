@@ -66,7 +66,10 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   if(block.type==='field'||block.type==='signature'){
    const value=signer?view.fieldValues?.[block.id]:undefined
    const mark=signer?blockSignatureMark(view,block):undefined
-   if(value!==undefined)pdf.text(value===true?'Yes':value===false?'No':String(value))
+   if(value!==undefined){
+    const prefix=block.type==='signature'?'Client signature: ':signer?.method==='in person'?'Recorded value: ':''
+    pdf.text(prefix+(value===true?'Yes':value===false?'No':String(value)))
+   }
    else pdf.text((block.type==='signature'?(signer?'Signature not recorded':'Client signature (not signed)'):(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title)
    if(block.text)pdf.text(block.text)
    if(mark)await pdf.image(await imageForMark(mark),80)
@@ -115,7 +118,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  }
  if(signer)for(const signed of view.signatures??[signer]){
   pdf.heading(signed.role==='approver'?'Client approval':'Signature')
-  pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text('Verification method: '+signed.method)
+  pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text(signed.method==='in person'?'Signing method: In person':'Verification method: '+signed.method)
   pdf.text('Accepted at: '+new Date(signed.signedAt??signed.acceptedAt).toISOString());pdf.text('Consent: '+signed.consent)
   const mark=view.signatures?signed.signatureMark:view.signatureMark
   if(mark){

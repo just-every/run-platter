@@ -134,3 +134,13 @@ export function recipientContent(view:any,progress:any){
  const doc=documentOf(view)
  return {...view,document:{...doc,blocks:doc.blocks.filter(b=>!['field','signature'].includes(b.type)||fieldSlot(b,progress.clientSlot)===progress.recipient.id)}}
 }
+
+// Choose one person at a time on the shared device. The existing signing
+// groups still govern eligibility when other recipients act from their links.
+export async function nextHostedRecipient(db:D1Database,row:any,host:Actor){
+ const plan=recipientPlan(row)
+ if(!plan.length)return {id:'client',name:row.clientName}
+ const signed=new Set((await recipientSignatures(db,row.id,row.revision)).filter(s=>!s.voided_at).map(s=>s.slot_id))
+ const next=plan.filter(r=>requiredRecipient(r)&&!signed.has(r.id)).sort((a,b)=>a.group-b.group)
+ return next.find(r=>r.group===next[0].group&&(r.role!=='countersigner'||host.role==='owner'&&r.email===host.email))
+}

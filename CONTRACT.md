@@ -1911,7 +1911,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company’s policy decides every 
 | `platter.mig.manage_clients_contacts_and_catalog_csv_move_in` | Clients, contacts and catalog CSV move-in | MIG-006 | standard | legacy action; MCP parity unproved |
 | `platter.mig.manage_move_in_from_exported_files_without_api_access` | Move-in from exported files without API access | MIG-007 | standard | legacy action; MCP parity unproved |
 | `platter.drafts.prepare` | Drafts from meeting notes, transcripts and email | AI-001 | standard or sensitive | legacy prepare_proposal |
-| `platter.text.rewrite` | Writing assistant in the editor | AI-002 | standard | legacy action; MCP parity unproved |
+| `platter.text.rewrite` | Writing assistant in the editor | AI-002 | standard | MCP writing request and suggestion submission with explicit editor review |
 | `platter.prices.suggest` | Explainable price suggestions | AI-004 | standard | legacy action; MCP parity unproved |
 | `platter.priv.manage_erasure_across_contacts_tracking_and_synced_systems` | Erasure across contacts, tracking and synced systems | PRIV-001 | standard | legacy action; MCP parity unproved |
 | `platter.archives.export` | Complete product archive | PORT-002 | standard or sensitive | legacy action; MCP parity unproved |
@@ -2177,8 +2177,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 91 | 46 | 151 |
-| All | 15 | 102 | 46 | 163 |
+| Target and push further | 14 | 92 | 45 | 151 |
+| All | 15 | 103 | 45 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2326,7 +2326,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `MOB-001` | Team app on a phone | target | partial | `tests/site.test.mjs` — “MOB-001 / TEAM-001 / APPROVE-003 sales templates, sends, answers and queues with manager approval at desktop and phone widths” (registered through tests/site-documents.mjs); “MOB-001 / FOLLOW-004 invited client asks exact sent sections; owner queue answers and agreement retains threads on desktop and phone” (registered through tests/site-lifecycle.mjs); “MOB-001 / FOLLOW-002 desktop and phone schedule, notify, complete, dismiss and reopen sales actions with due pipeline reporting” (registered through tests/site-lifecycle.mjs) | The named journey covers this descendant through its called helpers. The prior partial floor is retained pending a fresh ct judgment; this fix round does not promote it. |
 | `MOB-002` | iOS and Android apps with push notifications | target | missing |  | No native apps or push. |
 | `AI-001` | Drafts from meeting notes, transcripts and email | target | partial | `src/platter/http.ts`, `tests/platter.test.mjs` | Legacy preparation exists only in part. Complete sourced proposal work and seed-wide risk classification/company-policy execution are not proved; the old implementation boundary is recorded in CHANGELOG. |
-| `AI-002` | Writing assistant in the editor | target | missing |  | No writing assistant. |
+| `AI-002` | Writing assistant in the editor | target | partial | `src/platter/writing.ts`; `src/platter/mcp.ts`; `tests/platter.test.mjs` — “AI-002 MCP writing suggestions require editor review and preserve the selected revision and pricing”; `tests/site.test.mjs` loads `tests/site-documents.mjs` — “AI-002 editor requests, reviews and applies a selected block suggestion from a local MCP client”. | Draft and approved proposals support five text-block operations over the existing MCP connection. The requesting editor reviews and applies the standard-class change to the exact proposal version. Pricing and stale writes are refused. Base company-policy integration remains unproved. |
 | `AI-003` | MCP server for AI assistants | target | partial | `src/platter/mcp.ts`; `src/platter/send-requests.ts`; `tests/platter.test.mjs` — “AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund”; `tests/site.test.mjs` — “AI-003 desktop and phone owners review MCP requests, approve/send explicitly, and dismiss stale requests” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences” | Delivered: Schemas, search, drafting, status, honest engagement and revision-bound send requests use the public MCP door; the owner queue and archives retain request/resolution history. Missing “AI-003 complete mcp server for ai assistants journey”: The same MCP workflow classifies and executes permitted calls under held and all-autonomous company policies instead of relying on the legacy hard-coded tool-name refusals. |
 | `AI-004` | Explainable price suggestions | target | missing |  | No price suggestions. |
 | `PRIV-001` | Erasure across contacts, tracking and synced systems | target | partial | `src/platter/commands.ts`, `tests/platter.test.mjs` | Only unused client records can be erased; no contacts, tracking data or notice to synced systems. |

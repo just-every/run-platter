@@ -15,8 +15,8 @@ export const compatibilityTools = {
  prepare_proposal: { job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version; structured input only, no specialist execution', eventType: 'proposal.created' },
  revise_proposal: { job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.revise', result: 'Native draft id, revision and version; current draft or approved revision only', eventType: 'proposal.revised' },
  request_send: { job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'requestSend', result: 'Revision-bound owner-review request; never native sending', eventType: null },
- list_writing_requests: { job: 'platter.text.rewrite', coreClauses: ['AI-002'], nativeAction: 'writing.status', result: 'Current editor requests with selected block text', eventType: null },
- submit_writing_suggestion: { job: 'platter.text.rewrite', coreClauses: ['AI-002'], nativeAction: 'writing.accept', result: 'Standard-class text suggestion held for explicit editor review', eventType: null },
+ list_writing_requests: { job: 'platter.text.rewrite', coreClauses: ['AI-002'], nativeAction: 'writingRequests', result: 'Current editor requests with selected block text', eventType: null },
+ submit_writing_suggestion: { job: 'platter.text.rewrite', coreClauses: ['AI-002'], nativeAction: 'submitWritingSuggestion', result: 'Standard-class text suggestion held for explicit editor review', eventType: null },
 } as const
 
 // Each tuple preserves a declared canonical job, its clauses and declared classes.

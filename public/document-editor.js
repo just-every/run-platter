@@ -18,6 +18,88 @@
   const renumber=(first,last)=>{for(let i=first;i<=last;i++){const card=container.children[i];const label=(i+1)+'. '+names[doc.blocks[i].type],heading=card.querySelector('h3');if(heading.textContent!==label)heading.textContent=label;const aria=names[doc.blocks[i].type]+' block '+(i+1);if(card.getAttribute('aria-label')!==aria)card.setAttribute('aria-label',aria);for(const direction of [-1,1])card.querySelector(`[data-move="${direction}"]`).disabled=i+direction<0||i+direction>=doc.blocks.length;}};
   const place=(id,index)=>{const from=doc.blocks.findIndex(b=>b.id===id);if(from<0||from===index)return;checkpoint();const [block]=doc.blocks.splice(from,1);doc.blocks.splice(index,0,block);const node=container.querySelector(`[data-block-id="${id}"]`);node.remove();container.insertBefore(node,container.children[index]??null);renumber(Math.min(from,index),Math.max(from,index));schedule();};
   const moved=(id,direction)=>{const at=doc.blocks.findIndex(b=>b.id===id),next=at+direction;if(next<0||next>=doc.blocks.length)return;place(id,next);const control=container.querySelector(`[data-block-id="${id}"] [data-move="${direction}"]`);(control.disabled?container.querySelector(`[data-block-id="${id}"] [data-block-drag]`):control).focus();};
+  const writingTemplate=form.querySelector('[data-writing-template]');
+  function writingPanel(block,textarea){
+   const panel=writingTemplate.content.firstElementChild.cloneNode(true);
+   const field=name=>panel.querySelector('[data-writing-'+name+']');
+   const operation=field('operation'),notice=field('status'),targets=Array.from(panel.querySelectorAll('[data-writing-target]'));
+   const ask=field('request'),refresh=field('refresh'),apply=field('accept'),dismiss=field('dismiss');
+   let request=null,busy=false;
+   const send=async(action,extra={})=>{
+    const response=await fetch('/api/platter/command',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({
+     name:'writing.'+action,input:{id:form.elements.id.value,blockId:block.id,...extra},
+    })});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error??'Could not complete the writing request.');
+    return result;
+   };
+   const showTargets=()=>{for(const label of targets)label.hidden=label.dataset.writingTarget!==operation.value;};
+   const showRequest=()=>{
+    const waiting=request?.status==='waiting',ready=request?.status==='ready';
+    field('choices').hidden=Boolean(request);
+    field('review').hidden=!ready;
+    refresh.hidden=!waiting;apply.hidden=!ready;dismiss.hidden=!request;
+    dismiss.textContent=ready?'Reject suggestion':'Dismiss request';
+    field('original').textContent=ready?request.original:'';
+    field('suggestion').textContent=ready?request.suggestion:'';
+    notice.textContent=ready?'Review this suggestion before applying it.':
+     waiting?'Waiting for your connected MCP assistant. Refresh after it submits a suggestion.':
+     request?'This request is stale. Dismiss it and request a suggestion for the current text.':
+     'Send this block’s saved text to your connected MCP assistant for a suggestion.';
+   };
+   const load=async()=>{request=(await send('status')).request;showRequest();};
+   const run=async(action)=>{
+    if(busy)return;
+    busy=true;
+    for(const button of [ask,refresh,apply,dismiss])button.disabled=true;
+    try{await action();}
+    catch(reason){notice.textContent=reason.message;}
+    finally{busy=false;for(const button of [ask,refresh,apply,dismiss])button.disabled=false;}
+   };
+   operation.addEventListener('change',showTargets);
+   panel.addEventListener('toggle',()=>{if(panel.open)void run(load);});
+   refresh.addEventListener('click',()=>void run(load));
+   ask.addEventListener('click',()=>void run(async()=>{
+    if(!block.text.trim())throw new Error('Enter text in this block before requesting a suggestion.');
+    const selected=operation.value,target=targets.find(label=>label.dataset.writingTarget===selected);
+    await save();
+    if(dirty()||!panel.isConnected)throw new Error('Save the current document before requesting a suggestion.');
+    await send('request',{version:form.elements.version.value,operation:selected,...(target?{target:target.querySelector('select').value}:{})});
+    await load();
+    if(!refresh.hidden){refresh.disabled=false;refresh.focus();}
+   }));
+   dismiss.addEventListener('click',()=>void run(async()=>{
+    await send('dismiss',{requestId:request.requestId});
+    await load();
+    operation.focus();
+   }));
+   apply.addEventListener('click',()=>void run(async()=>{
+    await window.platterWithSaveLock(form.elements.id.value,async()=>{
+     if(dirty()||!panel.isConnected)throw new Error('Save your document edits, then request a suggestion for the current revision.');
+     const version=form.elements.version.value;
+     if(request.version!==Number(version)||request.original!==block.text){
+      await load();
+      return;
+     }
+     form.inert=true;
+     try{
+      const result=await send('accept',{requestId:request.requestId});
+      checkpoint();
+      block.text=result.text;textarea.value=result.text;
+      saved=JSON.stringify(doc);payload.value=saved;
+      window.platterRevisionSaved?.(form.elements.id.value,version,result);
+      form.elements.version.value=String(result.version);form.dataset.revision=String(result.revision);
+      form.dataset.saveState='saved';
+      status.replaceChildren(document.createTextNode('Saved revision '+result.revision+'. '),
+       element('a',{href:'/app/proposal?id='+encodeURIComponent(form.elements.id.value)},'Reload proposal to review and approve'));
+      form.dispatchEvent(new Event('platter:document-saved'));
+      request=null;showRequest();notice.textContent='Suggestion applied to this block.';
+     }finally{form.inert=false;panel.querySelector('summary').focus();}
+    });
+   }));
+   showTargets();
+   return panel;
+  }
   function render(){
    container.replaceChildren();
    if(!doc.blocks.length)container.append(element('p',{class:'empty-document'},'No blocks yet. Choose a block type and add your first section.'));
@@ -70,6 +152,7 @@
     }
     if(!['field','signature'].includes(block.type)){const match=/^variable:([^=]+)=(.*)$/.exec(block.condition??'');let variable=match?.[1]??'',expected=match?.[2]??'';const update=()=>{if(variable)block.condition='variable:'+variable+'='+expected;else delete block.condition;};card.append(control('Visibility variable (optional)','visibilityVariable',variable,v=>{variable=v;update();}),control('Required variable value','visibilityValue',expected,v=>{expected=v;update();}));}
     if(locked){card.append(element('p',{class:'muted'},block.type==='embed'?'Only the owner or an admin changes external content.':'This section is locked. You can move this section; ask an owner, admin or team manager to unlock it before changing its content.'));for(const node of card.querySelectorAll('input,textarea,select'))node.disabled=true;}
+    if(!locked&&block.type==='text'&&writingTemplate)card.append(writingPanel(block,card.querySelector('[data-block-field="text"]')));
     container.append(card);
    }
    undo.disabled=!history.length;

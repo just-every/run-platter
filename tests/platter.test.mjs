@@ -606,7 +606,9 @@ test('AI-002 MCP writing suggestions require editor review and preserve the sele
  ]}
  const saved=await h.cmd('proposal.revise',{...offer,id:p.id,version:1,clientId:client.id,document,
   pricingTables:[{optionId:'one',name:'Services',lines:[{name:'Discovery',quantity:'2',unit:'session',unitPrice:'125.50'}]}]})
+ await h.cmd('proposal.approve',{id:p.id,version:saved.version,revision:saved.revision})
  const before=(await h.state()).proposals.find(row=>row.id===p.id)
+ assert.equal(before.status,'approved')
  const key=await h.cmd('agent.create',{label:'Writing assistant'})
  const mcp=async(name,args={})=>{
   const response=await h.send('/api/platter/agent/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},'',
@@ -620,9 +622,16 @@ test('AI-002 MCP writing suggestions require editor review and preserve the sele
   return JSON.parse(response.result.content[0].text)
  }
  const selected={id:p.id,blockId:'intro'}
- const request={...selected,version:saved.version,operation:'shorten'}
+ const request={...selected,version:before.version,operation:'shorten'}
+ await h.cmd('writing.request',request,'',401)
  await h.cmd('writing.request',{...request,blockId:'prices'},h.owner,400)
  await h.cmd('writing.request',{...request,priceOne:1},h.owner,400)
+ for(const [operation,target] of [['rewrite',null],['tone','Friendly'],['summary',null],['translate','French']]){
+  const other=await h.cmd('writing.request',{...request,operation,target})
+  const {requests}=await call('list_writing_requests')
+  assert.deepEqual(requests.map(r=>[r.requestId,r.operation,r.target]),[[other.requestId,operation,target]])
+  await h.cmd('writing.dismiss',{...selected,requestId:other.requestId})
+ }
  const queued=await h.cmd('writing.request',request)
  assert.deepEqual(await h.cmd('writing.request',request),queued)
  const {requests}=await call('list_writing_requests')
@@ -641,6 +650,8 @@ test('AI-002 MCP writing suggestions require editor review and preserve the sele
  const accepted=await h.cmd('writing.accept',review)
  assert.equal(accepted.revision,saved.revision+1)
  const after=(await h.state()).proposals.find(row=>row.id===p.id)
+ assert.equal(after.status,'draft')
+ assert.equal(after.approved_by,null)
  assert.deepEqual(after.options,before.options)
  assert.deepEqual(after.document,{...before.document,blocks:before.document.blocks.map(block=>block.id==='intro'?{...block,text:suggestion.text}:block)})
  await h.cmd('writing.accept',review,h.owner,409)
@@ -681,8 +692,8 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   prepare_proposal:['platter.drafts.prepare',['AI-001'],'proposal.prepare','proposal.created'],
   revise_proposal:['platter.drafts.prepare',['AI-001'],'proposal.revise','proposal.revised'],
   request_send:['platter.proposals.send',['PROP-002'],'requestSend',null],
-  list_writing_requests:['platter.text.rewrite',['AI-002'],'writing.status',null],
-  submit_writing_suggestion:['platter.text.rewrite',['AI-002'],'writing.accept',null],
+  list_writing_requests:['platter.text.rewrite',['AI-002'],'writingRequests',null],
+  submit_writing_suggestion:['platter.text.rewrite',['AI-002'],'submitWritingSuggestion',null],
  }
  const resources=await rpc('resources/list');assert.deepEqual(resources.resources.map(r=>r.uri),['platter://registry'])
  assert.deepEqual(await rpc('resources/templates/list'),{resourceTemplates:[]})

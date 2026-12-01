@@ -15,6 +15,67 @@ import { builtSite, installedApp } from './site-harness.mjs'
 
 test('EDIT-017 owner-selected mailbox languages and ordered recipients preserve authored content through the compiled client', {timeout:120000},()=>localeBrowser())
 
+test('AI-002 editor requests, reviews and applies a selected block suggestion from a local MCP client', { timeout: 120000 }, async () => {
+ const app=await installedApp()
+ let browser
+ try {
+  browser=await chromium.launch({headless:true})
+  const context=await browser.newContext({viewport:{width:390,height:900}})
+  const page=await context.newPage()
+  const origin={origin:app.origin}
+  const claimed=await context.request.post(app.origin+'/auth/bootstrap',{headers:origin,data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})
+  assert.equal(claimed.status(),303)
+  await page.goto(app.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  const command=async(name,input)=>{
+   const response=await context.request.post(app.origin+'/api/platter/command',{headers:origin,data:{name,input}})
+   assert.equal(response.status(),200,name)
+   return response.json()
+  }
+  const client=await command('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
+  const original='We will hold a discovery workshop with your team and then send a written plan.'
+  const other='Delivery starts after the written plan is approved.'
+  const p=await command('proposal.prepare',{clientId:client.id,title:'Northstar proposal',scope:'Workshop and plan',optionOne:'Studio',priceOne:'2400',optionTwo:'Full campaign',priceTwo:'4200',depositPercent:'25',
+   document:{version:1,blocks:[{id:'intro',type:'text',title:'Introduction',text:original},{id:'delivery',type:'text',title:'Delivery',text:other}]}})
+  const key=await command('agent.create',{label:'Browser-test MCP writer'})
+  const call=async(name,args={})=>{
+   const response=await fetch(app.origin+'/api/platter/agent/mcp',{method:'POST',headers:{authorization:'Bearer '+key.token,
+    'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})})
+   assert.equal(response.status,200)
+   const {result,error}=await response.json()
+   assert.ok(!error&&!result.isError,JSON.stringify(error??result))
+   return JSON.parse(result.content[0].text)
+  }
+  await page.goto(app.origin+'/app/proposal?id='+p.id)
+  const intro=page.locator('[data-block-id="intro"]'),panel=intro.locator('.writing-assistant')
+  const textarea=intro.getByLabel('Block text',{exact:true})
+  await panel.getByText('Writing assistant',{exact:true}).click()
+  await panel.getByLabel('Writing operation').selectOption('shorten')
+  await panel.getByRole('button',{name:'Request suggestion'}).click()
+  const refresh=panel.getByRole('button',{name:'Refresh suggestion'})
+  await refresh.waitFor()
+  const {requests}=await call('list_writing_requests')
+  assert.deepEqual(requests.map(request=>[request.blockId,request.operation,request.text]),[['intro','shorten',original]])
+  const suggestion='We will send a written plan after the discovery workshop.'
+  await call('submit_writing_suggestion',{requestId:requests[0].requestId,text:suggestion})
+  await page.reload()
+  await panel.getByText('Writing assistant',{exact:true}).click()
+  await panel.getByText(suggestion,{exact:true}).waitFor()
+  assert.equal(await panel.locator('[data-writing-original]').textContent(),original)
+  assert.equal(await textarea.inputValue(),original)
+  await panel.getByRole('button',{name:'Apply suggestion'}).click()
+  await panel.getByText('Suggestion applied to this block.').waitFor()
+  assert.equal(await textarea.inputValue(),suggestion)
+  assert.equal(await page.locator('[data-block-id="delivery"]').getByLabel('Block text',{exact:true}).inputValue(),other)
+  assert.equal(await page.locator('[data-document-editor] input[name="version"]').inputValue(),String(p.version+1))
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.reload()
+  assert.equal(await textarea.inputValue(),suggestion)
+ }finally{await browser?.close();await app.close()}
+})
+
 test('COLLAB-003 desktop and phone compare revisions and restore an earlier draft requiring fresh approval', { timeout: 120000 }, async () => {
  let app, browser
  const screenshots = process.env.PLATTER_SCREENSHOTS

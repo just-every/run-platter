@@ -679,6 +679,8 @@ A member pastes notes, uploads a transcript or picks an email thread or a record
 
 In the editor a member asks to rewrite, shorten, adjust tone, summarize or translate a block; the suggestion appears as a change to accept or reject, and never edits pricing.
 
+On a draft or approved proposal, open **Writing assistant** on a saved Text block and choose an operation. The workspace owner connects an assistant using the agent key from **Access**. The assistant polls `list_writing_requests` for the chosen operation and block text and returns replacement text with `submit_writing_suggestion`. Refresh the request to review the original and suggested text. Applying saves a new draft revision attributed to the editor. The agent submission is recorded in the audit log. A version change makes the request stale, and pending requests remain local to the installation.
+
 ## AI-004
 
 For each line item, Platter suggests a price range from the firm's own accepted and lost proposals for the same catalog item and client segment, with the sample size and examples shown. The member decides; suggestions are never applied silently.

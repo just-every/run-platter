@@ -4,6 +4,7 @@ import { fieldSlot } from '../documents/blocks'
 import { displayOptions } from '../discounts'
 import { documentOf } from '../documents/blocks'
 import { embedProvider } from '../documents/embeds'
+import { writingOperations } from '../writing'
 import { escape, form, hidden, proposalPath } from './shared'
 import { pricingTables } from './pricing'
 export const blockNames:Record<string,string>={table:'Text table',cover:'Cover page',heading:'Heading',text:'Text',image:'Image',video:'Video',gallery:'Image gallery',embed:'External embed',columns:'Columns',pricing:'Pricing table',quote:'Quote or testimonial',bio:'Team bio',case_study:'Case study',terms:'Terms',field:'Form field',signature:'Signature block',page_break:'Page break'}
@@ -38,6 +39,26 @@ export function documentBlocks(view:any,mediaBase='',suffix=''){
  }).join('')+'</article>'
 }
 export function documentBrandCss(view:any){const b=documentOf(view).brand;return b?`.proposal-document{--document-accent:${b.accent};color:${b.ink};background:${b.paper};font-family:${b.font==='serif'?'var(--pl-serif)':'var(--pl-sans)'}}`:''}
+function writingControls(){
+ const operations=Object.entries(writingOperations).map(([id,{label}])=>`<option value="${id}">${label}</option>`).join('')
+ const targets=Object.entries(writingOperations).flatMap(([id,{targets}])=>{
+  if(!targets)return []
+  const label=id==='tone'?'Tone':'Language'
+  return `<label data-writing-target="${id}" hidden>${label}<select>${targets.map(target=>`<option>${target}</option>`).join('')}</select></label>`
+ }).join('')
+ return `<template data-writing-template><details class="writing-assistant">
+ <summary>Writing assistant</summary>
+ <div data-writing-choices><label>Writing operation<select data-writing-operation>${operations}</select></label>${targets}
+ <button type="button" class="secondary" data-writing-request>Request suggestion</button></div>
+ <p data-writing-status role="status"></p>
+ <div data-writing-review hidden><p><strong>Original text</strong></p><p class="preserve" data-writing-original></p>
+ <p><strong>Suggested text</strong></p><p class="preserve" data-writing-suggestion></p></div>
+ <div class="band-actions">
+ <button type="button" class="secondary" data-writing-refresh hidden>Refresh suggestion</button>
+ <button type="button" data-writing-accept hidden>Apply suggestion</button>
+ <button type="button" class="secondary" data-writing-dismiss hidden>Dismiss request</button></div>
+ </details></template>`
+}
 export function blockEditor(p:any){
  const doc=documentOf(p),path=proposalPath(p.id)
  const palette=Object.entries(blockNames).filter(([type])=>type!=='embed'||p.canEditExternal).map(([type,name])=>'<option value="'+type+'">'+name+'</option>').join('')
@@ -45,6 +66,7 @@ export function blockEditor(p:any){
  +'<p>Build your document in reading order. Use **bold**, _italic_ and lines starting with - for lists. Client pages and PDFs use this same content.</p>'
  +'<div class="document-toolbar"><label>Block type<select data-block-type>'+palette+'</select></label><button type="button" data-block-add>Add block</button><button type="button" class="secondary" data-block-undo disabled>Undo</button><button data-document-save>Save document</button></div>'
  +'<p role="status" aria-live="polite" data-document-status>Revision '+escape(p.revision)+' saved. Changes autosave after a pause.</p><p data-document-error role="alert" hidden></p>'
+ +(!p.negotiating?writingControls():'')
  +'<div data-document-blocks></div><details class="document-brand-kit"><summary>Brand kit</summary><label>Brand name<input data-brand="name" maxlength="200"></label><label>Accent color<input data-brand="accent" value="#7c144a" pattern="#[0-9a-fA-F]{6}" maxlength="7"></label><label>Text color<input data-brand="ink" value="#1c1c24" pattern="#[0-9a-fA-F]{6}" maxlength="7"></label><label>Paper color<input data-brand="paper" value="#ffffff" pattern="#[0-9a-fA-F]{6}" maxlength="7"></label><label>Document font<select data-brand="font"><option value="serif">Serif</option><option value="sans">Sans serif</option></select></label><label>Logo<select data-brand="logoId"><option value="">No logo</option>'+ (p.documentMedia??[]).filter((f:any)=>f.mediaType.startsWith('image/')).map((f:any)=>'<option value="'+escape(f.id)+'">'+escape(f.filename)+'</option>').join('')+'</select></label><label>Default cover heading<input data-brand="cover" maxlength="200"></label><button type="button" class="secondary" data-brand-apply>Apply brand kit</button><p>Colors need at least 4.5:1 contrast on the paper. A new cover uses the default cover heading.</p></details>'
  +'<noscript><p>The block editor needs JavaScript. Existing content stays preserved when you use the proposal form.</p></noscript>'
  +'<script src="/document-editor.js" defer></script>'

@@ -67,6 +67,8 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `prepare_proposal` | Prepares the current structured two-option draft for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
+| `list_writing_requests` | Lists current editor requests with the operation, target and selected block text. |
+| `submit_writing_suggestion` | Submits replacement text for one request for the editor to review. |
 
 Tool argument schemas come from `tools/list`. Draft fields match the HTTP example
 above, except MCP uses a number for `depositPercent` (for example `25`). Template

@@ -97,6 +97,10 @@ attempts and provider event receipts remain installation-local.
 
 After verifying their mailbox, the invited client can ask about scope, pricing or terms on the sent revision. The owner sees open questions on Proposals and the proposal, answers in the thread, and the client receives a notification. Questions and answers remain with the accepted agreement and portable archive.
 
+In **Client questions**, Platter suggests replies that quote the sent proposal and identify the source section and revision. The sales owner reviews each draft and chooses **Approve and send cited reply**. Use **Prepare revised offer** to update the question’s text section or a flat package price. Review the draft in the proposal editor, then use the proposal’s approval and sending steps. The live offer stays available until its approved replacement is sent.
+
+The original verified recipient can choose **Acknowledge answer**, including after verifying a replacement invitation. Until then, the thread stays in **Open client questions**. A proposal decision closes its remaining threads and preserves their history.
+
 The owner can also answer a question by email when Resend receiving is configured. Set `QUESTION_REPLY_DOMAIN` to the installation's Resend receiving domain, set `MAIL_WEBHOOK_KEY` to its signing secret, and direct signed `email.received` events to `/api/platter/question-replies`. Use the existing Resend `MAIL_API_KEY` with access to fetch received messages. Other transports use app answers. **Email me this question** sends a fresh notice to the active owner mailbox and replaces the prior private reply address. Reply from that exact mailbox within seven days, in plain text without attachments. The complete reply is retained as the answer, including quoted text; remove any quoted private reply address. Each private address works once. An app answer also spends outstanding addresses. Provider acceptance of a notification does not prove recipient delivery.
 
 

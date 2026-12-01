@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 105 | 39 | 159 |
+| Core | 15 | 106 | 38 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 105 | 43 | 163 |
+| Full target | 15 | 106 | 42 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1020,7 +1020,7 @@ Core · target · **partial** · From FOLLOW-002
 1. Complete C with a logged call: it leaves the queue while its separate bounce correction remains open.
 2. Notify B: its follow-up remains open; dismiss E without a reason: the dismissal is refused.
 3. Creation and revision start the required action; explicit scheduling can reopen it.
-4. Acceptance, decline and withdrawal close the action; unanswered question threads remain until answered.
+4. Acceptance, decline and withdrawal close the action and its question threads. The threads remain in proposal history (`AGENT-003`).
 5. History retains actor, time, action and reason through archive; notification transport and invitations do not return.
 
 **Evidence.** `src/platter/followup/queue.ts`; `src/platter/followup/commands.ts`; `tests/followup-journey.mjs`; `tests/platter.test.mjs` — “FOLLOW-002 / FOLLOW-009 / FOLLOW-010 sales queue orders current reasons and separates notification, logged completion, correction and withdrawal”; `tests/site.test.mjs` — “MOB-001 / FOLLOW-002 desktop and phone schedule, notify, complete, dismiss and reopen sales actions with due pipeline reporting” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences”
@@ -1061,10 +1061,10 @@ Core · target · **partial** · Cites BASE-ROLE-001, BASE-MAIL-001
 
 Core · target · **partial** · Cites BASE-AGENT-007, BASE-MAIL-001
 
-**Requirement.** A client asks a question or comments on any section from the proposal page. The firm answers in the same thread, by email reply or from the app; the client is notified. Open questions show on the proposal and in the queue until answered, and the thread is kept with the agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#follow-004).
+**Requirement.** A client asks a question or comments on any section from the proposal page. The firm answers in the same thread, by email reply or from the app; the client is notified. Questions show on the proposal and in the queue until the verified recipient acknowledges the latest answer or a proposal decision closes the thread (`AGENT-003`). The thread is kept with the agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#follow-004).
 
 **Acceptance.**
-1. As the verified client comment on pricing; the owner answers from the app; the client receives the exact answer; the question leaves the queue; the accepted agreement lists the thread.
+1. As the verified client comment on pricing; the owner answers from the app; the client receives the exact answer and acknowledges it; the question leaves the queue; the accepted agreement lists the thread.
 2. Repeat scope and terms, refusing unverified, stale-revision and invalid-section writes.
 3. Assert the member queue’s scoped refusal. Under the held company policy, an agent answer carrying external waits for the named person; under all-autonomous company policy a permitted answer runs.
 4. Through signed Resend HTTP intake and a real adapter at its network edge, assert exact thread/owner resolution, client notification, invalid signature, wrong sender, expiry, rotation, owner change and replay refusal with no second answer or notification.
@@ -2170,7 +2170,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-003 — Client questions chased to resolution
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
 
 **Requirement.** The specialist watches proposal questions, comments and replies, drafts answers citing proposal/library/terms, and prepares revisions for price or scope changes. Answers stay open until answered and acknowledged or the proposal is decided. Outbound answers carry external and a revised binding offer adds commitment; company policy decides frequency, stops and execution.
 
@@ -2179,8 +2179,8 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 2. Under the held company policy, the sales owner approves external answers and the named approver decides the external and commitment revised offer before sending.
 3. Each question remains visible until acknowledgement.
 
-**Evidence.** None.
-**Gap.** No question tracking or agent.
+**Evidence.** `src/platter/questions.ts`, `src/platter/question-drafts.ts`, `src/platter/ui/questions.ts`, `src/platter/negotiation.ts`, `tests/platter.test.mjs` — “AGENT-003 three client questions hold two cited replies and a revised offer, then close by acknowledgement or decision” and the section revision and approval journey. The FOLLOW-004 browser and archive journeys cover acknowledgement and custody.
+**Gap.** Delivered: On-demand drafts cite the sent proposal. The sales owner releases external replies and the company’s proposal approval rules hold external and commitment revisions before send. Verified recipients can acknowledge answers, and undecided threads stay in the queue until acknowledgement. Missing “AGENT-003 complete client question resolution journey”: Watching inbound email and other comment sources, independent library retrieval, and company-configured cadence and autonomous execution.
 
 #### AGENT-004 — Engagement-driven follow-up
 

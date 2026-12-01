@@ -23,6 +23,7 @@ const verbs: Record<string, string> = {
  'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'acceptance.upload': 'recorded the signed paper copy of',
  'code.request': 'asked for a verification code for', 'code.verify': 'verified their email for',
  'question.create': 'asked a question', 'question.answer': 'answered a client question', 'question.email': 'emailed an answer to a client question',
+ 'question.approve-answer': 'approved a cited answer', 'question.negotiate': 'prepared a revised offer for a client question', 'question.acknowledge': 'acknowledged an answer',
  'suggestions.allow': 'changed client suggestions on', 'suggestion.create': 'suggested a change to', 'suggestion.resolve': 'resolved a suggestion on',
  'invoice.export': 'exported the deposit invoice for', 'invoice.download': 'downloaded a deposit invoice',
  'expiry.set': 'set the expiry of', 'expiry.warning': 'warned that this offer expires soon:',

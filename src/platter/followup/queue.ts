@@ -13,7 +13,7 @@ export function followupQueue(proposals:any[], records:any[], notices:any[], zon
   const saved=records.find(r=>r.proposal_id===p.id&&r.revision===p.revision)
   if(saved?.closed_at)return []
   const ownerZone=p.ownerTimeZone??zone,ownerToday=localDate(now,ownerZone),dueDate=saved?.due_date??localDate(p.created_at,ownerZone)
-  const reason=notices.some(n=>n.proposal_id===p.id&&!n.closed_at)?'bounced':p.questions?.some((q:any)=>q.revision===p.revision&&q.status==='open')?'question':p.expiry?.deadlineAt>now&&localDate(p.expiry.deadlineAt,ownerZone)<=addDays(ownerToday,3)?'expiring':p.engagement??'unavailable'
+  const reason=notices.some(n=>n.proposal_id===p.id&&!n.closed_at)?'bounced':p.questions?.some((q:any)=>['open','answered'].includes(q.status))?'question':p.expiry?.deadlineAt>now&&localDate(p.expiry.deadlineAt,ownerZone)<=addDays(ownerToday,3)?'expiring':p.engagement??'unavailable'
   const readings=p.engagementDetails?.views.filter((v:any)=>v.revision===p.revision).flatMap((v:any)=>v.reading)??[],totals=new Map<string,{label:string;milliseconds:number}>()
   for(const r of readings){const prior=totals.get(r.section);totals.set(r.section,{label:r.label,milliseconds:(prior?.milliseconds??0)+r.milliseconds})}
   const section=[...totals.values()].filter(r=>r.milliseconds>0).sort((a,b)=>b.milliseconds-a.milliseconds||a.label.localeCompare(b.label))[0]

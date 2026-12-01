@@ -65,7 +65,7 @@ import { dispatchMail } from './mail'
 import { exportInvoice } from './invoices'
 import { suggestionCommand } from './suggestions'
 import { restoreFields } from './history'
-import { negotiationCommand, pendingNegotiation, negotiatedView } from './negotiation'
+import { negotiationCommand, pendingNegotiation, negotiatedView, questionRevisionInput } from './negotiation'
 
 export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
  const tables=tableInputs(p.pricingTables)
@@ -79,6 +79,8 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
  return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:Math.round(deposit*100),options:priced}
 }
 export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null,revisionGuard?:{sql:string;values:any[]}):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
+ const questionRevision=name==='question.negotiate'?await questionRevisionInput(db,a,p):undefined
+ if(questionRevision){name='proposal.negotiate';p=questionRevision.fields}
  await authorizeCommand(db,a,name,p)
  if(name.startsWith('xero.'))return xeroCommand(env,a,name,p)
  if(name==='crm.card.configure')return configureHubspotCard(env,a,p)
@@ -198,7 +200,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   for(const block of documentOf(oldContent).blocks.filter(b=>b.type==='pricing')){const retained=nextFields.document.blocks.find(b=>b.id===block.id&&b.type==='pricing'&&b.optionId===block.optionId&&b.tableIndex===block.tableIndex);if(retained)need((oldOptions.find((o:any)=>o.id===block.optionId)?.tables?.length??0)===(nextFields.options.find((o:any)=>o.id===block.optionId)?.tables?.length??0),'Remove or reassign placed document pricing blocks before changing the number of tables')}
   await validateDocumentMedia(db,proposalFields(p,tax).document,current.id)
   await assertSectionLocks(db,negotiatedView(current,await pendingNegotiation(db,current.id)),proposalFields(p,tax))
-  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...proposalFields(p,tax),...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard)
+  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...proposalFields(p,tax),...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard,questionRevision?.questionId)
  }
  if(name==='proposal.prepare'||name==='proposal.revise'){
   p=(await resolveVariables(env,a,p)).fields

@@ -741,6 +741,12 @@
     },
     {
       "binding": "DB",
+      "name": "0121_question_resolution.sql",
+      "sha256": "c34b79f20fdb6ac4e07184929d3e86f7164a1f83e96f9ca3e4c01adf1fab4f2e",
+      "sql": "ALTER TABLE p_question_answers ADD COLUMN acknowledged_at INTEGER;\nALTER TABLE p_negotiations ADD COLUMN question_id TEXT REFERENCES p_questions(id);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0122_hosted_recipient_sms.sql",
       "sha256": "dff91652b497789bd0232714df9f7fc6259886927184d301e056784c5289e541",
       "sql": "-- Keep the firm’s identity policy when an archive restores business records.\nCREATE TABLE p_hosted_sms_choices (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE,\n slot_id TEXT NOT NULL,\n PRIMARY KEY(proposal_id,slot_id)\n);\n-- Invitation-bound authority for identity texts during an in-person handoff.\n-- Assent and delivery history remain in the existing business tables.\nCREATE TABLE p_hosted_sms_authority (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE,\n slot_id TEXT NOT NULL,\n assent_id TEXT NOT NULL REFERENCES p_sms_assents(id),\n revoked_at INTEGER,\n member_version INTEGER NOT NULL,\n operator_version INTEGER NOT NULL,\n PRIMARY KEY(proposal_id,slot_id)\n);\n\nALTER TABLE p_hosted_signing ADD COLUMN single_signer_name TEXT;\n"

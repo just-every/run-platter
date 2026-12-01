@@ -534,7 +534,7 @@ test('MOB-001 / FOLLOW-004 invited client asks exact sent sections; owner queue 
     assert.equal(await page.getByRole('button',{name:'Send question to owner'}).count(),0);await page.getByRole('button',{name:'Send verification code'}).click()
     const state=await (await context.request.get(app.origin+'/api/platter/state')).json(),code=state.outbox.find(m=>m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
     await page.getByLabel('Email verification code').fill(code);await page.getByRole('button',{name:'Verify email',exact:true}).click();await capture('client-ready')
-    for(const [section,body] of [['scope','Does the campaign include close-up product photographs?'],['pricing','Is the deposit included in the full campaign price?'],['terms','Can the review meeting happen on a Friday?']]){await page.getByLabel('Question about').selectOption(section);await page.getByLabel('Your question',{exact:true}).fill(body);await page.getByRole('button',{name:'Send question to owner'}).click()}
+    for(const [section,body] of [['scope','Does the campaign include close-up product photographs?'],['pricing','What is the starting price for Full campaign?'],['terms','Can the review meeting happen on a Friday?']]){await page.getByLabel('Question about').selectOption(section);await page.getByLabel('Your question',{exact:true}).fill(body);await page.getByRole('button',{name:'Send question to owner'}).click()}
     let questionOffer=(await (await context.request.get(app.origin+'/api/platter/state')).json()).proposals.find(p=>p.id===made.id)
     await cmd('expiry.set',{id:made.id,version:questionOffer.version,mode:'date',date:'2020-01-01'});await page.goto(clientUrl)
     assert.equal(await page.getByRole('button',{name:'Accept proposal',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Send question to owner'}).count(),1);await capture('expired-discussion')
@@ -543,8 +543,14 @@ test('MOB-001 / FOLLOW-004 invited client asks exact sent sections; owner queue 
     await capture('client-questions');await page.goto(app.origin+'/app');const queue=page.locator('section').filter({has:page.getByRole('heading',{name:'Open client questions',exact:true})});assert.equal(await queue.getByRole('link',{name:'Autumn campaign photography'}).count(),3);await capture('owner-queue')
     await queue.getByRole('link',{name:'Autumn campaign photography'}).first().click();await page.getByLabel('Answer this question').first().fill('Yes. The two shoots include close-up product photographs and full campaign usage.');await page.getByRole('button',{name:'Send answer to client'}).first().click();assert.match(await page.locator('main').innerText(),/include close-up product photographs and full campaign usage/);await capture('owner-answer')
     await page.goto(clientUrl);assert.match(await page.locator('main').innerText(),/include close-up product photographs and full campaign usage/);await capture('client-answer')
+    await page.getByRole('button',{name:'Acknowledge answer'}).click();assert.match(await page.locator('main').innerText(),/Answer acknowledged\./)
+    await page.goto(app.origin+'/app/proposal?id='+made.id)
+    const pricing=page.locator('article[id^="question-"]').filter({hasText:'What is the starting price for Full campaign?'})
+    await pricing.getByRole('button',{name:'Approve and send cited reply'}).click()
+    await page.goto(clientUrl);assert.match(await page.locator('main').innerText(),/Source: Autumn campaign photography, revision 1, Pricing\./)
+    assert.equal(await page.getByRole('button',{name:'Acknowledge answer'}).count(),1)
     await page.getByRole('radio',{name:/Full campaign/}).check();await page.getByLabel('Your full name').fill('Avery Chen');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Accept proposal',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Agreement question history',exact:true}).count(),1);assert.equal(await page.getByRole('button',{name:'Send question to owner'}).count(),0);assert.match(await page.locator('main').innerText(),/review meeting happen on a Friday/);await capture('agreement-history')
-    const final=await (await context.request.get(app.origin+'/api/platter/state')).json();assert.equal(final.proposals.find(p=>p.id===made.id).questions.length,3);assert.equal(final.openQuestions.length,2);assert.equal(final.outbox.filter(m=>m.subject.startsWith('Answer to your question:')).length,1)
+    const final=await (await context.request.get(app.origin+'/api/platter/state')).json();assert.equal(final.proposals.find(p=>p.id===made.id).questions.length,3);assert.equal(final.openQuestions.length,0);assert.equal(final.outbox.filter(m=>m.subject.startsWith('Answer to your question:')).length,2)
    }finally{await context.close();await app.close();app=undefined}
   }
  }finally{await browser?.close();await app?.close()}

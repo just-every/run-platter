@@ -659,6 +659,12 @@ const mailTranslations:Record<string,string[]> = {
   " in Fassung ",
   " na versão "
  ],
+ "Acknowledge answer": ["Confirmar respuesta recibida","Confirmer la réception de la réponse","Antwort bestätigen","Confirmar recebimento da resposta"],
+ "Answer acknowledged.": ["Recepción de la respuesta confirmada.","Réception de la réponse confirmée.","Antwort bestätigt.","Recebimento da resposta confirmado."],
+ "Awaiting acknowledgement": ["Pendiente de confirmación","En attente de confirmation","Bestätigung ausstehend","Aguardando confirmação"],
+ "Acknowledged": ["Recepción confirmada","Réception confirmée","Bestätigt","Recebimento confirmado"],
+ "Verify your email before acknowledging an answer": ["Verifique su correo electrónico antes de confirmar la recepción de una respuesta","Vérifiez votre adresse e-mail avant de confirmer la réception d’une réponse","Bestätigen Sie Ihre E-Mail-Adresse, bevor Sie eine Antwort bestätigen","Verifique seu e-mail antes de confirmar o recebimento de uma resposta"],
+ "The firm sent a revised offer in response to your question. Review revision ": ["La empresa ha enviado una oferta revisada en respuesta a su pregunta. Consulte la revisión ","L’entreprise a envoyé une offre révisée en réponse à votre question. Consultez la version ","Das Unternehmen hat als Antwort auf Ihre Frage ein überarbeitetes Angebot gesendet. Prüfen Sie Fassung ","A empresa enviou uma oferta revisada em resposta à sua pergunta. Consulte a versão "],
  ".\n\nYour question:\n": [
   ".\n\nSu pregunta:\n",
   ".\n\nVotre question :\n",

@@ -869,7 +869,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 1. Complete C with a logged call: it leaves the queue while its separate bounce correction remains open.
 2. Notify B: its follow-up remains open; dismiss E without a reason: the dismissal is refused.
 3. Creation and revision start the required action; explicit scheduling can reopen it.
-4. Acceptance, decline and withdrawal close the action; unanswered question threads remain until answered.
+4. Acceptance, decline and withdrawal close the action and its question threads. The threads remain in proposal history (`AGENT-003`).
 5. History retains actor, time, action and reason through archive; notification transport and invitations do not return.
 
 #### FOLLOW-010 — Follow-up reporting and team visibility
@@ -901,10 +901,10 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 
 *Tier:* Core · *Cites:* BASE-AGENT-007, BASE-MAIL-001
 
-**Requirement.** A client asks a question or comments on any section from the proposal page. The firm answers in the same thread, by email reply or from the app; the client is notified. Open questions show on the proposal and in the queue until answered, and the thread is kept with the agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#follow-004).
+**Requirement.** A client asks a question or comments on any section from the proposal page. The firm answers in the same thread, by email reply or from the app; the client is notified. Questions show on the proposal and in the queue until the verified recipient acknowledges the latest answer or a proposal decision closes the thread (`AGENT-003`). The thread is kept with the agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#follow-004).
 
 **Acceptance.**
-1. As the verified client comment on pricing; the owner answers from the app; the client receives the exact answer; the question leaves the queue; the accepted agreement lists the thread.
+1. As the verified client comment on pricing; the owner answers from the app; the client receives the exact answer and acknowledges it; the question leaves the queue; the accepted agreement lists the thread.
 2. Repeat scope and terms, refusing unverified, stale-revision and invalid-section writes.
 3. Assert the member queue’s scoped refusal. Under the held company policy, an agent answer carrying external waits for the named person; under all-autonomous company policy a permitted answer runs.
 4. Through signed Resend HTTP intake and a real adapter at its network edge, assert exact thread/owner resolution, client notification, invalid signature, wrong sender, expiry, rotation, owner change and replay refusal with no second answer or notification.
@@ -2177,8 +2177,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 94 | 43 | 151 |
-| All | 15 | 105 | 43 | 163 |
+| Target and push further | 14 | 95 | 42 | 151 |
+| All | 15 | 106 | 42 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2334,7 +2334,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `SEC-001` | Provider credential custody | target | partial | `src/platter/connections.ts`, `tests/platter.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`; `tests/drive-credential-journey.mjs` — driveCredentialJourney; `tests/site-documents.mjs`; `migrations/core/0105_drive_oauth.sql` — private single-use authorization state. | Stripe, QuickBooks, HubSpot, Salesforce, Drive, Slack, Google and Microsoft tokens are sealed with purpose-separated AES-GCM, omitted from API/UI/log fields and excluded from archives. tests/platter.test.mjs — “TEAM-001 provider connections verify accounts, seal credentials, enforce admin and own-mailbox rights and disconnect without exposing tokens” proves connection authority, plaintext absence and disconnect; tests/archive.test.mjs — “TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, teams, collaborators, policy and exact revision decisions, costs and library items” proves metadata restoration requires reconnection. Gap: SSO provider credentials, per-provider least-scope verification, OAuth refresh, visible breakage state and job-stop assertions for future synchronization jobs. |
 | `AGENT-001` | Discovery call to priced draft | push-further | partial | `src/platter/http.ts`, `src/platter/commands.ts`, `tests/platter.test.mjs` | Legacy preparation exists only in part. Complete sourced proposal work and seed-wide risk classification/company-policy execution are not proved; the old implementation boundary is recorded in CHANGELOG. |
 | `AGENT-002` | Scope and price tested against delivery reality | push-further | partial | `src/platter/internal-pricing.ts`, `src/platter/ui/internal-pricing.ts`, `tests/platter.test.mjs` — “AGENT-002 owner reviews local delivery overruns and a week-three staffing conflict before applying draft changes”; `tests/site-lifecycle.mjs` — “AGENT-002 compiled owner forms record evidence, review staffing and apply an exact draft date”; `tests/archive.test.mjs` — the scoped roles and costs CLI journey restores every delivery evidence field and reproduces the review. | The owner reviews local comparable job hours and costs, an expected margin range against the company floor, and weekly staffing conflicts. Price and date suggestions require the owner to apply each exact reviewed change to a new draft revision. Connected provider actuals and capacity, outcome-based comparisons, and company-policy execution beyond explicit owner application remain unproved. |
-| `AGENT-003` | Client questions chased to resolution | push-further | missing |  | No question tracking or agent. |
+| `AGENT-003` | Client questions chased to resolution | push-further | partial | `src/platter/questions.ts`, `src/platter/question-drafts.ts`, `src/platter/ui/questions.ts`, `src/platter/negotiation.ts`, `tests/platter.test.mjs` — “AGENT-003 three client questions hold two cited replies and a revised offer, then close by acknowledgement or decision” and the section revision and approval journey. The FOLLOW-004 browser and archive journeys cover acknowledgement and custody. | Delivered: On-demand drafts cite the sent proposal. The sales owner releases external replies and the company’s proposal approval rules hold external and commitment revisions before send. Verified recipients can acknowledge answers, and undecided threads stay in the queue until acknowledgement. Missing “AGENT-003 complete client question resolution journey”: Watching inbound email and other comment sources, independent library retrieval, and company-configured cadence and autonomous execution. |
 | `AGENT-004` | Engagement-driven follow-up | push-further | missing |  | No engagement data or follow-up agent. |
 | `AGENT-005` | Payment exceptions closed without duplicate invoices | push-further | partial | `src/platter/invoices.ts`, `tests/platter.test.mjs` | Legacy preparation exists only in part. Complete sourced proposal work and seed-wide risk classification/company-policy execution are not proved; the old implementation boundary is recorded in CHANGELOG. |
 | `AGENT-006` | Out-of-scope delivery turned into a change order | push-further | missing |  | No delivery signals or change orders. |

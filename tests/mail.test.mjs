@@ -218,7 +218,7 @@ test('FOLLOW-004 verified client questions, native answers and one-use authentic
   assert.equal((await answers())[0].source,'email');assert.ok((await keys()).find(k=>k.id===key.id).used_at)
   assert.equal((await accepted.deliver()).status,409,'the exact signed webhook replay is refused')
   assert.equal(sent.length,before.sent+1);assert.equal((await answers()).length,1)
-  assert.ok(!(await queue()).some(q=>q.id===question.id),'an answered thread leaves the owner open queue')
+  assert.equal((await queue()).find(q=>q.id===question.id).status,'answered','an emailed answer stays open until the client acknowledges it')
 
   assert.equal((await ask('scope','Can we shoot on Tuesday?',cookie)).status,200)
   const appQuestion=(await queue()).find(q=>q.section==='scope'),firstAddress=sent.at(-1).reply_to
@@ -264,7 +264,7 @@ test('FOLLOW-004 verified client questions, native answers and one-use authentic
   assert.equal((await h.send(agreementPath+'/action?name=code.request',{})).status,200)
   const newCode=sent.at(-1).text.match(/\b\d{6}\b/)[0],newVerification=await h.send(agreementPath+'/action?name=code.verify',{code:newCode})
   assert.equal(newVerification.status,200,newVerification.text)
-  assert.ok(!(await h.send(agreementPath,undefined,newVerification.cookie)).text.includes('Does that cover usage rights?'),'unsigned revision shows only its own section questions')
+  assert.match((await h.send(agreementPath,undefined,newVerification.cookie)).text,/Does that cover usage rights\?/,'the same verified recipient can acknowledge earlier answers after a revision')
   const acceptedPage=await h.send(agreementPath+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},newVerification.cookie)
   assert.equal(acceptedPage.status,200,acceptedPage.text)
   const retained=await h.send(agreementPath,undefined,newVerification.cookie);assert.match(retained.text,/usage rights are included/);assert.match(retained.text,/Tuesday works/);assert.match(retained.text,/Can we archive the signed terms/)

@@ -434,6 +434,139 @@ test('COLLAB-003 every saved revision has an author/time, comparisons highlight 
  await h.cmd('proposal.approve',{id:p.id,version:5,revision:4});await h.cmd('proposal.send',{id:p.id,version:6});await h.cmd('proposal.restore',{id:p.id,version:7,revision:1},h.owner,409)
 }))
 
+test('AGENT-003 three client questions hold two cited replies and a revised offer, then close by acknowledgement or decision',()=>run(async h=>{
+ const formPost=async(path,input,cookie)=>h.mf.dispatchFetch(h.origin+path,{
+  method:'POST',headers:{origin:h.origin,cookie,'content-type':'application/x-www-form-urlencoded'},
+  body:new URLSearchParams(input),redirect:'manual',
+ })
+ const setup=await formPost('/setup',{confirm:'yes'},h.owner);assert.equal(setup.status,303);await setup.text()
+ const {p,path}=await sent(h),cookie=await verified(h,path)
+ const current=async()=> (await h.state()).proposals.find(row=>row.id===p.id)
+ const queue=async()=> (await h.send('/api/platter/questions',undefined,h.owner)).value.questions
+ const outbound=async()=> (await h.state()).outbox.filter(m=>m.proposal_id===p.id&&/^(Your proposal:|Answer to your question:)/.test(m.subject))
+ const ownerPage='/app/proposal?id='+p.id
+ const ownerAction=(name,input)=>formPost('/app/action?'+new URLSearchParams({name,returnTo:ownerPage}),input,h.owner)
+ const invite=await h.send('/auth/invite',{email:'approval@studio.example',displayName:'Approver',role:'admin',returnTo:'/app'},h.owner)
+ assert.equal(invite.status,202,invite.text)
+ const approver=await h.signIn('approval@studio.example'),approverId=(await h.state(approver)).actor.id
+ await h.cmd('approval.rule',{version:0,name:'Named revised offer approval',position:0,condition:{kind:'totalOver',cents:1,currency:'USD'},approvers:['person:'+approverId]})
+
+ for(const [section,question] of [['scope','How many shoots are included?'],['pricing','What is the starting price for Full campaign?'],['pricing','Could you reduce Studio essentials to $2,200?']]){
+  const response=await h.send(path+'/action?name=question.create',{revision:1,section,text:question},cookie)
+  assert.equal(response.status,200,response.text)
+ }
+ const {questions,version}=await current()
+ const scope=questions.find(q=>q.text==='How many shoots are included?')
+ const price=questions.find(q=>q.text==='What is the starting price for Full campaign?')
+ const change=questions.find(q=>q.draft?.kind==='revision')
+ assert.equal(questions.length,3)
+ assert.equal(questions.filter(q=>q.draft?.kind==='reply').length,2)
+ assert.match(scope.draft.text,/One studio shoot.*\n\nSource: .*revision 1, Scope\./)
+ assert.match(price.draft.text,/4,200\.00.*\n\nSource: .*revision 1, Pricing\./)
+ assert.equal(change.draft.price,'2200')
+ assert.equal(change.draft.optionId,'one')
+ const ownerView=await h.send(ownerPage,undefined,h.owner)
+ assert.equal(ownerView.status,200,ownerView.text)
+ assert.equal((ownerView.text.match(/Approve and send cited reply/g)??[]).length,2)
+ assert.match(ownerView.text,/Prepare price revision/)
+ assert.doesNotMatch((await h.send(path,undefined,cookie)).text,/Team answer|Source:|Acknowledge answer/)
+ assert.equal((await outbound()).length,1)
+
+ const approval=q=>({id:p.id,questionId:q.id,version,text:q.draft.text})
+ await h.cmd('question.approve-answer',approval(scope),approver,403)
+ await h.cmd('question.approve-answer',{...approval(scope),text:'An unreviewed substitute.'},h.owner,409)
+ assert.equal((await outbound()).length,1)
+ const scopeReply=await ownerAction('question.approve-answer',approval(scope))
+ assert.equal(scopeReply.status,200,await scopeReply.text())
+ assert.equal((await outbound()).length,2)
+ assert.equal((await queue()).find(q=>q.id===scope.id).status,'answered')
+ const approved=await h.cmd('question.approve-answer',approval(price))
+ assert.deepEqual(approved.classification.classes,['external'])
+ assert.equal((await outbound()).filter(m=>m.body.includes('Source:')).length,2)
+ const ack=(link,questionId,answerId,session='')=>h.send(link+'/action?name=question.acknowledge',{questionId,answerId},session)
+ const answerId=(await queue()).find(q=>q.id===scope.id).answers[0].id
+ assert.equal((await ack(path,scope.id,answerId)).status,401)
+ assert.equal((await ack(path,scope.id,approved.answerId,cookie)).status,409)
+ assert.equal((await ack(path,scope.id,answerId,cookie)).status,200)
+ assert.equal((await ack(path,scope.id,answerId,cookie)).status,200,'acknowledgement is safe to retry')
+ assert.equal((await queue()).length,2)
+
+ const revised=await h.cmd('question.negotiate',{id:p.id,questionId:change.id,version,optionId:change.draft.optionId,price:change.draft.price})
+ assert.deepEqual(revised.classification.classes,['external','commitment'])
+ assert.equal((await current()).options.find(o=>o.id==='one').cents,220000)
+ assert.equal((await current()).questions.find(q=>q.id===change.id).status,'open')
+ assert.match((await h.send(path,undefined,cookie)).text,/\$2,400\.00/)
+ assert.doesNotMatch((await h.send(path,undefined,cookie)).text,/\$2,200\.00/)
+ await h.cmd('proposal.send',{id:p.id,version:revised.version},h.owner,409)
+ await h.cmd('proposal.approve',{id:p.id,version:revised.version,revision:revised.revision},h.owner,403)
+ assert.equal((await outbound()).length,3)
+ await h.cmd('proposal.approve',{id:p.id,version:revised.version,revision:revised.revision},approver)
+ assert.equal((await outbound()).length,3,'approval records a decision before the send')
+ const replacement=new URL((await h.cmd('proposal.send',{id:p.id,version:revised.version+1})).shareUrl).pathname
+ assert.equal((await outbound()).length,4)
+ assert.equal((await h.send(path,undefined,cookie)).status,404)
+ const prior=(await queue()).find(q=>q.id===change.id)
+ assert.equal(prior.status,'answered')
+ assert.match(prior.answers[0].text,/Review revision 2/)
+ assert.equal((await ack(replacement,change.id,prior.answers[0].id,cookie)).status,401)
+ const fresh=await verified(h,replacement),beforeDecision=(await h.send(replacement,undefined,fresh)).text
+ assert.match(beforeDecision,/<ins>\$2,200\.00 USD<\/ins>/)
+ assert.match(beforeDecision,/Acknowledge answer/)
+ assert.equal((await ack(replacement,change.id,prior.answers[0].id,fresh)).status,200)
+ assert.deepEqual((await queue()).map(q=>q.id),[price.id])
+ const accepted=await h.send(replacement+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},fresh)
+ assert.equal(accepted.status,200,accepted.text)
+ assert.match(accepted.text,/Agreement question history/)
+ assert.doesNotMatch(accepted.text,/Acknowledge answer/)
+ assert.deepEqual(await queue(),[])
+ assert.equal((await current()).questions.length,3)
+ const beforeClosed=await outbound()
+ await h.cmd('question.answer',{id:p.id,questionId:price.id,text:'An answer after the decision'},h.owner,409)
+ await h.cmd('question.email',{id:p.id,questionId:price.id},h.owner,409)
+ assert.deepEqual(await outbound(),beforeClosed)
+}))
+
+test('AGENT-003 a section revision keeps its thread through editor changes and requires fresh approval with optional routine approvals',()=>run(async h=>{
+ const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
+ const document={version:1,blocks:[{id:'deliverables',type:'text',title:'Deliverables',text:'One handoff call.'}]}
+ const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id,document})
+ await h.cmd('proposal.approve',{id:p.id,version:1,revision:1})
+ const path=new URL((await h.cmd('proposal.send',{id:p.id,version:2})).shareUrl).pathname,cookie=await verified(h,path)
+ const current=async()=> (await h.state()).proposals.find(row=>row.id===p.id)
+ const asked=await h.send(path+'/action?name=question.create',{revision:1,section:'block:deliverables',text:'Could you add a second handoff call?'},cookie)
+ assert.equal(asked.status,200,asked.text)
+ const {questions:[question],version}=await current()
+ assert.equal(question.draft.scope,'One handoff call.\n\nAdditional scope: a second handoff call')
+ await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
+
+ const otherClient=await h.cmd('client.save',{name:'Beta Bakery',email:'casey@beta.example'})
+ const other=await h.cmd('proposal.prepare',{...offer,clientId:otherClient.id})
+ const otherPath=new URL((await h.cmd('proposal.send',{id:other.id,version:other.version})).shareUrl).pathname
+ const foreign=await verified(h,otherPath)
+ assert.doesNotMatch((await h.send(otherPath,undefined,foreign)).text,/second handoff call/)
+ await h.cmd('question.negotiate',{id:other.id,questionId:question.id,version:other.version+1,scope:question.draft.scope},h.owner,404)
+
+ const revised=await h.cmd('question.negotiate',{id:p.id,questionId:question.id,version,scope:question.draft.scope})
+ const pending=await current()
+ assert.equal(pending.scope,offer.scope)
+ assert.equal(pending.document.blocks[0].text,question.draft.scope)
+ assert.doesNotMatch((await h.send(path,undefined,cookie)).text,/Additional scope:/)
+ await h.cmd('proposal.send',{id:p.id,version:revised.version},h.owner,409)
+ await h.cmd('proposal.approve',{id:p.id,version:revised.version,revision:revised.revision})
+ const edited=await h.cmd('proposal.revise',{...offer,id:p.id,clientId:client.id,version:revised.version+1,title:'Northstar campaign photography'})
+ assert.equal((await current()).questionId,question.id)
+ await h.cmd('proposal.send',{id:p.id,version:edited.version},h.owner,409)
+ await h.cmd('proposal.approve',{id:p.id,version:edited.version,revision:edited.revision})
+ const replacement=new URL((await h.cmd('proposal.send',{id:p.id,version:edited.version+1})).shareUrl).pathname
+ const {answers:[answer]}=(await current()).questions[0]
+ const crossProposal=await h.send(otherPath+'/action?name=question.acknowledge',{questionId:question.id,answerId:answer.id},foreign)
+ assert.equal(crossProposal.status,409)
+ assert.equal((await current()).questions[0].status,'answered')
+ const fresh=await verified(h,replacement)
+ assert.match((await h.send(replacement,undefined,fresh)).text,/Additional scope: a second handoff call/)
+ assert.match(answer.text,/Review revision 3/)
+}))
+
 test('NEG-001 negotiated offer requires exact approval, preserves the live offer until send, compares changes and accepts revision two',()=>run(async h=>{
  const {client,p,path}=await sent(h), cookie=await verified(h,path)
  const original=(await h.db.prepare('SELECT snapshot FROM p_revisions WHERE proposal_id=? AND revision=1').bind(p.id).first()).snapshot

@@ -19,6 +19,38 @@ async function audited(h,action,actor,role,subject){const query=new URLSearchPar
 async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
 async function sent(h){const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}
 async function verified(h,path){let r=await h.send(path+'/action?name=code.request',{});assert.equal(r.status,200,r.text);const mail=(await h.state()).outbox.find(x=>x.subject.includes('verification code'));const code=mail.body.match(/\b\d{6}\b/)[0];r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);assert.ok(r.cookie);return r.cookie}
+test('SEND-009 a single-signer public submission keeps its own identity and copies template delivery defaults',()=>run(async h=>{
+ const {p,client}=await draft(h)
+ const saved=await h.cmd('template.save',{id:p.id,version:1,name:'Public studio package'})
+ const template=await h.cmd('template.delivery',{id:saved.id,version:saved.version,expirySource:'override',expiryDays:'14',
+  remindersSource:'override',reminderDays:'4, 9'})
+ const review=await h.cmd('template.start',{id:template.id,version:template.version,clientId:client.id})
+ await h.cmd('proposal.approve',{id:review.id,version:review.version,revision:1})
+ const publication=await h.cmd('template.public.publish',{id:template.id,version:template.version,reviewId:review.id,cap:2,
+  expiresOn:new Date(Date.now()+3*86400000).toISOString().slice(0,10),consent:true})
+ const visitor={name:'Avery from the public form',email:'avery@northstar.example',company:'Public Company'}
+ const r=await h.send(publication.path,visitor)
+ assert.equal(r.status,303)
+ const s=await h.state(),mail=s.outbox.find(m=>m.recipient===visitor.email&&m.subject==='Your proposal: '+offer.title)
+ assert.ok(mail)
+ const path=new URL(mail.body.split('\n').at(-1)).pathname
+ assert.notEqual(mail.proposal_id,review.id)
+ assert.equal(s.clients.find(c=>c.id===client.id).name,'Northstar Coffee')
+ const submission=s.proposals.find(row=>row.id===mail.proposal_id)
+ assert.equal(submission.clientName,visitor.name)
+ assert.equal(submission.publicSigningCompany,visitor.company)
+ assert.equal(submission.expiry.days,14)
+ assert.equal(submission.expiry.sentAt,submission.created_at)
+ assert.ok(submission.expiry.deadlineAt>submission.expiry.sentAt)
+ assert.deepEqual(submission.deliveryDefaults.reminderDays,[4,9])
+ assert.equal((await h.send(path+'/action?name=accept',{name:visitor.name,optionId:'one',consent:true})).status,401)
+ const cookie=await verified(h,path)
+ assert.equal((await h.send(path+'/action?name=accept',{name:visitor.name,optionId:'one',consent:true},cookie)).status,200)
+ const signed=await h.send(path+'/data.json',undefined,cookie)
+ assert.equal(signed.value.acceptance.name,visitor.name)
+ assert.equal(signed.value.acceptance.depositCents,60000)
+}))
+
 test('EDIT-017 mailbox languages preserve authority, verification limits, authored content and actual certificate language',async()=>{const h=await harness({assetsDirectory:'public'});try{
  const {client,p}=await draft(h)
  const at=Date.parse('2030-06-01T15:00:00Z'),tick=async time=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(time),cron:'*/15 * * * *'})

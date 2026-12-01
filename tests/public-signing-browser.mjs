@@ -23,7 +23,7 @@ export async function publicSigningBrowser() {
   const sample=await cmd('client.save',{name:'Sample review client',email:'sample@public-form.example'})
   const offer={
    clientId:sample.id,title:'Studio services agreement',scope:'Studio work at the published prices.',terms:'Delivery in two weeks.',
-   depositPercent:'25',packages:[{id:'studio',label:'Studio',optionalItems:[{id:'print',label:'Print',unitPrice:'100',min:1,max:2,quantity:1,editable:true}]}],
+   depositPercent:'25',paymentTerms:{netDays:15,depositFixed:'500',milestones:[]},packages:[{id:'studio',label:'Studio',optionalItems:[{id:'print',label:'Print',unitPrice:'100',min:1,max:2,quantity:1,editable:true}]}],
    pricingTables:[{optionId:'studio',name:'Studio fees',lines:[{name:'Production',quantity:'1',unit:'project',unitPrice:'2000'}]}],
    document:{version:1,blocks:[{id:'reference',type:'field',title:'Project reference',recipientRole:'client',fieldKind:'text',required:true}]},
   }
@@ -118,14 +118,18 @@ export async function publicSigningBrowser() {
     .bind(invitation.id,ownerEmail).first()
    assert.equal(assignedMail.count,1,'A repeated signature does not queue another countersigner invitation')
    assert.equal((await context.request.get(at(invitation.path+'/certificate.json'))).status(),401)
-   assert.equal((await state()).proposals.find(p=>p.id===invitation.id).status,'sent')
+   const recorded=(await state()).proposals.find(p=>p.id===invitation.id)
+   assert.equal(recorded.status,'sent')
+   assert.equal(recorded.publicSigningCompany,details.company)
+   assert.equal(recorded.approval.complete,true)
    agreements.push({details,context,invitation,i})
   }
   assert.notEqual(agreements[0].invitation.id,agreements[1].invitation.id)
   assert.notEqual(agreements[0].invitation.path,agreements[1].invitation.path)
 
   // An edited template fences the same URL, and only new approval can reopen it.
-  const replacement=await cmd('template.save',{id:source.id,version:configured.version,templateId:template.id,templateVersion:1,name:'Studio signing template',retainRecipients:true})
+  const revised=await cmd('proposal.revise',{...offer,id:source.id,version:configured.version,terms:'Delivery in four weeks.'})
+  const replacement=await cmd('template.save',{id:source.id,version:revised.version,templateId:template.id,templateVersion:1,name:'Studio signing template',retainRecipients:true})
   assert.equal((await visitor.request.get(at(path))).status(),410)
   await cmd('template.public.publish',{...settings,version:replacement.version},409)
   const next=await cmd('template.start',{id:template.id,version:replacement.version,clientId:sample.id})
@@ -148,12 +152,20 @@ export async function publicSigningBrowser() {
    await signing.getByRole('button',{name:'Accept proposal',exact:true}).click()
    const r=await context.request.get(at(invitation.path+'/certificate.json'))
    assert.equal(r.status(),200)
-   certificates.push(await r.json())
+   const certificate=await r.json()
+   assert.equal(certificate.proposalId,invitation.id)
+   assert.deepEqual(certificate.signers.map(s=>[s.email,s.method]),[[details.email,'mailbox code'],[ownerEmail,'mailbox code']])
+   certificates.push(certificate)
    const view=await (await context.request.get(at(invitation.path+'/data.json'))).json()
+   assert.equal(view.terms,offer.terms)
    assert.deepEqual([view.acceptance.email,view.acceptance.name,view.acceptance.totalCents,view.acceptance.depositCents,view.acceptance.fieldValues.reference],
-    [details.email,details.name,i?210000:200000,i?52500:50000,'Reference '+i])
+    [details.email,details.name,i?210000:200000,50000,'Reference '+i])
+   const invoice=await cmd('invoice.export',{id:invitation.id})
+   const csv=await owner.request.get(at('/api/platter/invoices/'+invoice.id+'.csv'))
+   assert.equal(csv.status(),200)
+   assert.match(await csv.text(),/500[.]00/)
   }
-  assert.notDeepEqual(certificates[0],certificates[1])
+  assert.notEqual(certificates[0].documentSha256,certificates[1].documentSha256)
 
   const reopened=(await cmd('template.public.publish',{...settings,cap:1,version:replacement.version,reviewId:next.id})).path
   assert.notEqual(reopened,path)

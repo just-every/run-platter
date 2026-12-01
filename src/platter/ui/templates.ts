@@ -3,7 +3,7 @@ import { searchTemplates } from '../pipeline'
 import { reminderMessageChoice } from './reminder-messages'
 import { resourceEditors } from '../folders'
 import { folderSelect } from './folders'
-import { escape, field, form, hidden, panel, proposalPath } from './shared'
+import { date, escape, field, form, hidden, panel, proposalPath } from './shared'
 
 function templateDelivery(state:any,t:any){
  if(!(t.shared?resourceEditors.includes(state.actor.role):t.owner_id===state.actor.id))return ''
@@ -21,7 +21,7 @@ function publicSigning(state:any,t:any){
  if(state.actor.role!=='owner')return ''
  const link=t.publicSigning,plan=t.snapshot.recipient_plan??[],stale=link&&link.template_version!==t.version
  const reviews=t.publicationReviews??[]
- const status=link&&!link.disabled_at?'<p>'+link.submissions+' of '+link.submission_cap+' submissions used. Expires '+escape(new Date(link.expires_at).toISOString().slice(0,10))+' UTC.'+(stale?' Review and publish the current template version to reopen the link.':'')+'</p>'+
+ const status=link&&!link.disabled_at?'<p>'+link.submissions+' of '+link.submission_cap+' submissions used. Expires '+date(link.expires_at)+'.'+(stale?' Review and publish the current template version to reopen the link.':'')+'</p>'+
   '<p><a href="/forms/'+escape(link.token)+'">Open public signing form</a></p>'+
   form('template.public.disable','/app',hidden('id',t.id)+hidden('token',link.token)+'<button class="secondary">Disable public signing link</button>'):''
  const publish=reviews.length?form('template.public.publish','/app',hidden('id',t.id)+hidden('version',t.version)+
@@ -37,7 +37,7 @@ function publicSigning(state:any,t:any){
   '<p>Start a draft above with a sample client and leave its offer unchanged. Review and approve it under your proposal approval policy, then return here to publish.</p>'+status+publish+'</details>'
 }
 
-const fixedRecipients=(state:any,p:any)=>state.actor.role==='owner'&&JSON.parse(p.recipient_plan??'[]').some((r:any)=>r.email)?
+const fixedRecipients=(state:any,p:any)=>state.actor.role==='owner'&&(typeof p.recipient_plan==='string'?JSON.parse(p.recipient_plan):p.recipient_plan??[]).some((r:any)=>r.email)?
  '<label><input type="checkbox" name="retainRecipients" value="yes"> Keep the assigned recipient mailboxes in this template.</label>':''
 
 export function personalTemplates(state: any,query='',params=new URLSearchParams()): string {

@@ -74,7 +74,7 @@ export const personName = (state: any, email: unknown) => (state.reportPeople ??
 
 function people(state: any, p: any): string {
   const name = (email: unknown) => personName(state, email)
-  return `<dl class="offer-people"><dt>Client</dt><dd>${escape(p.clientName)} · ${escape(p.clientEmail)}</dd><dt>Prepared by</dt><dd>${escape(p.preparedByName === 'Agent' ? 'Agent' : name(p.preparedByName || p.prepared_by))}</dd><dt>Approved by</dt><dd>${escape(p.approved_by ? name(p.approved_by) : 'Awaiting approval')}</dd><dt>Approved at</dt><dd>${date(p.approved_at)}</dd></dl>`
+  return `<dl class="offer-people"><dt>Client</dt><dd>${escape(p.clientName)} · ${escape(p.clientEmail)}</dd>${p.publicSigningCompany?'<dt>Company from public signing form</dt><dd>'+escape(p.publicSigningCompany)+'</dd>':''}<dt>Prepared by</dt><dd>${escape(p.preparedByName === 'Agent' ? 'Agent' : name(p.preparedByName || p.prepared_by))}</dd><dt>Approved by</dt><dd>${escape(p.approved_by ? name(p.approved_by) : 'Awaiting approval')}</dd><dt>Approved at</dt><dd>${date(p.approved_at)}</dd></dl>`
 }
 
 export function proposalPage(state: any, id: string, selection = new URLSearchParams(), feedback?: Feedback): string | null {

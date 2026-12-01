@@ -11,6 +11,7 @@ import { recipientInvitations, recipientPlan, requiredRecipient } from './recipi
 import { installationZone } from './reports/report-state'
 import { hasTaxable } from './taxes'
 import { ownTemplate, templateDraft } from './templates'
+import { resolveTemplateDelivery } from './workspace'
 
 interface Publication {
  template_id: string
@@ -61,6 +62,8 @@ export async function publicSigningCommand(env: Bindings, actor: Actor, action: 
  need(content.currency==='USD'&&content.options?.length&&!content.importedContent&&!document.merge&&!unfilledVariables(content).length,
   'Save a priced USD template with all offer text and prices filled before publishing',409)
  need(!hasTaxable(content.options),'Public signing currently requires pricing without address-based sales tax',409)
+ need((await resolveTemplateDelivery(db,template)).expiry.mode!=='date',
+  'Set a template expiry period or choose no proposal expiry before publishing',409)
  need(discountDeadline(content.options)>=expiry,'Set the link to expire before the offered discount ends',409)
  const signer=plan.length?plan.find(r=>r.id===input.signerSlot&&r.role==='signer'):undefined
  need(!plan.length||signer,'Choose the public signer role')
@@ -123,7 +126,7 @@ export async function submitSigningForm(env: Bindings, token: string, input: Rec
  need(new Set(plan.map(r=>r.email)).size===plan.length,'Use a mailbox distinct from the other assigned recipients')
  const prior=await db.prepare('SELECT id FROM p_clients WHERE email=?').bind(mailbox).first<{id:string}>()
  const clientId=prior?.id??crypto.randomUUID(),id=crypto.randomUUID()
- const draft=await templateDraft(db,actor,template,{...content,recipient_plan:plan},id,clientId,content.title,at)
+ const draft=await templateDraft(db,actor,template,signer?{...content,recipient_plan:plan}:content,id,clientId,content.title,at)
  const invitation=await recipientInvitations(env,actor,{},draft.row,at,signer?.id)
  const share=secret(),expiry=draft.expiry,deadline=expiryDeadline(expiry.mode,expiry.period_days,expiry.expires_on,at,expiry.time_zone)
  const writes=[
@@ -143,8 +146,8 @@ export async function submitSigningForm(env: Bindings, token: string, input: Rec
    db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,1,?,?)').bind(id,share,mailbox),
    ...invitationMail(env,actor,{},draft.row,mailbox,env.AUTH_ORIGIN+'/p/'+share,at),
   ]),
-  db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,'client','public-signing.submit',?,?)")
-   .bind(crypto.randomUUID(),clientId,id,at),
+  db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,'unidentified','invitation','public-signing.submit',?,?)")
+   .bind(crypto.randomUUID(),id,at),
  ]
  try{
   await commit(db,actor,writes,true,{

@@ -85,7 +85,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    const match=path.match(/^\/forms\/([a-f0-9]{64})$/)
    need(match,'Signing form not found',404)
    if(request.method==='POST'){
-    await submitSigningForm(env,match[1],await body(request,4096))
+    await submitSigningForm(env,match[1],await body(request,8192))
     return new Response(null,{status:303,headers:{...headers,location:path+'/submitted'}})
    }
    const link=await openSigningForm(env.DB,match[1])

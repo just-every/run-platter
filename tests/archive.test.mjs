@@ -38,6 +38,43 @@ const template=archiveTemplate()
 before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
+test('SEND-009 public CLI retains public submission history without restoring publication authority',{timeout:240000},async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'platter-public-signing-')),source=join(temporary,'source'),target=join(temporary,'target')
+ let h
+ try{
+  await checkout(source)
+  await checkout(target)
+  h=await harness({root:source})
+  const client=await h.cmd('client.save',{name:'Review client',email:'review@public-form.example'})
+  const draft=await h.cmd('proposal.prepare',{clientId:client.id,title:'Portable public offer',scope:'Studio services',
+   optionOne:'Studio',priceOne:'2000',optionTwo:'Extended',priceTwo:'2400',depositPercent:'25'})
+  const template=await h.cmd('template.save',{id:draft.id,version:1,name:'Portable template'})
+  const review=await h.cmd('template.start',{id:template.id,version:template.version,clientId:client.id})
+  await h.cmd('proposal.approve',{id:review.id,version:review.version,revision:1})
+  const {path}=await h.cmd('template.public.publish',{id:template.id,version:template.version,reviewId:review.id,cap:2,
+   expiresOn:new Date(Date.now()+3*86400000).toISOString().slice(0,10),consent:true})
+  assert.equal((await h.send(path,{name:'Archive Visitor',email:'archive@public-form.example',company:'Archive Company'})).status,303)
+  const pending=(await h.state()).proposals.find(p=>p.publicSigningCompany==='Archive Company')
+  assert.ok(pending)
+  const ownerEmail=h.auth.OWNER_EMAIL
+  await h.close();h=undefined
+  const archive=join(temporary,'public-signing.rer')
+  await command(source,['export','--output',archive,'--no-queue'])
+  assert.equal((await readFile(archive,'utf8')).includes(path.split('/').at(-1)),false,'publication credentials stay local')
+  await command(target,['import','--input',archive,'--yes','--no-queue'])
+  h=await harness({root:target,unclaimed:true,auth:{OWNER_EMAIL:ownerEmail}})
+  const cookie=await h.signIn(ownerEmail),state=await h.state(cookie)
+  assert.equal((await h.send(path)).status,410)
+  assert.equal(state.templates.find(t=>t.id===template.id).publicSigning,undefined)
+  const restored=state.proposals.find(p=>p.id===pending.id)
+  assert.deepEqual([restored.clientName,restored.publicSigningCompany,restored.shareToken],['Archive Visitor','Archive Company',undefined])
+  assert.equal(restored.approval.complete,true)
+ }finally{
+  await h?.close()
+  await rm(temporary,{recursive:true,force:true})
+ }
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {

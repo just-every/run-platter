@@ -106,8 +106,8 @@ test('AGENT-006 a fourth edit becomes a separately approved and signed $450 chan
  assert.ok(!orderHtml.includes('<select name="clientId"'))
  assert.deepEqual((await h.state(member)).changeOrders,[])
  const otherClient=await h.cmd('client.save',{name:'Other client',email:'other@example.test'})
- await h.cmd('proposal.revise',{id:orderId,version:order.version,clientId:otherClient.id},h.owner,409)
- await h.cmd('proposal.duplicate',{id:orderId,version:order.version,clientId:otherClient.id},h.owner,409)
+ await h.cmd('proposal.revise',{...offer,id:orderId,version:order.version,clientId:otherClient.id},h.owner,409)
+ await h.cmd('proposal.duplicate',{id:` ${orderId} `,version:order.version,clientId:otherClient.id},h.owner,409)
  await h.cmd('template.save',{id:orderId,version:order.version,name:'Reused private change request'},h.owner,409)
 
  await h.cmd('catalog.save',{...item,...catalog,unitPrice:'500.00'})

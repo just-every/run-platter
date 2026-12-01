@@ -1618,6 +1618,8 @@ test('PORT-002 / AUTO-002 populated product archive retains exact document archi
   const owner=await h.signIn(h.auth.OWNER_EMAIL),after=await h.state(owner)
   assert.deepEqual(await h.db.prepare('SELECT * FROM p_change_orders WHERE proposal_id=?').bind(changeOrder.id).first(),changeOrderLink)
   assert.deepEqual(after.changeOrders,[{proposalId:changeOrder.id,agreementId:proposal.id}])
+  const restoredSetup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+  assert.equal(restoredSetup.status,303)
   const changeOrderPage=await h.send('/app/proposal?id='+changeOrder.id,undefined,owner)
   assert.equal(changeOrderPage.status,200)
   assert.ok(changeOrderPage.text.includes(`href="/app/proposal?id=${proposal.id}"`))

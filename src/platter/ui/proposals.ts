@@ -88,7 +88,7 @@ function changeOrderPanel(state: any, p: any, feedback?: Feedback): string {
   const orderList = linkedOrders.length ? '<ul class="records">' + linkedOrders.map((order: any) => `<li><a href="${escape(proposalPath(order.id))}">${escape(order.title)}</a>${statusPill(order.status)}</li>`).join('') + '</ul>' : ''
   const scope = state.changeOrderScopes?.[p.id]
   if (p.status !== 'accepted' || scope === undefined) return linkedAgreement + (orderList ? panel('Change orders', orderList) : '')
-  if (!scope) return linkedAgreement + panel('Change orders', orderList + '<p>This agreement has no signed scope text to quote.</p>')
+  if (!scope) return linkedAgreement + panel('Change orders', orderList + '<p>This agreement has no text in its signed Scope of work section.</p>')
 
   const items = (state.catalogItems ?? []).filter((item: any) => item.default_recurrence === 'one-off')
   const input = feedback?.command === 'proposal.change-order' ? feedback.input : undefined

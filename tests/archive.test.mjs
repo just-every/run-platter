@@ -1360,13 +1360,21 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   const failedDeposit=await preparedNoticeDeposit(h,'required');await failedDeposit.authorize();failureEdge.fail(failedDeposit.saved)
   assert.equal((await h.send(failedDeposit.path+'/payment-status.json',{},failedDeposit.cookie)).status,200)
   assert.equal((await h.db.prepare('SELECT count(*) n FROM p_payment_failure_deliveries').first()).n,2)
+  const recoveryInvoice=await h.cmd('invoice.export',{id:failedDeposit.id})
+  const recoveryDraft=(await h.state()).proposals.find(p=>p.id===failedDeposit.id).collection.recovery.draft
+  const recoveryApproval={id:failedDeposit.id,review:recoveryDraft.review,consent:true}
+  assert.equal((await h.cmd('payment.recovery-send',recoveryApproval)).status,'pending','The hosted fixture has no mail transport')
+  tables.push('p_deposit_recovery','p_invoices')
   for(const table of tables)before[table]=(await h.db.prepare('SELECT * FROM '+table+' ORDER BY 1').all()).results
+  assert.deepEqual(before.p_deposit_recovery.map(row=>row.delivery_status),['pending'])
   assert.equal(before.p_sender_notice_runs.filter(r=>r.kind==='renewal').length,1)
   const archivePolicy=(await h.state()).approvalSettings.policy
   await h.cmd('approval.policy',{version:archivePolicy.version,required:true,defaultRole:'manager'})
   await h.close();h=undefined
   const archive=join(temporary,'notifications.rer');await command(source,['export','--output',archive]);const bytes=await readFile(archive,'utf8');assert.ok(!bytes.includes('synthetic-platter-7102'));assert.ok(!bytes.includes('synthetic-platter-7107'))
+  assert.ok(!bytes.includes(failedDeposit.path),'The recovery payment link stays local')
   const records=bytes.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part').flatMap(p=>p.items).filter(r=>r.kind==='row')
+  assert.deepEqual(records.filter(r=>r.table==='p_deposit_recovery').map(r=>r.row),before.p_deposit_recovery)
   assert.deepEqual(records.filter(r=>r.table==='p_audit'&&previewed.audit.some(a=>a.id===r.row.id)).map(r=>r.row).sort((a,b)=>a.id.localeCompare(b.id)),previewed.audit.map(({mail_route,sender_address,reason,...row})=>row).sort((a,b)=>a.id.localeCompare(b.id)),'the exact manager preview audit is exported through the public CLI')
   for(const table of ['oa_sessions','oa_tokens','p_shares'])assert.equal(records.filter(r=>r.table===table).length,0,'preview audit custody carries no native session or invitation authority')
   for(const table of ['p_payment_failure_authority','p_sms_reenable_eligibility','p_sms_completion_authority','p_completion_authority','p_mail','p_collaboration_authority','p_collaboration_routes','p_watcher_authority','p_sms_authority','p_notification_outbox','p_notification_authority','p_notification_route_authority','p_sender_notice_authority','p_renewal_notice_authority','p_connection_secrets'])assert.equal(records.filter(r=>r.table===table).length,0,table+' stays local')
@@ -1383,6 +1391,10 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   const restoredFailure=(await h.state(restoredOwner)).proposals.find(p=>p.id===failedDeposit.id)
   assert.equal(restoredFailure.collection.failures.length,1)
   assert.equal(restoredFailure.collection.failures[0].reason,'The payment method has insufficient funds.')
+  assert.equal(restoredFailure.collection.recovery.invoiceId,recoveryInvoice.id)
+  assert.equal(restoredFailure.collection.recovery.status,'recorded','The restored approval has no queued delivery')
+  assert.equal(restoredFailure.collection.recovery.draft,null)
+  await h.cmd('payment.recovery-send',recoveryApproval,restoredOwner,409)
   assert.equal((await h.state(restoredOwner)).paymentFailureNotices.find(p=>p.id===failedDeposit.id).authorized,0)
   assert.equal((await h.send(failedDeposit.path+'/payment-status.json',{},failedDeposit.cookie)).status,404,'Retained failed attempts cannot restore client access or notice execution')
   const restoredPreviewAudit=(await h.send('/api/platter/audit?action=proposal.preview&subject='+previewed.proposal.id,undefined,restoredOwner)).value.rows

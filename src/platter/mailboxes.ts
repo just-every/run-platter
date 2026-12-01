@@ -1,4 +1,5 @@
 import { failureNoticeAuthority } from './payment-failure-notices'
+import { recoveryMailAuthority } from './deposit-recovery'
 import { completionAuthority } from './completion-mail'
 import { mailboxMime, type MailAttachment } from '../mail.server.mjs'
 import { reminderPolicy, reminderQuiet } from './reminders'
@@ -82,7 +83,7 @@ export async function mailboxCallback(env:Bindings,a:Actor,url:URL){
  ],false,{sql:"COALESCE((SELECT version FROM p_connections WHERE id=?),0)=? AND NOT EXISTS(SELECT 1 FROM oa_operators WHERE lower(email)=? AND id!=? AND status='active') AND NOT EXISTS(SELECT 1 FROM p_connections WHERE lower(mailbox_email)=? AND operator_id!=? AND status='connected')",values:[id,g.connection_version,verified.address,a.id,verified.address,a.id]})
  return id
 }
-export async function sendingActor(env:Bindings,row:any){
+export async function sendingActor(env:Bindings,row:any,verifyDeposit=false){
  await completionAuthority(env,row)
  await failureNoticeAuthority(env,row)
  if(!row.sender_id)return null
@@ -98,6 +99,7 @@ export async function sendingActor(env:Bindings,row:any){
   if(reminder.kind==='scheduled')need(await env.DB.prepare('SELECT 1 FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version WHERE s.proposal_id=? AND s.revision=? AND s.version=? AND s.enabled=1 AND s.sender_id=?').bind(proposal.id,proposal.revision,reminder.settings_version,a.id).first(),'Scheduled reminder consent changed',403)
  }
  if(row.requires_approval)need(proposal.revision===row.proposal_revision&&(await approvalPlan(env.DB,proposal,a)).complete,'Approve this revision under the current policy before sending',403)
+ await recoveryMailAuthority(env,row,verifyDeposit)
  return a
 }
 export async function memberMailbox(env:Bindings,a:Actor){
@@ -133,7 +135,7 @@ export async function memberMailbox(env:Bindings,a:Actor){
 export async function sendMailbox(env:Bindings,a:Actor,row:any,mailbox:NonNullable<Awaited<ReturnType<typeof memberMailbox>>>,replyTo?:string,attachments?:MailAttachment[]){
  // Refresh/identity checks can take time. Recheck current sending authority and
  // the exact connection immediately before the outbound operation.
- await sendingActor(env,row)
+ await sendingActor(env,row,true)
  const c=mailbox.connection
  need(await env.DB.prepare("SELECT id FROM p_connections WHERE id=? AND version=? AND status='connected' AND broken_at IS NULL").bind(c.id,c.version).first(),'The mailbox connection changed',403)
  await unbound(env.DB,a,c.mailbox_email)

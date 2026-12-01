@@ -747,6 +747,12 @@
     },
     {
       "binding": "DB",
+      "name": "0121_deposit_recovery.sql",
+      "sha256": "19729f2fc5d9b8d3c61951492995402988ee54ef5064c26d8dd4a0abc3f4ea81",
+      "sql": "CREATE TABLE p_deposit_recovery (\n id TEXT PRIMARY KEY,\n intent_id TEXT NOT NULL REFERENCES p_collection_intents(id),\n provider_attempt TEXT NOT NULL,\n reason TEXT NOT NULL,\n attempted_at INTEGER NOT NULL,\n observed_at INTEGER NOT NULL,\n mail_id TEXT UNIQUE,\n review TEXT,\n claimed_at INTEGER,\n UNIQUE(intent_id,provider_attempt)\n);\n\n-- Retain existing provider-confirmed declines for deposits that predate this feature.\nINSERT INTO p_deposit_recovery(id,intent_id,provider_attempt,reason,attempted_at,observed_at)\n SELECT f.id,f.intent_id,f.provider_attempt,f.reason,f.attempted_at,f.observed_at\n FROM p_payment_failures f JOIN p_collection_intents i ON i.id=f.intent_id AND i.account_id=f.account_id;\n"
+    },
+    {
+      "binding": "DB",
       "name": "0121_followup_drafts.sql",
       "sha256": "2fb69136f80f2a054d3a044d0c0d28ebc9b08a373ea069d770e34182a2cbfb2a",
       "sql": "CREATE TABLE p_followup_drafts (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n revision INTEGER NOT NULL,\n recipient TEXT NOT NULL,\n view_id TEXT NOT NULL,\n section TEXT NOT NULL,\n subject TEXT NOT NULL,\n body TEXT NOT NULL,\n version INTEGER NOT NULL CHECK(version > 0),\n PRIMARY KEY(proposal_id, revision, recipient),\n FOREIGN KEY(view_id, section) REFERENCES p_tracking_reading(view_id, section) ON DELETE CASCADE\n);\nCREATE INDEX p_followup_drafts_reading ON p_followup_drafts(view_id, section);\n"
@@ -768,6 +774,12 @@
       "name": "0121_question_resolution.sql",
       "sha256": "c34b79f20fdb6ac4e07184929d3e86f7164a1f83e96f9ca3e4c01adf1fab4f2e",
       "sql": "ALTER TABLE p_question_answers ADD COLUMN acknowledged_at INTEGER;\nALTER TABLE p_negotiations ADD COLUMN question_id TEXT REFERENCES p_questions(id);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0122_deposit_recovery_delivery.sql",
+      "sha256": "2b5b9555530242c4184b88d85da6a1c9f167556f54fe890006d83fb085df035e",
+      "sql": "-- Keep the recovery outcome with the decline even when the outbox stays local.\nALTER TABLE p_deposit_recovery ADD COLUMN delivery_status TEXT;\nCREATE INDEX p_payment_record_deposit ON p_payment_records(proposal_id,revision,currency);\nUPDATE p_deposit_recovery SET delivery_status=(SELECT status FROM p_mail WHERE id=p_deposit_recovery.mail_id)\n WHERE mail_id IS NOT NULL;\n\nCREATE TRIGGER p_deposit_recovery_delivery AFTER UPDATE OF status ON p_mail\n WHEN NEW.status<>OLD.status\n BEGIN\n  UPDATE p_deposit_recovery SET delivery_status=NEW.status WHERE mail_id=NEW.id;\n END;\n"
     },
     {
       "binding": "DB",

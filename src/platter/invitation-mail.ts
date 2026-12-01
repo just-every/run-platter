@@ -19,12 +19,12 @@ export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:
 export function invitationMail(
  env: Bindings, actor: Actor, input: Record<string, unknown>,
  offer: { id: string; title: string; revision: number; client_locale?: string },
- recipient: string, shareUrl: string, at: number, smsOnly=false,
+ recipient: string, shareUrl: string, at: number, smsOnly=false, linkOnly=false,
 ): D1PreparedStatement[] {
  if(smsOnly)return [env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actor.id,actor.role,'sms.invitation.prepare',offer.id,at)]
  let subject: string, message: string, body: string
  if (input.localizedDefaults === 'yes' || input.mailSubject === undefined && input.mailMessage === undefined) {
-  const defaults = proposalMail(offer.title, shareUrl, clientLocale(offer))
+  const defaults = proposalMail(offer.title, shareUrl, clientLocale(offer),linkOnly)
   subject = defaults[0]
   body = defaults[1]
   message = body.slice(0, -(shareUrl.length + 1))
@@ -32,6 +32,9 @@ export function invitationMail(
   need(typeof input.mailSubject === 'string' && !/[\r\n]/.test(input.mailSubject), 'The email subject must be a single line')
   subject = text(input.mailSubject, 'an email subject', 200)
   message = text(input.mailMessage, 'an email message', 10000)
+  if(linkOnly&&input.defaultInvitation==='yes'&&message===proposalMail(offer.title,'',clientLocale(offer))[1].trimEnd()){
+   message=proposalMail(offer.title,'',clientLocale(offer),true)[1].trimEnd()
+  }
   const missing = (subject + '\n' + message).match(/\{([^{}]+)\}/)
   need(!missing, 'Fill the variable before sending: ' + (missing?.[1] ?? ''))
   body = message + '\n\n' + shareUrl

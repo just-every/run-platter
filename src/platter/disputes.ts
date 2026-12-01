@@ -53,6 +53,8 @@ async function evidenceBytes(env:Bindings,payment:any,dispute:any,note:string){
   pdf.text('Recorded client email: '+accepted.email);pdf.text('Signed date as attested: '+paper.signed_on);pdf.text('Attested by: '+paper.attested_by);pdf.text('Attested at: '+new Date(paper.attested_at).toISOString())
  }else if(method?.method==='SMS code'){
   pdf.text('Acceptance method: invitation SMS code verified (SIGN-006).');pdf.text('Recorded recipient email: '+accepted.email)
+ }else if(method?.method==='email link only'){
+  pdf.text('Acceptance method: email link only (SIGN-006).');pdf.text('Recorded recipient email: '+accepted.email)
  }else{
   pdf.text('Acceptance method: invitation mailbox code verified (SIGN-001 and SIGN-002).');pdf.text('Verified mailbox: '+accepted.email)
  }

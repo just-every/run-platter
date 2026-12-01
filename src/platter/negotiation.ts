@@ -9,6 +9,7 @@ import { expirySendStatements, currentTime } from './expiry'
 import type { Bindings } from '../auth.server'
 import { commit, exact, need, secret, snapshot, type Actor } from './model'
 import { dispatchMail } from './mail'
+import { linkSigningForInvitation, noSmsMethodSql } from './signer-methods'
 
 export async function pendingNegotiation(db: D1Database, id: string) {
  return db.prepare('SELECT * FROM p_negotiations WHERE proposal_id=?').bind(id).first<any>()
@@ -50,6 +51,8 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  const approval=await approvalPlan(db,negotiatedView(offer,pending),actor);need(approval.complete, 'Approve this revision before sending', 409)
  guard.sql+=' AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=?';guard.values.push(approval.policyVersion)
  const next = JSON.parse(pending.snapshot);assertDiscountDates(next.options,at)
+ const linkOnly=await linkSigningForInvitation(db,actor,offer,input)
+ if(linkOnly){guard.sql+=' AND '+noSmsMethodSql;guard.values.push(offer.id)}
  guard.sql+=' AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))';guard.values.push(discountDeadline(next.options),at)
  const invitations=await recipientInvitations(env,actor,input,{...offer,...next,recipient_plan:offer.recipient_plan},at)
  const token = secret(), shareUrl = env.AUTH_ORIGIN + '/p/' + token
@@ -59,7 +62,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
   db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(JSON.stringify(next.section_conditions??{}),JSON.stringify(documentOf(next)),next.payment_terms?JSON.stringify(next.payment_terms):null,offer.id),
   voidSignatureStatement(db,offer.id,offer.revision,at,'Revision replaced'),
   ...(invitations?invitations.writes:[db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(offer.id),
-  db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(offer.id, next.revision, token,client.email),...invitationMail(env,actor,input,{...next,id:offer.id},client.email,shareUrl,at,smsOnlyDelivery(env,input,next))]),
+  db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient,link_only) VALUES(?,?,?,?,?)').bind(offer.id, next.revision, token,client.email,Number(linkOnly)),...invitationMail(env,actor,input,{...next,id:offer.id},client.email,shareUrl,at,smsOnlyDelivery(env,input,next),linkOnly)]),
   db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(offer.id),
   ...await expirySendStatements(db,offer.id,actor.id,at,true),
 

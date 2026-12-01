@@ -31,7 +31,7 @@ export async function replaceSigner(env:Bindings,a:Actor,input:Record<string,unk
   db.prepare('INSERT INTO p_signer_replacements VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,row.id,row.revision,share.email,recipient,a.id,a.email,at,reason,share.signing_position,method),
   retireInvitations(db,row.id,slotId),localeWrite,
   db.prepare('DELETE FROM p_invitation_languages WHERE token=?').bind(share.token),
-  db.prepare("UPDATE p_shares SET token=?,recipient=?,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL,code_method=?,session_method=?,session_verified_at=NULL WHERE token=?").bind(token,recipient,method,method,share.token),
+  db.prepare("UPDATE p_shares SET token=?,recipient=?,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL,code_method=?,session_method=?,session_verified_at=NULL,link_only=0,link_network_hash=NULL WHERE token=?").bind(token,recipient,method,method,share.token),
   db.prepare('UPDATE p_proposals SET version=version+1,recipient_plan=? WHERE id=?').bind(JSON.stringify(plan.map(r=>r.id===slotId?{...r,email:recipient}:r)),row.id),
   db.prepare('DELETE FROM p_sms_authority WHERE proposal_id=?').bind(row.id),
   db.prepare("UPDATE p_sms_runs SET status='cancelled' WHERE proposal_id=? AND status='queued'").bind(row.id),

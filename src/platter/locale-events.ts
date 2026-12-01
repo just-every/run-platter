@@ -1,4 +1,28 @@
 export default {
+ "Review and sign from your personal invitation link. Keep this link private.": [
+  "Revise y firme desde su enlace de invitación personal. Mantenga este enlace en privado.",
+  "Consultez et signez la proposition depuis votre lien d’invitation personnel. Gardez ce lien privé.",
+  "Prüfen und unterschreiben Sie das Angebot über Ihren persönlichen Einladungslink. Halten Sie diesen Link vertraulich.",
+  "Revise e assine pelo seu link de convite pessoal. Mantenha esse link privado."
+ ],
+ "Use a mailbox code to continue on this browser or network.": [
+  "Use un código enviado por correo electrónico para continuar en este navegador o red.",
+  "Utilisez un code envoyé par e-mail pour continuer sur ce navigateur ou ce réseau.",
+  "Verwenden Sie einen E-Mail-Code, um in diesem Browser oder Netzwerk fortzufahren.",
+  "Use um código enviado por e-mail para continuar neste navegador ou nesta rede."
+ ],
+ "You can sign using your personal email link. Choose one option and confirm your acceptance below.": [
+  "Puede firmar con su enlace personal de correo electrónico. Elija una opción y confirme su aceptación a continuación.",
+  "Vous pouvez signer avec votre lien personnel reçu par e-mail. Choisissez une option et confirmez votre acceptation ci-dessous.",
+  "Sie können über Ihren persönlichen E-Mail-Link unterschreiben. Wählen Sie eine Option und bestätigen Sie unten Ihre Annahme.",
+  "Você pode assinar usando seu link pessoal recebido por e-mail. Escolha uma opção e confirme sua aceitação abaixo."
+ ],
+ "Signed using the personal email link": [
+  "Firmado con el enlace personal de correo electrónico",
+  "Signé avec le lien personnel reçu par e-mail",
+  "Über den persönlichen E-Mail-Link unterschrieben",
+  "Assinado com o link pessoal recebido por e-mail"
+ ],
  "Payment status refreshed from Stripe.": [
   "Estado del pago actualizado desde Stripe.",
   "Statut du paiement actualisé depuis Stripe.",

@@ -1700,6 +1700,90 @@ test('SEND-005 personal notification revocation and lost proposal scope suppress
  }finally{await h.close()}
 })
 
+test('SIGN-006 link-only signing binds the first browser and certifies mailbox fallback from a forwarded link', {timeout:120000}, async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try{
+  await finishSetup(h)
+  const navigation={'sec-fetch-dest':'document','sec-fetch-user':'?1'}
+  const original={...navigation,'cf-connecting-ip':'192.0.2.10','user-agent':'Original browser'}
+  const forwarded={...navigation,'cf-connecting-ip':'198.51.100.20','user-agent':'Forwarded browser'}
+  const accept={name:'Avery Chen',optionId:'one',consent:true}
+  async function sendLinkOnly(){
+   const id=await approved(h)
+   const page=await h.send('/app/proposal?id='+id,undefined,h.owner)
+   assert.equal(page.status,200)
+   assert.ok(/name="linkOnly" value="yes">/.test(page.text),'link-only starts unchecked')
+   const form=new URLSearchParams({
+    id,version:'2',linkOnly:'yes',defaultInvitation:'yes',mailSubject:'Your proposal: '+offer.title,
+    mailMessage:'Review your proposal and verify your email before accepting:',
+   })
+   const sent=await h.mf.dispatchFetch(h.origin+'/app/action?name=proposal.send&returnTo=%2Fapp%2Fproposal',{
+    method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:form.toString(),
+   })
+   await sent.text()
+   assert.equal(sent.status,200)
+   const mail=(await h.state()).outbox.find(m=>m.proposal_id===id&&m.subject===form.get('mailSubject'))
+   assert.equal(mail.recipient,recipient)
+   assert.ok(mail.body.startsWith('Review and sign from your personal invitation link.'))
+   return {id,path:new URL(mail.body.trim().split('\n').at(-1)).pathname}
+  }
+  async function openAndForward(path){
+   const prefetch=await h.send(path)
+   assert.equal(prefetch.status,200)
+   assert.equal(Boolean(prefetch.cookie),false)
+   assert.equal((await h.send(path+'/action?name=accept',accept)).status,401)
+   const opened=await h.send(path,undefined,'',original)
+   assert.equal(opened.status,200)
+   assert.ok(opened.text.includes('You can sign using your personal email link'))
+   assert.ok(!opened.text.includes('Send verification code'))
+   assert.ok(opened.cookie)
+   const copied=await h.send(path,undefined,'',forwarded)
+   assert.equal(copied.status,200)
+   assert.ok(copied.text.includes('Email verification code'))
+   assert.ok(!copied.text.includes('Accept proposal'))
+   assert.equal(Boolean(copied.cookie),false)
+   assert.equal((await h.send(path+'/action?name=accept',accept,'',forwarded)).status,401)
+   assert.equal((await h.send(path+'/action?name=accept',accept,opened.cookie,forwarded)).status,401)
+   return opened.cookie
+  }
+  async function certificate(path,cookie,headers,method){
+   const facts=await h.send(path+'/certificate.json',undefined,cookie,headers)
+   assert.equal(facts.status,200)
+   assert.equal(facts.value.signers[0].method,method)
+   const pdf=await h.mf.dispatchFetch(h.origin+path+'/certificate.pdf',{headers:{...headers,cookie}})
+   assert.equal(pdf.status,200)
+   const {pdfPages}=await import('./pdf-document.mjs')
+   assert.ok((await pdfPages(Buffer.from(await pdf.arrayBuffer()))).join(' ').includes('Verification method: '+method))
+  }
+
+  const first=await sendLinkOnly(),originalCookie=await openAndForward(first.path)
+  const accepted=await h.send(first.path+'/action?name=accept',accept,originalCookie,original)
+  assert.equal(accepted.status,200)
+  assert.ok(accepted.text.includes('Signed using the personal email link'))
+  assert.equal((await h.state()).outbox.some(m=>m.proposal_id===first.id&&m.subject==='Your Platter verification code'),false)
+  await certificate(first.path,originalCookie,original,'email link only')
+
+  const second=await sendLinkOnly()
+  await openAndForward(second.path)
+  assert.equal((await h.send(second.path+'/action?name=code.request',{},'',forwarded)).status,200)
+  const mail=(await h.state()).outbox.find(m=>m.proposal_id===second.id&&m.subject==='Your Platter verification code')
+  assert.equal(mail.recipient,recipient)
+  const code=mail.body.match(/\b\d{6}\b/)[0]
+  const verified=await h.send(second.path+'/action?name=code.verify',{code},'',forwarded)
+  assert.equal(verified.status,200)
+  assert.ok(verified.cookie)
+  assert.equal((await h.send(second.path+'/action?name=accept',accept,verified.cookie,forwarded)).status,200)
+  await certificate(second.path,verified.cookie,forwarded,'mailbox code')
+
+  const defaultId=await approved(h),sent=await h.cmd('proposal.send',{id:defaultId,version:2})
+  const defaultPath=new URL(sent.shareUrl).pathname,defaultPage=await h.send(defaultPath,undefined,'',original)
+  assert.equal(defaultPage.status,200)
+  assert.ok(defaultPage.text.includes('Email verification code'))
+  assert.equal(Boolean(defaultPage.cookie),false)
+  assert.equal((await h.send(defaultPath+'/action?name=accept',accept,'',original)).status,401)
+ }finally{await h.close()}
+})
+
 test('SIGN-006 SMS verification limits wrong codes and SIGN-005 certificates retain the actual method and exact signed PDF hash', {timeout:120000},async()=>{
  const {createHash}=await import('node:crypto'),texts=[];let acceptedId
  const h=await harness({cf:false,origin:'https://platter.example',assetsDirectory:'public',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9200',TWILIO_ACCOUNT_SID:'synthetic-platter-9201',TWILIO_AUTH_TOKEN:'synthetic-platter-9202',TWILIO_FROM:'+15005550006'},outboundService:async request=>{

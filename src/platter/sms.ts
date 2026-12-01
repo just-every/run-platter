@@ -37,6 +37,7 @@ export async function smsContext(env:Bindings,id:string,purpose:Purpose,complete
  const share=await db.prepare('SELECT * FROM p_shares WHERE proposal_id=?').bind(id).first<any>(),at=await currentTime(db)
  const recipient=await db.prepare('SELECT email FROM p_clients WHERE id=?').bind(row.client_id).first<any>()
  need((row.status==='sent'||completed&&row.status==='accepted')&&row.revision===c.revision&&!(await expiryFor(db,row,at)).expired&&share&&share.revision===row.revision&&await hash(share.token)===c.share_hash&&c.recipient===(share.recipient||recipient?.email),'SMS invitation is no longer current',409)
+ need(!share.link_only,'This invitation uses an email-only signing link',409)
  need(!await db.prepare('SELECT 1 FROM p_sms_optouts WHERE phone=?').bind(c.phone).first(),'This number is suppressed for all SMS',409)
  if(purpose==='completion')need(await db.prepare(`SELECT 1 FROM p_proposals p JOIN p_sms_authority a ON a.proposal_id=p.id WHERE p.id=? AND ${completionSmsReadySql()}`).bind(id).first(),'The agreement is not ready for its authorized completion text',409)
  return {a,c,row,share,at,purpose,completed}

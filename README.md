@@ -6,6 +6,11 @@ New offers use **USD**. Existing first-release offers and agreements retain thei
 
 ## Run from a fresh clone
 
+If you already cloned the repository, start from that checkout's root with
+`rer dev`. This runs your current branch and handles install and local setup.
+For a missing `rer` command or a pinned runtime download failure, use the
+[checkout and runtime instructions](RUN-LOCALLY.md#run-from-an-existing-checkout).
+
 Install Git, then follow the same two steps shown on the site's **Run** page:
 
 ```sh
@@ -22,9 +27,9 @@ Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-platte
 
 To start it again later, run `cd run-platter && rer dev` from the folder where you first launched it. If installation or launch is interrupted, use that same command to resume; if you are already inside `run-platter`, run `rer dev`. Follow any repair command printed by the launcher before retrying.
 
-RER installs the pinned dependencies, selects Node 22.20.0, creates local D1, and opens a local owner account. The first run takes a few minutes and needs 15 GiB free. Open the private `RER_OPEN` URL printed in your terminal. Keep that link private. Complete the short setup screen, then open **Proposals** at `/app`.
+RER installs the pinned dependencies, selects Node 22.20.0, creates local D1, and opens a local owner account. Allow a few minutes for the first run. The runner estimates 1–3 GiB of disk space for the initial install, with more for builds and browser tests. Open the private `RER_OPEN` URL printed in your terminal. Keep that link private. Complete the short setup screen, then open **Proposals** at `/app`.
 
-For a real owner's local install, install rer as above, then run `rer setup just-every/run-platter --owner-email you@example.com` in place of the start command, then `cd run-platter && rer dev`. Review installs use a local owner automatically. To stop the managed server, run `rer dev --stop`.
+For a real owner's local install, run `rer setup --owner-email you@example.com` from the checkout root before the first `rer dev`. Review installs use a local owner automatically. To stop the managed server, run `rer dev --stop`.
 
 The run site is live at https://run-platter.com, with the run page at https://run-platter.com/run. Locally, the address printed as `RER_SITE` has the same marketing homepage, `/run` and [the docs](docs/README.md). The installed app’s `/` is the Lobby.
 
@@ -97,4 +102,4 @@ The checkout uses its own pinned `@runeditrun/rer` package and Node 22.20.0. Aft
 rer verify
 ```
 
-Verify builds, typechecks, runs eight integration tests through Worker/auth/D1 and archive commands, and checks the hosted build. CI runs runtime, business-flow and archive shards in parallel. Clone/install journeys belong to release tags and the nightly workflow. Build and deploy do not run tests. See [source reuse](docs/SOURCE.md) for the Base starting revision and sibling adaptations. The porcelain theme carries the picked Platter design through the run site, docs, shared setup/sign-in screens and app.
+Verify checks the generated contract docs, builds the Worker and run site, typechecks, then runs browser, business-flow and archive suites. For a shorter check or a targeted test, use the [verification commands](RUN-LOCALLY.md#verify-a-change). See [source reuse](docs/SOURCE.md) for the Base starting revision and sibling adaptations.

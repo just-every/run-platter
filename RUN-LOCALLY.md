@@ -13,6 +13,47 @@ exact `@runeditrun/rer` devDependency. In both modes the checkout's
 `OPERATIONS.json` argv and `package.json` aliases select the version that
 `rer VERB` runs.
 
+## Run from an existing checkout
+
+Run `rer dev` at the checkout root to launch its current branch. If `rer` is
+missing and Node 22 or later is available, install the launcher and activate it
+in the current shell:
+
+```sh
+npx -y @runeditrun/rer cli install
+export PATH="$HOME/.local/bin:$PATH"
+rer dev
+```
+
+If the launcher cannot download its pinned pnpm or Node but npm can reach its
+registry, install the exact versions from `package.json` into user-owned
+directories and start again. Keep this PATH for subsequent commands in the
+same checkout:
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+npm install --prefix "$HOME/.rer/node/manual-22.20.0" --no-save node@22.20.0
+export PATH="$HOME/.rer/node/manual-22.20.0/node_modules/.bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+## Verify a change
+
+Stop local dev with `rer dev --stop`. `rer verify` runs the full suite and can
+take longer than ten minutes. Start with the core checks for short feedback:
+
+```sh
+PLATTER_VERIFY_SHARD=core rer verify
+```
+
+The core shard checks the generated contract docs, builds app and site, and
+typechecks. See `scripts/verification/run.mjs` for the suites and test file
+patterns. Install the pinned browser with `pnpm exec playwright install chromium`
+before running the browser suites. A targeted Worker test can run with
+`node --test --test-name-pattern='EDIT-016' tests/platter.test.mjs`.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs

@@ -2,8 +2,8 @@
 
 ## Launch for review
 
-When asked to launch, run or review this app, run this from the checkout root
-and nothing else:
+When asked to launch, run or review this app, start with this from the checkout
+root:
 
 ```sh
 rer dev
@@ -12,8 +12,9 @@ rer dev
 - It installs and sets up a fresh checkout by itself and prints progress; a
   first launch can take several minutes. Give the shell tool at least 10
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
-- Never run install, setup, reset or deploy for this, and never ask for an
-  email, port, password or answers file.
+- Review launch automatically installs and sets up a local owner. Use the
+  [runtime repair instructions](RUN-LOCALLY.md#run-from-an-existing-checkout)
+  if a pinned tool download fails, then repeat `rer dev`.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
@@ -26,10 +27,8 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 ## Run it locally
 
-This guide ships with a composed, runnable foundation edition. To install for a
-real owner instead of a review launch, run the verbs yourself from that
-edition's checkout root. `rer` runs each verb with this checkout's own pinned
-copy (`scripts/rer.mjs`).
+To install for a real owner, run these commands from the checkout root before
+the first review launch. This checkout pins `@runeditrun/rer` in `package.json`.
 
 ```sh
 rer install
@@ -71,10 +70,8 @@ Conflicting saved identity or origin reports an actionable recovery path.
 Review reset's exact removal inventory before confirmation; export domain data
 first if it should be restored, and import only into an empty destination.
 
-Queue waits report immediately with a reason and numeric one-based position,
-then refresh about every 15 seconds while waiting. From the runnable project
-root, inspect the live queue with
-`node scripts/base-cli/modules/job-queue/cli.mjs status`.
+Queue waits report a reason and numeric one-based position, then refresh about
+every 15 seconds in the running command.
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
@@ -100,11 +97,11 @@ flags, private state, deployment inputs and remote limitations.
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while
 `rer build` builds the real Worker and assets.
 
-## Work on this foundation
+## Work on Platter
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Platter's proposal workflow runs in `src/platter` on the Worker with local D1.
+Use the [proposal guide](docs/PROPOSALS.md) for the product workflow and the
+[verification commands](RUN-LOCALLY.md#verify-a-change) to select checks.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

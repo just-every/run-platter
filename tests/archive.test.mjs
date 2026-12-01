@@ -847,8 +847,14 @@ test('MIG-003, MIG-006 and MIG-007 public CLI archives imported business records
   assert.deepEqual(await h.cmd('document-import.journal',{id:panda.id},cookie),pandaJournal);assert.deepEqual(await h.cmd('document-import.journal',{id:pandaLibrary.id},cookie),pandaLibraryJournal)
   for(const source of pandaJournal.sources){const expected=[pandaFiles.quote,pandaFiles.fixed].find(f=>hash(f.bytes)===source.sha256),response=await h.mf.dispatchFetch(h.origin+'/api/platter/imported-original?id='+panda.id+'&name='+source.sha256,{headers:{cookie}});assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),expected.bytes)}
   const pandaClient=nativeClient,pandaTemplate=(await h.state(cookie)).templates.find(t=>t.name==='synthetic-platter-510'),pandaDraft=await h.cmd('template.start',{id:pandaTemplate.id,version:1,clientId:pandaClient.id,scope:'Reviewed restored scope',depositPercent:'25'},cookie)
-  const pandaImage=(await h.state(cookie)).proposals.find(p=>p.id===pandaDraft.id).document.blocks.find(b=>b.type==='image'),imageResponse=await h.mf.dispatchFetch(h.origin+'/api/platter/document-media/'+pandaDraft.id+'/'+pandaImage.assetId,{headers:{cookie}});assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()),await readFile('fixtures/business/brand.png'))
-  await h.cmd('document-import.undo',{id:panda.id},cookie,409);assert.deepEqual((await h.state(cookie)).templates,pandaState.templates)
+  const stateWithDraft=await h.state(cookie)
+  const pandaImage=stateWithDraft.proposals.find(p=>p.id===pandaDraft.id).document.blocks.find(b=>b.type==='image'),imageResponse=await h.mf.dispatchFetch(h.origin+'/api/platter/document-media/'+pandaDraft.id+'/'+pandaImage.assetId,{headers:{cookie}});assert.deepEqual(Buffer.from(await imageResponse.arrayBuffer()),await readFile('fixtures/business/brand.png'))
+  const templatesWithDraft=stateWithDraft.templates
+  assert.deepEqual(templatesWithDraft.find(t=>t.id===pandaTemplate.id).publicationReviews,[
+   {id:pandaDraft.id,template_id:pandaTemplate.id,template_version:pandaTemplate.version,client:'Synthetic retained dependency'},
+  ])
+  await h.cmd('document-import.undo',{id:panda.id},cookie,409)
+  assert.deepEqual((await h.state(cookie)).templates,templatesWithDraft)
   await h.cmd('document-import.undo',{id:pandaLibrary.id},cookie);assert.deepEqual((await h.state(cookie)).libraryItems,[]);assert.equal((await h.cmd('document-import.journal',{id:pandaLibrary.id},cookie)).undone,true)
   assert.deepEqual((await h.state(cookie)).documentMoveins.find(m=>m.id===sourceMovein.id).applications,applications)
   const restoredSourceJournal=await h.cmd('document-import.journal',{id:sourceMovein.id},cookie)
@@ -902,7 +908,7 @@ test('MIG-003, MIG-006 and MIG-007 public CLI archives imported business records
   await undoBusiness(h,catalog.job.id,cookie);await undoBusiness(h,contacts.job.id,cookie)
   assert.deepEqual((await h.state(cookie)).businessRecords,{companies:[],contacts:[],catalog:[]})
   await h.close();h=null
-  await (await import('./pandadoc-archive.mjs')).pandaReissueArchive({checkout,command,exec})
+  await (await import('./pandadoc-archive.mjs')).pandaReissueArchive({checkout,command})
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
 

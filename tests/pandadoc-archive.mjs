@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict'
 import { mkdtemp,rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join,resolve } from 'node:path'
+import { join } from 'node:path'
 import { harness } from './harness.mjs'
 import { integratedPandaFixture,applyPandaContent,bulkPandaFixture,applyPandaBulk } from './document-import-fixture.mjs'
 import { hash } from './document-movein-fixture.mjs'
 import { applyBusiness } from './business-import-fixture.mjs'
 
-export async function pandaReissueArchive({checkout,command,exec}){
+export async function pandaReissueArchive({checkout,command}){
  const temporary=await mkdtemp(join(tmpdir(),'platter-panda-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
  let h
  try{
   for(const root of [source,restored])await checkout(root)
-  await exec(process.execPath,[resolve('node_modules/wrangler/bin/wrangler.js'),'d1','migrations','apply','foundation','--local'],{cwd:source,env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'},maxBuffer:8e6})
   h=await harness({root:source})
   const files=await integratedPandaFixture(),content=await applyPandaContent(h,'pandadoc-template',[files.catalog,files.quote]),contentJournal=await h.cmd('document-import.journal',{id:content.id})
   const bulkFiles=await bulkPandaFixture([2],2000),bulk=await applyPandaBulk(h,bulkFiles),client=await h.cmd('client.save',{name:'Synthetic restored new draft',email:h.auth.OWNER_EMAIL})

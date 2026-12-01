@@ -3762,7 +3762,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "9b1d7688a696078a8187eb9ca6530f0fe721329bb8a6ce4c27df1495744095dc",
+      "sha256": "11e99bbeace944743265949ce0ca46bf536b57175bd99be1ed8185e6d71f0773",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3998,7 +3998,7 @@
       "executable": false
     },
     "tests/pandadoc-archive.mjs": {
-      "sha256": "e1794a5a844a9b5a80111cef2bc50bce37ba9ed5fa3df2b62dd67d37e59ea8fd",
+      "sha256": "4081e47fc4e2deb78705dbb9a185a147affe9c34a7b4614bb7ec4544d2e3a957",
       "executable": false
     },
     "tests/payment-allocation-fixture.mjs": {

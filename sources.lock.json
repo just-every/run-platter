@@ -3234,7 +3234,7 @@
       "executable": false
     },
     "src/platter/tracking.ts": {
-      "sha256": "0efe5c754317dc8f420cdb052573f8d4a92f9d379e307e652a59e11604237d2c",
+      "sha256": "eeb5922a30bede0ad2c5c45a637d73f6f663ae9216f5349fa789d0cd710e48f2",
       "executable": false
     },
     "src/platter/tracking/index.ts": {
@@ -3658,7 +3658,7 @@
       "executable": false
     },
     "tests/automation-journey.mjs": {
-      "sha256": "5847128279af65c31dc5fe98ff008f14659a743ed76421a3637a866967353c14",
+      "sha256": "5c3294b151e182288dc1c1c2babd9a92df54619baa5951d943ad863f2fe0274a",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3898,7 +3898,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "7730b450ab610bc3377f924e18b475d317ee707d3fc6f7e9fe9b5b629797b969",
+      "sha256": "63635ad1558d4dc4e0a792b34447c4b230bc03f6609e0ab6c0d999aae2821875",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

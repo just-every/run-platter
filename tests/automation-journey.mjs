@@ -112,10 +112,10 @@ export async function automationJourney(h, sent) {
  assert.equal((await scheduled(h,p.id)).length,2)
 
  assert.equal((await submit(h,'automation.disable',{event:'proposal.sent',version:1},member)).status,200)
- const disabled = await sent(h,'disabled-rule@example.test')
+ const disabled = await sent(h,'disabled-rule@example.test',p=>h.cmd('tracking.erase',{id:p.id,confirm:'erase'}))
  assert.equal((await scheduled(h,disabled.p.id)).length,0)
  for(const result of await Promise.all([h.send(disabled.path),h.send(disabled.path)])) assert.equal(result.status,200)
- assert.equal((await task(h,disabled.p.id)).action,viewRule.action)
+ assert.equal((await task(h,disabled.p.id)).action,viewRule.action,'erasing tracking from a draft does not suppress its later first view')
  assert.equal((await scheduled(h,disabled.p.id)).length,1,'replayed first-view events create exactly one task')
 
  await h.cmd('tracking.erase',{id:disabled.p.id,confirm:'erase'})

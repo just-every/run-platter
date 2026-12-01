@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1617,15 +1617,16 @@ Core · target · **missing**
 
 #### HAND-001 — Accepted-scope handoff to delivery tools
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** On acceptance, Platter creates a project in Asana, Trello, monday.com, ClickUp, Jira or [Vector](https://github.com/just-every/run-vector) from the accepted scope: one task or section per accepted line item, with dates from the schedule and the agreement linked. The handoff records the external project ID and never runs twice. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#hand-001).
 
 **Acceptance.**
-1. Accept a proposal with four line items and an Asana fake connected; see one project with four tasks and the agreement link; replay the event and see no second project.
+1. Complete the required signatures on a proposal with four accepted line items and a local Vector API fixture connected. See one project with four tasks, dates from the agreed schedule where available, and the protected agreement link. Replay completion and see no additional project or tasks.
+2. If Vector fails after receiving part of the scope, the proposal shows the failure and any confirmed project link. Replaying the scheduled handoff leaves the partial project unchanged.
 
-**Evidence.** None.
-**Gap.** No delivery handoff.
+**Evidence.** `tests/platter.test.mjs` — “HAND-001 sends the fully signed frozen scope to Vector once and shows the linked project” and “HAND-001 exposes a partial Vector failure on an uploaded agreement and does not replay it.” Both use the proposal, signing and settings doors and a local Vector HTTP fixture.
+**Gap.** Vector handoff has local proof. Qualification against a self-hosted Vector installation and the other delivery-provider adapters remain open.
 
 #### HAND-002 — Handoff to Gauge with budget and rates
 

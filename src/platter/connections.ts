@@ -1,3 +1,4 @@
+import { vectorDestination } from './handoff/vector'
 import { verifyZoho } from './crm/zoho-http'
 import { xeroOrganization } from './accounting/xero'
 import type { Bindings } from '../auth.server'
@@ -93,7 +94,7 @@ export async function connectionState(env:Bindings,a:Actor){
  return rows.map(r=>({id:r.id,provider:r.provider,operatorId:r.operator_id,accountId:r.account_id,mailboxEmail:r.mailbox_email,status:r.status==='connected'&&!r.has_secret?'needs_reconnection':r.broken_at?'broken':r.status,version:r.version,connectedAt:r.connected_at}))
 }
 export async function connectionCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
- const provider=String(p.provider??'');need(['xero','stripe','quickbooks','gmail','microsoft','hubspot','pipedrive','zoho','salesforce','google_drive','slack','teams'].includes(provider),'Choose a supported provider')
+ const provider=String(p.provider??'');need(['xero','stripe','quickbooks','gmail','microsoft','hubspot','pipedrive','zoho','salesforce','google_drive','slack','teams','vector'].includes(provider),'Choose a supported provider')
  need((isMailbox(provider)?mailboxRoles:administrators).includes(a.role),isMailbox(provider)?'Your role cannot connect a mailbox':'Only owner and admins connect workspace providers',403)
  need(p.operatorId===undefined||p.operatorId===a.id,'Connect only your own mailbox',403)
  const db=env.DB,id=connectionId(provider,a)
@@ -109,8 +110,11 @@ export async function connectionCommand(env:Bindings,a:Actor,name:string,p:Recor
  need(name==='provider.connect','Unknown provider action',404)
  need(p.consent===true||p.consent==='yes','Confirm permission to connect this account')
  const token=text(p.token,'a provider token',8192);need(!/[\r\n\0]/.test(token),'Use a single-line provider token')
- let accountId:string,mailboxEmail:string|null=null,webhookSecret:string|undefined,instanceOrigin:string|undefined
- if(provider==='stripe'){
+ let accountId:string,mailboxEmail:string|null=null,webhookSecret:string|undefined,instanceOrigin:string|undefined,vector:Awaited<ReturnType<typeof vectorDestination>>|undefined
+ if(provider==='vector'){
+  vector=await vectorDestination(p,token,env.AUTH_LOCAL==='true')
+  accountId=vector.instanceOrigin+' · '+vector.teamId
+ }else if(provider==='stripe'){
   webhookSecret=p.webhookSecret?text(p.webhookSecret,'the Stripe webhook signing secret',8192):undefined
   if(p.publishableKey!==undefined&&p.publishableKey!=='')need(typeof p.publishableKey==='string'&&p.publishableKey.length>0&&p.publishableKey.length<=8192&&!/[\r\n\0]/.test(p.publishableKey),'Use the Stripe publishable key')
   const result=await providerJson('https://api.stripe.com/v1/account',token);accountId=text(result.id,'the verified provider account',200)
@@ -155,7 +159,7 @@ export async function connectionCommand(env:Bindings,a:Actor,name:string,p:Recor
   need(await db.prepare('SELECT 1 WHERE '+sql).bind(...values).first(),'This mailbox is already bound to another member',403)
   guard.sql+=' AND '+sql;guard.values.push(...values)
  }
- const sealed=await sealCredential(env,id,{provider,token,accountId,...(instanceOrigin?{instanceOrigin}:{}),...(webhookSecret?{webhookSecret}:{}),...(provider==='stripe'&&p.publishableKey?{publishableKey:p.publishableKey}:{})}),at=Date.now()
+ const sealed=await sealCredential(env,id,{provider,token,accountId,...vector,...(instanceOrigin?{instanceOrigin}:{}),...(webhookSecret?{webhookSecret}:{}),...(provider==='stripe'&&p.publishableKey?{publishableKey:p.publishableKey}:{})}),at=Date.now()
  await commit(db,a,[db.prepare("INSERT INTO p_connections(id,provider,operator_id,account_id,mailbox_email,status,connected_by,connected_at) VALUES(?,?,?,?,?,'connected',?,?) ON CONFLICT(id) DO UPDATE SET account_id=excluded.account_id,mailbox_email=excluded.mailbox_email,status='connected',broken_at=NULL,version=p_connections.version+1,connected_by=excluded.connected_by,connected_at=excluded.connected_at").bind(id,provider,isMailbox(provider)?a.id:null,accountId,mailboxEmail,a.id,at),db.prepare('INSERT INTO p_connection_secrets(connection_id,sealed) VALUES(?,?) ON CONFLICT(connection_id) DO UPDATE SET sealed=excluded.sealed').bind(id,sealed)],false,guard)
  return {id,status:'connected'}
 }

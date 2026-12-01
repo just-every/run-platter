@@ -4787,3 +4787,155 @@ test('AGENT-007 owner compares 200 distinct decided proposals at exact revisions
  console.log('PROBE AGENT-007 1: public comparison -> 100 decided per cohort; 30% and 70%; 200 exact sources; only revision three counted for revised sources')
  console.log('PROBE AGENT-007 2: capture and replay -> complete templates, prices, proposals, catalog and approvals unchanged; admin and agent refused; no apply door')
 }))
+
+test('HAND-001 sends the fully signed frozen scope to Vector once and shows the linked project', async () => {
+ const { vectorFixture } = await import('./vector-fixture.mjs')
+ const vector = await vectorFixture()
+ let h
+ try {
+  h = await harness({ outboundService: vector.outboundService })
+  const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
+   method: 'POST', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' },
+   body: 'confirm=yes', redirect: 'manual',
+  })
+  assert.equal(setup.status, 303)
+  const email = 'no-delivery-access@studio.example'
+  await h.send('/auth/invite', { email, displayName: 'Other salesperson', role: 'member', returnTo: '/app' }, h.owner)
+  const other = await h.signIn(email)
+  await h.cmd('provider.connect', vector.connection, other, 403)
+  assert.equal(vector.state.checks, 0)
+  const settings = await h.send('/app/settings', undefined, h.owner)
+  assert.match(settings.text, /Vector installation origin/)
+  await h.cmd('provider.connect', vector.connection)
+  assert.equal(vector.state.checks, 1)
+  const privateState = await h.send('/api/platter/state', undefined, h.owner)
+  assert.ok(!privateState.text.includes(vector.connection.token) && !privateState.text.includes(vector.connection.devKey))
+
+  const client = await h.cmd('client.save', { name: 'Delivery client', email: 'delivery@northstar.example' })
+  const line = name => ({ name, description: 'Agreed work', quantity: '2', unit: 'hours', unitPrice: '100' })
+  const extra = (id, label) => ({ id, label, unitPrice: '75', min: 1, max: 5, quantity: 1, editable: true })
+  const p = await h.cmd('proposal.prepare', {
+   ...offer, clientId: client.id,
+   packages: [
+    { id: 'main', label: 'Agreed package', price: '600', optionalItems: [extra('handover', 'Handover'), extra('omitted', 'Unselected add-on')] },
+    { id: 'other', label: 'Unselected package', price: '200' },
+   ],
+   pricingTables: [
+    { optionId: 'main', name: 'Delivery', lines: ['Discovery', 'Build', 'Review'].map(line) },
+    { optionId: 'other', name: 'Other work', lines: [line('Unselected line')] },
+   ],
+   paymentTerms: { netDays: 30, milestones: [
+    { label: 'Discovery', percent: 25, date: '2030-04-03' },
+    { label: 'Build', percent: 25, date: '2030-04-21' },
+    { label: 'Review', percent: 25, event: 'Client review' },
+    { label: 'Handover', percent: 25, date: '2030-04-30' },
+   ] },
+  })
+  const signers = [
+   { id: 'first', name: 'First signer', email: 'first@northstar.example', role: 'signer', group: 1 },
+   { id: 'last', name: 'Final signer', email: 'last@northstar.example', role: 'signer', group: 2 },
+  ]
+  await h.cmd('recipient.save', { id: p.id, version: 1, recipients: signers })
+  await h.cmd('proposal.approve', { id: p.id, version: 2, revision: 2 })
+  const sent = await h.cmd('proposal.send', { id: p.id, version: 3 })
+  const paths = Object.fromEntries(sent.recipients.map(r => [r.id, new URL(r.shareUrl).pathname]))
+  const sign = (id, cookie) => h.send(paths[id] + '/action?name=accept', {
+   optionId: 'main', items: [{ id: 'handover', quantity: 3 }], name: 'Signed ' + id, consent: true,
+  }, cookie)
+  const tick = async () => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  const page = '/app/proposal?id=' + p.id
+  const open = () => h.send(page, undefined, h.owner)
+  const first = await verified(h, paths.first)
+  assert.equal((await sign('first', first)).status, 200)
+  await tick()
+  assert.equal(vector.state.writes, 0)
+  assert.doesNotMatch((await open()).text, /Vector delivery handoff/)
+
+  const last = await verified(h, paths.last)
+  assert.equal((await sign('last', last)).status, 200)
+  assert.match((await open()).text, /Waiting for the scheduled handoff/)
+  await Promise.all([tick(), tick()])
+  assert.equal(vector.projects.length, 1)
+  const [project] = vector.projects
+  assert.equal(project.name, offer.title)
+  assert.equal(project.targetDate, '2030-04-30')
+  const agreement = h.origin + page + '#signed-agreement'
+  assert.equal(project.description, '[Signed agreement in Platter](' + agreement + ')')
+  assert.match((await open()).text, /id="signed-agreement"/)
+  assert.deepEqual(vector.issues.map(issue => [issue.title, issue.projectId, issue.dueDate]), [
+   ['Discovery', project.id, '2030-04-03'], ['Build', project.id, '2030-04-21'],
+   ['Review', project.id, undefined], ['Handover', project.id, '2030-04-30'],
+  ])
+  assert.equal(vector.issues[3].description, 'Agreed quantity: 3')
+  const projectUrl = vector.origin + '/app/projects/' + project.id
+  const completed = await open()
+  assert.ok(completed.text.includes('href="' + projectUrl + '"'))
+  assert.match(completed.text, /Tasks created: 4/)
+  assert.equal((await h.send(page, undefined, other)).status, 403)
+  assert.doesNotMatch((await h.send(paths.last, undefined, last)).text, /Open Vector project/)
+  const audit = await h.send('/api/platter/audit?action=handoff.vector.complete&subject=' + p.id, undefined, h.owner)
+  assert.deepEqual(audit.value.rows.map(row => [row.actor_id, row.actor_role, row.subject]), [['workspace:vector', 'integration', p.id]])
+
+  assert.equal((await sign('last', last)).status, 200, 'replay the final signature')
+  await Promise.all([tick(), tick()])
+  assert.equal(vector.state.writes, 5, 'replayed completion and overlapping triggers issue no additional writes')
+  assert.deepEqual(vector.state.errors, [])
+ } finally {
+  await h?.close()
+  await vector.close()
+ }
+})
+
+test('HAND-001 exposes a partial Vector failure on an uploaded agreement and does not replay it', async () => {
+ const { vectorFixture } = await import('./vector-fixture.mjs')
+ const vector = await vectorFixture()
+ let h
+ try {
+  h = await harness({ outboundService: vector.outboundService })
+  const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
+   method: 'POST', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' },
+   body: 'confirm=yes', redirect: 'manual',
+  })
+  assert.equal(setup.status, 303)
+  await h.cmd('provider.connect', vector.connection)
+  const client = await h.cmd('client.save', { name: 'Signed copy client', email: 'paper@northstar.example' })
+  const p = await h.cmd('proposal.prepare', {
+   ...offer, clientId: client.id,
+   pricingTables: [{ optionId: 'one', name: 'Delivery', lines: ['First task', 'Unavailable task', 'Remaining task'].map(name =>
+    ({ name, quantity: '1', unit: 'task', unitPrice: '100' })) }],
+  })
+  await h.cmd('proposal.approve', { id: p.id, version: 1, revision: 1 })
+  await h.cmd('proposal.send', { id: p.id, version: 2 })
+  const form = new FormData()
+  for (const [key, value] of Object.entries({ id: p.id, version: 3, optionId: 'one', signer: 'Paper signer', signedOn: '2020-01-01', attest: 'yes' }))
+   form.set(key, String(value))
+  form.set('file', new File(['Signed copy fixture'], 'signed.txt', { type: 'text/plain' }))
+  const request = new Request(h.origin + '/app/paper-acceptance', {
+   method: 'POST', headers: { origin: h.origin, cookie: h.owner }, body: form,
+  })
+  const upload = await h.mf.dispatchFetch(request.url, { method: 'POST', headers: request.headers, body: await request.arrayBuffer() })
+  assert.equal(upload.status, 200)
+  assert.match(await upload.text(), /Accepted by upload/)
+  vector.state.failIssue = 'Unavailable task'
+  const tick = async () => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  await tick()
+  const proposal = (await h.state()).proposals.find(row => row.id === p.id)
+  assert.equal(proposal.acceptance.method, 'upload')
+  assert.equal(proposal.vectorHandoff.tasks_created, 1)
+  assert.equal(proposal.vectorHandoff.status, 'failed')
+  assert.deepEqual(vector.issues.map(issue => issue.title), ['First task'])
+  const projectUrl = vector.origin + '/app/projects/' + vector.projects[0].id
+  const page = await h.send('/app/proposal?id=' + p.id, undefined, h.owner)
+  assert.ok(page.text.includes('href="' + projectUrl + '"'))
+  assert.match(page.text, /Handoff failed\. Vector did not confirm the task \(HTTP 503\)/)
+  const audit = await h.send('/api/platter/audit?action=handoff.vector.failed&subject=' + p.id, undefined, h.owner)
+  assert.equal(audit.value.rows.length, 1)
+  vector.state.failIssue = null
+  await tick()
+  assert.equal(vector.state.writes, 3)
+  assert.deepEqual(vector.state.errors, [])
+ } finally {
+  await h?.close()
+  await vector.close()
+ }
+})

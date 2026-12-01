@@ -20,6 +20,7 @@ const verbs: Record<string, string> = {
  'proposal.prepare': 'prepared', 'proposal.revise': 'saved a new revision of', 'proposal.restore': 'restored an earlier revision of',
  'proposal.approve': 'approved', 'proposal.send': 'sent', 'proposal.negotiate': 'prepared a negotiated revision of',
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
+ 'handoff.vector.complete': 'created the Vector delivery project for', 'handoff.vector.failed': 'could not confirm the Vector delivery handoff for',
  'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'acceptance.upload': 'recorded the signed paper copy of',
  'code.request': 'asked for a verification code for', 'code.verify': 'verified their email for',
  'question.create': 'asked a question', 'question.answer': 'answered a client question', 'question.email': 'emailed an answer to a client question',

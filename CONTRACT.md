@@ -1336,7 +1336,8 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 **Requirement.** On acceptance, Platter creates a project in Asana, Trello, monday.com, ClickUp, Jira or [Vector](https://github.com/just-every/run-vector) from the accepted scope: one task or section per accepted line item, with dates from the schedule and the agreement linked. The handoff records the external project ID and never runs twice. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#hand-001).
 
 **Acceptance.**
-1. Accept a proposal with four line items and an Asana fake connected; see one project with four tasks and the agreement link; replay the event and see no second project.
+1. Complete the required signatures on a proposal with four accepted line items and a local Vector API fixture connected. See one project with four tasks, dates from the agreed schedule where available, and the protected agreement link. Replay completion and see no additional project or tasks.
+2. If Vector fails after receiving part of the scope, the proposal shows the failure and any confirmed project link. Replaying the scheduled handoff leaves the partial project unchanged.
 
 #### HAND-002 — Handoff to Gauge with budget and rates
 
@@ -2164,7 +2165,7 @@ Platter is one product. Where the market sells a neighboring product separately,
 | 34 | The agent’s exception card carries evidence; money and outbound corrections follow company policy | AGENT-005, AGENT-009 |
 | 35 | Reconciled: 1 amount, 1 invoice, 2 attempts, 0 mismatches | ACCT-004 |
 | 36 | Out-of-scope request priced as its own change order; the original agreement unchanged | AGENT-006, PROP-002 |
-| 37 | Asana project made at signing, one task per accepted line | HAND-001 |
+| 37 | Vector project made after signing, one task per accepted line | HAND-001 |
 | 38 | Paid by card that afternoon | PAY-001 |
 | 39 | PandaDoc Word templates become editable pages; tokens become fields; rows matched to the catalog | MIG-001, MIG-007, EDIT-005, EDIT-020, EDIT-019, EDIT-004, CAT-001 |
 | 40 | Catalog CSV with bundles as packages; bulk PDFs kept with their certificates | MIG-001, CAT-001 |
@@ -2177,8 +2178,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 91 | 46 | 151 |
-| All | 15 | 102 | 46 | 163 |
+| Target and push further | 14 | 92 | 45 | 151 |
+| All | 15 | 103 | 45 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2299,7 +2300,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `AUTO-003` | Team chat notifications | target | partial | `tests/mail.test.mjs` | Nook, broader proposal events, channel settings screens and chat-native approval interactions remain. Conservative default adopted  Restored routes require explicit reconnection and new consent. Future Nook and COLLAB-002 event sources inherit these obligations. |
 | `AUTO-004` | Public REST API and webhooks | target | partial | `src/platter/api/index.ts`, `src/platter/api/webhooks.ts`, `tests/platter.test.mjs`, `tests/site-lifecycle.mjs`, `tests/archive.test.mjs` | The ct demotion remains in force pending fresh acceptance of the corrected public status and analytics, negotiated revision events, all ten receiver deliveries and independently expected documented scopes. Exact-candidate Verify and guarded landing receipts remain pending; AUTO-004 must remain partial until ct accepts. |
 | `AUTO-005` | Zapier, Make and Crank apps | target | missing |  | No automation-platform apps. |
-| `HAND-001` | Accepted-scope handoff to delivery tools | target | missing |  | No delivery handoff. |
+| `HAND-001` | Accepted-scope handoff to delivery tools | target | partial | `tests/platter.test.mjs` — “HAND-001 sends the fully signed frozen scope to Vector once and shows the linked project” and “HAND-001 exposes a partial Vector failure on an uploaded agreement and does not replay it.” Both use the proposal, signing and settings doors and a local Vector HTTP fixture. | Vector handoff has local proof. Qualification against a self-hosted Vector installation and the other delivery-provider adapters remain open. |
 | `HAND-002` | Handoff to Gauge with budget and rates | target | missing |  | No Gauge handoff. |
 | `RENEW-001` | Bulk proposal creation and sending | target | missing |  | No bulk sending. |
 | `RENEW-002` | Renewal proposals from accepted agreements | target | missing |  | No renewals. |

@@ -538,6 +538,10 @@ Published Zapier and Make apps and a [Crank](https://github.com/just-every/run-c
 
 On acceptance, Platter creates a project in Asana, Trello, monday.com, ClickUp, Jira or [Vector](https://github.com/just-every/run-vector) from the accepted scope: one task or section per accepted line item, with dates from the schedule and the agreement linked. The handoff records the external project ID and never runs twice.
 
+A Platter owner or admin connects one Vector installation and explicitly designates its delivery team. The Vector token issuer leads the project. New single-signer, multi-signer and uploaded acceptances queue handoff when all required assent is retained, including when payment is still pending. The job reads the accepted revision, creates one issue for each priced line and selected add-on (or one base issue for a flat-price package), and links to the staff-only signed agreement record. An issue gets a due date when its name matches exactly one milestone label, ignoring case and surrounding spaces, and the milestone has a calendar date. The latest dated milestone sets the project target date.
+
+Platter checkpoints confirmed writes, retains any confirmed project link alongside a failure, and stops on uncertain writes for review in Vector. Scheduled replays cannot repeat accepted or held writes. Backups keep handoff history without credentials or permission to execute restored jobs.
+
 ## HAND-002
 
 For firms on [Gauge](https://github.com/just-every/run-gauge) or Harvest with Forecast, the accepted scope becomes a project with budget, roles, rates, milestones and billing schedule, so delivery tracks against what was sold. Gauge's actuals return to Platter for `AGENT-002` and `AGENT-006`.

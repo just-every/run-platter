@@ -1,5 +1,6 @@
 import { runCompletionMail } from './platter/mail'
 import { runArchives } from './platter/archiving/jobs'
+import { runVectorHandoffs } from './platter/handoff/jobs'
 import { runWebhooks } from './platter/api/webhooks'
 import { purgeTracking } from './platter/tracking'
 import { runSms } from './platter/sms'
@@ -60,5 +61,6 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await runWebhooks(runtimeBindings(env),controller.scheduledTime)
     await runArchives(runtimeBindings(env))
     await runCompletionMail(runtimeBindings(env))
+    await runVectorHandoffs(runtimeBindings(env))
   },
 } satisfies ExportedHandler<Bindings>, { seed: seedDemo })

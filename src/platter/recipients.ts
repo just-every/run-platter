@@ -95,7 +95,10 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
 
 export async function recipientInvitations(env:Bindings,a:Actor,input:Record<string,unknown>,row:any,at:number,mailOnlySlot?:string){
  const plan=recipientPlan(row)
- if(!plan.length)return null
+ if(!plan.length){
+  need(!documentOf(row).blocks.some(b=>b.recipientRole==='slot'),'Assign fields to the client or configure the required recipient slots',409)
+  return null
+ }
  // Untouched composer text is a system default, resolved for each recipient.
  // Editing either field preserves both submitted fields as authored mail.
  const defaults=proposalMail(row.title,'',clientLocale(row))

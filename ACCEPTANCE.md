@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 110 | 34 | 159 |
+| Core | 16 | 110 | 33 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 110 | 38 | 163 |
+| Full target | 16 | 110 | 37 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -390,15 +390,15 @@ Core · target · **partial** · From EDIT-012 · Rules D-1
 
 #### EDIT-013 — Documents without pricing
 
-Core · target · **missing** · Rules D-1
+Core · target · **done** · Rules D-1
 
 **Requirement.** A firm sends and signs documents that carry no pricing table, such as a statement of work, NDA, master services agreement or change authorization, built in the editor or uploaded as a PDF with fields (`EDIT-019`). Approval, sending, tracking, reminders and signing work as for any proposal; the payment step, deposit, invoice and accounting sync are skipped, and the agreement records that no amount was agreed. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#edit-013).
 
 **Acceptance.**
 1. Upload a two-page NDA PDF, place signature and date fields for two signers, approve and send, and sign as both: the agreement completes with its signed PDF and certificate, no payment step is shown, no invoice exists and the accounting fake receives no call.
 
-**Evidence.** None.
-**Gap.** Every proposal requires two priced options; there is no unpriced document type.
+**Evidence.** `tests/platter.test.mjs` — “EDIT-013 two verified signers complete a fixed-page NDA with no agreed amount or financial activity” and “EDIT-013 write and sign an NDA through the signing document composer”; `tests/site-documents.mjs` — “EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it”; `tests/archive.test.mjs` — “EDIT-013 public CLI restores an unpriced agreement and PDF artifacts without invitation authority”
+**Gap.** None.
 
 #### EDIT-014 — Client PDF download before signing
 

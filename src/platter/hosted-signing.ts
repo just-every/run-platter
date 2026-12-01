@@ -149,7 +149,7 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
   const file=path.match(/^\/hosted-signing\/(media|attachments)\/([\w-]+)$/)
   if(file){
    need(context.verified,'Verify the signing step before opening attachments or media',401)
-   const selected=selectedContent(snapshot(row),context.optionId,context.selection.items)
+   const selected=selectedContent(snapshot(row),context.optionId,context.selection?.items??[])
    if(file[1]==='media'){
     if(selected.document?.fixedPdf?.fileId===file[2])return await fixedPagePreview(env,{...row,...selected},true)
     return await documentMedia(env.DB,selected,file[2])

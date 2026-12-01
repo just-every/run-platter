@@ -12,7 +12,7 @@ function bound(params: URLSearchParams, key: string, money = false) {
  return money ? Math.round(Number(raw) * 100) : Number(raw)
 }
 export function pipeline(proposals: any[], params = new URLSearchParams(), now = Date.now(), followups?:any) {
- const revenue=params.get('view')==='recorded-revenue';need(!params.get('view')||revenue,'Choose a report view');if(revenue)proposals=proposals.filter(p=>p.acceptance)
+ const revenue=params.get('view')==='recorded-revenue';need(!params.get('view')||revenue,'Choose a report view');if(revenue)proposals=proposals.filter(p=>p.acceptance&&p.options.length)
  const periods=revenue?revenuePeriods(params):undefined,currency=params.get('currency')||''
  need(!currency||/^[A-Z]{3}$/.test(currency),'Choose a currency')
  const query = params.get('q') || ''
@@ -31,12 +31,12 @@ export function pipeline(proposals: any[], params = new URLSearchParams(), now =
  const financial=new Map(proposals.filter(p=>revenue).map(p=>[p.id,periodRevenue(p,periods!)]))
  let rows = proposals.filter(p=>!revenue||financial.get(p.id)!.included).map(p => ({
   ...(revenue?{recordedRevenue:financial.get(p.id)!.recordedRevenue,bookedOn:financial.get(p.id)!.bookedOn}:{}),folderId:p.folderId??null,id: String(p.id), title: String(p.title), status: String(p.pipelineStatus ?? p.status), currency: String(revenue?p.acceptance.currency:p.currency),
-  valueCents: Number(revenue?financial.get(p.id)!.valueCents:p.acceptance ? p.acceptance.totalCents : Math.max(...p.options.map((o: any) => o.cents))),
+  valueCents: Number(revenue?financial.get(p.id)!.valueCents:p.acceptance ? p.acceptance.totalCents : Math.max(0,...p.options.map((o: any) => o.cents))),
   ownerId: p.sales_owner_id as string | null, owner: p.sales_owner_name || 'Not recorded',
   clientId: String(p.client_id), client: String(p.clientName), age: Math.max(0, Math.floor((now - p.created_at) / 86400000)),
   dueDate: followups?.rows.find((r:any)=>r.id===p.id)?.dueDate??null,
   dueFollowup: Boolean(followups?.rows.some((r:any)=>r.id===p.id&&['overdue','today'].includes(r.period))),
-  nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice ? 'complete' : 'export-deposit') as keyof typeof nextActions,
+  nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice || !p.options.length ? 'complete' : 'export-deposit') as keyof typeof nextActions,
  }))
  const currencies=[...new Set(proposals.map(p=>String(revenue?p.acceptance.currency:p.currency)))].sort()
  const owners = [...new Map(rows.map(r => [r.ownerId || 'unrecorded', { id: r.ownerId || 'unrecorded', name: r.owner }])).values()].sort((a,b) => a.name.localeCompare(b.name))
@@ -65,5 +65,5 @@ function proposalText(p: any): string[] {
 export function searchTemplates(templates:any[],query:string,params=new URLSearchParams()){
  need(query.length<=200,'Search must be at most 200 characters')
  const phrase=query.trim().replace(/\s+/g,' ').toLowerCase()
- return templates.filter(t=>!phrase||[t.name,t.ownerName,...proposalText({...t.snapshot,attachmentText:t.attachmentText})].some(value=>String(value).replace(/\s+/g,' ').toLowerCase().includes(phrase))).filter(t=>{const value=Math.max(...t.snapshot.options.map((o:any)=>o.cents)),age=Math.floor((Date.now()-t.created_at)/86400000);return (!params.get('owner')||t.owner_id===params.get('owner'))&&(!params.get('folder')||t.folder_id===params.get('folder'))&&(bound(params,'minValue',true)===undefined||value>=bound(params,'minValue',true)!)&&(bound(params,'maxValue',true)===undefined||value<=bound(params,'maxValue',true)!)&&(bound(params,'minAge')===undefined||age>=bound(params,'minAge')!)&&(bound(params,'maxAge')===undefined||age<=bound(params,'maxAge')!)})
+ return templates.filter(t=>!phrase||[t.name,t.ownerName,...proposalText({...t.snapshot,attachmentText:t.attachmentText})].some(value=>String(value).replace(/\s+/g,' ').toLowerCase().includes(phrase))).filter(t=>{const value=Math.max(0,...t.snapshot.options.map((o:any)=>o.cents)),age=Math.floor((Date.now()-t.created_at)/86400000);return (!params.get('owner')||t.owner_id===params.get('owner'))&&(!params.get('folder')||t.folder_id===params.get('folder'))&&(bound(params,'minValue',true)===undefined||value>=bound(params,'minValue',true)!)&&(bound(params,'maxValue',true)===undefined||value<=bound(params,'maxValue',true)!)&&(bound(params,'minAge')===undefined||age>=bound(params,'minAge')!)&&(bound(params,'maxAge')===undefined||age<=bound(params,'maxAge')!)})
 }

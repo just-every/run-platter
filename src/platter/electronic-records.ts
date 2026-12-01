@@ -1,4 +1,6 @@
-import { clientText, type ClientLocale } from './locales'
+import { isUnpriced } from './model'
+import { paymentTerms } from './payment-terms'
+import { clientLocale, clientText, type ClientLocale } from './locales'
 import { electronicDisclosureEnglish, electronicConsentEnglish } from './electronic-records-text'
 export const electronicDisclosure = (language:ClientLocale) => electronicDisclosureEnglish.map(text=>clientText(text,language))
 export const electronicConsent = (language:ClientLocale) => clientText(electronicConsentEnglish,language)
@@ -6,4 +8,11 @@ export const electronicOpenSql = "COALESCE((SELECT r.kind FROM p_electronic_requ
 export async function electronicState(db:D1Database,row:any,share:any){
  const request=await db.prepare('SELECT kind,language,requested_at FROM p_electronic_requests WHERE proposal_id=? AND revision=? AND slot_id=? AND recipient=? ORDER BY sequence DESC LIMIT 1').bind(row.id,row.revision,share.slot_id??'client',row.clientEmail).first<any>()
  return {blocked:Boolean(request&&request.kind!=='resume'),request}
+}
+
+export function signingDecision(row:any,approver=false){
+ const language=clientLocale(row)
+ if(isUnpriced(row))return clientText(approver?'I approve this exact document revision.':'I agree to this document and sign this exact revision.',language)
+ if(approver)return clientText('I approve this exact proposal revision and selected package.',language)
+ return clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language)
 }

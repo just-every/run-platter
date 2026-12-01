@@ -36,13 +36,25 @@ function tier(option: any, index: number, currency: string, bps: number | undefi
     + `<p class="chip sage tier-deposit"><span class="tick" aria-hidden="true"></span><span><output data-line="percent">${paymentTerms(terms)?.depositFixedCents!=null?'Fixed':bps === undefined ? '—' : escape(bps / 100)}</output>${paymentTerms(terms)?.depositFixedCents!=null?' deposit':'% deposit'}</span></p>${extras}</fieldset>`
 }
 
-export function composerForm(state: any, proposal: any, mode: ComposerMode, id: string, inlineButton?: string): string {
+export function composerForm(state: any, proposal: any, mode: ComposerMode, id: string, inlineButton?: string, unpriced = proposal?.options?.length === 0): string {
   const options = proposal?.options ?? []
   const currency = proposal?.currency ?? 'USD'
   const bps = proposal ? Number(proposal.deposit_bps) : undefined
   // The option names the client; its email shows under the field so nothing is cut at the chevron.
   const list = state.clients ?? [], shared = (name: string) => list.filter((c: any) => c.name === name).length > 1
   const clients = list.map((client: any) => `<option value="${escape(client.id)}" data-email="${escape(client.email)}"${client.id === proposal?.client_id ? ' selected' : ''}>${escape(client.name)}${shared(client.name) ? ` — ${escape(client.email)}` : ''}</option>`).join('')
+  const command = mode === 'negotiate' ? 'proposal.negotiate' : mode === 'revise' ? 'proposal.revise' : 'proposal.prepare'
+  const identity = proposal ? hidden('id', proposal.id) + hidden('version', proposal.version) : ''
+  if (unpriced) {
+    const body = identity + hidden('documentType', 'unpriced') +
+      `<div class="details-row"><label>Client<select name="clientId" required><option value="">Choose a client</option>${clients}</select></label>` +
+      field('Document title', 'title', proposal?.title, 'required maxlength="200"') + '</div>' +
+      area('Document text', 'scope', proposal?.scope, 'rows="7" maxlength="10000"') +
+      area('Terms', 'terms', proposal?.terms, 'rows="3" maxlength="10000"') +
+      (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')
+    return form(command, proposal ? proposalPath(proposal.id) : '/app?compose=document', body)
+      .replace('<form ', `<form id="${escape(id)}" class="composer" `)
+  }
   const chosen = list.find((c: any) => c.id === proposal?.client_id)
   const conditions = sectionConditions(proposal?.section_conditions)
   const packages = currency === 'USD'
@@ -63,8 +75,7 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
   const details = `<div class="details-row">${clientField}`
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
     + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '', 'inputmode="decimal" placeholder="25"') + '</div>'
-  const command = mode === 'negotiate' ? 'proposal.negotiate' : mode === 'revise' ? 'proposal.revise' : 'proposal.prepare'
-  const body = (proposal ? hidden('id', proposal.id) + hidden('version', proposal.version) : '') + tiers + `<h2 class="shelf-title">Details</h2>` + details + (currency==='USD'&&state.actor?.role==='owner'?taxEditor(options):'') + (['owner','admin','manager'].includes(state.actor?.role)?scheduleEditor(proposal):'<fieldset disabled><legend>Payment schedule (owner, admin or team manager)</legend>'+scheduleEditor(proposal)+'</fieldset>') + (currency === 'USD' ? `<div class="itemised">${pricingEditor(options)}</div>` : '') + (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')
+  const body = identity + tiers + `<h2 class="shelf-title">Details</h2>` + details + (currency==='USD'&&state.actor?.role==='owner'?taxEditor(options):'') + (['owner','admin','manager'].includes(state.actor?.role)?scheduleEditor(proposal):'<fieldset disabled><legend>Payment schedule (owner, admin or team manager)</legend>'+scheduleEditor(proposal)+'</fieldset>') + (currency === 'USD' ? `<div class="itemised">${pricingEditor(options)}</div>` : '') + (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')
   return form(command, proposal ? proposalPath(proposal.id) : '/app', body, proposal ? `proposal-${proposal.id}-${proposal.version}` : 'proposal-new')
     .replace('<form ', `<form id="${escape(id)}" class="composer" `)
 }

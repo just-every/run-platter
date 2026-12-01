@@ -1626,3 +1626,98 @@ test('FOLLOW-003 sender Settings explicitly save, authorize, edit and revoke exp
   }finally{await context.close()}
  }finally{await browser?.close();await app?.close()}
 })
+
+test('EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it', {timeout:120000}, async()=>{
+ const {PDFDocument}=await import('pdf-lib')
+ const app=await installedApp({scheduled:true})
+ let browser
+ try{
+  browser=await chromium.launch({headless:true})
+  const context=await browser.newContext({viewport:{width:390,height:900}})
+  const page=await context.newPage()
+  const post=(path,data)=>context.request.post(app.origin+path,{headers:{origin:app.origin},data,maxRedirects:0})
+  assert.equal((await post('/auth/bootstrap',{token:app.token,displayName:'Jordan Northstar'})).status(),303)
+  await page.goto(app.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  const client=await post('/api/platter/command',{name:'client.save',input:{name:'Northstar Coffee',email:'avery@example.test'}})
+  assert.equal(client.status(),200,await client.text())
+  await page.goto(app.origin+'/app')
+  await page.getByRole('link',{name:'Prepare a document without pricing'}).click()
+  await page.locator('#composer-document select[name=clientId]').selectOption({label:'Northstar Coffee'})
+  await page.getByLabel('Document title').fill('Mutual NDA')
+  await page.getByRole('button',{name:'Prepare signing document'}).click()
+  await page.waitForURL('**/app/proposal?id=*')
+  assert.equal(await page.locator('[name="depositPercent"]').count(),0)
+  const source=await PDFDocument.create()
+  source.addPage([612,792]).drawText('Mutual NDA - first party')
+  source.addPage([612,792]).drawText('Mutual NDA - second party')
+  await page.getByText('Upload fixed-page PDF',{exact:true}).click()
+  const upload=page.locator('form[action="/app/document-import"]')
+  await upload.getByLabel('Source PDF').setInputFiles({name:'mutual-nda.pdf',mimeType:'application/pdf',buffer:Buffer.from(await source.save())})
+  await upload.getByRole('checkbox').check()
+  await upload.getByRole('button',{name:'Upload PDF',exact:true}).click()
+  assert.equal(await page.getByText(/2 fixed PDF pages/).count(),1)
+
+  for(const [name,email] of [['Avery Chen','avery@example.test'],['Morgan Lee','morgan@example.test']]){
+   await page.getByText('Add recipient',{exact:true}).click()
+   const form=page.locator('form[action*="name=recipient.save"]').last()
+   await form.getByLabel('Recipient name',{exact:true}).fill(name)
+   await form.getByLabel('Recipient email',{exact:true}).fill(email)
+   await form.getByRole('button',{name:'Add recipient slot'}).click()
+  }
+  const editor=page.locator('[data-document-editor]')
+  for(const [index,name] of ['Avery Chen','Morgan Lee'].entries()){
+   for(const type of ['signature','field']){
+    await editor.locator('[data-block-type]').selectOption(type)
+    await editor.getByRole('button',{name:'Add block',exact:true}).click()
+    const block=editor.locator('[data-block-id]').last()
+    await block.getByLabel('Block heading',{exact:true}).fill(name+' '+(type==='signature'?'signature':'date'))
+    await block.getByLabel('Assigned recipient').selectOption({label:name+' · signer'})
+    await block.getByLabel('Fixed PDF page').fill(String(index+1))
+    if(type==='field'){
+     await block.getByLabel('Field type').selectOption('date')
+     await block.getByLabel('Required field').check()
+     await block.getByLabel('Position from bottom in PDF points').fill('150')
+    }
+   }
+  }
+  await editor.getByRole('button',{name:'Save document',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('[data-document-editor]').dataset.saveState==='saved')
+  await page.reload()
+  await page.getByRole('button',{name:'Approve this revision'}).click()
+  await page.getByRole('button',{name:'Send approved proposal'}).click()
+  assert.equal(await page.getByRole('link',{name:'Open Avery Chen invitation'}).count(),1)
+  assert.equal(await page.getByRole('link',{name:'Open Morgan Lee invitation'}).count(),1)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+
+  for(const [name,email,other] of [['Avery Chen','avery@example.test','Morgan Lee'],['Morgan Lee','morgan@example.test','Avery Chen']]){
+   const path=await page.getByRole('link',{name:'Open '+name+' invitation'}).getAttribute('href')
+   const signer=await browser.newContext({viewport:{width:390,height:900}})
+   try{
+    const signingPage=await signer.newPage()
+    await signingPage.goto(new URL(path,app.origin).href)
+    await signingPage.getByRole('button',{name:'Send verification code',exact:true}).click()
+    const state=await (await context.request.get(app.origin+'/api/platter/state')).json()
+    const code=state.outbox.find(m=>m.recipient===email&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+    await signingPage.getByLabel('Email verification code').fill(code)
+    await signingPage.getByRole('button',{name:'Verify email',exact:true}).click()
+    await signingPage.getByLabel('Type your full name for '+name+' signature',{exact:true}).fill(name)
+    await signingPage.getByLabel(name+' date',{exact:true}).fill('2026-11-30')
+    assert.equal(await signingPage.getByLabel(other+' date',{exact:true}).count(),0)
+    await signingPage.getByLabel('Your full name',{exact:true}).fill(name)
+    await signingPage.getByRole('checkbox',{name:'I agree to this document and sign this exact revision.'}).check()
+    await signingPage.getByRole('button',{name:'Sign document',exact:true}).click()
+    if(name==='Avery Chen'){
+     assert.equal(await signingPage.getByRole('link',{name:'Signed agreement PDF'}).count(),0)
+     assert.match(await signingPage.locator('main').innerText(),/Waiting for the remaining recipients/)
+    }else{
+     assert.match(await signingPage.locator('main').innerText(),/No amount agreed/)
+     assert.equal(await signingPage.getByRole('link',{name:'Signed agreement PDF'}).count(),1)
+     assert.equal(await signingPage.getByRole('link',{name:'Certificate of completion'}).count(),1)
+    }
+    assert.equal(await signingPage.locator('[data-stripe-payment], input[name=optionId]').count(),0)
+   }finally{await signer.close()}
+  }
+ }finally{await browser?.close();await app.close()}
+})

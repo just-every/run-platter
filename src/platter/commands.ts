@@ -63,7 +63,7 @@ import { refreshVendorDocuments } from './attachment-commands'
 import type { Bindings } from '../auth.server'
 import { createPortability } from '@runeditrun/rer/modules/portability'
 import archivePolicy from './archive-policy.mjs'
-import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,secret,type Actor } from './model'
+import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,secret,isUnpriced,type Actor } from './model'
 import { dispatchMail } from './mail'
 import { exportInvoice } from './invoices'
 import { suggestionCommand } from './suggestions'
@@ -71,6 +71,18 @@ import { restoreFields } from './history'
 import { negotiationCommand, pendingNegotiation, negotiatedView, questionRevisionInput } from './negotiation'
 
 export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
+ need(p.documentType===undefined||p.documentType==='proposal'||p.documentType==='unpriced','Choose a document type')
+ if(p.documentType==='unpriced'){
+  const options:any[]=[]
+  need(!tax&&!tableInputs(p.pricingTables).length&&!scheduleInput(p)&&
+   (p.packages===undefined||Array.isArray(p.packages)&&!p.packages.length)&&
+   !p.priceOne&&!p.priceTwo&&!p.depositPercent,'Signing documents cannot include pricing or payment terms')
+  const unpricedText=(value:unknown,label:string)=>value===undefined||value===''?'':text(value,label,10000)
+  const client_id=text(p.clientId,'a client')
+  return {client_id,title:text(p.title,'a title'),scope:unpricedText(p.scope,'document text'),terms:unpricedText(p.terms,'the terms'),
+   section_conditions:sectionConditions(p.sectionConditions,options),document:proposalDocument(p.document,options,client_id),
+   payment_terms:null,deposit_bps:1,options}
+ }
  const tables=tableInputs(p.pricingTables)
  const price=(id:string,value:unknown)=>tables.some(t=>t&&t.optionId===id)?1:dollars(value,'package:'+id)
  const schedule=scheduleInput(p),deposit=Number(schedule?.depositFixedCents!=null&&(p.depositPercent===undefined||p.depositPercent==='')?100:p.depositPercent);need(Number.isFinite(deposit)&&Number.isInteger(deposit*100)&&deposit>0&&deposit<=100,'Deposit must be from 0.01 to 100 percent')
@@ -100,7 +112,12 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(['proposal.prepare','proposal.revise','proposal.negotiate'].includes(name)){
   const current=name==='proposal.prepare'?null:negotiatedView(await proposal(db,p.id),await pendingNegotiation(db,String(p.id)))
   const existing=current?optionTax(snapshot(current).options):undefined
-  if(current)exact(await proposal(db,p.id),p)
+  if(current){
+   exact(await proposal(db,p.id),p)
+   const documentType=isUnpriced(current)?'unpriced':'proposal'
+   need(p.documentType===undefined||p.documentType===documentType,'The document type is fixed after preparation',409)
+   p={...p,documentType}
+  }
   const request=taxRequest(p);if(restoredTax!==undefined)need(a.role==='owner'||JSON.stringify(restoredTax??undefined)===JSON.stringify(existing),'Only the owner restores changed tax settings',403);tax=restoredTax!==undefined?restoredTax??undefined:request!==undefined?await resolveTax(db,a,request,at):existing
   need(!tax||!current||current.currency==='USD','Historical AUD proposals keep their original GST-free form',409)
   need(!tax||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'Supply explicit tax addresses for the new client',409)
@@ -135,8 +152,8 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.document'){
   need(a.role!=='agent','A person edits document blocks',403)
   const original=await proposal(db,p.id);exact(original,p)
-  const current=negotiatedView(original,await pendingNegotiation(db,original.id)),content=snapshot(current)
-  return command(env,a,'proposal.revise',{id:original.id,version:original.version,clientId:current.client_id,title:current.title,scope:current.scope,terms:current.terms??'',sectionConditions:content.section_conditions??{},depositPercent:current.deposit_bps/100,packages:editablePackages(content.options),pricingTables:pricingInput(content.options),document:p.document})
+  const current=negotiatedView(original,await pendingNegotiation(db,original.id))
+  return command(env,a,'proposal.revise',{...editableVariableFields(current),id:original.id,version:original.version,document:p.document})
  }
  if(name==='proposal.variables'){
   const current=await proposal(db,p.id);exact(current,p);const displayed=negotiatedView(current,await pendingNegotiation(db,current.id));
@@ -190,9 +207,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  }
  if(name==='proposal.negotiate'||name==='proposal.revise'){
   const current=await proposal(db,p.id)
-  if(p.pricingTables!==undefined&&tableInputs(p.pricingTables).length)need(current.currency==='USD','Historical AUD proposals keep their original pricing form',409)
-  if(p.packages!==undefined&&current.currency!=='USD'){const requested=packageInputs(p.packages,[]);need(requested.length===2&&requested.every((o:any,i:number)=>o.id===['one','two'][i]&&!o.optionalItems?.length&&!o.discountBps&&!o.discountFixedCents&&!o.concealDiscount&&!o.discountExpiresOn),'Historical AUD proposals keep their original pricing form',409)}
-  if(p.packages===undefined){const pending=await pendingNegotiation(db,current.id);const content=pending?JSON.parse(pending.snapshot):current;const options=typeof content.options==='string'?JSON.parse(content.options):content.options;if(options.length!==2||options.some((o:any,i:number)=>o.taxable||o.taxCode||o.id!==['one','two'][i]||o.optionalItems?.length||o.discount||o.concealDiscount||o.discountExpiresOn))p={...p,packages:editablePackages(options).map(o=>{const suffix=o.id==='one'?'One':o.id==='two'?'Two':null;return suffix?{...o,...(p['option'+suffix]!==undefined?{label:p['option'+suffix]}:{}),...(p['price'+suffix]!==undefined?{price:p['price'+suffix]}:{})}:o})}}
+  if(!isUnpriced(current)&&p.pricingTables!==undefined&&tableInputs(p.pricingTables).length)need(current.currency==='USD','Historical AUD proposals keep their original pricing form',409)
+  if(!isUnpriced(current)&&p.packages!==undefined&&current.currency!=='USD'){const requested=packageInputs(p.packages,[]);need(requested.length===2&&requested.every((o:any,i:number)=>o.id===['one','two'][i]&&!o.optionalItems?.length&&!o.discountBps&&!o.discountFixedCents&&!o.concealDiscount&&!o.discountExpiresOn),'Historical AUD proposals keep their original pricing form',409)}
+  if(!isUnpriced(current)&&p.packages===undefined){const pending=await pendingNegotiation(db,current.id);const content=pending?JSON.parse(pending.snapshot):current;const options=typeof content.options==='string'?JSON.parse(content.options):content.options;if(options.length!==2||options.some((o:any,i:number)=>o.taxable||o.taxCode||o.id!==['one','two'][i]||o.optionalItems?.length||o.discount||o.concealDiscount||o.discountExpiresOn))p={...p,packages:editablePackages(options).map(o=>{const suffix=o.id==='one'?'One':o.id==='two'?'Two':null;return suffix?{...o,...(p['option'+suffix]!==undefined?{label:p['option'+suffix]}:{}),...(p['price'+suffix]!==undefined?{price:p['price'+suffix]}:{})}:o})}}
   if(p.pricingTables===undefined){const pending=await pendingNegotiation(db,current.id);const content=pending?JSON.parse(pending.snapshot):current;p={...p,pricingTables:pricingInput(typeof content.options==='string'?JSON.parse(content.options):content.options)}}
   if(p.sectionConditions===undefined&&p.scopeOption===undefined&&p.termsOption===undefined){const pending=await pendingNegotiation(db,current.id);p={...p,sectionConditions:pending?JSON.parse(pending.snapshot).section_conditions??{}:current.section_conditions}}
   if(p.terms===undefined){const pending=await pendingNegotiation(db,current.id);p={...p,terms:pending?JSON.parse(pending.snapshot).terms??'':current.terms}}
@@ -204,9 +221,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   const external=(document:any)=>document.blocks.filter((b:any)=>b.type==='embed').sort((a:any,b:any)=>a.id.localeCompare(b.id))
   if(JSON.stringify(external(nextFields.document))!==JSON.stringify(external(documentOf(oldContent))))need(['owner','admin'].includes(a.role),'Only owner and admins change external content',403)
   for(const block of documentOf(oldContent).blocks.filter(b=>b.type==='pricing')){const retained=nextFields.document.blocks.find(b=>b.id===block.id&&b.type==='pricing'&&b.optionId===block.optionId&&b.tableIndex===block.tableIndex);if(retained)need((oldOptions.find((o:any)=>o.id===block.optionId)?.tables?.length??0)===(nextFields.options.find((o:any)=>o.id===block.optionId)?.tables?.length??0),'Remove or reassign placed document pricing blocks before changing the number of tables')}
-  await validateDocumentMedia(db,proposalFields(p,tax).document,current.id)
-  await assertSectionLocks(db,negotiatedView(current,await pendingNegotiation(db,current.id)),proposalFields(p,tax))
-  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...proposalFields(p,tax),...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard,questionRevision?.questionId)
+  await validateDocumentMedia(db,nextFields.document,current.id)
+  await assertSectionLocks(db,oldContent,nextFields)
+  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...nextFields,...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard,questionRevision?.questionId)
  }
  if(name==='proposal.prepare'||name==='proposal.revise'||name==='proposal.change-order'){
   const changeOrder=name==='proposal.change-order'?await changeOrderDraft(db,a,p):undefined
@@ -235,7 +252,12 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.approve'||name==='proposal.send'){
   const old=await proposal(db,p.id);exact(old,p)
   const pending=await pendingNegotiation(db,old.id);if(name==='proposal.send'){
-   const offered=snapshot(negotiatedView(old,pending)).options;need(!hasTaxable(offered)||optionTax(offered),'Set explicit owner-configured tax addresses before sending taxable items.',409);const missing=[...new Set([...unfilledVariables(snapshot(negotiatedView(old,pending))),...missingMerge(negotiatedView(old,pending))])];need(!missing.length,'Fill variables before sending: '+missing.join(', '),409)}assertDiscountDates(snapshot(negotiatedView(old,pending)).options,at)
+   const current=negotiatedView(old,pending)
+   if(isUnpriced(current)){
+    const doc=documentOf(current)
+    need(current.scope||current.terms||doc.fixedPdf||doc.blocks.some(b=>!['field','signature','page_break'].includes(b.type)),'Write the document or upload its PDF before sending',409)
+   }
+   const offered=snapshot(current).options;need(!hasTaxable(offered)||optionTax(offered),'Set explicit owner-configured tax addresses before sending taxable items.',409);const missing=[...new Set([...unfilledVariables(snapshot(negotiatedView(old,pending))),...missingMerge(negotiatedView(old,pending))])];need(!missing.length,'Fill variables before sending: '+missing.join(', '),409)}assertDiscountDates(snapshot(negotiatedView(old,pending)).options,at)
   const smsOnly=name==='proposal.send'&&smsOnlyDelivery(env,p,negotiatedView(old,pending))
   if(pending)return negotiationCommand(env,a,name,p,old)
   need(['draft','approved','sent'].includes(old.status),'Only an open proposal can be sent',409);const approval=await approvalPlan(db,old,a);need(approval.complete,'Approve this revision before sending',409);const token=secret(),shareUrl=env.AUTH_ORIGIN+'/p/'+token

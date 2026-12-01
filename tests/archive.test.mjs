@@ -1942,3 +1942,73 @@ test('SIGN-010 public CLI retains hosted signing evidence and SMS choices withou
   await rm(temporary,{recursive:true,force:true})
  }
 })
+
+test('EDIT-013 public CLI restores an unpriced agreement and PDF artifacts without invitation authority', {timeout:360000}, async()=>{
+ const {uploadDocument}=await import('./document-import-fixture.mjs')
+ const temporary=await mkdtemp(join(tmpdir(),'platter-nda-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
+ let h
+ try{
+  await checkout(source)
+  await checkout(restored)
+  h=await harness({root:source,assetsDirectory:'public'})
+  const signers=[
+   {id:'first',name:'Avery Chen',email:'avery@example.test',role:'signer',group:1},
+   {id:'second',name:'Morgan Lee',email:'morgan@example.test',role:'signer',group:2},
+  ]
+  const client=await h.cmd('client.save',{name:'Northstar Coffee',email:signers[0].email})
+  const {id}=await h.cmd('proposal.prepare',{documentType:'unpriced',clientId:client.id,title:'Archived NDA',recipientPlan:signers})
+  const pdf=await PDFDocument.create()
+  pdf.addPage().drawText('The parties will protect confidential information.')
+  const original=await pdf.save()
+  await uploadDocument(h,id,1,original,'archived-nda.pdf')
+  const uploaded=(await h.state()).proposals.find(p=>p.id===id)
+  const blocks=signers.map((signer,index)=>({id:'sign-'+signer.id,type:'signature',title:signer.name+' signature',recipientRole:'slot',recipientId:signer.id,page:1,x:48,y:120+40*index}))
+  await h.cmd('proposal.document',{id,version:uploaded.version,document:{...uploaded.document,blocks}})
+  const staged=(await h.state()).proposals.find(p=>p.id===id)
+  await h.cmd('proposal.approve',{id,version:staged.version,revision:staged.revision})
+  const {recipients}=await h.cmd('proposal.send',{id,version:staged.version+1})
+  const invitations=[]
+  for(const signer of signers){
+   const path=new URL(recipients.find(recipient=>recipient.id===signer.id).shareUrl).pathname
+   assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
+   const code=(await h.state()).outbox.find(m=>m.proposal_id===id&&m.recipient===signer.email&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+   const verified=await h.send(path+'/action?name=code.verify',{code})
+   assert.equal(verified.status,200)
+   assert.equal((await h.send(path+'/action?name=accept',{name:signer.name,consent:true,['signature:sign-'+signer.id]:signer.name},verified.cookie)).status,200)
+   invitations.push({path,cookie:verified.cookie})
+  }
+  const download=async(route,cookie)=>{
+   const response=await h.mf.dispatchFetch(h.origin+route,{headers:{cookie}})
+   assert.equal(response.status,200,route)
+   return new Uint8Array(await response.arrayBuffer())
+  }
+  const [{path,cookie}]=invitations
+  const signed=await download(path+'/agreement.pdf',cookie)
+  const certificate=await download(path+'/certificate.pdf',cookie)
+  const historyTables=['p_revisions','p_approvals','p_approval_decisions','p_acceptances','p_signature_facts','p_recipient_signatures','p_completion_mail']
+  const history=()=>Promise.all(historyTables.map(async table=>{
+   const {results}=await h.db.prepare('SELECT * FROM '+table+' WHERE proposal_id=?').bind(id).all()
+   return results.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  }))
+  const originalHistory=await history()
+  assert.deepEqual(originalHistory[historyTables.indexOf('p_recipient_signatures')].map(row=>row.name).sort(),signers.map(signer=>signer.name))
+  const identity={auth:h.auth,owner:h.owner}
+  await h.close();h=undefined
+  const archive=join(temporary,'nda.rer')
+  await command(source,['export','--output',archive,'--no-queue'])
+  await command(restored,['import','--input',archive,'--yes','--no-queue'])
+  h=await harness({root:restored,...identity,assetsDirectory:'public'})
+  for(const invitation of invitations)assert.equal((await h.send(invitation.path+'/agreement.pdf',undefined,invitation.cookie)).status,404)
+  assert.deepEqual(await history(),originalHistory)
+  for(const table of ['p_shares','p_completion_authority','p_mail'])assert.equal(await h.db.prepare('SELECT 1 FROM '+table+' WHERE proposal_id=?').bind(id).first(),null)
+  const owner=await h.signIn(h.auth.OWNER_EMAIL),retained=(await h.state(owner)).proposals.find(p=>p.id===id)
+  assert.equal(retained.status,'accepted')
+  assert.equal(retained.acceptance.agreedAmountCents,null)
+  assert.deepEqual(retained.options,[])
+  assert.deepEqual(retained.document,staged.document)
+  assert.deepEqual(await download('/api/platter/document-media/'+id+'/'+retained.document.fixedPdf.fileId,owner),original)
+  assert.deepEqual(await download('/api/platter/agreement.pdf?id='+id,owner),signed)
+  assert.deepEqual(await download('/api/platter/certificate.pdf?id='+id,owner),certificate)
+  await h.cmd('invoice.export',{id},owner,409)
+ }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
+})

@@ -37,7 +37,7 @@ export async function insertLibrary(db:D1Database,a:Actor,p:Record<string,unknow
  need(p.consent===true||p.consent==='yes','Authorize recipient display and future linked draft edits')
  item.kind=libraryKind(item)
  const blockId=crypto.randomUUID(),current=negotiatedView(row,await pendingNegotiation(db,row.id)),doc=documentOf(current),options=snapshot(current).options
- const optionId=String(p.optionId??options[0].id),option=options.find((o:any)=>o.id===optionId)
+ const optionId=String(p.optionId??options[0]?.id??''),option=options.find((o:any)=>o.id===optionId)
  let nextOptions
  if(item.kind==='pricing'){
   need(row.currency==='USD'&&option,'Choose a USD package for the library table')

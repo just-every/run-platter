@@ -4,7 +4,7 @@ import { discountThreshold, percentBps } from './discounts'
 import { internalPricing, costReaders } from './internal-pricing'
 import { starterTemplates } from './starter-templates'
 import type { Bindings } from '../auth.server'
-import { commit, exact, hash, need, text, dollars, type Actor } from './model'
+import { commit, exact, hash, isUnpriced, need, text, dollars, type Actor } from './model'
 import { permitted, administrators, scope } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { currentTime } from './expiry-time'
@@ -21,6 +21,9 @@ export function approvalTrigger(snapshot:any,a:Actor){
 function matches(a:Actor,approver:string){return approver==='person:'+a.id||approver==='role:'+a.role}
 export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  const {policy,rules}=await approvalSettings(db),options=typeof row.options==='string'?JSON.parse(row.options):row.options
+ const unpriced=isUnpriced(row)
+ const recurring=options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))
+ const changedStandardTerms=(condition:any)=>condition.standardTerms!==null&&String(row.terms??'')!==condition.standardTerms
  const totals=options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n),first=await db.prepare('SELECT snapshot,prepared_by FROM p_revisions WHERE proposal_id=? AND revision=1').bind(row.id).first<any>(),origin=await db.prepare('SELECT template_id FROM p_template_sources WHERE proposal_id=?').bind(row.id).first<any>()
  let costing:any
  const holds=async(r:any)=>{
@@ -29,7 +32,7 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
   if(c.kind==='totalOver')return row.currency===c.currency&&total>BigInt(c.cents)
   if(c.kind==='discountOver')return options.some((o:any)=>discountThreshold(o)>c.bps)
   if(c.kind==='termsEdited')return row.revision>1&&Boolean(first)&&legalText(row)!==legalText(JSON.parse(first.snapshot))
-  if(c.kind==='paymentTerms')return options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))||Boolean(paymentTerms(row))||row.deposit_bps<c.minimumDepositBps||(c.standardTerms!==null&&String(row.terms??'')!==c.standardTerms)
+  if(c.kind==='paymentTerms')return changedStandardTerms(c)||(!unpriced&&(recurring||Boolean(paymentTerms(row))||row.deposit_bps<c.minimumDepositBps))
   if(c.kind==='template')return Boolean(origin)
   if(c.kind==='marginBelow'){
    costing??=await internalPricing(db,row,{id:'internal-rule-evaluation',email:'',role:'owner'})
@@ -55,7 +58,7 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
   let detail=c.kind==='totalOver'?'Highest offered gross total '+row.currency+' '+decimal(total)+' exceeds '+c.currency+' '+decimal(c.cents)+'.'
    :c.kind==='discountOver'?'Offered discount '+decimal(Math.max(...options.map((o:any)=>discountThreshold(o))))+'% exceeds '+decimal(c.bps)+'%.'
    :c.kind==='marginBelow'?marginSummary(c.bps)
-   :c.kind==='paymentTerms'?'Deposit '+decimal(row.deposit_bps)+'%; required minimum '+decimal(c.minimumDepositBps)+'%.'+(c.standardTerms!==null&&String(row.terms??'')!==c.standardTerms?' Legal terms differ from the configured standard.':'')+(paymentTerms(row)?' A payment schedule or net terms is configured.':'')+(options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))?' Recurring fees require review.':'')
+   :c.kind==='paymentTerms'?unpriced?'Legal terms differ from the configured standard.':'Deposit '+decimal(row.deposit_bps)+'%; required minimum '+decimal(c.minimumDepositBps)+'%.'+(changedStandardTerms(c)?' Legal terms differ from the configured standard.':'')+(paymentTerms(row)?' A payment schedule or net terms is configured.':'')+(recurring?' Recurring fees require review.':'')
    :c.kind==='template'?'Proposal started from template “'+templateName+'”.'
    :c.kind==='termsEdited'?'Legal terms changed from revision 1.':'The recorded rule requires review.'
   if(rule.templates.length)detail+=' Limited to template “'+templateName+'”.'

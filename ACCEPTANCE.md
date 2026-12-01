@@ -1935,10 +1935,10 @@ Core · target · **partial** · Rules D-1
 4. Upload, as library items, the Word download of one PandaDoc document holding 10 inserted library items, and get 10 items.
 5. Upload another template only as a PDF and see fixed pages listed as "Word download needed for editing".
 6. Uploading the same zip again adds nothing; undo the import.
-7. Import a PandaDoc catalog CSV with a two-SKU bundle. Review its component quantities and fixed USD price, promote it to the priced catalog, and add it as a separate package on a draft. Select that package in the client preview and see the included SKUs and quantities and the reviewed package total.
+7. Import a PandaDoc catalog CSV with a two-SKU bundle. Review its component quantities and fixed USD price, promote it to the priced catalog, and add it as a separate package on a draft. Select that package in the client preview and see the included SKUs and quantities and the reviewed package total. Send the offer, change the catalog price, and see the original package in the selected PDF and the accepted agreement. Export and restore the source CSV, priced package and proposal.
 
-**Evidence.** `src/platter/catalog-import.ts`, `src/platter/catalog.ts`, `tests/site-documents.mjs` — “MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its reviewed USD price”
-**Gap.** Owners can promote a reviewed fixed, one-time USD bundle as a separate proposal option. The client preview shows its component SKUs, quantities and selected total. Images, categories, custom columns and costs that cannot be represented exactly in cents stay with the source import. Production API enrichment and the full combined move-in journey remain unverified.
+**Evidence.** `src/platter/catalog-import.ts`; `src/platter/catalog.ts`; `tests/site-documents.mjs` — “MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its reviewed USD price”; `tests/pandadoc-archive.mjs` — “MIG-003, MIG-006 and MIG-007 public CLI archives imported business records, exported documents, original CSV and image bytes with undo custody” (registered through `tests/archive.test.mjs`)
+**Gap.** Owners can promote a reviewed fixed, one-time USD bundle as a separate proposal option. The client preview, selected PDF and accepted agreement retain its component SKUs, quantities and price. Images, categories, custom columns and costs that cannot be represented exactly in cents stay with the source import. Production API enrichment and the full combined move-in journey remain unverified.
 
 #### MIG-002 — Proposify move-in
 

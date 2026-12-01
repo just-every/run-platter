@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8ce9c1ad3ca11e7104f798fecf6d1ebb9847be3c280b2fa8d82737eb7feee91f",
+      "sha256": "4667a374198852c040520b16422ac55d7ae93b1542b75463506162257523602b",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d4e11182e1ef83eeb7d66950da79cc42131348a5ff350474f210c79b314aa078",
+      "sha256": "4872c7456fbdd67cc335f258b8b3e6cc954f9e42988c87c242d25a6aaa4ef3b0",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3858,7 +3858,7 @@
       "executable": false
     },
     "tests/pandadoc-archive.mjs": {
-      "sha256": "f040c3a59e9e643f1facf55ee461f9c9f4b8b1f83cbbedc3271fe8f06d5db02f",
+      "sha256": "e1794a5a844a9b5a80111cef2bc50bce37ba9ed5fa3df2b62dd67d37e59ea8fd",
       "executable": false
     },
     "tests/payment-allocation-fixture.mjs": {
@@ -3934,7 +3934,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "e0eb442bbb88bae4d8da814a183f6eb12bc2cc6eb4000a6d5ea3e698909dccaf",
+      "sha256": "4594cdc294d869670df3620586487683ebd9de97a78e981dd724b0a4c961a111",
       "executable": false
     },
     "tests/site-harness.mjs": {

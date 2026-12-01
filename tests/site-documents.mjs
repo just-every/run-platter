@@ -966,8 +966,8 @@ test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its r
   'Name,SKU,Type,SKUs_in_bundle,Category,Price,Cost,Currency,Description,Images,Billing_frequency,Import reference',
   'Strategy session,STRATEGY,regular,,Services,100.00,40.00,USD,,,,',
   'Design delivery,DESIGN,regular,,Services,200.00,80.00,USD,,,,',
-  'Studio launch,LAUNCH,bundle,"STRATEGY:2,DESIGN:1.5",Services/Launch,250.12345,84.25001,USD,Launch services,,,Reviewed by owner',
-  'Design launch,DESIGN-LAUNCH,bundle,"STRATEGY:1,DESIGN:1",Services/Launch,200.50000,84.25000,USD,Design services,,,',
+  'Studio launch,LAUNCH,bundle,"STRATEGY:2,DESIGN:1.5",Services/Launch,250.12345,84.25000,USD,Launch services,,,Reviewed by owner',
+  'Design launch,DESIGN-LAUNCH,bundle,"STRATEGY:1,DESIGN:1",Services/Launch,200.50000,84.25001,USD,Design services,,,',
  ].join('\n')
  const edge=await browserEdge(),h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin});edge.attach(h)
  let browser
@@ -982,28 +982,30 @@ test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its r
   await page.getByRole('button',{name:'Preview business CSV',exact:true}).click()
   await page.getByRole('button',{name:'Apply reviewed business import',exact:true}).click()
   const imported=await h.state(),bundle=imported.businessRecords.catalog.find(item=>item.sku==='LAUNCH')
-  assert.equal(bundle.price,'250.12345');assert.equal(bundle.cost,'84.25001')
+  assert.equal(bundle.price,'250.12345');assert.equal(bundle.cost,'84.25000')
   assert.deepEqual(bundle.category_path,['Services','Launch']);assert.equal(bundle.source_fields['Import reference'],'Reviewed by owner')
   assert.ok(!imported.catalogItems.some(item=>item.sku==='LAUNCH'))
 
   const priceField='bundlePrice:'+bundle.id
   await h.cmd('business-import.promote-preview',{itemIds:[bundle.id]},h.owner,400)
-  const exactBundle=imported.businessRecords.catalog.find(item=>item.sku==='DESIGN-LAUNCH')
-  const exactReview=await h.cmd('business-import.promote-preview',{itemIds:[exactBundle.id]})
-  assert.equal(exactReview.items[0].unitCents,20050);assert.equal(exactReview.items[0].unitCostCents,8425)
+  const review=page.getByRole('heading',{name:'Review priced catalog promotion',exact:true}).locator('..')
+  await page.getByRole('checkbox',{name:/Design launch.*DESIGN-LAUNCH/}).check()
+  await page.getByRole('button',{name:'Review selected priced items',exact:true}).click()
+  assert.match(await review.innerText(),/\$200\.50 USD per package/)
+  assert.match(await review.innerText(),/Imported cost 84\.25001 USD cannot be represented as a catalog cost/)
+  await page.goto(h.origin+'/app/import')
   await page.getByRole('checkbox',{name:/Studio launch.*LAUNCH/}).check()
   await page.getByLabel('Reviewed USD price for Studio launch',{exact:true}).fill('249.95')
   await page.getByRole('button',{name:'Review selected priced items',exact:true}).click()
-  const review=page.getByRole('heading',{name:'Review priced catalog promotion',exact:true}).locator('..')
   const components=['2 × Strategy session (SKU: STRATEGY)','1.5 × Design delivery (SKU: DESIGN)']
   assert.ok((await review.innerText()).includes('$249.95 USD per package'))
-  assert.match(await review.innerText(),/Imported cost 84\.25001 USD cannot be represented as a catalog cost/)
+  assert.match(await review.innerText(),/Private cost: \$84\.25 USD/)
   for(const component of components)assert.ok(await review.getByText(component,{exact:true}).isVisible())
   const fingerprint=await review.locator('input[name=fingerprint]').inputValue()
   await h.cmd('business-import.promote',{itemIds:[bundle.id],[priceField]:'249.96',fingerprint},h.owner,409)
   await review.getByRole('button',{name:'Promote reviewed priced items',exact:true}).click()
   const promoted=await h.state(),item=promoted.catalogItems.find(item=>item.sku==='LAUNCH')
-  assert.equal(item.unit_cents,24995);assert.equal(item.unitCostCents,null)
+  assert.equal(item.unit_cents,24995);assert.equal(item.unitCostCents,8425)
   assert.ok(!promoted.catalogItems.some(item=>['STRATEGY','DESIGN'].includes(item.sku)))
   await h.cmd('business-import.undo',{id:promoted.businessImportJobs[0].id},h.owner,409)
   assert.equal((await h.state()).businessRecords.catalog.length,4)
@@ -1014,7 +1016,7 @@ test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its r
   await page.getByRole('button',{name:'Add Studio launch as a package',exact:true}).click()
   assert.equal(await page.getByRole('alert').count(),0)
   await page.getByRole('button',{name:'Save revision',exact:true}).click()
-  const options=(await h.state()).proposals.find(proposal=>proposal.id===draft.id).options
+  const {options,version,revision}=(await h.state()).proposals.find(proposal=>proposal.id===draft.id)
   assert.deepEqual(options.map(option=>[option.label,option.cents]),[['Original option',10000],['Other option',20000],['Studio launch',24995]])
 
   await page.getByRole('link',{name:'Preview client page',exact:true}).click()
@@ -1033,6 +1035,37 @@ test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its r
   assert.equal(await frame.getByLabel('Selected total',{exact:true}).textContent(),'$249.95 USD')
   assert.doesNotMatch(content,/84\.25|Internal cost/)
   assert.ok(await frame.locator('html').evaluate(html=>html.scrollWidth<=innerWidth))
+
+  await h.cmd('proposal.approve',{id:draft.id,version,revision})
+  const sent=await h.cmd('proposal.send',{id:draft.id,version:version+1})
+  const path=new URL(sent.shareUrl).pathname,optionId=options[2].id,query='?optionId='+optionId
+  await h.cmd('catalog.save',{id:item.id,version:item.version,name:item.name,sku:item.sku,description:item.description,unit:'each',unitPrice:'300'})
+  const verification=async invitation=>{
+   assert.equal((await h.send(invitation+'/action?name=code.request',{})).status,200)
+   const mail=(await h.state()).outbox.find(m=>m.proposal_id===draft.id&&m.subject.includes('verification code'))
+   const session=await h.send(invitation+'/action?name=code.verify',{code:mail.body.match(/\b\d{6}\b/)[0]})
+   assert.equal(session.status,200)
+   return session.cookie
+  }
+  const cookie=await verification(path)
+  const publicOffer=await h.send(path+query,undefined,cookie)
+  assert.equal(publicOffer.status,200)
+  for(const component of components)assert.ok(publicOffer.text.includes(component))
+  const pdf=await h.mf.dispatchFetch(h.origin+path+'/download.pdf'+query,{headers:{cookie}})
+  assert.equal(pdf.status,200)
+  const printed=(await pdfPages(await pdf.arrayBuffer())).join(' ')
+  for(const component of components)assert.ok(printed.includes(component))
+  assert.match(printed,/Selected option total: USD 249\.95/)
+  assert.doesNotMatch(printed,/84\.25|300\.00/)
+
+  const refreshed=await h.cmd('proposal.send',{id:draft.id,version:version+2})
+  const newPath=new URL(refreshed.shareUrl).pathname
+  assert.equal((await h.send(path+'/download.pdf'+query,undefined,cookie)).status,404)
+  const accepted=await h.send(newPath+'/action?name=accept',{name:'Synthetic bundle signer',optionId,consent:true},await verification(newPath))
+  assert.equal(accepted.status,200)
+  const persisted=await h.db.prepare('SELECT snapshot,total_cents,deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(draft.id).first()
+  assert.deepEqual(JSON.parse(persisted.snapshot).options.find(option=>option.id===optionId),options[2])
+  assert.deepEqual([persisted.total_cents,persisted.deposit_cents],[24995,6249])
  }finally{await browser?.close();await edge.close();await h.close()}
 })
 

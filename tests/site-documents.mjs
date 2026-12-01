@@ -5,7 +5,8 @@ import { localeProviderBrowser } from './locale-providers.mjs'
 import { collectionBrowser } from './collection-browser.mjs'
 import { documentJourney } from './document-journey.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
-import { templatesJourney } from './templates-journey.mjs'
+import { templatesJourney, variableTemplatesJourney } from './templates-journey.mjs'
+import { regionalBrowser } from './conditional-browser.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
@@ -264,7 +265,7 @@ test('EDIT-018 desktop and phone preview exact client content, switch widths and
  }finally{await browser?.close();await app?.close()}
 })
 
-test('EDIT-009 desktop and phone configure, preview, select, download and accept conditional package sections', {timeout:120000}, async()=>{
+async function conditionalBrowser(check) {
  let app,browser
  const screenshots=process.env.PLATTER_SCREENSHOTS
  try{
@@ -277,37 +278,42 @@ test('EDIT-009 desktop and phone configure, preview, select, download and accept
     assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})).status(),303)
     await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
     const command=async(name,input)=>{const r=await context.request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}});assert.equal(r.status(),200,await r.text());return r.json()}
-    const client=await command('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
-    const fields={clientId:client.id,title:'Northstar autumn campaign',scope:'Brand strategy, a studio shoot and edited campaign photographs.',terms:'Premium timeline: strategy in week one, delivery in week four.',optionOne:'Standard',priceOne:'2400',optionTwo:'Premium',priceTwo:'4200',depositPercent:'25'}
-    const p=await command('proposal.prepare',fields)
-    const capture=async name=>{await page.waitForLoadState('load');await page.evaluate(async()=>{await document.fonts.ready});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(screenshots)await page.screenshot({path:join(screenshots,`EDIT-009-${name}-${width}.png`),fullPage:true})}
-    await page.goto(app.origin+'/app/proposal?id='+p.id)
-    await capture('editor-before');await page.locator('select[name=termsOption]').selectOption('two')
-    await page.getByRole('button',{name:'Save revision',exact:true}).click();await capture('editor')
-    for(const optionId of ['one','two']){
-     await page.goto(app.origin+`/app/preview/client?id=${p.id}&revision=2&optionId=${optionId}`)
-     assert.equal((await page.locator('main').innerText()).includes(fields.terms),optionId==='two');await capture('preview-'+optionId)
-    }
-    await page.goto(app.origin+'/app/proposal?id='+p.id);await page.getByRole('button',{name:'Approve this revision'}).click();await page.getByRole('button',{name:'Send approved proposal'}).click()
-    const state=await(await context.request.get(app.origin+'/api/platter/state')).json(),source=state.proposals.find(r=>r.id===p.id)
-    const copy=await command('proposal.duplicate',{id:p.id,version:source.version});await command('proposal.approve',{id:copy.id,version:1,revision:1});await command('proposal.send',{id:copy.id,version:2})
-    for(const [id,selection] of [[p.id,'one'],[copy.id,'two']]){
-     const data=await(await context.request.get(app.origin+'/api/platter/state')).json(),row=data.proposals.find(r=>r.id===id),path='/p/'+row.shareToken
-     await page.goto(app.origin+path);await page.getByRole('button',{name:'Send verification code'}).click()
-     const mailState=await(await context.request.get(app.origin+'/api/platter/state')).json(),code=mailState.outbox.find(m=>m.proposal_id===id&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
-     await page.getByLabel('Email verification code').fill(code);await page.getByRole('button',{name:'Verify email',exact:true}).click()
-     await page.getByLabel('Review sections for').selectOption(selection);await page.getByRole('button',{name:'Review package',exact:true}).click();assert.equal(new URL(page.url()).pathname,path);assert.equal(await page.getByText('Could not complete this action',{exact:true}).count(),0)
-     assert.equal((await page.locator('main').innerText()).includes(fields.terms),selection==='two');await capture('client-'+selection)
-     const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download unsigned proposal PDF',exact:true}).click();const pdf=await download
-     const text=(await pdfPages(await readFile(await pdf.path()))).join(' ');assert.equal(text.includes(fields.terms),selection==='two');assert.ok(text.includes(fields.scope))
-     await page.getByLabel('Your full name').fill('Avery Chen');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Accept proposal',exact:true}).click()
-     assert.match(await page.locator('main').innerText(),/This agreement is complete/);assert.equal((await page.locator('main').innerText()).includes(fields.terms),selection==='two');await capture('accepted-'+selection)
-    }
-    await (await import('./conditional-browser.mjs')).regionalBrowser({page,context,origin:app.origin,command,width,screenshots})
+    await check({page,context,origin:app.origin,command,width,screenshots})
    }finally{await context.close();await app.close();app=undefined}
   }
  }finally{await browser?.close();await app?.close()}
-})
+}
+
+test('EDIT-009 desktop and phone configure, preview, select, download and accept conditional package sections', {timeout:120000},()=>conditionalBrowser(async({page,context,origin,command,width,screenshots})=>{
+ const client=await command('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
+ const fields={clientId:client.id,title:'Northstar autumn campaign',scope:'Brand strategy, a studio shoot and edited campaign photographs.',terms:'Premium timeline: strategy in week one, delivery in week four.',optionOne:'Standard',priceOne:'2400',optionTwo:'Premium',priceTwo:'4200',depositPercent:'25'}
+ const p=await command('proposal.prepare',fields)
+ const capture=async name=>{await page.waitForLoadState('load');await page.evaluate(async()=>{await document.fonts.ready});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(screenshots)await page.screenshot({path:join(screenshots,`EDIT-009-${name}-${width}.png`),fullPage:true})}
+ await page.goto(origin+'/app/proposal?id='+p.id)
+ await capture('editor-before');await page.locator('select[name=termsOption]').selectOption('two')
+ await page.getByRole('button',{name:'Save revision',exact:true}).click();await capture('editor')
+ for(const optionId of ['one','two']){
+  await page.goto(origin+`/app/preview/client?id=${p.id}&revision=2&optionId=${optionId}`)
+  assert.equal((await page.locator('main').innerText()).includes(fields.terms),optionId==='two');await capture('preview-'+optionId)
+ }
+ await page.goto(origin+'/app/proposal?id='+p.id);await page.getByRole('button',{name:'Approve this revision'}).click();await page.getByRole('button',{name:'Send approved proposal'}).click()
+ const state=await(await context.request.get(origin+'/api/platter/state')).json(),source=state.proposals.find(r=>r.id===p.id)
+ const copy=await command('proposal.duplicate',{id:p.id,version:source.version});await command('proposal.approve',{id:copy.id,version:1,revision:1});await command('proposal.send',{id:copy.id,version:2})
+ for(const [id,selection] of [[p.id,'one'],[copy.id,'two']]){
+  const data=await(await context.request.get(origin+'/api/platter/state')).json(),row=data.proposals.find(r=>r.id===id),path='/p/'+row.shareToken
+  await page.goto(origin+path);await page.getByRole('button',{name:'Send verification code'}).click()
+  const mailState=await(await context.request.get(origin+'/api/platter/state')).json(),code=mailState.outbox.find(m=>m.proposal_id===id&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+  await page.getByLabel('Email verification code').fill(code);await page.getByRole('button',{name:'Verify email',exact:true}).click()
+  await page.getByLabel('Review sections for').selectOption(selection);await page.getByRole('button',{name:'Review package',exact:true}).click();assert.equal(new URL(page.url()).pathname,path);assert.equal(await page.getByText('Could not complete this action',{exact:true}).count(),0)
+  assert.equal((await page.locator('main').innerText()).includes(fields.terms),selection==='two');await capture('client-'+selection)
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Download unsigned proposal PDF',exact:true}).click();const pdf=await download
+  const text=(await pdfPages(await readFile(await pdf.path()))).join(' ');assert.equal(text.includes(fields.terms),selection==='two');assert.ok(text.includes(fields.scope))
+  await page.getByLabel('Your full name').fill('Avery Chen');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Accept proposal',exact:true}).click()
+  assert.match(await page.locator('main').innerText(),/This agreement is complete/);assert.equal((await page.locator('main').innerText()).includes(fields.terms),selection==='two');await capture('accepted-'+selection)
+ }
+}))
+
+test('EDIT-009 desktop and phone preserve region-based sections in the preview, client page and PDFs', {timeout:120000},()=>conditionalBrowser(regionalBrowser))
 
 test('EDIT-007 desktop and phone client reviews accessible pricing, corrects quantities, downloads attachments and PDF, verifies, comments and accepts by keyboard with WCAG 2.2 AA axe scans', {timeout:180000}, async()=>{
  const { mobileClientJourney } = await import('./mobile-client-journey.mjs')
@@ -323,6 +329,7 @@ test('MOB-001 / PRICE-002 / SIGN-008 / EDIT-009 / EDIT-014 / EDIT-018 desktop an
 })
 
 test('MOB-001 / EDIT-002 desktop and phone start all five starters, save, replace and start personal templates, preview and accept independent drafts', {timeout:180000}, templatesJourney)
+test('EDIT-002 desktop and phone personalize variables in independent drafts and retain the approved agreement', {timeout:180000}, variableTemplatesJourney)
 
 
 test('MOB-001 / TEAM-001 / APPROVE-003 sales templates, sends, answers and queues with manager approval at desktop and phone widths', {timeout:180000}, async()=>{

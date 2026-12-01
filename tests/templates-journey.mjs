@@ -6,16 +6,34 @@ import { installedApp } from './site-harness.mjs'
 import { pdfPages } from './pdf-document.mjs'
 import { templateClients, variableTemplateFields, templateExpected } from './template-variables-fixture.mjs'
 
+async function templateOwner(app, context) {
+ const page = await context.newPage()
+ const state = async () => (await (await context.request.get(app.origin + '/api/platter/state')).json())
+ const cmd = async (name, input) => {
+  const r = await context.request.post(app.origin + '/api/platter/command', { headers: { origin: app.origin }, data: { name, input } })
+  assert.equal(r.status(), 200, await r.text())
+  return r.json()
+ }
+ const claimed = await context.request.post(app.origin + '/auth/bootstrap', { headers: { origin: app.origin }, data: { token: app.token, displayName: 'Jordan Northstar' }, maxRedirects: 0 })
+ assert.equal(claimed.status(), 303)
+ await page.goto(app.origin + '/setup')
+ await page.getByRole('checkbox').check()
+ await page.getByRole('button', { name: 'Finish setup' }).click()
+ return { page, state, cmd }
+}
+
+const launchBrowser = () => chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, args: ['--use-mock-keychain', '--password-store=basic', '--no-sandbox'] })
+
 export async function templatesJourney() {
  const screenshots = process.env.PLATTER_SCREENSHOTS
  if (screenshots) await mkdir(screenshots, { recursive: true })
- const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}), args: ['--use-mock-keychain', '--password-store=basic', '--no-sandbox'] })
+ const browser = await launchBrowser()
  try {
   for (const width of [1440, 390]) {
    const app = await installedApp(), context = await browser.newContext({ viewport: { width, height: 900 } })
    let clientContext
    try {
-    const page = await context.newPage()
+    const { page, state, cmd } = await templateOwner(app, context)
     const capture = async name => {
      await page.waitForLoadState('load'); await page.evaluate(async () => { await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))) })
      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -25,10 +43,6 @@ export async function templatesJourney() {
       if (await panel.count()) await panel.screenshot({ path: join(screenshots, `MOB-001-templates-${name}-panel-${width}.png`) })
      }
     }
-    const state = async () => (await (await context.request.get(app.origin + '/api/platter/state')).json())
-    const cmd = async (name, input) => { const r = await context.request.post(app.origin + '/api/platter/command', { headers: { origin: app.origin }, data: { name, input } }); assert.equal(r.status(), 200, await r.text()); return r.json() }
-    assert.equal((await context.request.post(app.origin + '/auth/bootstrap', { headers: { origin: app.origin }, data: { token: app.token, displayName: 'Jordan Northstar' }, maxRedirects: 0 })).status(), 303)
-    await page.goto(app.origin + '/setup'); await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Finish setup' }).click()
     const firstClient = await cmd('client.save', { name: 'Northstar Coffee', email: 'avery@northstar.example' })
     const secondClient = await cmd('client.save', { name: 'Juniper Studio', email: 'morgan@juniper.example' })
     // EDIT-002: use each real starter form on a fresh installation at both widths.
@@ -115,13 +129,30 @@ export async function templatesJourney() {
     const accepted = (await state()).proposals.find(p => p.id === thirdId)
     assert.equal(accepted.acceptance.totalCents, 240000); assert.equal(accepted.acceptance.depositCents, 72000)
     await page.goto(app.origin + '/app/proposal?id=' + thirdId); await capture('accepted')
-    await variableTemplateJourney({ page, context, app, browser, state, cmd, width, screenshots })
    } finally { await clientContext?.close(); await context.close(); await app.close() }
   }
  } finally { await browser.close() }
 }
 
-async function variableTemplateJourney({ page, context, app, browser, state, cmd, width, screenshots }) {
+export async function variableTemplatesJourney() {
+ const screenshots = process.env.PLATTER_SCREENSHOTS
+ if (screenshots) await mkdir(screenshots, { recursive: true })
+ const browser = await launchBrowser()
+ try {
+  for (const width of [1440, 390]) {
+   const app = await installedApp()
+   try {
+    const context = await browser.newContext({ viewport: { width, height: 900 } })
+    try {
+     const owner = await templateOwner(app, context)
+     await variableTemplateJourney({ ...owner, app, browser, width, screenshots })
+    } finally { await context.close() }
+   } finally { await app.close() }
+  }
+ } finally { await browser.close() }
+}
+
+async function variableTemplateJourney({ page, app, browser, state, cmd, width, screenshots }) {
  const clients=[]
  for(const input of templateClients)clients.push(await cmd('client.save',input))
  const fields=variableTemplateFields(clients[0].id),source=await cmd('proposal.prepare',fields)

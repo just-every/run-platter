@@ -1795,26 +1795,29 @@ test('COLLAB-002 scoped colleagues comment, receive consented generic email and 
  const audit=async()=>{const response=await h.send('/api/platter/audit',undefined,h.owner);assert.equal(response.status,200,response.text);return response.value.rows}
  const business=async()=>{
   const tables=(await h.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'p_*' ORDER BY name").all()).results
-  return Object.fromEntries(await Promise.all(tables.map(async({name})=>[name,(await h.db.prepare('SELECT * FROM "'+name+'" ORDER BY rowid').all()).results])))
+  const rows=await h.db.batch(tables.map(({name})=>h.db.prepare('SELECT * FROM "'+name+'" ORDER BY rowid')))
+  return Object.fromEntries(tables.map(({name},index)=>[name,rows[index].results]))
  }
  const collaborate=async(action,input,cookie=h.owner,status=200)=>{
-  const before=await audit(),state=await h.state(),rows=await business(),mail=h.messages.length,chat=h.chats.length
-  const actor=(await h.state(cookie)).actor,from=Date.now()
-  const result=await h.cmd(action,input,cookie,status),to=Date.now(),after=await audit()
+  const before=await audit()
   if(status!==200){
-   assert.deepEqual(after,before,action+' refusal retains the complete audit log')
+   const state=await h.state(),rows=await business(),mail=h.messages.length,chat=h.chats.length
+   const result=await h.cmd(action,input,cookie,status)
+   assert.deepEqual(await audit(),before,action+' refusal retains the complete audit log')
    assert.deepEqual(await business(),rows,action+' refusal retains every business table')
    assert.deepEqual(await h.state(),state,action+' refusal retains public business state')
    assert.equal(h.messages.length,mail,action+' refusal sends no email')
    assert.equal(h.chats.length,chat,action+' refusal sends no chat')
-  }else{
-   const prior=new Set(before.map(row=>row.id)),added=after.filter(row=>!prior.has(row.id)&&row.action===action)
-   assert.deepEqual(after.filter(row=>prior.has(row.id)),before,action+' retains prior audit rows')
-   assert.equal(added.length,1,action+' writes exactly one audit row')
-   const [row]=added
-   assert.deepEqual({actor:row.actor_id,role:row.actor_role,action:row.action,subject:row.subject},{actor:actor.id,role:actor.role,action,subject:action==='collaboration.route'?input.routeId:input.id},action+' records the actual actor, role, action and subject')
-   assert.ok(Number.isSafeInteger(row.occurred_at)&&row.occurred_at>=from&&row.occurred_at<=to,action+' records server epoch-millisecond time during the HTTP request')
+   return result
   }
+  const actor=(await h.state(cookie)).actor,from=Date.now()
+  const result=await h.cmd(action,input,cookie,status),to=Date.now(),after=await audit()
+  const prior=new Set(before.map(row=>row.id)),added=after.filter(row=>!prior.has(row.id)&&row.action===action)
+  assert.deepEqual(after.filter(row=>prior.has(row.id)),before,action+' retains prior audit rows')
+  assert.equal(added.length,1,action+' writes exactly one audit row')
+  const [row]=added
+  assert.deepEqual({actor:row.actor_id,role:row.actor_role,action:row.action,subject:row.subject},{actor:actor.id,role:actor.role,action,subject:action==='collaboration.route'?input.routeId:input.id},action+' records the actual actor, role, action and subject')
+  assert.ok(Number.isSafeInteger(row.occurred_at)&&row.occurred_at>=from&&row.occurred_at<=to,action+' records server epoch-millisecond time during the HTTP request')
   return result
  }
  try{

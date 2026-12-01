@@ -3654,7 +3654,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "b14822e8665907575ec1d245bd7e9fa601194f3570c76e2f1da0a6d7136a6cee",
+      "sha256": "af663f202e3c55c5ee1ebab734f2f3e9ba2cf501e88926b359b44077d04e0714",
       "executable": false
     },
     "tests/browser-edge.mjs": {

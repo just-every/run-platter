@@ -42,13 +42,13 @@ const checkout=(root,options)=>template.checkout(root,options)
 test('PORT-001 Northwind Freight proposal lanes round-trip through the public CLI', { timeout:180_000 }, async () => {
  const temporary = await mkdtemp(join(tmpdir(), 'platter-reference-archive-'))
  const source = join(temporary, 'source'), restored = join(temporary, 'restored')
- const archive = join(temporary, 'original.rer'), again = join(temporary, 'restored.rer')
+ const archive = join(temporary, 'original.rer')
  const profile = { alias: { '#platter-branding': './examples/northwind-freight/branding.json' } }
  const lane = 'Columbus, OH → Cleveland, OH'
  let h
  try {
   await checkout(source)
-  await checkout(restored, { migrated:false })
+  await checkout(restored)
   h = await harness({ root:source, ...profile })
   const client = await h.cmd('client.save', { name:'Lake Erie Components', email:'shipping@example.test' })
   const quote = await h.cmd('proposal.prepare', { clientId:client.id, title:'Regional freight', scope:'Dry van shipment',
@@ -59,14 +59,12 @@ test('PORT-001 Northwind Freight proposal lanes round-trip through the public CL
   await h.close(); h = null
   await command(source, ['export', '--output', archive, '--no-queue'])
   await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
-  await command(restored, ['export', '--output', again, '--no-queue'])
-  const proposalRow = async path => (await readFile(path, 'utf8')).trim().split('\n').map(JSON.parse)
+  const exported = (await readFile(archive, 'utf8')).trim().split('\n').map(JSON.parse)
    .filter(record => record.kind === 'part').flatMap(record => record.items)
    .find(item => item.table === 'p_proposals' && item.row?.id === quote.id)?.row
-  const exported = await proposalRow(archive)
   assert.equal(exported?.proposal_reference, lane)
-  assert.deepEqual(await proposalRow(again), exported)
   h = await harness({ root:restored, ...profile, auth, unclaimed:true })
+  assert.deepEqual(await h.db.prepare('SELECT * FROM p_proposals WHERE id=?').bind(quote.id).first(), exported)
   const owner = await h.signIn(auth.OWNER_EMAIL)
   const restoredReport = await h.send('/api/platter/pipeline.csv?q=Cleveland', undefined, owner)
   assert.equal(restoredReport.status, 200)

@@ -585,7 +585,9 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   const bytes=await readFile(file,'utf8')
   assert.ok(bytes.includes('Spoke with Avery; offer paused'))
   assert.ok(!bytes.includes(events.key));assert.ok(!bytes.includes('archive-provider-'))
-  const exported=records(bytes)
+  const [manifest,...parts]=bytes.trimEnd().split('\n').map(JSON.parse)
+  assert.ok(manifest.excludedTables.includes('p_automation_authority'))
+  const exported=parts.filter(item=>item.kind==='part').flatMap(part=>part.items).filter(item=>item.kind==='row')
   assert.deepEqual(automationTables.map(table=>exported.filter(item=>item.table===table).length),[2,2,1])
   assert.ok(!exported.some(item=>item.table==='p_automation_authority'))
   await command(restored,['import','--input',file,'--yes','--no-queue'])
@@ -614,6 +616,10 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   const open=notices.find(n=>!n.closed_at)
   await h.cmd('delivery.correct',{noticeId:open.id,email:'corrected@northstar.example'},cookie)
   assert.ok((await h.state(cookie)).bounceNotices.find(n=>n.id===open.id).closed_at)
+  const fresh=await h.cmd('proposal.prepare',offer,cookie)
+  await h.cmd('proposal.approve',{id:fresh.id,version:1,revision:1},cookie)
+  await h.cmd('proposal.send',{id:fresh.id,version:2},cookie)
+  assert.deepEqual((await h.state(cookie)).followupActions.filter(row=>row.proposal_id===fresh.id).map(row=>row.action),[action])
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
 

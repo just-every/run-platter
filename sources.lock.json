@@ -737,6 +737,10 @@
       "sha256": "14ad716c5db9a6cb6fe166c51d3aa7717e1e3110d3f27fda8ec317e2cb6aa578",
       "executable": false
     },
+    "migrations/core/0122_proposal_automation_custody.sql": {
+      "sha256": "2fbe42dfbb05a7a451120378c6148b96e596b133deff6cfc9c536f818ea4692a",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "8c4d952c03ae738703fe6d612110f94defd1e0244918e89edb794d8fe67e1eb3",
       "executable": false
@@ -3646,7 +3650,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "b5256d180f9b37fecdb2c284d71a53960ce0859809fcc87fd5294405a1d5b42a",
+      "sha256": "c2638aef4a491d7bbb96e7570f8178c7e3f6688a537395d349ad15a0ab92b780",
       "executable": false
     },
     "tests/automation-journey.mjs": {

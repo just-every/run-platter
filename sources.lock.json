@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "50fbade34b578e2e0678249d5eac7ee6a4cb8f312407ff628304f6f447e3ccd2",
+      "sha256": "ecebf5339470433339a3f694f8b4b2227909c9ab71e079b9c070bb06d4dfa638",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -739,6 +739,10 @@
     },
     "migrations/core/0122_proposal_automation_custody.sql": {
       "sha256": "2fbe42dfbb05a7a451120378c6148b96e596b133deff6cfc9c536f818ea4692a",
+      "executable": false
+    },
+    "migrations/core/0123_proposal_automation_rule_settings.sql": {
+      "sha256": "18e589b94095d64c753cc5ecb9ab143f54c216e6fadcd728c26aeb6d34be15c4",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2586,7 +2590,7 @@
       "executable": false
     },
     "src/platter/archive-policy.mjs": {
-      "sha256": "594263f1c1dc8ae33e9d7ec6bd03728305a703f0f2833e6f9182e630875f81fd",
+      "sha256": "2d343a780028d6d2e6a0541060493a903f052c725ed480b06f448a09b84e7921",
       "executable": false
     },
     "src/platter/archiving/google-drive.ts": {
@@ -2822,7 +2826,7 @@
       "executable": false
     },
     "src/platter/followup/automation.ts": {
-      "sha256": "fa43a902c5c24aaa4fc7edfc38da82af7fc34bc9445756cfe094509ceec3f254",
+      "sha256": "4d82ffeef6a53fb886365aae424e65f6c9dec2da323dabeee1a259771526a336",
       "executable": false
     },
     "src/platter/followup/commands.ts": {
@@ -3650,7 +3654,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "c2638aef4a491d7bbb96e7570f8178c7e3f6688a537395d349ad15a0ab92b780",
+      "sha256": "ac3b821d0b8bfc769067ce016c11638feafcb3828c50b2609364d218cc21f74e",
       "executable": false
     },
     "tests/automation-journey.mjs": {

@@ -25,9 +25,9 @@ export async function automationHistory(db: D1Database, actor: Actor, pageParam:
  const page = Number.isSafeInteger(requested) && requested > 0 && requested < Number.MAX_SAFE_INTEGER/pageSize ? requested : 1
  const [rules,history,tracking] = await db.batch([
   db.prepare(`SELECT r.event,r.enabled,r.version,r.action,a.activation_id IS NOT NULL AS active
-   FROM p_automation_rules r LEFT JOIN p_automation_authority a ON a.event=r.event AND a.activation_id=r.activation_id`),
+   FROM p_automation_rule_settings r LEFT JOIN p_automation_authority a ON a.event=r.event AND a.activation_id=r.activation_id`),
   db.prepare(`SELECT j.*,p.title,r.activation_id IS NOT NULL AS active FROM p_automation_runs j
-   JOIN p_proposals p ON p.id=j.proposal_id LEFT JOIN p_automation_rules r ON ${activeRule}
+   JOIN p_proposals p ON p.id=j.proposal_id LEFT JOIN p_automation_rule_settings r ON ${activeRule}
    ORDER BY j.queued_at DESC,j.id DESC LIMIT ? OFFSET ?`).bind(pageSize+1,(page-1)*pageSize),
   db.prepare('SELECT 1 FROM p_tracking_authority WHERE singleton=1'),
  ])
@@ -60,7 +60,7 @@ const availability = `SELECT COALESCE(m.time_zone,s.time_zone,'UTC') AS time_zon
  WHERE p.id=?`
 
 async function attempt(db: D1Database, run: Run, at: number, actor?: Actor) {
- const match = `j.id=? AND j.status=? AND j.attempts=? AND EXISTS(SELECT 1 FROM p_automation_rules r WHERE ${activeRule})`
+ const match = `j.id=? AND j.status=? AND j.attempts=? AND EXISTS(SELECT 1 FROM p_automation_rule_settings r WHERE ${activeRule})`
  const expected = [run.id,run.status,run.attempts]
  const candidateArgs = [run.revision,at,run.event,run.proposal_id]
  const candidate = await db.prepare(availability).bind(...candidateArgs).first<{time_zone: string; error: string | null}>()
@@ -100,7 +100,7 @@ async function attempt(db: D1Database, run: Run, at: number, actor?: Actor) {
 }
 
 export async function runFollowupAutomations(db: D1Database, source?: {id: string; event: AutomationEvent}) {
- const query = db.prepare(`SELECT j.* FROM p_automation_runs j JOIN p_automation_rules r ON ${activeRule}
+ const query = db.prepare(`SELECT j.* FROM p_automation_runs j JOIN p_automation_rule_settings r ON ${activeRule}
   WHERE j.status='pending'${source ? ' AND j.proposal_id=? AND j.event=?' : ''} ORDER BY j.queued_at,j.id LIMIT 25`)
  const {results} = await (source ? query.bind(source.id,source.event) : query).all<Run>()
  if(!results.length) return
@@ -121,7 +121,7 @@ export async function automationCommand(db: D1Database, actor: Actor, name: stri
  need(administrators.includes(actor.role),'Only the owner and admins manage proposal automations',403)
  if(name==='automation.retry') {
   const id = text(input.id,'a run')
-  const run = await db.prepare(`SELECT j.* FROM p_automation_runs j JOIN p_automation_rules r ON ${activeRule} WHERE j.id=?`)
+  const run = await db.prepare(`SELECT j.* FROM p_automation_runs j JOIN p_automation_rule_settings r ON ${activeRule} WHERE j.id=?`)
    .bind(id).first<Run>()
   need(run && run.status==='failed' && run.attempts===Number(input.attempts),'This run or attempt is no longer available to retry. Reload the history.',409)
   const result = await attempt(db,run,await currentTime(db),actor)
@@ -133,21 +133,21 @@ export async function automationCommand(db: D1Database, actor: Actor, name: stri
  need(event==='proposal.sent'||event==='proposal.viewed','Choose a proposal event')
  const version = Number(input.version)
  need(Number.isSafeInteger(version)&&version>=0,'Select a current rule version')
- const guard = {sql:'COALESCE((SELECT version FROM p_automation_rules WHERE event=?),0)=?',values:[event,version]}
+ const guard = {sql:'COALESCE((SELECT version FROM p_automation_rule_settings WHERE event=?),0)=?',values:[event,version]}
  const writes = name==='automation.disable'
   ? [
    db.prepare('DELETE FROM p_automation_authority WHERE event=?').bind(event),
-   db.prepare('UPDATE p_automation_rules SET enabled=0,version=version+1 WHERE event=?').bind(event),
+   db.prepare('UPDATE p_automation_rule_settings SET enabled=0,version=version+1 WHERE event=?').bind(event),
   ]
   : [
-   db.prepare(`INSERT INTO p_automation_rules(event,activation_id,enabled,version,action,actor_id) VALUES(?,?,1,1,?,?)
+   db.prepare(`INSERT INTO p_automation_rule_settings(event,activation_id,enabled,version,action,actor_id) VALUES(?,?,1,1,?,?)
       ON CONFLICT(event) DO UPDATE SET
-      activation_id=CASE WHEN EXISTS(SELECT 1 FROM p_automation_authority a WHERE a.event=p_automation_rules.event)
-       THEN p_automation_rules.activation_id ELSE excluded.activation_id END,
+      activation_id=CASE WHEN EXISTS(SELECT 1 FROM p_automation_authority a WHERE a.event=p_automation_rule_settings.event)
+       THEN p_automation_rule_settings.activation_id ELSE excluded.activation_id END,
       enabled=1,version=version+1,action=excluded.action,actor_id=excluded.actor_id`)
     .bind(event,crypto.randomUUID(),text(input.action,'a follow-up action',1000),actor.id),
    db.prepare(`INSERT INTO p_automation_authority(event,activation_id)
-    SELECT event,activation_id FROM p_automation_rules WHERE event=?
+    SELECT event,activation_id FROM p_automation_rule_settings WHERE event=?
     ON CONFLICT(event) DO UPDATE SET activation_id=excluded.activation_id`).bind(event),
   ]
  await commit(db,actor,writes,true,guard)

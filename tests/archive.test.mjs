@@ -576,7 +576,7 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   await h.cmd('delivery.dismiss',{noticeId:notices[0].id,reason:'Spoke with Avery; offer paused'})
   notices=(await h.state()).bounceNotices
   assert.equal(notices.length,2);assert.ok(notices.some(n=>n.closed_at));assert.ok(notices.some(n=>!n.closed_at))
-  const automationTables=['p_automation_rules','p_automation_runs','p_automation_view_barriers']
+  const automationTables=['p_automation_rule_settings','p_automation_runs','p_automation_view_barriers']
   const automationSnapshot=async db=>Promise.all(automationTables.map(async table=>(await db.prepare('SELECT * FROM '+table+' ORDER BY 1').all()).results))
   const before=await automationSnapshot(h.db)
   assert.deepEqual(before.map(rows=>rows.length),[2,2,1])

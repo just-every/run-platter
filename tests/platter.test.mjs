@@ -253,6 +253,8 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  const approverId=(await h.state(approver)).actor.id,sellerActor=(await h.state(seller)).actor
  await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
  const rule=await h.cmd('approval.rule',{version:1,name:'Lakeside review',position:0,condition:{kind:'totalOver',cents:0,currency:'USD'},approvers:['person:'+approverId]})
+ const emptyCatalog=await h.cmd('proposal.prepare-discovery',{discoveryNotes:'[04:12] Tower server'},seller,400)
+ assert.match(emptyCatalog.error,/Add a priced item/)
  const items=[
   {sku:'SRV-101',name:'Tower server',unit:'each',unitPrice:'2600.00',unitCost:'2180.00'},
   {sku:'INS-102',name:'On-site install',unit:'hour',unitPrice:'150.00'},
@@ -275,6 +277,7 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  assert.equal(app.status,200)
  assert.match(app.text,/<summary>Draft from discovery notes<\/summary>/)
  assert.match(app.text,/name="discoveryNotes"/)
+ assert.match(app.text,/<a href="\/app\/catalog">priced catalog<\/a>/)
  const formPath='/app/action?name=proposal.prepare-discovery&returnTo=%2Fapp'
  const submit=fields=>h.mf.dispatchFetch(h.origin+formPath,{method:'POST',headers:{origin:h.origin,cookie:seller,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),redirect:'manual'})
  const invalid=await submit({...input,discoveryNotes:'04:12 Tower server\nUntimed note'})
@@ -325,14 +328,21 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  assert.match((await h.cmd('proposal.send',{id,version:1},seller,409)).error,/Approve this revision/)
  assert.match((await h.cmd('proposal.approve',{id,version:1,revision:1},h.owner,403)).error,/No current approval step names you/)
  await h.cmd('proposal.approve',{id,version:1,revision:1},approver)
+ const revisedTables=lines.map((entry,index)=>({
+  optionId:index===0?'one':'two',name:'Catalog items',
+  lines:entry.map(line=>line.catalogId===catalog[1].id?{...line,quantity:'16'}:line),
+ }))
  const revised=await h.cmd('proposal.revise',{
   id,version:2,clientId,title:first.title,scope:first.scope,depositPercent:'30',
   packages:[{id:'one',label:'Server setup'},{id:'two',label:'Server setup and care'}],
-  pricingTables:[{optionId:'one',name:'Catalog items',lines:lines[0]},{optionId:'two',name:'Catalog items',lines:lines[1]}],
+  pricingTables:revisedTables,
  },seller)
  assert.equal(revised.revision,2)
- assert.match((await h.send(path,undefined,seller)).text,/data-package-field="label" value="Server setup and care"/)
- assert.match((await h.send(path,undefined,seller)).text,/front-desk phones/)
+ const editedPage=await h.send(path,undefined,seller)
+ assert.match(editedPage.text,/data-package-field="label" value="Server setup and care"/)
+ assert.match(editedPage.text,/data-pricing-field="quantity" value="16"/)
+ assert.match(editedPage.text,/front-desk phones/)
+ assert.deepEqual((await h.state(seller)).proposals.find(p=>p.id===id).options.map(p=>p.cents),[600000,1068000])
  await h.cmd('proposal.send',{id,version:3},seller,409)
  assert.equal((await h.state()).outbox.some(m=>m.proposal_id===id),false)
  await h.cmd('proposal.approve',{id,version:3,revision:2},approver)

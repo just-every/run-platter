@@ -23,6 +23,7 @@ export async function discoveryDraft(db:D1Database,input:unknown){
   return {timestamp:timestamp[1]??timestamp[2],kind:(tag?.[1].toLowerCase()??'requirement') as DiscoveryNote['kind'],text:body}
  })
  const catalog=await catalogPricingRows(db)
+ need(catalog.length,'Add a priced item to the company catalog before drafting from notes')
  const entries=catalog.map(item=>({item,sku:normalized(item.sku),name:normalized(item.name)}))
  const matches=sources.flatMap(note=>{
   if(note.kind==='assumption'||note.kind==='exclusion')return []
@@ -30,8 +31,7 @@ export async function discoveryDraft(db:D1Database,input:unknown){
   const schedule=/;\s*(\d+) installments? from (\d{4}-\d{2}-\d{2})\s*$/i.exec(note.text)
   const requested=normalized(note.text.slice(quantity?.[0].length??0,schedule?.index))
   const exact=entries.filter(entry=>requested&&(requested===entry.sku||requested===entry.name))
-  const sku=entries.filter(entry=>contains(requested,entry.sku))
-  const candidates=exact.length?exact:sku.length?sku:entries.filter(entry=>contains(requested,entry.name))
+  const candidates=exact.length?exact:entries.filter(entry=>contains(requested,entry.name))
   if(candidates.length!==1){
    note.unmatched=candidates.length?'Several catalog items match. Specify one SKU.':'No matching catalog item.'
    return []

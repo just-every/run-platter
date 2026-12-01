@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdir,readFile,writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
 import { installedApp } from './site-harness.mjs'
@@ -51,6 +52,7 @@ export async function documentJourney(){
     fixture.blocks.push({id:'gallery',type:'gallery',title:'Studio gallery',text:'A gallery caption.',images:[{assetId:image.id,alt:'Gallery studio mark'},{assetId:secondImage.id,alt:'Second gallery mark'}]},{id:'loom',type:'embed',title:'External introduction',text:'Click to load.',url:'https://www.loom.com/share/'+'a'.repeat(32),posterId:image.id,alt:'Loom introduction',consent:true})
     fixture.blocks.push({id:'booking',type:'embed',title:'Book a review',text:'Choose when to connect.',url:'https://calendly.com/synthetic-platter-1/review',posterId:image.id,alt:'Review booking',consent:true},{id:'pdf-preview',type:'embed',title:'PDF preview',text:'Choose when to connect.',url:'https://drive.google.com/file/d/synthetic-platter-1/preview',posterId:image.id,alt:'PDF supporting document',consent:true})
     fixture.blocks.push({id:'po',type:'field',title:'Purchase order',text:'Use the approved PO.',recipientRole:'client',fieldKind:'text',required:true},{id:'signature',type:'signature',title:'Client signature',text:'',recipientRole:'client'})
+    fixture.blocks.push({id:'proof',type:'field',title:'Insurance evidence',text:'',recipientRole:'client',fieldKind:'file',required:true})
     await editor.locator('.document-brand-kit summary').click()
     for(const [key,value] of Object.entries(fixture.brand)){const node=editor.locator(`[data-brand=${key}]`);if(key==='font'||key==='logoId')await node.selectOption(value);else await node.fill(value)}
     await editor.getByRole('button',{name:'Apply brand kit'}).click()
@@ -172,11 +174,19 @@ export async function documentJourney(){
     const pending=(await state()).proposals.find(p=>p.id===id);assert.equal(pending.approved_by,null);assert.ok(pending.document.blocks.find(b=>b.title==='Our approach').text.includes('weekly'))
     const stillSent=await clientContext.request.get(app.origin+path+'/data.json?optionId=two');assert.deepEqual((await stillSent.json()).document,savedDocument,'suggestions do not rewrite the live client document')
     await client.getByLabel('Purchase order',{exact:true}).fill('synthetic-platter-3')
+    const evidence=client.getByLabel('Insurance evidence',{exact:true}),original=await readFile('public/brand/apple-touch-icon.png')
+    assert.equal(await evidence.evaluate(input=>input.required&&input.form.enctype==='multipart/form-data'),true)
+    await evidence.setInputFiles({name:'insurance-evidence.png',mimeType:'image/png',buffer:original})
     await client.getByLabel('Type your full name for Client signature',{exact:true}).fill('Synthetic Platter signer')
     await client.getByLabel('Your full name',{exact:true}).fill('Synthetic Platter signer');await client.locator('input[name=consent]').check();await client.getByRole('button',{name:'Accept proposal',exact:true}).click()
     assert.equal(await client.getByRole('heading',{name:'Proposal accepted',exact:true}).count(),1)
-    const accepted=(await state()).proposals.find(p=>p.id===id).acceptance,po=savedDocument.blocks.find(b=>b.type==='field').id,signature=savedDocument.blocks.find(b=>b.type==='signature').id
-    assert.deepEqual(accepted.fieldValues,{[po]:'synthetic-platter-3',[signature]:'Synthetic Platter signer'})
+    const accepted=(await state()).proposals.find(p=>p.id===id).acceptance,po=savedDocument.blocks.find(b=>b.title==='Purchase order').id,signature=savedDocument.blocks.find(b=>b.type==='signature').id,proof=savedDocument.blocks.find(b=>b.fieldKind==='file').id
+    assert.deepEqual(accepted.fieldValues,{[po]:'synthetic-platter-3',[signature]:'Synthetic Platter signer',[proof]:'insurance-evidence.png'})
+    const download=await clientContext.request.get(new URL(await client.getByRole('link',{name:/insurance-evidence\.png/}).getAttribute('href'),app.origin).href)
+    assert.equal(download.status(),200);assert.deepEqual(await download.body(),original)
+    const certificate=await clientContext.request.get(app.origin+path+'/certificate.json')
+    assert.equal(certificate.status(),200)
+    assert.equal((await certificate.json()).attachments.find(file=>file.fieldId===proof).sha256,createHash('sha256').update(original).digest('hex'))
     if(screenshots){await client.locator('.document-signature').scrollIntoViewIfNeeded();await client.screenshot({path:join(screenshots,`EDIT-001-signed-fields-${width}.png`)})}
     assert.deepEqual(errors,[])
    }finally{await clientContext?.close();await context.close();await app.close();app=undefined}

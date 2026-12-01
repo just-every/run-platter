@@ -3261,6 +3261,100 @@ test('EDIT-001 Client-assigned required fields and typed signature blocks valida
  assert.deepEqual((await h.send(path+'/data.json',undefined,cookie)).value.acceptance.fieldValues,expected,'replay cannot rewrite accepted fields')
 }))
 
+test('SIGN-007 required uploads follow signer assignments and retain exact bytes in the signed package and certificate',async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try {
+ const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+ assert.equal(setup.status,303)
+ const {client,p}=await draft(h),{verifyRecipient}=await import('./recipients-http.mjs')
+ const recipients=['first','second'].map((id,index)=>({id,name:'Signer '+(index+1),email:'signer-'+id+'@northstar.example',role:'signer',group:1}))
+ await h.cmd('recipient.save',{id:p.id,version:1,recipients})
+ const document={version:1,blocks:[
+  {id:'po',type:'field',title:'Purchase order PDF',text:'',recipientRole:'slot',recipientId:'first',fieldKind:'file',required:true},
+  {id:'proof',type:'field',title:'Proof of insurance',text:'',recipientRole:'slot',recipientId:'second',fieldKind:'file',required:true},
+  {id:'optional',type:'field',title:'Additional file',text:'',recipientRole:'slot',recipientId:'second',fieldKind:'file',required:false},
+ ]}
+ await h.cmd('proposal.document',{id:p.id,version:2,document})
+ await h.cmd('proposal.approve',{id:p.id,version:3,revision:3})
+ const sent=await h.cmd('proposal.send',{id:p.id,version:4})
+ const {first,second}=Object.fromEntries(sent.recipients.map(recipient=>[recipient.id,new URL(recipient.shareUrl).pathname]))
+ const firstCookie=await verifyRecipient(h,first),secondCookie=await verifyRecipient(h,second)
+ const fileInput=(id,required)=>new RegExp('name="field:'+id+'" type="file" accept="application/pdf,image/png,image/jpeg"'+(required?' required':''))
+ const firstPage=(await h.send(first,undefined,firstCookie)).text,secondPage=(await h.send(second,undefined,secondCookie)).text
+ assert.match(firstPage,/id="platter-acceptance" enctype="multipart\/form-data"/)
+ assert.match(firstPage,fileInput('po',true));assert.doesNotMatch(secondPage,fileInput('po',true))
+ assert.match(secondPage,fileInput('proof',true));assert.doesNotMatch(firstPage,fileInput('proof',true))
+
+ const submit=async(path,cookie,fields)=>{
+  const form=new FormData()
+  for(const [key,value] of Object.entries({name:'Synthetic signer',optionId:'one',consent:'yes',...fields}))form.set(key,value)
+  const request=new Request(h.origin+path+'/action?name=accept',{method:'POST',headers:{origin:h.origin,cookie},body:form})
+  const response=await h.mf.dispatchFetch(request.url,{method:'POST',headers:request.headers,body:await request.arrayBuffer()})
+  return {status:response.status,text:await response.text()}
+ }
+ const pdf=await PDFDocument.create()
+ pdf.addPage()
+ const pdfBytes=Buffer.alloc(25*1024*1024)
+ pdfBytes.set(await pdf.save())
+ const filename='northstar-order.pdf',po=new File([pdfBytes],filename,{type:'application/pdf'})
+ const imageBytes=await readFile('public/brand/apple-touch-icon.png')
+ const proof=new File([imageBytes],'insurance.png',{type:'image/png'})
+ const files=async()=>(await h.db.prepare('SELECT count(*) AS n FROM p_attachment_files').first()).n
+ const before=await files()
+ const assertRefused=async(path,cookie,fields,status,message)=>{
+  const result=await submit(path,cookie,fields)
+  assert.equal(result.status,status,result.text)
+  assert.match(result.text,message)
+ }
+ await assertRefused(first,firstCookie,{},400,/Complete required field: Purchase order PDF/)
+ await assertRefused(first,firstCookie,{'field:po':filename},400,/Choose a file/)
+ await assertRefused(first,firstCookie,{'field:po':new File(['%PDF-1.7',new Uint8Array(30*1024*1024)],filename,{type:'application/pdf'})},413,/25 MB/)
+ await assertRefused(first,firstCookie,{'field:po':new File(['MZ'],'order.exe',{type:'application/octet-stream'})},415,/PDF, PNG or JPEG/)
+ await assertRefused(first,firstCookie,{'field:po':new File(['MZ'],filename,{type:'application/pdf'})},415,/PDF, PNG or JPEG/)
+ await assertRefused(second,secondCookie,{'field:po':proof,'field:proof':proof},400,/does not belong to this selected document/)
+ assert.equal((await submit(first,secondCookie,{'field:po':proof})).status,401)
+ assert.equal(await files(),before,'refused signatures do not save files')
+ assert.equal((await h.state()).proposals.find(row=>row.id===p.id).status,'sent')
+
+ const partial=await submit(first,firstCookie,{'field:po':po})
+ assert.equal(partial.status,200,partial.text)
+ assert.equal((await h.state()).proposals.find(row=>row.id===p.id).status,'sent')
+ assert.equal((await h.send(first+'/certificate.json',undefined,firstCookie)).status,401)
+ const complete=await submit(second,secondCookie,{'field:proof':proof,'field:optional':new File([],'')})
+ assert.equal(complete.status,200,complete.text)
+ assert.match(complete.text,/Proposal accepted/)
+ const certificate=await h.send(first+'/certificate.json',undefined,firstCookie)
+ assert.equal(certificate.status,200,certificate.text)
+ const uploads=certificate.value.attachments
+ assert.deepEqual(uploads.map(file=>[file.fieldId,file.fieldTitle,file.filename,file.sha256]),[
+  ['po','Purchase order PDF',filename,createHash('sha256').update(pdfBytes).digest('hex')],
+  ['proof','Proof of insurance',proof.name,createHash('sha256').update(imageBytes).digest('hex')],
+ ])
+ const publicDownload=first+'/signed-attachments/'+uploads[0].id,staffDownload='/api/platter/attachments/'+p.id+'/'+uploads[0].id
+ assert.equal((await h.send(publicDownload)).status,401)
+ assert.equal((await h.send(publicDownload,undefined,secondCookie)).status,401)
+ assert.equal((await h.send(first+'/attachments/'+uploads[0].id,undefined,firstCookie)).status,404)
+ const other=await h.cmd('proposal.prepare',{...offer,clientId:client.id,title:'Separate Northstar proposal'})
+ assert.equal((await h.send('/api/platter/attachments/'+other.id+'/'+uploads[0].id,undefined,h.owner)).status,404)
+ for(const [path,cookie] of [[publicDownload,firstCookie],[staffDownload,h.owner]]){
+  const download=await h.mf.dispatchFetch(h.origin+path,{headers:{cookie}})
+  assert.equal(download.status,200)
+  assert.match(download.headers.get('content-disposition'),/^attachment;/)
+  assert.equal(createHash('sha256').update(Buffer.from(await download.arrayBuffer())).digest('hex'),uploads[0].sha256)
+ }
+ const certificatePdf=await h.mf.dispatchFetch(h.origin+first+'/certificate.pdf',{headers:{cookie:firstCookie}})
+ assert.equal(certificatePdf.status,200)
+ const certificateText=(await pdfPages(await certificatePdf.arrayBuffer())).join(' ')
+ assert.match(certificateText,/Signer uploads/);assert.match(certificateText,/Purchase order PDF: northstar-order\.pdf/)
+ assert.match(certificateText,/Proof of insurance: insurance\.png/)
+ assert.match((await h.send(first,undefined,firstCookie)).text,new RegExp(publicDownload))
+ assert.match((await h.send('/app/proposal?id='+p.id,undefined,h.owner)).text,new RegExp(staffDownload))
+ assert.equal((await submit(first,firstCookie,{'field:po':proof})).status,200)
+ assert.equal(await files(),before+2,'replays cannot write file versions')
+ assert.deepEqual((await h.send(first+'/certificate.json',undefined,firstCookie)).value.attachments,uploads)
+ }finally{await h.close()}
+})
+
 test('EDIT-001 new sections inherit verified questions and opt-in tracked edits without changing the sent document or bypassing review',()=>run(async h=>{
  const {client,p}=await draft(h),document=documentFixture();await h.cmd('proposal.document',{id:p.id,version:1,document});await h.cmd('proposal.approve',{id:p.id,version:2,revision:2})
  const invitation=await h.cmd('proposal.send',{id:p.id,version:3}),path=new URL(invitation.shareUrl).pathname,cookie=await verified(h,path)

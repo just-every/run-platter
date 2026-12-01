@@ -15,6 +15,14 @@ export interface AttachmentUpload {
  bytes: ArrayBuffer | Uint8Array
 }
 
+export const signerUploadLimit = 25 * 1024 * 1024
+const signerFormats = [
+ { type: 'application/pdf', extension: /\.pdf$/i, header: [0x25, 0x50, 0x44, 0x46, 0x2d] },
+ { type: 'image/png', extension: /\.png$/i, header: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+ { type: 'image/jpeg', extension: /\.jpe?g$/i, header: [0xff, 0xd8, 0xff] },
+]
+export const signerUploadAccept = signerFormats.map(format => format.type).join(',')
+
 // Base64 TEXT preserves exact bytes through the existing JSON archive transport.
 // Small rows also keep every D1 value below its per-row and binding limits.
 const chunkSize = 48 * 1024
@@ -47,6 +55,25 @@ export async function prepareAttachment(db: D1Database, upload: AttachmentUpload
   writes.push(db.prepare('INSERT INTO p_attachment_chunks(file_id,part,bytes_base64) VALUES(?,?,?)').bind(attachment.id, part, encode(bytes.subarray(offset, offset + chunkSize))))
  }
  return { attachment, writes }
+}
+
+export async function prepareSignerUpload(db: D1Database, file: File) {
+ need(file.size > 0, 'Choose a non-empty file')
+ need(file.size <= signerUploadLimit, 'Each signer upload is limited to 25 MB', 413)
+ const header = new Uint8Array(await file.slice(0, 8).arrayBuffer())
+ const format = signerFormats.find(({type,extension,header:signature}) =>
+  extension.test(file.name.trim()) && (!file.type || file.type === 'application/octet-stream' || file.type === type)
+  && signature.every((byte, offset) => byte === header[offset]))
+ need(format, 'Upload a PDF, PNG or JPEG file', 415)
+ return prepareAttachment(db, { filename: file.name, mediaType: format.type, bytes: await file.arrayBuffer() })
+}
+
+export type SignerUploadRef = AttachmentRef & { fieldId: string; fieldTitle: string }
+
+/** Only accepted snapshots grant access to retained signer files. */
+export async function agreementUploads(db: D1Database, id: string, revision: number): Promise<SignerUploadRef[]> {
+ const accepted = await db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=? AND revision=?').bind(id, revision).first<{snapshot:string}>()
+ return accepted ? JSON.parse(accepted.snapshot).signerUploads ?? [] : []
 }
 
 /** Current defaults are copied into new revision snapshots, never read by client downloads. */

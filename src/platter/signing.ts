@@ -16,6 +16,7 @@ import { synchronizeOutcome } from './outcomes'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { workspaceDefaults } from './workspace'
 import { acceptanceFields } from './documents/blocks'
+import { prepareSignerUpload, type SignerUploadRef } from './attachments'
 import { withdrawalStatements, outcomeStatement } from './withdrawal'
 import { selectedContent, agreementContent } from './conditional'
 import { offerSelection, reviewItems, selectionItems } from './selection'
@@ -44,7 +45,23 @@ export async function clientView(env:Bindings,c:Awaited<ReturnType<typeof client
 export const codeMail=(code:string,title:string,locale:ClientLocale='en'):[string,string]=>[clientText('Your Platter verification code',locale),clientText('Your verification code is ',locale)+code+clientText('. It expires in 10 minutes.',locale)+'\n'+clientText('Proposal: ',locale)+title]
 // The frozen terms a client accepts: the chosen option, its deposit and the approved offer.
 export function acceptanceTerms(row:any,optionId:unknown,input:Record<string,any>={},at=Date.now()){const selection=offerSelection(JSON.parse(row.options),row.deposit_bps,optionId,selectionItems(input),row),{option,deposit}=selection;assertDiscountDates([option],at);return{option,deposit,frozen:{...agreementContent(snapshot(row),option.id,selection.items),...(selection.paymentSchedule?{paymentSchedule:selection.paymentSchedule}:{}),...(option.optionalItems?.length||selection.discountCents||selection.fees||selection.tax?{selection:{...(selection.tax?{tax:selection.tax}:{}),...(option.concealDiscount?{concealDiscount:true}:{}),...(selection.fees?{fees:selection.fees}:{}),optionId:option.id,items:selection.items,totalCents:option.cents,depositCents:deposit,...(selection.discountCents?{grossCents:selection.grossCents,discountCents:selection.discountCents,discountBps:selection.discountBps}:{})}}:{}),clientName:row.clientName,clientEmail:row.clientEmail,approvedBy:row.approved_by,approvedAt:row.approved_at},consent:selection.paymentSchedule?'I accept the selected option, scope, deposit and payment schedule.':'I accept the selected option, scope and deposit.'}}
-export const acceptanceView=(a:any)=>({...JSON.parse(a.snapshot).language?{language:JSON.parse(a.snapshot).language}:{},...a.verification_method?{verificationMethod:a.verification_method}:{},name:a.name,email:a.email,optionId:a.option_id,totalCents:a.total_cents,depositCents:a.deposit_cents,acceptedAt:a.accepted_at,revision:a.revision,currency:a.currency??'AUD',...(JSON.parse(a.snapshot).paymentSchedule?{paymentSchedule:JSON.parse(a.snapshot).paymentSchedule}:{}),...(JSON.parse(a.snapshot).fieldValues?{fieldValues:JSON.parse(a.snapshot).fieldValues}:{}),...(JSON.parse(a.snapshot).selection?{selection:JSON.parse(a.snapshot).selection}:{})})
+export function acceptanceView(a:any){
+ const {language,paymentSchedule,fieldValues,selection,signerUploads}=JSON.parse(a.snapshot)
+ return {...(language?{language}:{}),...(a.verification_method?{verificationMethod:a.verification_method}:{}),name:a.name,email:a.email,optionId:a.option_id,totalCents:a.total_cents,depositCents:a.deposit_cents,acceptedAt:a.accepted_at,revision:a.revision,currency:a.currency??'AUD',...(paymentSchedule?{paymentSchedule}:{}),...(fieldValues?{fieldValues}:{}),...(selection?{selection}:{}),...(signerUploads?.length?{signerUploads}:{})}
+}
+
+async function signingFields(db:D1Database,frozen:any,input:Record<string,unknown>,signer:string,slotId?:string,clientSlot?:string){
+ const {values,uploads}=acceptanceFields(frozen.document,input,signer,slotId,clientSlot)
+ const signerUploads:SignerUploadRef[]=[],writes:D1PreparedStatement[]=[]
+ for(const {block,file} of uploads){
+  const {attachment,writes:parts}=await prepareSignerUpload(db,file)
+  signerUploads.push({...attachment,fieldId:block.id,fieldTitle:block.title})
+  values[block.id]=attachment.filename
+  for(const part of parts)writes.push(part)
+ }
+ const fieldValues=Object.keys(values).length?values:undefined
+ return {fieldValues,signerUploads,writes}
+}
 async function atomic(env:Bindings,c:any,writes:D1PreparedStatement[],condition:string,values:any[],completed=false,sms=false){
  if(sms){
   const ctx=await smsCodeContext(env,c.row.id,false),guard=smsGuard(ctx)
@@ -110,8 +127,11 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   need(c.verified,'Verify your email before accepting',401);const a=await db.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id WHERE a.proposal_id=?').bind(row.id).first<any>();if(a)return{acceptance:acceptanceView(a)}
   need(!c.expiry.expired,'This proposal has expired. Ask the firm to reopen it.',409)
   need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
-  need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm that you accept this proposal');const signer=text(p.name,'your full name',200),{option,deposit,frozen,consent}=acceptanceTerms(row,p.optionId,p,at),fieldValues=acceptanceFields(frozen.document,p,signer);const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language);const policy=await collectionPolicy(db,row.id);if(policy.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
-  await atomic(env,c,[db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option.id,option.cents,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,share.session_method,share.session_verified_at??null,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`s.session_hash=? AND s.session_expires>? AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[share.session_hash,at,at,discountDeadline([option]),at],false,share.session_method==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':'Proposal accepted. Your agreed version is frozen.'}
+  need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm that you accept this proposal');const signer=text(p.name,'your full name',200),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
+  const {fieldValues,signerUploads,writes}=await signingFields(db,frozen,p,signer)
+  const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language);const policy=await collectionPolicy(db,row.id);if(policy.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
+  if(signerUploads.length)Object.assign(frozen,{signerUploads})
+  await atomic(env,c,[...writes,db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option.id,option.cents,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,share.session_method,share.session_verified_at??null,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`s.session_hash=? AND s.session_expires>? AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[share.session_hash,at,at,discountDeadline([option]),at],false,share.session_method==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':'Proposal accepted. Your agreed version is frozen.'}
  }
  fail('Unknown client action',404)
 }
@@ -134,24 +154,25 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm your decision')
  const signer=text(p.name,'your full name',200),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
  const language=clientLocale(row),consent=electronicConsent(language)+(recipient.role==='approver'?clientText('I approve this exact proposal revision and selected package.',language):clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language))
- const fieldValues=acceptanceFields(frozen.document,p,signer,recipient.id,progress.clientSlot)
- if(fieldValues)Object.assign(frozen,{fieldValues})
+ const {fieldValues,signerUploads,writes}=await signingFields(db,frozen,p,signer,recipient.id,progress.clientSlot)
  const choice={optionId:option.id,totalCents:option.cents,depositCents:deposit,items:(frozen as any).selection?.items??[]}
  const previous=prior.length?JSON.parse(prior[0].snapshot):null
  need(!previous||JSON.stringify(previous.choice)===JSON.stringify(choice),'All recipients must sign the same package and quantities',409)
  const content=previous?.content??frozen,plan=recipientPlan(row)
  const complete=plan.filter(requiredRecipient).every(r=>r.id===recipient.id||prior.some(s=>s.slot_id===r.id))
- const evidence={context:c.signingContext,language,disclosure:electronicDisclosure(language),content:{...content,...(fieldValues?{fieldValues}:{fieldValues:{}})},choice}
- const writes=[
+ const evidence={context:c.signingContext,language,disclosure:electronicDisclosure(language),content:{...content,fieldValues:fieldValues??{}},choice,...(signerUploads.length?{signerUploads}:{})}
+ writes.push(
   db.prepare('INSERT INTO p_recipient_signatures(proposal_id,revision,slot_id,role,name,email,signed_at,method,verified_at,consent,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,recipient.id,recipient.role,signer,row.clientEmail,at,share.session_method,share.session_verified_at,consent,JSON.stringify(evidence)),
   db.prepare("UPDATE p_proposals SET version=version+1"+(complete?",status='accepted'":"")+" WHERE id=?").bind(row.id),
- ]
+ )
  if(complete){
   const first=prior.find(s=>s.role==='signer')??{name:signer,email:row.clientEmail,method:share.session_method,verified_at:share.session_verified_at,consent,snapshot:JSON.stringify(evidence)}
   const signatures=[...prior.map(s=>({...JSON.parse(s.snapshot).context,...JSON.parse(s.snapshot).language?{language:JSON.parse(s.snapshot).language}:{},...(JSON.parse(s.snapshot).disclosure?{disclosure:JSON.parse(s.snapshot).disclosure}:{}),name:s.name,email:s.email,role:s.role,slotId:s.slot_id,signedAt:s.signed_at,method:s.method,verifiedAt:s.verified_at,consent:s.consent})),{...c.signingContext,language,disclosure:electronicDisclosure(language),name:signer,email:row.clientEmail,role:recipient.role,slotId:recipient.id,signedAt:at,method:share.session_method,verifiedAt:share.session_verified_at,consent}]
   const policy=await collectionPolicy(db,row.id)
-  const combinedFields=Object.assign({},...prior.map(s=>JSON.parse(s.snapshot).content.fieldValues??{}),fieldValues??{})
-  const final={...content,recipient_plan:plan,...(Object.keys(combinedFields).length?{fieldValues:combinedFields}:{}),signatures,...(policy.enabled?{collectionPolicy:policy}:{})}
+  const decisions=prior.map(s=>JSON.parse(s.snapshot))
+  const combinedFields=Object.assign(Object.create(null),...decisions.map(s=>s.content.fieldValues??{}),fieldValues??{})
+  const combinedUploads=[...decisions.flatMap(s=>s.signerUploads??[]),...signerUploads]
+  const final={...content,recipient_plan:plan,...(Object.keys(combinedFields).length?{fieldValues:combinedFields}:{}),...(combinedUploads.length?{signerUploads:combinedUploads}:{}),signatures,...(policy.enabled?{collectionPolicy:policy}:{})}
   writes.push(db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(final),first.name,first.email,choice.optionId,choice.totalCents,choice.depositCents,at,first.consent,content.currency),
    db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,first.method,first.verified_at,signatures.find(s=>s.role==='signer')?.language??null,JSON.stringify(JSON.parse(first.snapshot).context??null)),
    db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...completionMailStatements(env,row.id))

@@ -45,7 +45,7 @@ import { deliveryWebhook } from './delivery'
 import { attachmentUpload } from './attachment-commands'
 import { paperAcceptance } from './paper-acceptance'
 import { paperFile,paperRow } from './paper-record'
-import { copyAttachments, downloadAttachment, vendorDocuments } from './attachments'
+import { agreementUploads, copyAttachments, downloadAttachment, vendorDocuments } from './attachments'
 import { proposal, snapshot } from './model'
 import { handleMcp } from './mcp'
 import { sendRequests, resolveSendRequest } from './send-requests'
@@ -68,6 +68,35 @@ const headers={'cache-control':'no-store','x-content-type-options':'nosniff','re
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers})
 const pages=new Set(['/app/template-learning','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
 async function body(request:Request,maxBytes=150000){const raw=await request.text();need(new TextEncoder().encode(raw).length<=maxBytes,'Request too large',413);if(request.headers.get('content-type')?.includes('application/json')){let v;try{v=JSON.parse(raw)}catch{fail('Invalid JSON')}need(v&&typeof v==='object'&&!Array.isArray(v),'Expected an object');return v as Record<string,unknown>}need(request.headers.get('content-type')?.includes('application/x-www-form-urlencoded'),'Use JSON or a form',415);return Object.fromEntries(new URLSearchParams(raw))}
+async function clientActionBody(request:Request,name:string,verified:boolean){
+ const type=request.headers.get('content-type')??''
+ if(!type.toLowerCase().startsWith('multipart/form-data'))return body(request)
+ need(name==='accept'||name==='recipient.approve','Use JSON or a form',415)
+ need(verified,'Verify your email before accepting',401)
+ const limit=32*1024*1024,tooLarge='Signing form exceeds the 32 MB submission limit'
+ need(Number(request.headers.get('content-length'))<=limit,tooLarge,413)
+ need(request.body,'Provide a signing form')
+ let size=0
+ const bounded=request.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){
+  size+=chunk.byteLength
+  need(size<=limit,tooLarge,413)
+  controller.enqueue(chunk)
+ }}))
+ const form=await new Response(bounded,{headers:{'content-type':type}}).formData().catch(()=>{
+  need(size<=limit,tooLarge,413)
+  return fail('Invalid signing form')
+ })
+ const input:Record<string,unknown>=Object.create(null),encoder=new TextEncoder()
+ let textSize=0
+ for(const [key,value] of form){
+  textSize+=encoder.encode(key).length+(typeof value==='string'?encoder.encode(value).length:0)
+  need(textSize<=150000,'Signing form text is too large',413)
+  need(!Object.hasOwn(input,key),'Submit one value per signing field')
+  need(typeof value==='string'||key.startsWith('field:'),'Choose a signer upload field')
+  input[key]=value
+ }
+ return input
+}
 export async function platterResponse(request:Request,original:Bindings):Promise<Response|null>{const env=runtimeBindings(original),url=new URL(request.url),path=url.pathname,isClient=path.startsWith('/p/'),isAgent=path.startsWith('/api/platter/agent/');if(!isClient&&!path.startsWith('/api/platter/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  let actor:Actor|undefined;const requestedBack=new URL(url.searchParams.get('returnTo')||'/app',env.AUTH_ORIGIN);const back=requestedBack.origin===env.AUTH_ORIGIN&&pages.has(requestedBack.pathname)?requestedBack.pathname+requestedBack.search:'/app';let context:any,submitted:Record<string,unknown>|undefined
  try{
@@ -78,10 +107,16 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if(path==='/api/platter/question-replies')return await questionReplyResponse(request,env)
   if(path==='/api/platter/mail/events')return await deliveryWebhook(request,env)
   if(request.method==='POST'&&!isAgent)need(request.headers.get('origin')===env.AUTH_ORIGIN&&request.headers.get('sec-fetch-site')!=='cross-site','Cross-site request refused',403)
-  if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare('SELECT COALESCE(l.client_locale,lang.locale) AS client_locale FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?').bind(match[1]).first();if(replaced)return path.endsWith('.json')?json({error:'This signer invitation was replaced'},410):replacedInvitationPage(clientLocale(replaced));context=await clientContext(env,match[1],request)
+  if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+)|\/signed-attachments\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare('SELECT COALESCE(l.client_locale,lang.locale) AS client_locale FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?').bind(match[1]).first();if(replaced)return path.endsWith('.json')?json({error:'This signer invitation was replaced'},410):replacedInvitationPage(clientLocale(replaced));context=await clientContext(env,match[1],request)
    if(match[2]==='/stakeholder'){need(request.method==='POST','Use stakeholder identification',405);return await stakeholderResponse(env,context,await body(request))}
    if(match[2]==='/engagement'){need(request.method==='POST','Use a tracking event',405);return json(await readingEvent(env,context,await body(request)))}
    if(['/agreement.pdf','/certificate.json','/certificate.pdf'].includes(match[2])){need(request.method==='GET','Use an agreement download',405);return await agreementArtifact(env,context.row.id,match[2].slice(1),{client:context})}
+   if(match[5]){
+    need(request.method==='GET','Use an agreement download',405)
+    const response=await agreementArtifact(env,context.row.id,'signed-attachments/'+match[5],{client:context})
+    await recordAudit(env.DB,{id:context.row.client_id,role:'client'},'attachment.download',context.row.id)
+    return response
+   }
    if(match[2]==='/payment.json'||match[2]==='/payment-status.json'||match[2]==='/payment-consent.json'){need(request.method==='POST','Use a payment submission',405);if(context.progress)need(['signer','countersigner'].includes(context.progress.recipient.role),'This recipient cannot pay',403);const result=match[2]==='/payment-consent.json'?await authorizeCollection(env,context,await body(request)):await clientCollection(env,context,await body(request),match[2]==='/payment-status.json');await recordAudit(env.DB,{id:context.row.client_id,role:'client'},match[2]==='/payment-consent.json'?'payment.authorize':match[2]==='/payment.json'?'payment.prepare':'payment.refresh',context.row.id);return json(result)}
    if(request.method==='GET'&&match[4]){if(context.progress)need(context.verified,'Verify your mailbox before viewing media',401);const selected=selectedContent(snapshot(context.row),context.optionId,context.selection.items);if(selected.document?.fixedPdf?.fileId===match[4])return await fixedPagePreview(env,{...context.row,...selected},context.verified);return await documentMedia(env.DB,selectedContent(snapshot(context.row),context.optionId,context.selection.items),match[4])}
    if(match[2]==='/invoices.json'){need(request.method==='GET','Read invoices with GET',405);return json({invoices:await clientOfflineInvoices(env,context)})}
@@ -89,7 +124,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(match[2]==='/download.pdf'){const input=request.method==='POST'?await body(request):Object.fromEntries(url.searchParams);return await clientPdf(env,context,String(input.optionId??''),input)}
    if(request.method==='GET'&&match[3]){if(context.progress)need(context.verified,'Verify your mailbox before downloading attachments',401);const file=copyAttachments(snapshot(context.row).attachments).find(f=>f.id===match[3]);need(file,'Attachment not found',404);const response=await downloadAttachment(env.DB,file);const viewId=url.searchParams.get('viewId');if(viewId)await attachmentOpen(env,context,viewId,file);await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},'attachment.download',context.row.id);return response}
    if(request.method==='GET'&&!match[2]){const measured=await recordView(env,context,request);await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},'proposal.view',context.row.id);return renderClient({...await clientView(env,context),measured},match[1])}
-   if(request.method==='POST'&&match[2]==='/action'){const result=await clientCommand(env,context,url.searchParams.get('name')??'',await body(request));if((result as any).withdrawn)return withdrawnPage((result as any).contact,clientLocale(context.row));if(url.searchParams.get('name')!=='question.create')await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},url.searchParams.get('name')==='accept'?'proposal.accept':String(url.searchParams.get('name')),context.row.id);const cookie=(result as any).cookie;const response=renderClient(await clientView(env,await clientContext(env,match[1],cookie?new Request(request.url,{headers:{cookie:cookie.split(';')[0]}}):request)),match[1],{message:(result as any).message??'Saved.'});if(cookie)response.headers.set('set-cookie',cookie);return response}
+   if(request.method==='POST'&&match[2]==='/action'){const name=url.searchParams.get('name')??'',result=await clientCommand(env,context,name,await clientActionBody(request,name,context.verified));if((result as any).withdrawn)return withdrawnPage((result as any).contact,clientLocale(context.row));if(url.searchParams.get('name')!=='question.create')await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},url.searchParams.get('name')==='accept'?'proposal.accept':String(url.searchParams.get('name')),context.row.id);const cookie=(result as any).cookie;const response=renderClient(await clientView(env,await clientContext(env,match[1],cookie?new Request(request.url,{headers:{cookie:cookie.split(';')[0]}}):request)),match[1],{message:(result as any).message??'Saved.'});if(cookie)response.headers.set('set-cookie',cookie);return response}
    fail('Not found',404)
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)
@@ -155,7 +190,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(path==='/api/platter/business-original')return await businessOriginal(env,actor,url.searchParams)
    if(path==='/api/platter/client-original'){const response=await clientOriginal(env,actor,url.searchParams);await recordAudit(env.DB,actor,'import.journal',String(url.searchParams.get('job')));return response}
    if(path==='/api/platter/business-records'){need(actor.role==='owner','Only the owner reads imported business records',403);return json(await businessRecords(env.DB,actor))}
-   const attachment=path.match(/^\/api\/platter\/attachments\/([\w-]+)(?:\/([\w-]+))?$/);if(attachment){let files;if(attachment[2]){need(actor.role!=='agent','A person downloads proposal files',403);const row=await permitted(env.DB,actor,attachment[1]),paper=await paperRow(env.DB,row.id);files=[...copyAttachments(snapshot(row).attachments),...(paper?[paperFile(paper)]:[])]}else{need(administrators.includes(actor.role),'Only owner and admins read vendor settings',403);files=await vendorDocuments(env.DB)}const file=files.find(f=>f.id===(attachment[2]??attachment[1]));need(file,'Attachment not found',404);await recordAudit(env.DB,actor,'attachment.download',file.id);return downloadAttachment(env.DB,file)}
+   const attachment=path.match(/^\/api\/platter\/attachments\/([\w-]+)(?:\/([\w-]+))?$/);if(attachment){let files;if(attachment[2]){need(actor.role!=='agent','A person downloads proposal files',403);const row=await permitted(env.DB,actor,attachment[1]),paper=await paperRow(env.DB,row.id);files=[...copyAttachments(snapshot(row).attachments),...(paper?[paperFile(paper)]:[]),...await agreementUploads(env.DB,row.id,row.revision)]}else{need(administrators.includes(actor.role),'Only owner and admins read vendor settings',403);files=await vendorDocuments(env.DB)}const file=files.find(f=>f.id===(attachment[2]??attachment[1]));need(file,'Attachment not found',404);await recordAudit(env.DB,actor,'attachment.download',file.id);return downloadAttachment(env.DB,file)}
    if(path==='/app/audit'||path==='/api/platter/audit'||path==='/api/platter/audit.csv'){const rows=await auditRows(env.DB,actor,url.searchParams);if(path==='/app/audit'){const zone=await installationZone(env.DB),person=await env.DB.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(actor.id).first<{display_name:string}>();const names=await auditNames(env.DB);return document('Audit log',inZone(zone,()=>auditPage(rows,url.searchParams,names)),{actor,path,zone,name:person?.display_name,eyebrow:'<p class="eyebrow">Audit · who did what, and when</p>'})}return path.endsWith('.csv')?new Response(auditCsv(rows),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename=platter-audit.csv'}}):json({rows})}
    if(pages.has(path)){if(path==='/app/crm-card')await hubspotCardData(env,actor,url.searchParams.get('dealId'),url.searchParams.get('accountId'));if(path==='/app'&&url.searchParams.get('view')==='recorded-revenue')need(revenueReaders.includes(actor.role),'Your role cannot view revenue reports',403);if(path==='/app/catalog')need(catalogReaders.includes(actor.role),'Your role cannot access catalog prices',403);if(path==='/app/library')need(libraryReaders.includes(actor.role),'Your role cannot access the content library',403);if(['/app/team','/app/approvals','/app/settings'].includes(path))need(administrators.includes(actor.role)||(path==='/app/team'&&actor.role!=='agent'),'Administrator access required',403);if(path==='/app/proposal'){const id=url.searchParams.get('id');if(id){await permitted(env.DB,actor,id);await recordAudit(env.DB,actor,'proposal.view',id)}}return renderApp(await state(env,actor),path+url.search)}
    if(path==='/api/platter/offline-invoices'){need(financeRoles.includes(actor.role),'Only owner, admins and billing read accounting invoices',403);const invoices=(await offlineAccountingState(env,actor)).offlineInvoices;const rows=url.searchParams.get('overdue')==='yes'?invoices.filter(x=>x.overdue):invoices;return json({rows,count:rows.length})}

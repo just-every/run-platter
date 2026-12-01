@@ -94,8 +94,11 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
 }
 
 export async function recipientInvitations(env:Bindings,a:Actor,input:Record<string,unknown>,row:any,at:number){
- const plan=recipientPlan(row)
- if(!plan.length)return null
+ const plan=recipientPlan(row),assigned=documentOf(row).blocks.filter(b=>b.recipientRole==='slot')
+ if(!plan.length){
+  need(!assigned.length,'Configure the recipient slots assigned to this document before sending',409)
+  return null
+ }
  // Untouched composer text is a system default, resolved for each recipient.
  // Editing either field preserves both submitted fields as authored mail.
  const defaults=proposalMail(row.title,'',clientLocale(row))
@@ -103,7 +106,7 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  need(a.role==='owner','Only the current owner sends configured recipient invitations',403)
  need(plan.some(r=>r.role==='signer'),'Include a client signer before sending',409)
  need(plan.every(r=>!requiredRecipient(r)||r.email),'Fill every required recipient slot before sending: '+plan.filter(r=>requiredRecipient(r)&&!r.email).map(r=>r.name).join(', '),409)
- for(const b of documentOf(row).blocks.filter(b=>b.recipientRole==='slot'))need(plan.some(r=>r.id===b.recipientId&&requiredRecipient(r)),'Assign field '+b.title+' to a required recipient slot',409)
+ for(const b of assigned)need(plan.some(r=>r.id===b.recipientId&&requiredRecipient(r)),'Assign field '+b.title+' to a required recipient slot',409)
  for(const r of plan.filter(r=>r.role==='countersigner'))need(r.email===a.email.toLowerCase(),'Choose the current owner as countersigner',403)
  const signatures=await recipientSignatures(env.DB,row.id,row.revision)
  need(!signatures.some(s=>!s.voided_at),'Withdraw this partly signed revision before issuing fresh invitations',409)

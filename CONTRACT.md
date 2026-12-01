@@ -470,7 +470,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 
 **Acceptance.**
 1. Offer three packages and two optional items with an editable quantity between 1 and 10; as the client choose the middle package, add one item and set quantity 4; the server totals, agreement and PDF all show that selection; quantity 11 is refused.
-2. Offer a required guest count with a default of 120 and a range from 100 to 160 at USD 68 per guest. Review 140 guests before sending and at the client link. The unsigned and signed PDFs show USD 9,520 and a 30% deposit of USD 2,856 before any applicable tax. The server refuses 161.
+2. Offer a required guest count with a default of 120 and a range from 100 to 160 at USD 68 per guest. Review 140 guests before sending and at the client link. With no tax applied, the unsigned and signed PDFs show USD 9,520 and a 30% deposit of USD 2,856. The server refuses 161.
 
 #### PRICE-003 — One-off and recurring fees
 

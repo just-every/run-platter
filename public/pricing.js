@@ -93,7 +93,9 @@
         form.dataset.pricingStructureDirty='yes';
         return;
       }
-      if(!event.target.matches('[data-pricing-field="quantity"]')||!event.target.closest('[data-saved-line]')||!form.elements.id||quantityStructureDirty||!documentActive())return;
+      if(!event.target.matches('[data-pricing-field="quantity"]')||!form.elements.id||quantityStructureDirty)return;
+      const line=event.target.closest('[data-saved-line]');
+      if(!line||value(line,'minQuantity')||!documentActive())return;
       quantityDirty=true;quantities.add(event.target);clearTimeout(quantityTimer);quantityTimer=setTimeout(()=>{const [next]=quantities;quantities.delete(next);saveQuantity(next)},120);
     });
     form.addEventListener('submit',()=>{clearTimeout(quantityTimer);quantityDirty=false;serialize();});form.addEventListener('platter:serialize',serialize);form.addEventListener('platter:pricing-saved',()=>{quantityStructureDirty=false;quantityDirty=false;delete form.dataset.pricingStructureDirty;quantities.clear();for(const line of editor.querySelectorAll('[data-pricing-line]'))line.dataset.savedLine='';});

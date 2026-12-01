@@ -17,8 +17,10 @@ const boundedTotal = (value: bigint) => {
  return Number(value)
 }
 
+const quantityText = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+
 function wholeQuantity(value: unknown) {
- const written = String(value ?? '')
+ const written = quantityText(value)
  need(/^\d{1,7}$/.test(written), 'Quantity limits must be positive whole numbers')
  const quantity = Number(written)
  need(quantity >= 1 && quantity <= 1000000, 'Quantity limits must be from 1 to 1,000,000')
@@ -52,7 +54,7 @@ export function pricedOptions(options: { id: string; label: string; cents: numbe
   const groups = new Map<string, number>()
   const lines: PriceLine[] = table.lines.map((line: unknown) => {
    need(object(line), 'Invalid pricing line')
-   const quantity = String(line.quantity ?? '')
+   const quantity = quantityText(line.quantity)
    need(/^\d{1,7}(\.\d{1,3})?$/.test(quantity), 'Quantity must be positive with at most three decimal places')
    const [whole, fraction = ''] = quantity.split('.')
    const mills = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0'))
@@ -116,7 +118,7 @@ export function requiredLinePricing(option: any, input: unknown) {
   const line: PriceLine | undefined = option.tables?.[choice.tableIndex]?.lines[choice.lineIndex]
   const key = `${choice.tableIndex}.${choice.lineIndex}`
   need(line?.minQuantity !== undefined && line.maxQuantity !== undefined && !choices.has(key), 'Choose each adjustable pricing line at most once')
-  const raw = String(choice.quantity ?? ''), quantity = Number(raw)
+  const raw = quantityText(choice.quantity), quantity = Number(raw)
   need(/^\d{1,7}$/.test(raw) && quantity >= line.minQuantity && quantity <= line.maxQuantity, `Quantity for ${line.name} must be a whole number from ${line.minQuantity} to ${line.maxQuantity}`)
   choices.set(key, quantity)
  }

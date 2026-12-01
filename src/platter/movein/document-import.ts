@@ -1,9 +1,10 @@
+import { ignitionProposalExport } from './ignition-export'
 import { documentReissue } from './document-reissue'
 import { contentKinds, contentCommand, contentOriginal } from './pandadoc-content'
 import { Buffer } from 'node:buffer'
 import { randomUUID } from 'node:crypto'
 import { planD1Import, createD1ImportJob, applyD1ImportBatches, undoD1Import, readD1ImportJob, readD1ImportOriginals,
- canonicalJson, sha256, d1RequestContext, type D1ImportContext, type ImportMapping } from '../../modules/import-kit/src/d1/index.ts'
+ canonicalJson, sha256, d1RequestContext, type D1ImportContext, type ImportMapping, type ImportPlan } from '../../modules/import-kit/src/d1/index.ts'
 import { proposifyReview, proposifyTemplateCommand } from './proposify-export'
 import { documentSource, documentNamespace, type UploadedDocument } from './document-source'
 import { documentDestination, documentTargets } from './document-targets'
@@ -49,12 +50,21 @@ function choices(input:Record<string,unknown>) {
  if (!value || typeof value!=='object' || Array.isArray(value) || Object.values(value).some(v=>typeof v!=='string')) fail('invalid_report_choice',400)
  return value as Record<string,string>
 }
+async function applyReviewedDocuments(db: D1Database, actor: Actor, kit: D1ImportContext, id: string, plan: ImportPlan, report: unknown,
+ { selected = {}, review = {}, configuration = {} }: { selected?: Record<string,string>; review?: unknown; configuration?: unknown } = {}) {
+ await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND (fingerprint IS NULL OR fingerprint=?)) THEN 1 ELSE 0 END').bind(actor.id,id,plan.fingerprint),
+  db.prepare('UPDATE p_document_moveins SET fingerprint=?,choices_json=?,report_json=?,review_json=?,configuration_json=? WHERE id=?').bind(plan.fingerprint,canonicalJson(selected),canonicalJson(report),canonicalJson(review),canonicalJson(configuration),id)])
+ const job=await createD1ImportJob(plan,{...kit,reviewedFingerprint:plan.fingerprint,operationKey:id})
+ await db.prepare('UPDATE p_document_moveins SET job_id=? WHERE id=? AND fingerprint=?').bind(job.id,id,plan.fingerprint).run()
+ return {id,job:await applyD1ImportBatches(job.id,kit),report}
+}
 export async function documentImportCommand(db:D1Database,actor:Actor,name:string,input:Record<string,unknown>) {
  await documentOwner(db,actor)
  try {
   if (name==='document-import.create') {
    const id=randomUUID(),kind=String(input.contentKind??input.kind??'documents'),label=String(input.label??'Document move-in').trim(),sourceKind=String(input.sourceKind??(input.provider==='betterproposals'?'betterproposals':'documents'))
-   if(!['documents','betterproposals'].includes(sourceKind))fail('invalid_input',400,'Choose an available exported-file source')
+   if(!['documents','betterproposals','ignition'].includes(sourceKind))fail('invalid_input',400,'Choose an available exported-file source')
+   if(sourceKind==='ignition'&&(kind!=='documents'||(input.provider??'generic')!=='generic'))fail('invalid_ignition_export',400,'Choose the Ignition Proposals CSV on Import.')
    if (!label || label.length>150) fail('invalid_input',400,'Name the move-in in 150 characters or fewer')
    const provider=String(input.provider==='betterproposals'?'generic':input.provider??'generic')
    if(!['generic','proposify'].includes(provider))fail('invalid_import_provider',400)
@@ -65,11 +75,13 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
   const movein=await session(db,actor,input.id),id=movein.id
   if (name==='document-import.upload-start') {
    if (movein.fingerprint) fail('import_frozen',409,'This reviewed move-in is frozen. Start another move-in for additional files')
+   if(movein.source_kind==='ignition'&&(!/\.csv$/i.test(String(input.filename))||Number(input.size)>2_000_000))fail('invalid_ignition_export',400,'Choose an Ignition Proposals CSV up to 2 MB.')
    const hash=String(input.sha256),size=Number(input.size),filename=String(input.filename)
    if (!/^[a-f0-9]{64}$/.test(hash)||!Number.isSafeInteger(size)||size<1||size>5*1024*1024||filename.length>200||!/^([^/\\\x00-\x1f]+)\.(zip|pdf|csv|docx)$/i.test(filename)) fail('invalid_upload',400,'Choose a ZIP, PDF, Word document or report CSV up to 5 MiB')
    const prior=await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? AND sha256=?').bind(id,hash).first<any>()
    if (prior) { if(prior.size!==size)fail('upload_conflict',409);return {sha256:hash,received:prior.received,complete:Boolean(prior.complete)} }
    const total=await db.prepare('SELECT COALESCE(SUM(size),0) AS bytes,COUNT(*) AS count FROM p_document_uploads WHERE movein_id=?').bind(id).first<any>()
+   if(movein.source_kind==='ignition'&&total.count>0)fail('invalid_ignition_export',400,'Start a new move-in for another Ignition CSV.')
    if(total.bytes+size>20*1024*1024||total.count>=32)fail('upload_limit',413,'Use up to 32 files and 20 MiB per move-in')
    await db.batch([assertion(db,actor,id),db.prepare('INSERT INTO p_document_uploads(movein_id,sha256,filename,size) VALUES(?,?,?,?)').bind(id,hash,filename,size)])
    return {sha256:hash,received:0,complete:false}
@@ -111,6 +123,15 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
     if(name==='document-import.preview'||input.fingerprint!==movein.fingerprint||canonicalJson(selected)!==movein.choices_json||canonicalJson(review??{})!==(movein.source_kind==='betterproposals'?movein.review_json:movein.configuration_json))fail('review_fingerprint_mismatch',409,'Continue the exact reviewed import from its history')
     if(movein.job_id)return {id,job:await applyD1ImportBatches(movein.job_id,kit),report:JSON.parse(movein.report_json)}
    }
+   if(movein.source_kind==='ignition'){
+    if(Object.keys(selected).length)fail('invalid_report_choice',400,'Ignition proposal rows do not use PDF matches.')
+    const {source,...prepared}=await ignitionProposalExport(db,await uploaded(db,id),id,actor.id)
+    const plan=await planD1Import(source,mapping,kit)
+    if(name==='document-import.preview')return {id,kind:'Ignition proposals',fingerprint:plan.fingerprint,...prepared}
+    if(input.fingerprint!==plan.fingerprint)fail('review_fingerprint_mismatch',409,'Preview the exact Ignition CSV again before applying.')
+    if(!prepared.canApply)fail('document_import_needs_review',409,'There are no new Ignition proposals to retain. Review the skipped rows.')
+    return await applyReviewedDocuments(db,actor,kit,id,plan,prepared.report)
+   }
    const files=await uploaded(db,id)
    const prepared=movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):await documentSource(files,selected,id,review as ReturnType<typeof proposifyReview> | undefined,movein.kind==='pandadoc-documents'?actor.id:undefined)
    const plan=await planD1Import(prepared.source,mapping,kit)
@@ -128,11 +149,7 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if(name==='document-import.preview')return {id,kind:'Document move-in',fingerprint:plan.fingerprint,...prepared,source:undefined,canApply,choices:selected,existing,businessConflicts,configuration:movein.provider==='proposify'?review??null:null}
    if(input.fingerprint!==plan.fingerprint)fail('review_fingerprint_mismatch',409,'Preview the exact uploaded bytes and report choices again')
    if(!canApply)fail('document_import_needs_review',409,'Resolve ambiguous report matches and existing-document conflicts before applying')
-   await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND (fingerprint IS NULL OR fingerprint=?)) THEN 1 ELSE 0 END').bind(actor.id,id,plan.fingerprint),
-    db.prepare('UPDATE p_document_moveins SET fingerprint=?,choices_json=?,report_json=?,review_json=?,configuration_json=? WHERE id=?').bind(plan.fingerprint,canonicalJson(selected),canonicalJson(prepared.report),canonicalJson(review??{}),canonicalJson(movein.provider==='proposify'?review??{}:{}),id)])
-   const job=await createD1ImportJob(plan,{...kit,reviewedFingerprint:plan.fingerprint,operationKey:id})
-   await db.prepare('UPDATE p_document_moveins SET job_id=? WHERE id=? AND fingerprint=?').bind(job.id,id,plan.fingerprint).run()
-   return {id,job:await applyD1ImportBatches(job.id,kit),report:prepared.report}
+   return await applyReviewedDocuments(db,actor,kit,id,plan,prepared.report,{selected,review,configuration:movein.provider==='proposify'?review:undefined})
   }
   if(!movein.job_id)fail('import_job_not_found',404)
   if(name==='document-import.continue')return {id,job:await applyD1ImportBatches(movein.job_id,kit)}

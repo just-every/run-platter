@@ -1,5 +1,5 @@
 import fontkit from '@pdf-lib/fontkit'
-import { PDFDocument, PDFString, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, PDFString, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
 import type { ProposalDocument } from './blocks'
 import { need } from '../model'
 
@@ -95,7 +95,14 @@ export class PdfText {
   this.y = Math.max(bottom, this.y - height)
  }
 
- async image(bytes:Uint8Array,maxHeight=320){const image=bytes[0]===137?await this.document.embedPng(bytes):await this.document.embedJpg(bytes);const scale=Math.min((this.size[0]-margin*2)/image.width,maxHeight/image.height,1),width=image.width*scale,height=image.height*scale;this.room(height+12);this.y-=height;this.page.drawImage(image,{x:margin,y:this.y,width,height});this.gap(12)}
+ async image(source:Uint8Array|PDFImage,maxHeight=320){
+  const image=source instanceof Uint8Array?await (source[0]===137?this.document.embedPng(source):this.document.embedJpg(source)):source
+  const scale=Math.min((this.size[0]-margin*2)/image.width,maxHeight/image.height,1),width=image.width*scale,height=image.height*scale
+  this.room(height+12)
+  this.y-=height
+  this.page.drawImage(image,{x:margin,y:this.y,width,height})
+  this.gap(12)
+ }
 
  columns(left:string,right:string){
   const start=this.pageIndex,startY=this.y

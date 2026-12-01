@@ -1,7 +1,7 @@
 import { acceptRevenue } from './revenue-fixture.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { richLibraryPropagation, richLibrarySource } from './library-fixture.mjs'
 import { documentFixture } from './document-fixture.mjs'
 import { templatesHttp } from './templates-http.mjs'
@@ -10,10 +10,11 @@ import { followupJourney } from './followup-journey.mjs'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { crc32 } from 'node:zlib'
 import { readFile, readdir } from 'node:fs/promises'
 import { unstable_splitSqlQuery } from 'wrangler'
 import { run, harness } from './harness.mjs'
-import { pdfPages } from './pdf-document.mjs'
+import { pdfPages, signatureImage } from './pdf-document.mjs'
 import { ignitionFullExportJourney, ignitionImportJourney } from './ignition-import-journey.mjs'
 test('MIG-004 Ignition proposal history preserves source rows and isolates replay, overlap and undo by owner', { timeout: 120000 }, () => run(ignitionImportJourney))
 test('MIG-004 Ignition full export retains all non-authorizing fields and withholds client proposal links', { timeout: 120000 }, () => run(ignitionFullExportJourney))
@@ -1212,7 +1213,7 @@ test('SEND-004 / SEND-013 / TEAM-004 calendar expiry warns unsigned only, suppor
  assert.equal((await h.state()).proposals.find(p=>p.id===fourteen.id).expiry.deadlineAt,at('2027-03-15T04:00:00Z'),'DST changes the UTC midnight')
  await fire(at('2027-03-08T04:59:59Z'));assert.equal((await h.state()).proposals.find(p=>p.id===seven.id).status,'sent')
  await fire(at('2027-03-08T05:00:00Z'));assert.equal((await h.state()).proposals.find(p=>p.id===seven.id).status,'expired')
- let page=await h.send(seven.path);assert.match(page.text,/This proposal has expired/);assert.ok(!page.text.includes('<button>Accept proposal</button>'))
+ let page=await h.send(seven.path);assert.match(page.text,/This proposal has expired/);assert.doesNotMatch(page.text,/<button\b[^>]*>Accept proposal<\/button>/)
  assert.equal((await h.send(seven.path+'/action?name=expiry.reopen',{})).status,401)
  const cookie=await verified(h,seven.path)
  assert.equal((await h.send(seven.path+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},cookie)).status,409)
@@ -4030,7 +4031,7 @@ test('EDIT-005 fixed PDF originals remain exact with a page-three signature and 
   await uploadDocument(h,p.id,1,bytes,'synthetic-platter-310.pdf')
   let current=(await h.state()).proposals.find(r=>r.id===p.id);assert.equal(current.document.fixedPdf.pages,3);assert.equal(current.document.blocks.length,0)
   const original=await h.mf.dispatchFetch(h.origin+'/api/platter/document-media/'+p.id+'/'+current.document.fixedPdf.fileId,{headers:{cookie:h.owner}});assert.deepEqual(new Uint8Array(await original.arrayBuffer()),bytes)
-  await h.cmd('proposal.variables',{id:p.id,version:2,fields:{pricingTables:[{optionId:'one',name:'Synthetic appended quote',lines:[{name:'Synthetic line A',unit:'each',quantity:'2',unitPrice:'120'},{name:'Synthetic line B',unit:'each',quantity:'1',unitPrice:'60'}]}],paymentTerms:{milestones:[],netDays:15},document:{...current.document,blocks:[{id:'synthetic-platter-sign',type:'signature',title:'Page three signature',text:'',recipientRole:'client',page:3,x:70,y:120},{id:'synthetic-platter-initials',type:'field',title:'Client initials',text:'',recipientRole:'client',fieldKind:'text',required:true,page:2,x:70,y:120},{id:'synthetic-platter-date',type:'field',title:'Signed date',text:'',recipientRole:'client',fieldKind:'date',required:true,page:3,x:70,y:160},{id:'synthetic-platter-reference',type:'field',title:'Purchase reference',text:'',recipientRole:'client',fieldKind:'text',required:true,page:1,x:70,y:120},{id:'synthetic-platter-prices',type:'pricing',title:'',text:'',optionId:'one',tableIndex:0}]}}})
+  await h.cmd('proposal.variables',{id:p.id,version:2,fields:{pricingTables:[{optionId:'one',name:'Synthetic appended quote',lines:[{name:'Synthetic line A',unit:'each',quantity:'2',unitPrice:'120'},{name:'Synthetic line B',unit:'each',quantity:'1',unitPrice:'60'}]}],paymentTerms:{milestones:[],netDays:15},document:{...current.document,blocks:[{id:'synthetic-platter-sign',type:'signature',title:'Page three signature',text:'',recipientRole:'client',condition:'one',page:3,x:70,y:120},{id:'synthetic-platter-sign-copy',type:'signature',title:'Page two signature',text:'',recipientRole:'client',condition:'one',page:2,x:230,y:120},{id:'synthetic-platter-initials',type:'field',title:'Client initials',text:'',recipientRole:'client',fieldKind:'text',required:true,page:2,x:70,y:120},{id:'synthetic-platter-date',type:'field',title:'Signed date',text:'',recipientRole:'client',fieldKind:'date',required:true,page:3,x:70,y:160},{id:'synthetic-platter-reference',type:'field',title:'Purchase reference',text:'',recipientRole:'client',fieldKind:'text',required:true,page:1,x:70,y:120},{id:'synthetic-platter-prices',type:'pricing',title:'',text:'',optionId:'one',tableIndex:0}]}}})
   current=(await h.state()).proposals.find(r=>r.id===p.id);assert.equal(current.options[0].cents,30000)
   const a4=await h.mf.dispatchFetch(h.origin+'/api/platter/document-export?id='+p.id+'&format=pdf&size=a4',{headers:{cookie:h.owner}});assert.equal(a4.status,200);const a4Pages=await pdfPages(new Uint8Array(await a4.arrayBuffer()),true);assert.ok(a4Pages.length>=4);assert.ok(a4Pages.every(p=>Math.abs(p.width-595.28)<.01&&Math.abs(p.height-841.89)<.01));assert.match(a4Pages[2].text,/Synthetic original page 3/);assert.match(a4Pages[2].text,/Page three signature/)
   await h.cmd('proposal.approve',{id:p.id,version:3,revision:3});const sent=await h.cmd('proposal.send',{id:p.id,version:4}),path=new URL(sent.shareUrl).pathname,cookie=await verified(h,path)
@@ -4039,10 +4040,27 @@ test('EDIT-005 fixed PDF originals remain exact with a page-three signature and 
   assert.match(pages.slice(3).join(' '),/Synthetic appended quote/);assert.match(pages.slice(3).join(' '),/USD 300.00/)
   const clientPages=await h.mf.dispatchFetch(h.origin+path+'/media/'+current.document.fixedPdf.fileId,{headers:{cookie}});assert.equal(clientPages.status,200);const fragment=await pdfPages(new Uint8Array(await clientPages.arrayBuffer()));assert.equal(fragment.length,3);for(const page of fragment)assert.match(page,/Not signed, revision 3/);const untouched=await h.mf.dispatchFetch(h.origin+'/api/platter/document-media/'+p.id+'/'+current.document.fixedPdf.fileId,{headers:{cookie:h.owner}});assert.deepEqual(new Uint8Array(await untouched.arrayBuffer()),bytes,'client viewing never rewrites the retained source PDF')
   await h.cmd('pdf.downloads',{id:p.id,version:5,enabled:false});assert.equal((await h.send(path+'/download.pdf?optionId=one',undefined,cookie)).status,403)
-  const accepted=await h.send(path+'/action?name=accept',{optionId:'one',name:'Synthetic signer',consent:true,'signature:synthetic-platter-sign':'Synthetic signer','field:synthetic-platter-initials':'SS','field:synthetic-platter-date':'2026-10-28','field:synthetic-platter-reference':'synthetic-platter-311 東京'},cookie);assert.equal(accepted.status,200,accepted.text)
-  const agreement=(await h.state()).proposals.find(r=>r.id===p.id).acceptance;assert.deepEqual(agreement.fieldValues,{'synthetic-platter-sign':'Synthetic signer','synthetic-platter-initials':'SS','synthetic-platter-date':'2026-10-28','synthetic-platter-reference':'synthetic-platter-311 東京'});assert.equal(agreement.totalCents,30000);assert.equal(agreement.paymentSchedule.netDays,15)
-  const signed=await h.mf.dispatchFetch(h.origin+path+'/agreement.pdf',{headers:{cookie}});assert.equal(signed.status,200);const signedBytes=new Uint8Array(await signed.arrayBuffer()),signedPages=await pdfPages(signedBytes);for(const page of signedPages)assert.match(page,/Signed agreement, revision 3/);assert.match(signedPages[2],/Page three signature: Synthetic signer/);assert.match(signedPages[1],/Client initials: SS/);assert.match(signedPages[0],/synthetic-platter-311 東京/);assert.doesNotMatch(signedPages.join(' '),/Not signed/)
-  const certificate=await h.send(path+'/certificate.json',undefined,cookie);assert.equal(certificate.status,200);assert.equal(certificate.value.documentSha256,Buffer.from(await crypto.subtle.digest('SHA-256',signedBytes)).toString('hex'));const ownerSigned=await h.mf.dispatchFetch(h.origin+'/api/platter/agreement.pdf?id='+p.id,{headers:{cookie:h.owner}});assert.deepEqual(new Uint8Array(await ownerSigned.arrayBuffer()),signedBytes);const publicPreview=await h.mf.dispatchFetch(h.origin+path+'/media/'+current.document.fixedPdf.fileId);assert.equal(publicPreview.status,200);assert.doesNotMatch((await pdfPages(new Uint8Array(await publicPreview.arrayBuffer()))).join(' '),/Synthetic signer|synthetic-platter-311/,'an unverified invitation does not expose completed fixed-page field values')
+  const input={optionId:'one',name:'Synthetic signer',consent:true,signatureMethod:'uploaded',signatureImage,signatureAdoption:'yes','field:synthetic-platter-initials':'SS','field:synthetic-platter-date':'2026-10-28','field:synthetic-platter-reference':'synthetic-platter-311 東京'}
+  const broken=Buffer.from(signatureImage.split(',')[1],'base64'),idat=broken.indexOf('IDAT'),end=idat+4+broken.readUInt32BE(idat-4)
+  broken[end-1]^=1 // Damage the image data checksum while keeping the PNG chunk CRC valid.
+  broken.writeUInt32BE(crc32(broken.subarray(idat,end)),end)
+  const refused=await h.send(path+'/action?name=accept',{...input,signatureImage:'data:image/png;base64,'+broken.toString('base64')},cookie)
+  assert.equal(refused.status,400);assert.match(refused.text,/Provide a readable PNG signature/)
+  assert.equal(await h.db.prepare('SELECT 1 FROM p_acceptances WHERE proposal_id=?').bind(p.id).first(),null)
+  const accepted=await h.send(path+'/action?name=accept',input,cookie);assert.equal(accepted.status,200,accepted.text)
+  const agreement=(await h.state()).proposals.find(r=>r.id===p.id).acceptance;assert.deepEqual(agreement.fieldValues,{'synthetic-platter-sign':'Synthetic signer','synthetic-platter-sign-copy':'Synthetic signer','synthetic-platter-initials':'SS','synthetic-platter-date':'2026-10-28','synthetic-platter-reference':'synthetic-platter-311 東京'});assert.equal(agreement.totalCents,30000);assert.equal(agreement.paymentSchedule.netDays,15)
+  const signed=await h.mf.dispatchFetch(h.origin+path+'/agreement.pdf',{headers:{cookie}});assert.equal(signed.status,200);const signedBytes=new Uint8Array(await signed.arrayBuffer()),signedPages=await pdfPages(signedBytes,true);for(const page of signedPages)assert.match(page.text,/Signed agreement, revision 3/);assert.match(signedPages[2].text,/Page three signature: Synthetic signer/);assert.match(signedPages[1].text,/Client initials: SS/);assert.match(signedPages[0].text,/synthetic-platter-311 東京/);assert.doesNotMatch(signedPages.map(page=>page.text).join(' '),/Not signed/)
+  assert.deepEqual(signedPages.map(page=>page.imageCount),signedPages.map((_,index)=>index===1||index===2?1:0),'render the adopted image on both assigned original pages')
+  const imageObjects=(await PDFDocument.load(signedBytes)).context.enumerateIndirectObjects().filter(([,object])=>
+   object instanceof PDFRawStream && object.dict.get(PDFName.of('Subtype'))===PDFName.of('Image'))
+  assert.equal(imageObjects.length,2,'both placements share one PNG image and its transparency mask')
+  const retainedPreview=await h.mf.dispatchFetch(h.origin+path+'/media/'+current.document.fixedPdf.fileId+'?optionId=two',{headers:{cookie}})
+  assert.equal(retainedPreview.status,200);assert.deepEqual((await pdfPages(new Uint8Array(await retainedPreview.arrayBuffer()),true)).map(page=>page.imageCount),[0,1,1])
+  const certificate=await h.send(path+'/certificate.json',undefined,cookie);assert.equal(certificate.status,200);assert.equal(certificate.value.documentSha256,Buffer.from(await crypto.subtle.digest('SHA-256',signedBytes)).toString('hex'));const ownerSigned=await h.mf.dispatchFetch(h.origin+'/api/platter/agreement.pdf?id='+p.id,{headers:{cookie:h.owner}});assert.deepEqual(new Uint8Array(await ownerSigned.arrayBuffer()),signedBytes)
+  const publicPreview=await h.mf.dispatchFetch(h.origin+path+'/media/'+current.document.fixedPdf.fileId);assert.equal(publicPreview.status,200)
+  const publicPages=await pdfPages(new Uint8Array(await publicPreview.arrayBuffer()),true)
+  assert.doesNotMatch(publicPages.map(page=>page.text).join(' '),/Synthetic signer|synthetic-platter-311/,'an unverified invitation does not expose completed fixed-page field values')
+  assert.deepEqual(publicPages.map(page=>page.imageCount),[0,0,0],'an unverified invitation does not expose the image signature')
 
  }finally{await h.close()}
 })

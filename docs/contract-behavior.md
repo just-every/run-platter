@@ -382,6 +382,8 @@ Where the firm allows it, a client suggests edits to text sections (not prices) 
 
 Signing meets the federal ESIGN Act and state UETA: each signer is shown the electronic records disclosure and consents before signing, can withdraw consent and ask for paper, and adopts a typed, drawn or uploaded signature. Signature, initials and date fields can be placed anywhere, each assigned to one signer or, in a template, one recipient role (`SIGN-011`), and a signer sees and fills only their own fields. Intent to sign is explicit, and the signed record is retained and reproducible.
 
+On a verified invitation, a signer can draw with touch, mouse or pen, or choose a static PNG of up to 64 KiB and 1024 × 512 pixels. A separate adoption checkbox confirms the chosen image. One adopted image applies to that signer's signature blocks. The signature section carries the image when the proposal has no signature block for that signer. The signer enters initials in their assigned initials fields. Both the mark and the initials are retained with the signed revision and appear in the signed agreement PDF.
+
 ## SIGN-004
 
 A proposal can require several signers on the client side and a countersignature from the firm, in a set order or in parallel groups. A template sets the order and groups for its roles, and they are copied into each proposal created from it (`SIGN-011`); changing the template later never changes a proposal's order. Each signer verifies separately; the agreement completes when the last required signature lands, and each party is told. A signer can be replaced by the sender (`SEND-007`) or, where allowed, delegate (`SIGN-009`) without changing the order.

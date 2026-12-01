@@ -757,16 +757,21 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   const artifacts=(await h.db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(real.id).all()).results
 
   const {recipientFixture,roles,verifyRecipient,decision}=await import('./recipients-http.mjs')
+  const {signatureImage}=await import('./pdf-document.mjs')
   const multi=await recipientFixture(h,'Retained multiple signatures',roles(h.auth.OWNER_EMAIL)),sessions={}
+  const mark={method:'uploaded',png:signatureImage.split(',')[1]}
   for(const [id,path] of Object.entries(multi.links))sessions[id]=await verifyRecipient(h,path)
   for(const id of ['ceo','cfo','owner']){
-   const response=await h.mf.dispatchFetch(h.origin+multi.links[id]+'/action?name=accept',{method:'POST',cf:{city:'Austin',region:'Texas',country:'US'},headers:{origin:h.origin,cookie:sessions[id],'content-type':'application/json','user-agent':'Synthetic Platter archive 2401'},body:JSON.stringify({name:'Synthetic signer',optionId:'one',consent:true})})
+   const imageInput=id==='ceo'?{signatureMethod:mark.method,signatureImage,signatureAdoption:'yes'}:{}
+   const response=await h.mf.dispatchFetch(h.origin+multi.links[id]+'/action?name=accept',{method:'POST',cf:{city:'Austin',region:'Texas',country:'US'},headers:{origin:h.origin,cookie:sessions[id],'content-type':'application/json','user-agent':'Synthetic Platter archive 2401'},body:JSON.stringify({name:'Synthetic signer',optionId:'one',consent:true,...imageInput})})
    assert.equal(response.status,200,await response.text())
   }
   const multiCertificate=await h.send(multi.links.owner+'/certificate.json',undefined,sessions.owner)
   assert.equal(multiCertificate.status,200,multiCertificate.text)
   assert.deepEqual(multiCertificate.value.signers.map(s=>s.slotId),['ceo','cfo','owner'])
   assert.ok(multiCertificate.value.signers.every(s=>s.location==='Austin, Texas, US'&&s.userAgent==='Synthetic Platter archive 2401'))
+  const multiAcceptance=await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(multi.id).first()
+  assert.deepEqual(JSON.parse(multiAcceptance.snapshot).signatures[0].signatureMark,mark)
   const multiArtifacts=await h.db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(multi.id).first()
   const multiCompletion=(await h.db.prepare('SELECT * FROM p_completion_mail WHERE proposal_id=? ORDER BY party').bind(multi.id).all()).results
   assert.equal(multiCompletion.length,3)
@@ -809,6 +814,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   assert.equal(records.filter(item=>item.table==='p_shares').length,0)
   assert.equal(records.filter(item=>item.table==='p_invitation_languages').length,0)
   assert.deepEqual(records.filter(item=>item.table==='p_recipient_signatures').map(item=>item.row).sort((a,b)=>a.proposal_id.localeCompare(b.proposal_id)||a.revision-b.revision||a.slot_id.localeCompare(b.slot_id)),signatures)
+  assert.equal(records.find(item=>item.table==='p_acceptances'&&item.row.proposal_id===multi.id).row.snapshot,multiAcceptance.snapshot)
   assert.deepEqual(records.filter(item=>item.table==='p_void_signatures').map(item=>item.row),voids)
   assert.equal(records.filter(item=>item.table==='p_replaced_links').length,0)
   assert.deepEqual(records.filter(item=>item.table==='p_signer_replacements').map(item=>item.row),replacements)
@@ -839,6 +845,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   assert.deepEqual((await h.db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(real.id).all()).results,artifacts)
   assert.equal((await h.send('/api/platter/certificate.json?id='+real.id,undefined,owner)).text,certificate.text)
   assert.equal((await h.send('/api/platter/certificate.json?id='+multi.id,undefined,owner)).text,multiCertificate.text)
+  assert.deepEqual(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(multi.id).first(),multiAcceptance)
   assert.deepEqual(await h.db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(multi.id).first(),multiArtifacts)
   assert.deepEqual((await h.db.prepare('SELECT * FROM p_completion_mail WHERE proposal_id=? ORDER BY party').bind(multi.id).all()).results,multiCompletion)
   for(const [kind,bytes] of [['agreement',multiArtifacts.document],['certificate',multiArtifacts.certificate]]){

@@ -12,6 +12,7 @@ import { prepareAttachment } from '../attachments'
 import { documentOf } from './blocks'
 import { mediaBytes } from './media'
 import { offerPdf } from './offer-pdf'
+import { blockSignatureMark, signatureImages } from './signature-marks'
 import { pdfFonts } from './pdf-fonts'
 import { readWord, writeWord } from './word'
 
@@ -102,13 +103,25 @@ export async function exportDocument(env:Bindings,a:Actor,id:string,format:strin
 /** Preserve the original artifact separately; composed downloads mark every original page unsigned. */
 export async function fixedPagesPdf(bytes:Uint8Array,generated:Uint8Array,view:any,signed=false,fontBytes:(Uint8Array|ArrayBuffer)[]=[]){
  const original=await PDFDocument.load(bytes),out=await PDFDocument.create();out.registerFontkit(fontkit)
+ const imageForMark=signatureImages(out)
  const fonts=fontBytes.length?await Promise.all(fontBytes.map(bytes=>out.embedFont(bytes,{subset:true}))):[await out.embedFont(StandardFonts.Helvetica)],coverage=fonts.map(font=>new Set(font.getCharacterSet())),segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'})
  const draw=(page:any,text:string,x:number,y:number,size:number)=>{const complete=coverage.findIndex(set=>Array.from(text,c=>c.codePointAt(0)!).every(point=>set.has(point)));if(complete>=0){page.drawText(text,{x,y,size,font:fonts[complete],color:rgb(.2,.2,.2)});return}const runs:{index:number;text:string}[]=[];for(const {segment}of segmenter.segment(text)){const index=coverage.findIndex(set=>Array.from(segment,c=>c.codePointAt(0)!).every(point=>set.has(point)));need(index>=0,'A fixed-page field needs a font covering its text',422);const last=runs.at(-1);if(last?.index===index)last.text+=segment;else runs.push({index,text:segment})}for(const run of runs){const font=fonts[run.index];page.drawText(run.text,{x,y,size,font,color:rgb(.2,.2,.2)});x+=font.widthOfTextAtSize(run.text,size)}}
  const size:[number,number]=view.paperSize==='a4'?[595.28,841.89]:[612,792],geometry:{scale:number;x:number;y:number}[]=[]
  for(const page of original.getPages())page.pushOperators()
  const embedded=await out.embedPages(original.getPages())
  for(const source of embedded){const page=out.addPage(size),scale=Math.min(size[0]/source.width,(size[1]-32)/source.height),x=(size[0]-source.width*scale)/2,y=32+(size[1]-32-source.height*scale)/2;geometry.push({scale,x,y});page.drawPage(source,{x,y,xScale:scale,yScale:scale});draw(page,(signed?'Signed agreement':'Not signed')+', revision '+view.revision,24,16,9)}
- for(const block of documentOf(view).blocks.filter(b=>b.page))if(block.type==='signature'||block.type==='field'){const page=out.getPage(block.page!-1),source=original.getPage(block.page!-1),position=geometry[block.page!-1];need((block.x??48)<source.getWidth()-20&&(block.y??100)<source.getHeight()-20,'Place fields inside their fixed page');const value=view.fieldValues?.[block.id];draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed?' (not signed)':''),position.x+(block.x??48)*position.scale,position.y+(block.y??100)*position.scale,12*position.scale)}
+ for(const block of documentOf(view).blocks.filter(b=>b.page)){
+  const page=out.getPage(block.page!-1),source=original.getPage(block.page!-1),position=geometry[block.page!-1]
+  const x=block.x??48,y=block.y??100
+  need(x<source.getWidth()-20&&y<source.getHeight()-20,'Place fields inside their fixed page')
+  const value=view.fieldValues?.[block.id],mark=signed?blockSignatureMark(view,block):undefined
+  draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed?' (not signed)':''),position.x+x*position.scale,position.y+y*position.scale,12*position.scale)
+  if(mark){
+   const image=await imageForMark(mark)
+   const scale=position.scale*Math.min(1,180/image.width,(source.getWidth()-x)/image.width,60/image.height,(source.getHeight()-y-14)/image.height)
+   page.drawImage(image,{x:position.x+x*position.scale,y:position.y+(y+14)*position.scale,width:image.width*scale,height:image.height*scale})
+  }
+ }
  const appended=await PDFDocument.load(generated);for(const page of await out.copyPages(appended,appended.getPageIndices()))out.addPage(page)
  return out.save()
 }
@@ -117,7 +130,7 @@ export async function fixedPagePreview(env:Bindings,row:any,verified=false){
  const db=env.DB
  const fixed=documentOf(row).fixedPdf;need(fixed,'Fixed PDF not found',404)
  const accepted=row.status==='accepted'?await db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first<any>():null
- const view=accepted&&verified?{...row,fieldValues:JSON.parse(accepted.snapshot).fieldValues}:row
+ const view=accepted&&verified?JSON.parse(accepted.snapshot):row
  const empty=await PDFDocument.create(),bytes=await fixedPagesPdf(await mediaBytes(db,row,fixed.fileId),await empty.save({addDefaultPage:false}),view,Boolean(accepted),await pdfFonts(env,row))
  return new Response(bytes.buffer as ArrayBuffer,{headers:{'content-type':'application/pdf','content-disposition':'inline; filename="fixed-pages-revision-'+row.revision+'.pdf"','cache-control':'no-store','x-content-type-options':'nosniff'}})
 }

@@ -31,7 +31,7 @@ async function acceptPage(page){
  await page.locator('form#platter-acceptance input[name="optionId"][value="one"]').check()
  await page.locator('form#platter-acceptance input[name="name"]').fill('Synthetic signer')
  await page.locator('form#platter-acceptance input[name="consent"]').check()
- await page.locator('form#platter-acceptance button').first().click()
+ await page.locator('form#platter-acceptance button[type=submit]').click()
 }
 export async function localeProviderBrowser(width,browser,directory,catalog){
  let h,context,edge

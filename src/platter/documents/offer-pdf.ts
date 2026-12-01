@@ -8,6 +8,7 @@ import { offerSelection } from '../selection'
 import { selectedContent } from '../conditional'
 import { need } from '../model'
 import { PdfText } from './pdf-text'
+import { blockSignatureMark, signatureImages, signatureSlot } from './signature-marks'
 
 function amount(cents: number, currency: string) {
  need(Number.isSafeInteger(cents) && cents >= 0, 'Invalid offer price')
@@ -33,6 +34,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   return view.payment_terms ? depositCents(cents,depositBps,view) : Math.round(cents * depositBps / 10000)
  }
  const pdf = await PdfText.create(revision, fontBytes,signer?`Signed agreement, revision ${revision}`:undefined,documentOf(view).brand,view.paperSize)
+ const imageForMark = signatureImages(pdf.document)
  pdf.document.setTitle(String(view.title ?? ''))
  pdf.document.setSubject(`${signer?'Signed agreement':'Not signed'}, revision ${revision}`)
  pdf.document.setCreator('Platter')
@@ -61,7 +63,14 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   if(block.page)continue
   if(block.type==='page_break'){pdf.pageBreak();continue}
   if(block.title)pdf.heading(block.title)
-  if(block.type==='field'||block.type==='signature'){pdf.text((block.type==='signature'?'Client signature (not signed)':(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title);if(block.text)pdf.text(block.text)}
+  if(block.type==='field'||block.type==='signature'){
+   const value=signer?view.fieldValues?.[block.id]:undefined
+   const mark=signer?blockSignatureMark(view,block):undefined
+   if(value!==undefined)pdf.text(value===true?'Yes':value===false?'No':String(value))
+   else pdf.text((block.type==='signature'?(signer?'Signature not recorded':'Client signature (not signed)'):(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title)
+   if(block.text)pdf.text(block.text)
+   if(mark)await pdf.image(await imageForMark(mark),80)
+  }
   else if(block.type==='image'||block.type==='video'){need(media,'Document media is unavailable',503);await pdf.image(await media(block.type==='video'?block.posterId!:block.assetId!));if(block.type==='video'){pdf.text('Video: '+(block.alt??block.title));if(mediaLink)pdf.link(mediaLink(block.assetId!))}if(block.text)pdf.text(block.text)}
   else if(block.type==='gallery'){need(media,'Document media is unavailable',503);for(const image of block.images??[]){await pdf.image(await media(image.assetId));pdf.text(image.alt)}if(block.text)pdf.text(block.text)}
   else if(block.type==='embed'){need(media,'Document media is unavailable',503);await pdf.image(await media(block.posterId!));pdf.text(block.alt??block.title);pdf.link(block.url!);if(block.text)pdf.text(block.text)}
@@ -108,6 +117,11 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   pdf.heading(signed.role==='approver'?'Client approval':'Signature')
   pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text('Verification method: '+signed.method)
   pdf.text('Accepted at: '+new Date(signed.signedAt??signed.acceptedAt).toISOString());pdf.text('Consent: '+signed.consent)
+  const mark=view.signatures?signed.signatureMark:view.signatureMark
+  if(mark){
+   pdf.text(mark.method==='drawn'?'Adopted drawn signature':'Adopted uploaded signature')
+   if(!doc.blocks.some(block=>block.type==='signature'&&signatureSlot(view,block)===signed.slotId))await pdf.image(await imageForMark(mark),80)
+  }
  }
  const generated=await pdf.document.save();if(doc.fixedPdf){need(media,'Fixed PDF is unavailable',503);return fixedPagesPdf(await media(doc.fixedPdf.fileId),generated,view,Boolean(signer),fontBytes)}
  return generated

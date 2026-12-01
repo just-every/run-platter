@@ -5,7 +5,9 @@ import { recipientClientPanel } from './recipients'
 import { collectionPanel } from './collection'
 import { paymentTerms } from '../payment-terms'
 import { schedulePanel } from './payment-terms'
-import { documentBlocks, documentBrandCss } from './blocks'
+import { documentBlocks, documentBrandCss, signatureMarkImage } from './blocks'
+import { documentOf } from '../documents/blocks'
+import { signatureImageLimit, signatureSlot } from '../documents/signature-marks'
 import { hasExpandedSelection, itemChoices, selectedSummary, selectionChoices } from './packages'
 import { pricingTables } from './pricing'
 import { sectionConditions } from '../conditional'
@@ -26,7 +28,38 @@ export function renderClient(view: any, token: string, feedback?: Feedback): Res
   feedback=feedback?{...feedback,...(feedback.error?{error:clientText(feedback.error,view.clientLocale??'en')}:{}),...(feedback.message?{message:clientText(feedback.message,view.clientLocale??'en')}:{})}:feedback
   const response=inClientLocale(view.clientLocale??'en',()=>inZone(view.timeZone, () => view.verificationRequired&&!view.verified?recipientVerification(view,token,feedback):clientDocument(view, token, feedback)))
   if(view.embedOrigin)response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("frame-ancestors 'none'",'frame-ancestors '+view.embedOrigin))
+  if(view.verified&&!view.preview)response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("img-src 'self'","img-src 'self' data:"))
   return response
+}
+
+function signatureControls() {
+  const invalidUpload=escape(ui('Choose a readable PNG up to 64 KiB and 1024 × 512 pixels.'))
+  const missingDrawing=escape(ui('Draw your signature before adopting it.'))
+  return ui`<fieldset data-signature-controls data-max-bytes="${signatureImageLimit}" data-invalid-upload="${invalidUpload}" data-missing-drawing="${missingDrawing}" hidden disabled>
+    <legend>Your signature</legend>
+    <label>Signature method<select name="signatureMethod">
+      <option value="typed">Type my name</option><option value="drawn">Draw my signature</option><option value="uploaded">Upload a PNG</option>
+    </select></label>
+    <div data-signature-draw hidden>
+      <p>Draw with your finger, mouse or pen.</p>
+      <canvas class="signature-pad" width="640" height="200" aria-label="Signature drawing area" role="img"></canvas>
+      <button type="button" class="secondary" data-signature-clear>Clear drawing</button>
+    </div>
+    <div data-signature-upload hidden>
+      <label>Signature PNG<input type="file" accept="image/png"></label>
+      <p>Up to 64 KiB and 1024 × 512 pixels.</p>
+      <img class="signature-mark" alt="${escape(ui('Signature preview'))}" hidden>
+    </div>
+    <label class="choice" data-signature-adoption hidden><input type="checkbox" name="signatureAdoption" value="yes" disabled><span>I adopt this image as my signature for this agreement.</span></label>
+    <input type="hidden" name="signatureImage" disabled>
+    <p data-signature-status role="status" hidden></p>
+  </fieldset><script src="/signature-capture.js" defer></script>`
+}
+
+function unplacedSignatures(view:any) {
+  const signers=view.signatures??(view.signatureMark?[{name:view.acceptance.name,signatureMark:view.signatureMark}]:[])
+  const placed=new Set(documentOf(view).blocks.filter(block=>block.type==='signature').map(block=>signatureSlot(view,block)))
+  return signers.filter((signer:any)=>signer.signatureMark&&!placed.has(signer.slotId)).map((signer:any)=>'<p>'+escape(signer.name)+'</p>'+signatureMarkImage(signer.signatureMark)).join('')
 }
 function clientDocument(view: any, token: string, feedback?: Feedback): Response {
   const selectedId = view.acceptance?.optionId ?? view.preview?.selection.option.id ?? view.selectedOptionId ?? 'one'
@@ -63,14 +96,14 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   const maySign=(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)&&(view.preview||view.recipientProgress.ready&&!view.recipientProgress.signed))&&!view.electronic?.blocked
   if (view.acceptance) {
     const accepted = view.acceptance
-    html += panel(view.collection?.enabled&&!view.collection.complete?ui('Agreement signed — waiting for payment'):ui('Proposal accepted'), ui`<p>${view.collection?.enabled&&!view.collection.complete?ui('Your signature is retained. Acceptance completes when the deposit succeeds.'):ui('This agreement is complete and cannot be changed.')}</p><dl><dt>${view.collection?.enabled?ui('Signed by'):ui('Accepted by')}</dt><dd>${escape(accepted.name)}${accepted.email && accepted.method !== 'upload' ? ` · ${escape(accepted.email)}` : ''}</dd><dt>Chosen option</dt><dd>${escape(options.find((option: any) => option.id === accepted.optionId)?.label)}</dd><dt>Total</dt><dd>${money(accepted.totalCents,accepted.currency??currency)}</dd><dt>${view.collection?.enabled?ui('Agreed deposit'):ui('Deposit due')}</dt><dd>${money(accepted.depositCents,accepted.currency??currency)}</dd><dt>${view.collection?.enabled?ui('Signed at'):ui('Accepted at')}</dt><dd>${date(accepted.acceptedAt)}</dd>${acceptanceMethod(accepted)}</dl>`)
+    html += panel(view.collection?.enabled&&!view.collection.complete?ui('Agreement signed — waiting for payment'):ui('Proposal accepted'), ui`<p>${view.collection?.enabled&&!view.collection.complete?ui('Your signature is retained. Acceptance completes when the deposit succeeds.'):ui('This agreement is complete and cannot be changed.')}</p><dl><dt>${view.collection?.enabled?ui('Signed by'):ui('Accepted by')}</dt><dd>${escape(accepted.name)}${accepted.email && accepted.method !== 'upload' ? ` · ${escape(accepted.email)}` : ''}</dd><dt>Chosen option</dt><dd>${escape(options.find((option: any) => option.id === accepted.optionId)?.label)}</dd><dt>Total</dt><dd>${money(accepted.totalCents,accepted.currency??currency)}</dd><dt>${view.collection?.enabled?ui('Agreed deposit'):ui('Deposit due')}</dt><dd>${money(accepted.depositCents,accepted.currency??currency)}</dd><dt>${view.collection?.enabled?ui('Signed at'):ui('Accepted at')}</dt><dd>${date(accepted.acceptedAt)}</dd>${acceptanceMethod(accepted)}</dl>`+unplacedSignatures(view))
     if(view.certificateAvailable&&view.collection?.complete)html+=panel(ui('Agreement downloads'),ui`<p><a href="/p/${encodeURIComponent(token)}/agreement.pdf">Signed agreement PDF</a></p><p><a href="/p/${encodeURIComponent(token)}/certificate.pdf">Certificate of completion</a></p>`)
   } else if (view.status === 'accepted') {
     html += panel(ui('Proposal accepted'), ui('<p>This proposal has already been accepted. Its agreement cannot be changed.</p>'))
   } else if (!view.verified) {
     html += panel(view.verificationMethod==='SMS code'?ui('Verify by text'):ui('Verify your email'), (view.verificationMethod==='SMS code'?ui('<p>A verification code will be sent to the mobile number recorded with your consent. Texts respect your quiet hours. Reply STOP to stop or HELP for help.</p>'):ui`<p>A verification code will be sent to ${escape(view.clientEmail)}. Verify your email to accept this offer.</p>`) + publicForm('code.request', ui('<button>Send verification code</button>')) + publicForm('code.verify', field(view.verificationMethod==='SMS code'?ui('Text verification code'):ui('Email verification code'), 'code', '', 'required autocomplete="one-time-code" inputmode="numeric"') + (view.verificationMethod==='SMS code'?ui('<button>Verify text code</button>'):ui('<button>Verify email</button>'))))
   } else if (!view.expiry?.expired&&maySign) {
-    html += panel(ui('Accept this proposal'), ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+ui(' is verified. Choose one option and confirm your acceptance below.</p>') + publicForm('accept', ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!conditional||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||view.preview?.selection.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??option.cents):option.cents,currency)}<br><span class="muted">Deposit due: ${money(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view).deposit,currency)}</span></span></label>`).join('')}</fieldset>` + field(ui('Your full name'), 'name', '', 'required autocomplete="name"') + '<label class="choice"><input type="checkbox" name="consent" value="yes" aria-label="'+escape(acceptanceLabel)+'" aria-describedby="platter-electronic-consent" required><span><span id="platter-electronic-consent">'+escape(electronicConsent(view.clientLocale??'en'))+'</span>'+escape(acceptanceLabel)+'</span></label>'+ui('<p>Acceptance is permanent. Check your chosen option before continuing.</p><button>Accept proposal</button>') + (view.pdfDownloadsEnabled ? ui`<p>Choose an option above to download the unsigned revision.</p><button formnovalidate formaction="${view.preview?'/app/preview/client/download.pdf':`/p/${encodeURIComponent(token)}/download.pdf`}">Download unsigned proposal PDF</button>` : '')))
+    html += panel(ui('Accept this proposal'), ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+ui(' is verified. Choose one option and confirm your acceptance below.</p>') + publicForm('accept', ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!conditional||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||view.preview?.selection.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??option.cents):option.cents,currency)}<br><span class="muted">Deposit due: ${money(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view).deposit,currency)}</span></span></label>`).join('')}</fieldset>` + field(ui('Your full name'), 'name', '', 'required autocomplete="name"') + '<label class="choice"><input type="checkbox" name="consent" value="yes" aria-label="'+escape(acceptanceLabel)+'" aria-describedby="platter-electronic-consent" required><span><span id="platter-electronic-consent">'+escape(electronicConsent(view.clientLocale??'en'))+'</span>'+escape(acceptanceLabel)+'</span></label>'+(!view.preview?signatureControls():'')+ui('<p>Acceptance is permanent. Check your chosen option before continuing.</p><button type="submit">Accept proposal</button>') + (view.pdfDownloadsEnabled ? ui`<p>Choose an option above to download the unsigned revision.</p><button formnovalidate formaction="${view.preview?'/app/preview/client/download.pdf':`/p/${encodeURIComponent(token)}/download.pdf`}">Download unsigned proposal PDF</button>` : '')))
   }
   if(view.verified&&view.offlineInvoices?.length)html+=panel('Invoices',view.offlineInvoices.map((i:any)=>'<article data-client-invoice><h3>Invoice '+escape(i.number)+' · '+escape(i.status)+'</h3><p>Total '+money(i.totalCents,i.currency)+' · Remaining '+money(i.balanceCents,i.currency)+'</p><p>Issued '+escape(i.issuedOn??'Not recorded')+' · Due '+escape(i.dueOn)+'</p><p>Remittance instructions: '+escape(i.remittance)+'</p></article>').join(''))
   if(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role))html+=collectionPanel(view,token)

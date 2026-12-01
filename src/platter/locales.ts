@@ -537,6 +537,31 @@ const electronicTranslations:Record<string,string[]> = {
  ]
 }
 for(const [key,values] of Object.entries(electronicTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
+const signatureTranslations:Record<string,string[]> = {
+ 'Your signature': ['Su firma','Votre signature','Ihre Unterschrift','Sua assinatura'],
+ 'Signature method': ['Método de firma','Méthode de signature','Unterschriftsmethode','Método de assinatura'],
+ 'Type my name': ['Escribir mi nombre','Saisir mon nom','Namen eingeben','Digitar meu nome'],
+ 'Draw my signature': ['Dibujar mi firma','Tracer ma signature','Unterschrift zeichnen','Desenhar minha assinatura'],
+ 'Upload a PNG': ['Subir un PNG','Téléverser un PNG','PNG hochladen','Enviar um PNG'],
+ 'Draw with your finger, mouse or pen.': ['Dibuje con el dedo, el ratón o un lápiz digital.','Tracez la signature avec votre doigt, une souris ou un stylet.','Zeichnen Sie mit dem Finger, der Maus oder einem Stift.','Desenhe com o dedo, o mouse ou uma caneta digital.'],
+ 'Signature drawing area': ['Área para dibujar la firma','Zone de tracé de la signature','Zeichenfläche für die Unterschrift','Área de desenho da assinatura'],
+ 'Clear drawing': ['Borrar dibujo','Effacer le tracé','Zeichnung löschen','Apagar desenho'],
+ 'Signature PNG': ['Firma en PNG','Fichier PNG de signature','Unterschrift als PNG','Assinatura em PNG'],
+ 'Up to 64 KiB and 1024 × 512 pixels.': ['Hasta 64 KiB y 1024 × 512 píxeles.','Jusqu’à 64 Kio et 1024 × 512 pixels.','Bis zu 64 KiB und 1024 × 512 Pixel.','Até 64 KiB e 1024 × 512 pixels.'],
+ 'Signature preview': ['Vista previa de la firma','Aperçu de la signature','Unterschriftsvorschau','Prévia da assinatura'],
+ 'I adopt this image as my signature for this agreement.': ['Adopto esta imagen como mi firma para este acuerdo.','J’adopte cette image comme ma signature pour cet accord.','Ich verwende dieses Bild als meine Unterschrift für diese Vereinbarung.','Adoto esta imagem como minha assinatura para este acordo.'],
+ 'Draw your signature before adopting it.': ['Dibuje su firma antes de adoptarla.','Tracez votre signature avant de l’adopter.','Zeichnen Sie Ihre Unterschrift, bevor Sie sie übernehmen.','Desenhe sua assinatura antes de adotá-la.'],
+ 'Choose a readable PNG up to 64 KiB and 1024 × 512 pixels.': ['Elija un PNG válido de hasta 64 KiB y 1024 × 512 píxeles.','Choisissez un PNG lisible de 64 Kio et 1024 × 512 pixels au maximum.','Wählen Sie eine lesbare PNG-Datei mit maximal 64 KiB und 1024 × 512 Pixeln.','Escolha um PNG válido de até 64 KiB e 1024 × 512 pixels.'],
+ 'Your adopted signature image will be placed here.': ['La imagen de su firma adoptada se colocará aquí.','L’image de votre signature adoptée sera placée ici.','Das Bild Ihrer übernommenen Unterschrift wird hier eingefügt.','A imagem da assinatura adotada será inserida aqui.'],
+ 'Adopted drawn signature': ['Firma dibujada adoptada','Votre signature tracée et adoptée','Übernommene gezeichnete Unterschrift','Assinatura desenhada adotada'],
+ 'Adopted uploaded signature': ['Firma subida adoptada','Votre signature téléversée et adoptée','Übernommene hochgeladene Unterschrift','Assinatura enviada e adotada'],
+ 'Choose a signature method': ['Elija un método de firma','Choisissez une méthode de signature','Wählen Sie eine Unterschriftsmethode','Escolha um método de assinatura'],
+ 'Choose a signature method for this image': ['Elija un método de firma para esta imagen','Choisissez une méthode de signature pour cette image','Wählen Sie eine Unterschriftsmethode für dieses Bild','Escolha um método de assinatura para esta imagem'],
+ 'This recipient cannot adopt a signature image': ['Este destinatario no puede adoptar una imagen de firma','Ce destinataire ne peut pas adopter une image de signature','Dieser Empfänger kann kein Unterschriftsbild übernehmen','Este destinatário não pode adotar uma imagem de assinatura'],
+ 'Confirm that you adopt this signature': ['Confirme que adopta esta firma','Confirmez que vous adoptez cette signature','Bestätigen Sie, dass Sie diese Unterschrift übernehmen','Confirme que você adota esta assinatura'],
+ 'Provide a readable PNG signature, up to 64 KiB and 1024 × 512 pixels': ['Proporcione una firma en PNG válida de hasta 64 KiB y 1024 × 512 píxeles','Fournissez une signature PNG lisible de 64 Kio et 1024 × 512 pixels au maximum','Geben Sie eine lesbare PNG-Unterschrift mit maximal 64 KiB und 1024 × 512 Pixeln an','Forneça uma assinatura PNG válida de até 64 KiB e 1024 × 512 pixels'],
+}
+for(const [key,values] of Object.entries(signatureTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 const mailTranslations:Record<string,string[]> = {
  "The signed agreement PDF and certificate of completion for revision ": [
   "Se adjuntan el PDF del acuerdo firmado y el certificado de finalización de la revisión ",
@@ -1169,11 +1194,14 @@ export function clientText(text: string, locale: ClientLocale): string {
   'Enter text for ':['Introduzca texto para ','Saisissez le texte pour ','Geben Sie Text ein für ','Digite o texto para '],
   'Use up to 1000 characters for ':['Utilice hasta 1000 caracteres para ','Utilisez au plus 1 000 caractères pour ','Verwenden Sie bis zu 1000 Zeichen für ','Use até 1.000 caracteres para '],
   'Enter a valid calendar date for ':['Introduzca una fecha válida para ','Saisissez une date valide pour ','Geben Sie ein gültiges Datum ein für ','Digite uma data válida para '],
+  'Use the adopted image for ':['Use la imagen adoptada para ','Utilisez l’image adoptée pour ','Verwenden Sie das übernommene Bild für ','Use a imagem adotada para '],
  }
  const index=['es','fr','de','pt'].indexOf(locale)
  for(const [prefix,translations] of Object.entries(prefixes))if(text.startsWith(prefix))return translations[index]+text.slice(prefix.length)
  const adopted=text.match(/^Adopt the same full name in (.*) as your acceptance name$/)
  if(adopted){const around=[['Adopte el mismo nombre completo en ',' que como nombre de aceptación'],['Utilisez le même nom complet dans ',' que pour votre acceptation'],['Übernehmen Sie denselben vollständigen Namen in ',' wie bei Ihrer Annahme'],['Adote o mesmo nome completo em ',' usado na aceitação']][index];return around[0]+adopted[1]+around[1]}
+ const initials=text.match(/^Enter initials for (.*) \(up to 20 characters\)$/)
+ if(initials){const [before,after]=[['Introduzca las iniciales para ',' (hasta 20 caracteres)'],['Saisissez les initiales pour ',' (20 caractères maximum)'],['Geben Sie Initialen ein für ',' (bis zu 20 Zeichen)'],['Digite as iniciais para ',' (até 20 caracteres)']][index];return before+initials[1]+after}
  return text
 }
 export function clientEnum(value:string):string {

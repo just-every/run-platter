@@ -1165,8 +1165,8 @@ Core · target · **partial** · Rules D-1
 **Acceptance.**
 1. Sign as a client who reads the disclosure and consents, draws a signature and initials three fields; a second client withdraws consent and the firm is told; a third client uploads a PNG of their signature and adopts it; the signed record reproduces the same document and each adopted signature.
 
-**Evidence.** `src/platter/signing.ts`, `tests/platter.test.mjs`
-**Gap.** Typed Client signature blocks retain explicit adoption with the accepted name and consent. Gap: consumer disclosure, withdrawal, drawn/uploaded signatures, initials and additional signer roles remain.
+**Evidence.** `tests/site.test.mjs` — “SIGN-003 two verified signers adopt drawn and uploaded marks, initial their own fields and download the same signed PDF” (registered through `tests/site-lifecycle.mjs`); `tests/platter.test.mjs` — “EDIT-001 Client-assigned required fields and typed signature blocks validate at signing and freeze exact values with the selected agreement”
+**Gap.** Verified signers explicitly adopt a typed, drawn or uploaded PNG signature and fill their own assigned initials fields. The browser journey exercises disclosure, withdrawal, the firm's in-app notice, fresh consent and completion without losing the first signature. Verified client previews and unsigned PDF downloads show only assigned fields. The signed revision reproduces both marks and initials, and the public CLI archive restores the exact image-bearing acceptance and agreement PDF (`tests/archive.test.mjs`, SEND-006 invitation and signature custody journey). Gap: full consumer disclosure evidence and a separate withdrawing third recipient remain.
 
 #### SIGN-004 — Multiple signers, signing order and countersignature
 

@@ -1011,11 +1011,14 @@ test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its r
   assert.deepEqual(options.map(option=>[option.label,option.cents]),[['Original option',10000],['Other option',20000],['Studio launch',24995]])
 
   await page.getByRole('link',{name:'Preview client page',exact:true}).click()
-  await page.getByLabel('Preview width',{exact:true}).selectOption('390')
+  await page.getByLabel('Preview width').selectOption('390')
   await page.getByRole('button',{name:'Change preview width',exact:true}).click()
   const frame=page.frameLocator('iframe[title="Client-page preview"]')
   await frame.getByLabel('Choose one option',{exact:true}).selectOption(options[2].id)
-  await frame.getByRole('button',{name:'Update preview selection',exact:true}).click()
+  await Promise.all([
+   page.waitForEvent('framenavigated',{predicate:f=>f.url().includes('/app/preview/client?')&&new URL(f.url()).searchParams.get('optionId')===options[2].id}),
+   frame.getByRole('button',{name:'Update preview selection',exact:true}).click(),
+  ])
   const pricing=frame.locator('[data-pricing-display]').filter({has:frame.getByRole('heading',{name:'Studio launch pricing',exact:true})})
   const content=await pricing.innerText()
   for(const component of components)assert.ok(content.includes(component))

@@ -1245,8 +1245,8 @@ Core · target · **partial** · Rules D-1
 **Acceptance.**
 1. With delegation off, try to delegate from the CEO's link (refused); turn it on and delegate to the COO: the CEO's link is refused and the sender is notified; the COO verifies and signs, and the certificate shows the CEO delegated to the COO with the time; on another proposal sign as the CEO and then try to delegate (409).
 
-**Evidence.** `tests/platter.test.mjs` — “SIGN-009 verified client delegates the same signing slot and revision and the certificate records the handoff” and “SIGN-009 sender undo reissues the original signer with fresh verification and records both events”, via `tests/signer-delegation-http.mjs`
-**Gap.** Native proposal controls default off. Mailbox-verified client signers can delegate an unsigned slot, the sender receives a notice and can undo before signature, and both events appear in completion evidence. Template defaults and SMS-verified delegation remain outstanding.
+**Evidence.** `tests/platter.test.mjs` — “SIGN-009 verified client delegates the same signing slot and revision and the certificate records the handoff” and “SIGN-009 sender undo reissues the original signer with fresh verification and records both events”, via `tests/signer-delegation-http.mjs`; `tests/mail.test.mjs` — “SIGN-009 SMS delegation keeps text verification and requires the new signer’s exact mobile assent”
+**Gap.** Proposal and template controls default off. Named journeys cover mailbox and SMS handoffs, revocation and fresh verification, sender notification and undo, slot and revision custody, template inheritance and the certificate. SMS keeps the original identity method and requires firm-recorded assent for the new signer’s number. Live SMS provider qualification follows the existing SIGN-006 hold.
 
 #### SIGN-010 — In-person signing on the firm's device
 

@@ -2075,3 +2075,65 @@ test('PAY-005 confirmed deposit attempts notify both parties once and hold revok
   }finally{await h.close()}
  }
 })
+
+test('SIGN-009 SMS delegation keeps text verification and requires the new signer’s exact mobile assent', {timeout:120000},async()=>{
+ const texts=[],mail=[]
+ const h=await harness({origin:'https://platter.example',assetsDirectory:'public',
+  auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:crypto.randomUUID(),TWILIO_ACCOUNT_SID:crypto.randomUUID(),TWILIO_AUTH_TOKEN:crypto.randomUUID(),TWILIO_FROM:'+15005550006'},
+  outboundService:async request=>{
+   if(new URL(request.url).hostname==='api.twilio.com'){
+    texts.push(Object.fromEntries(new URLSearchParams(await request.text())))
+    return Response.json({sid:'synthetic-platter-delegation-'+texts.length},{status:201})
+   }
+   mail.push(await request.json())
+   return Response.json({id:'synthetic-platter-delegation-mail-'+mail.length})
+  },
+ })
+ try{
+  await finishSetup(h)
+  await (await h.mf.getWorker()).scheduled({scheduledTime:new Date('2030-06-01T16:00:00Z'),cron:'*/15 * * * *'})
+  const id=await approved(h)
+  const originalPath=new URL((await h.cmd('proposal.send',{id,version:2})).shareUrl).pathname
+  const originalPhone='+12025550128',delegatePhone='+12025550129',delegateEmail='operations@northstar.example'
+  const assent={...smsAssent,id,consent:true,timeZone:'America/Los_Angeles',evidence:'Synthetic signer authorized identity texts.'}
+  await h.cmd('sms.configure',{...assent,version:3,phone:originalPhone})
+  await h.cmd('signer.method',{id,version:3,method:'SMS code'})
+  await h.cmd('signer.delegation.set',{id,version:3,enabled:true})
+  const verify=async(path,phone)=>{
+   assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
+   assert.equal(texts.at(-1).To,phone)
+   const verified=await h.send(path+'/action?name=code.verify',{code:texts.at(-1).Body.match(/\b\d{6}\b/)[0]})
+   assert.equal(verified.status,200)
+   return verified
+  }
+  const original=await verify(originalPath,originalPhone)
+  assert.equal(original.text.includes('Delegate US mobile number'),true)
+  const handoff={name:'Casey Operations',recipient:delegateEmail}
+  const delegate=phone=>h.send(originalPath+'/action?name=signer.delegate',{...handoff,phone},original.cookie)
+  assert.equal((await delegate(undefined)).status,400)
+  assert.equal((await delegate(originalPhone)).status,400)
+  assert.equal((await delegate(delegatePhone)).status,200)
+  const active=(await h.state()).proposals.find(p=>p.id===id)
+  const path='/p/'+active.shareToken
+  assert.equal((await h.send(originalPath+'/data.json',undefined,original.cookie)).status,410)
+  const page=await h.send(path,undefined,original.cookie)
+  assert.equal(page.text.includes('Verify by text'),true)
+  assert.equal(page.text.includes(offer.scope),false)
+  assert.equal((await h.send(path+'/action?name=code.request',{})).status,409)
+  assert.equal(texts.length,1,'the original assent cannot authorize another signer')
+  const invitation=mail.find(m=>m.to.includes(delegateEmail))
+  assert.equal(invitation?.text.includes('Verify by text'),true)
+  assert.equal(mail.some(m=>m.to.includes(h.auth.OWNER_EMAIL)&&m.subject==='Proposal signature delegated'&&m.text.includes(delegatePhone)),true)
+  await h.cmd('signer.method',{id,version:active.version,method:'mailbox code'},h.owner,409)
+  await h.cmd('sms.configure',{...assent,version:active.version,recipient:delegateEmail,phone:originalPhone},h.owner,400)
+  await h.cmd('sms.configure',{...assent,version:active.version,recipient:delegateEmail,phone:delegatePhone})
+  const verified=await verify(path,delegatePhone)
+  assert.equal((await h.send(path+'/action?name=accept',{name:handoff.name,optionId:'one',consent:true},verified.cookie)).status,200)
+  const certificate=await h.send(path+'/certificate.json',undefined,verified.cookie)
+  assert.equal(certificate.status,200)
+  assert.equal(certificate.value.signers[0].method,'SMS code')
+  assert.equal(certificate.value.delegations[0].required_method,'SMS code')
+  assert.equal(certificate.value.signers[0].email,delegateEmail)
+  assert.equal(certificate.text.includes(delegatePhone),false)
+ }finally{await h.close()}
+})

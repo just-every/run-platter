@@ -133,13 +133,23 @@ export async function delegationHttp(h) {
 export async function delegationUndoHttp(h) {
  assert.equal((await formPost(h, '/setup', { confirm: 'yes' }, h.owner)).status, 303)
  const client = await h.cmd('client.save', { name: 'Leadership team', email: 'ceo@example.test' })
- const p = await h.cmd('proposal.prepare', {
+ const source = await h.cmd('proposal.prepare', {
   clientId: client.id, title: 'Signing handoff to undo', scope: 'Confidential leadership offer.',
   optionOne: 'Studio', priceOne: '2400', optionTwo: 'Campaign', priceTwo: '4200', depositPercent: '25',
  })
- await h.cmd('signer.delegation.set', { id: p.id, version: 1, enabled: true })
- await h.cmd('proposal.approve', { id: p.id, version: 2, revision: 1 })
- const sent = await h.cmd('proposal.send', { id: p.id, version: 3 })
+ const template = await h.cmd('template.save', { id: source.id, version: 1, name: 'Leadership agreements' })
+ const off = await h.cmd('template.start', { id: template.id, version: 1, clientId: client.id })
+ const defaults = await formPost(h, '/app/action?name=template.delivery&returnTo=/app',
+  { id: template.id, version: 1, signerDelegation: 'yes' }, h.owner)
+ assert.equal(defaults.status, 200)
+ assert.equal(defaults.text.includes('Allow signer delegation on new proposals'), true)
+ const p = await h.cmd('template.start', { id: template.id, version: 2, clientId: client.id })
+ assert.equal((await row(h, p.id)).signer_delegation, 1)
+ assert.equal((await row(h, off.id)).signer_delegation, 0)
+ await h.cmd('template.delivery', { id: template.id, version: 2, signerDelegation: 'no' })
+ assert.equal((await row(h, p.id)).signer_delegation, 1)
+ await h.cmd('proposal.approve', { id: p.id, version: 1, revision: 1 })
+ const sent = await h.cmd('proposal.send', { id: p.id, version: 2 })
  const originalPath = pathOf(sent.shareUrl)
  async function verify(path, recipient) {
   assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)

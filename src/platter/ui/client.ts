@@ -61,9 +61,12 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   html+=recipientClientPanel(view,publicForm)
   html+=electronicRecordsPanel(view,publicForm)
   if(view.canDelegate)html+=panel(ui('Delegate signing'),publicForm('signer.delegate',
-    ui('<p>Give this signing position to someone else. They must verify their email, and this invitation will close.</p>')+
+    (view.verificationMethod==='SMS code'
+     ?ui('<p>Give this signing position to someone else. The firm will need their consent to verify by text. This invitation will close.</p>')
+     :ui('<p>Give this signing position to someone else. They must verify their email, and this invitation will close.</p>'))+
     field(ui('Delegate full name'),'name','','required maxlength="200" autocomplete="off"')+
     field(ui('Delegate email'),'recipient','','type="email" required maxlength="254" autocomplete="off"')+
+    (view.verificationMethod==='SMS code'?field(ui('Delegate US mobile number'),'phone','','type="tel" required maxlength="40" autocomplete="off"'):'')+
     ui('<button>Send delegation invitation</button>')))
   const maySign=(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)&&(view.preview||view.recipientProgress.ready&&!view.recipientProgress.signed))&&!view.electronic?.blocked
   if (view.acceptance) {
@@ -86,9 +89,11 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
 
 function recipientVerification(view:any,token:string,feedback?:Feedback){
  const endpoint='/p/'+encodeURIComponent(token)+'/action?'+(view.embedded?'embed=1&amp;':'')+'name='
- const body=ui('<p>Verify the mailbox assigned to this personal invitation before viewing the proposal: ')+escape(view.clientEmail)+'.</p>'+
+ const byText=view.verificationMethod==='SMS code'
+ const body=(byText?ui('<p>Verify by text before viewing the proposal. The firm must record your consent to send an identity code to your mobile number.</p>')
+  :ui('<p>Verify the mailbox assigned to this personal invitation before viewing the proposal: ')+escape(view.clientEmail)+'.</p>')+
   '<form method="post" action="'+endpoint+ui('code.request"><button>Send verification code</button></form>')+
-  '<form method="post" action="'+endpoint+'code.verify">'+field(ui('Email verification code'),'code','','required autocomplete="one-time-code" inputmode="numeric"')+ui('<button>Verify email</button></form>')+
+  '<form method="post" action="'+endpoint+'code.verify">'+field(byText?ui('Text verification code'):ui('Email verification code'),'code','','required autocomplete="one-time-code" inputmode="numeric"')+(byText?ui('<button>Verify text code</button>'):ui('<button>Verify email</button>'))+'</form>'+
   (view.embedded?ui`<p><a href="/p/${encodeURIComponent(token)}" target="_blank" rel="noopener noreferrer">Open proposal in a new tab</a> if your browser blocks embedded verification.</p>`:'')
- return document(ui('Verify your email'),panel(ui('Personal invitation'),body),{client:true,feedback})
+ return document(byText?ui('Verify by text'):ui('Verify your email'),panel(ui('Personal invitation'),body),{client:true,feedback})
 }

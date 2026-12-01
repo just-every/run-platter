@@ -18,8 +18,10 @@ export function withdrawnPage(contact:string,locale:ClientLocale='en') {
  return inClientLocale(locale,()=>document(ui('Proposal withdrawn'),panel(ui('Contact the firm'),ui`<p>This proposal has been withdrawn. Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
 }
 
-export function delegatedInvitationPage(locale:ClientLocale,token:string){
- const response=inClientLocale(locale,()=>document(ui('Signing delegated'),panel(ui('Invitation sent'),ui('<p>The new signer will receive their own link and must verify their email. The firm has been notified.</p>')),{client:true}))
+export function delegatedInvitationPage(locale:ClientLocale,token:string,byText:boolean){
+ const response=inClientLocale(locale,()=>document(ui('Signing delegated'),panel(ui('Invitation sent'),byText
+  ?ui('<p>The new signer will receive their own link and must verify by text. The firm has been asked to record their consent for text verification.</p>')
+  :ui('<p>The new signer will receive their own link and must verify their email. The firm has been notified.</p>')),{client:true}))
  response.headers.set('set-cookie','platter_client=; Path=/p/'+token+'; HttpOnly; SameSite=Strict; Max-Age=0')
  return response
 }

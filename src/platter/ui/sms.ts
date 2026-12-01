@@ -14,8 +14,8 @@ export function smsPanel(p:any){
  if(sms.assents.length||sms.consent)html+=form('sms.revoke',path,identity+'<button class="secondary">Revoke SMS authorization</button>')
  if(p.status==='sent'&&!p.negotiating&&!recipientPlan(p).length&&(!sms.suppression||reenabling)){
   html+='<details><summary>'+(reenabling?'Record new assent to re-enable':'Record recipient assent')+'</summary>'+form(reenabling?'sms.reenable':'sms.configure',path,identity
-   +field('Assenting recipient','recipient',p.clientEmail,'required maxlength="254"')
-   +field('US mobile number','phone',reenabling?sms.consent.phone:'','required type="tel" autocomplete="tel" maxlength="40"')
+   +field('Assenting recipient','recipient',sms.handoff?.recipient??p.clientEmail,'required maxlength="254"')
+   +field('US mobile number','phone',sms.handoff?.delegation_phone??(reenabling?sms.consent.phone:''),'required type="tel" autocomplete="tel" maxlength="40"')
    +field('Sending firm','firm','','required maxlength="200"')
    +'<fieldset><legend>Purposes permitted by the recipient</legend>'+[['invitation','Proposal invitations'],['reminder','Proposal reminders'],['identity','Identity verification codes'],['completion','Agreement completion notices']].map(([value,label])=>'<label><input type="checkbox" name="purpose:'+value+'" value="yes">'+label+'</label>').join('')+'</fieldset>'
    +area('Exact disclosure shown','disclosure',sms.disclosure,'required maxlength="4000"')

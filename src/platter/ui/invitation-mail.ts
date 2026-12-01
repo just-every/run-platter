@@ -26,7 +26,7 @@ export function signerReplacementPanel(p:any){
  const history=p.signerReplacements??[]
  const manage=p.canSend&&(!recipientPlan(p).length||p.canChooseClientLanguage)
  const current=hidden('id',p.id)+hidden('version',p.version)
- const setting=manage&&['draft','approved','sent'].includes(p.status)&&!p.negotiating?form('signer.delegation.set',proposalPath(p.id),current+hidden('enabled',p.signer_delegation?'no':'yes')+'<p>Signer delegation is '+(p.signer_delegation?'on':'off')+' for this proposal. Mailbox-verified client signers can hand off their own unsigned signing position when it is on.</p><button>'+(p.signer_delegation?'Turn off signer delegation':'Allow signer delegation')+'</button>'):''
+ const setting=manage&&['draft','approved','sent'].includes(p.status)&&!p.negotiating?form('signer.delegation.set',proposalPath(p.id),current+hidden('enabled',p.signer_delegation?'no':'yes')+'<p>Signer delegation is '+(p.signer_delegation?'on':'off')+' for this proposal. Verified client signers can hand off their own unsigned signing position when it is on.</p><button>'+(p.signer_delegation?'Turn off signer delegation':'Allow signer delegation')+'</button>'):''
  const delegation=history.filter((r:any)=>r.kind==='delegation'||r.kind==='delegation_undo')
  const delegationRows=delegation.length?'<ol>'+delegation.map((r:any)=>{
   const undo=manage&&['sent','expired'].includes(p.status)&&!p.negotiating&&r.kind==='delegation'&&p.activeDelegations?.includes(r.id)&&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.slot_id)

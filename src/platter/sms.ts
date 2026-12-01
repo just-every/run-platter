@@ -22,7 +22,7 @@ const purposeFor=(kind:string):Purpose=>kind==='completion'?'completion':kind===
 const isReminder=(kind:string)=>kind==='manual'||kind==='scheduled'
 export const smsTransportConfigured=(env:Bindings)=>Boolean((env.SMS_PROVIDER===undefined||env.SMS_PROVIDER==='twilio')&&env.TWILIO_ACCOUNT_SID&&env.TWILIO_AUTH_TOKEN&&env.TWILIO_FROM&&env.AUTH_LOCAL!=='true')
 function withoutInvitation(value:string,token:string){need(!value.toLowerCase().includes(token.toLowerCase())&&!/\/p\/[a-f0-9]{64}\b/i.test(value),'Keep invitation credentials out of SMS business history')}
-function phoneNumber(value:unknown){
+export function phoneNumber(value:unknown){
  const input=text(value,'a US mobile number',40)
  need(/^[+\d(). -]+$/.test(input),'Use a US mobile number')
  const digits=input.replace(/\D/g,''),phone='+'+(digits.length===10?'1'+digits:digits)
@@ -96,6 +96,7 @@ export async function smsCommand(env:Bindings,a:Actor,name:string,p:Record<strin
   if(reenabling)need(eligibility&&assentedAt>eligibility.stopped_at,'A new recipient assent and a current authenticated provider opt-in are required',409)
   else need(!await db.prepare('SELECT 1 FROM p_sms_optouts WHERE phone=?').bind(phone).first(),'STOP remains in force; sending cannot be reactivated here',409)
   const share=await db.prepare('SELECT * FROM p_shares WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first<any>();need(share,'Send a current invitation first',409)
+  need(!share.delegation_phone||phone===share.delegation_phone,'Record assent for the mobile number on this signing invitation')
   for(const value of [firm,disclosure,method,evidence])withoutInvitation(value,share.token)
   const client=await db.prepare('SELECT email FROM p_clients WHERE id=?').bind(row.client_id).first<any>(),recipient=text(p.recipient,'the assenting recipient',254)
   need(recipient===(share.recipient||client?.email),'Record assent from this invitation recipient')
@@ -127,12 +128,14 @@ export async function smsState(env:Bindings,a:Actor,id:string){
  const consent=await db.prepare('SELECT * FROM p_sms_consent WHERE proposal_id=?').bind(id).first<any>()
  const assents=(await db.prepare('SELECT * FROM p_sms_assents WHERE proposal_id=? ORDER BY recorded_at,id').bind(id).all()).results
  const revocations=(await db.prepare('SELECT * FROM p_sms_revocations WHERE proposal_id=? ORDER BY revoked_at,id').bind(id).all()).results
- const suppression=consent?await db.prepare('SELECT * FROM p_sms_optouts WHERE phone=?').bind(consent.phone).first():null
+ const handoff=await db.prepare('SELECT recipient,delegation_phone FROM p_shares WHERE proposal_id=? AND delegation_phone IS NOT NULL').bind(id).first<{recipient:string;delegation_phone:string}>()
+ const phone=handoff?.delegation_phone??consent?.phone
+ const suppression=phone?await db.prepare('SELECT * FROM p_sms_optouts WHERE phone=?').bind(phone).first():null
  const authorization=await db.prepare('SELECT assent_id FROM p_sms_authority WHERE proposal_id=?').bind(id).first<any>()
  let authorized=false
  if(authorization?.assent_id)for(const purpose of purposes){try{const ctx=await smsContext(env,id,purpose,purpose==='completion');authorized=ctx.a.id===a.id;if(authorized)break}catch(error){if(![400,403,409].includes((error as any).status))throw error}}
  const reenables=(await db.prepare('SELECT * FROM p_sms_reenable_history WHERE proposal_id=? ORDER BY reenabled_at,id').bind(id).all()).results
- return {consent,assents,revocations,reenables,suppression,canReenable:a.role==='owner',reenablement:consent&&suppression?Boolean(await reenableEligibility(env,consent.phone)):false,authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,messages:(await db.prepare('SELECT id,revision,phone,kind,message,queued_at,due_at,status,assent_id FROM p_sms_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results,codes:(await db.prepare('SELECT id,revision,generation,queued_at,status,assent_id FROM p_sms_code_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results}
+ return {consent,handoff,assents,revocations,reenables,suppression,canReenable:a.role==='owner',reenablement:phone&&suppression?Boolean(await reenableEligibility(env,phone)):false,authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,messages:(await db.prepare('SELECT id,revision,phone,kind,message,queued_at,due_at,status,assent_id FROM p_sms_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results,codes:(await db.prepare('SELECT id,revision,generation,queued_at,status,assent_id FROM p_sms_code_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results}
 }
 export async function smsHistory(env:Bindings,a:Actor,id:unknown){
  const row=await permitted(env.DB,a,id,'send');need(senders.includes(a.role),'Only proposal senders read SMS history',403)

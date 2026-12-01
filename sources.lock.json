@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "0440978e09d417993415789d2752c2cdda1e3066d676aedab3b2b316263a8254",
+      "sha256": "20d7bbcb82a3b05f17a69e1b078115fdf9fb3d518b0843970e51ba4c80fc4892",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "420863ca86caa9d017a849e0732c3a7f225444e2f78ecc3b256e39a3063a59ff",
+      "sha256": "25b71404736f8bb0f75441b3d83d0ebc2b979d5fb02abfca55035412ffc79a1b",
       "executable": false
     },
     "deploy-demo.json": {
@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "077be43f1941abfa03a56f2ae77805ed3ca14b4acf7af4d0d4352c7a90217d9a",
+      "sha256": "d7ae8ba8359dec0910361df8e292ba98a801e08a06f1061ecf6084506ff5f962",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -2642,7 +2642,7 @@
       "executable": false
     },
     "src/platter/collection.ts": {
-      "sha256": "8fe2410b2714fabfbcdcc61ae6644d08f72ee573a7ec6ab2816a517b29082572",
+      "sha256": "cb2820eb17dc89af1beadb59d453830824cf70634b922233d7c27f7d39f02e41",
       "executable": false
     },
     "src/platter/commands.ts": {
@@ -2738,7 +2738,7 @@
       "executable": false
     },
     "src/platter/deposit-recovery.ts": {
-      "sha256": "05e9a0c54ebcff106641496d37ad54b9edd7e3ecefce617913b70abe1f80ca22",
+      "sha256": "da94ef7e5a937ce9e16326a5dad9b6efb407721e1f87d3bc51fa4831f163589b",
       "executable": false
     },
     "src/platter/discounts.ts": {
@@ -2882,7 +2882,7 @@
       "executable": false
     },
     "src/platter/locales.ts": {
-      "sha256": "18805cbc12ba8dfea86539a93dfea6fde6aab2809adc2dbfe1161df3feefd738",
+      "sha256": "2079af18b4b1877ac80ecdcc735b4dfc524ce306bb6dddb77d70f46aac371a73",
       "executable": false
     },
     "src/platter/mail-reply-address.ts": {
@@ -3182,7 +3182,7 @@
       "executable": false
     },
     "src/platter/signing.ts": {
-      "sha256": "c007aa80aa329d4ac6d00a7b2c2f0e2eb2952293c32161b6fc844166de325841",
+      "sha256": "79bdaa3e045674187a571df3387b1b5c69c0e0b5c3435ddd49e565d9cc4c4c7b",
       "executable": false
     },
     "src/platter/sms-completion.ts": {
@@ -3298,7 +3298,7 @@
       "executable": false
     },
     "src/platter/ui/collection.ts": {
-      "sha256": "62acc148c2e308b08637dcea373ec809f28a4584b144a34e31b977000a536be2",
+      "sha256": "b7222542d232d1d286e02a781d9752b2e03636cc9585725d0b1399605a16c482",
       "executable": false
     },
     "src/platter/ui/composer.ts": {
@@ -3638,7 +3638,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e4f84dfba9a52445054fce2e20d07b1fa23e4b3b0cd220e5d8ab34f50a4cc582",
+      "sha256": "da2eda4fd5b8e1b1859ca04d8b992c0747b3abbe878ff4cdc70fa12cf53cc66e",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3830,7 +3830,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "5751c9d074ace9d6fede13ab5b54707e9b7f38404d4a55e42a66e72dbe8e9523",
+      "sha256": "7979b18dbb37f576dc3a54d12d4ec4c7b7ab4a60bb714fa2767958734687b299",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

@@ -2046,9 +2046,15 @@ test('AGENT-005 owner reviews and sends a failed deposit recovery draft, settlem
   assert.equal(verified.status,200)
   assert.ok(verified.cookie)
   p.cookie=verified.cookie
+  assert.match(verified.text,/Verification complete\. Review your signed proposal below\./)
   assert.match(verified.text,/id="deposit-payment"/)
   assert.match(verified.text,/Continue to secure payment/)
   assert.doesNotMatch(verified.text,/Failed deposit recovery|Approve and send recovery email/)
+  const retry=await h.send(link.pathname+'/payment.json',{method:'card',consent:true},p.cookie)
+  assert.equal(retry.status,200)
+  assert.equal(retry.value.clientSecret,intent.client_secret)
+  assert.equal(retry.value.method,p.saved.method)
+  assert.equal(retry.value.quote.cents,p.saved.cents)
   await h.cmd('payment.recovery-send',input,h.owner,409)
 
   edge.fail(p.saved,'expired_card','synthetic-platter-recovery-later-attempt')
@@ -2072,6 +2078,47 @@ test('AGENT-005 owner reviews and sends a failed deposit recovery draft, settlem
   assert.deepEqual(await h.cmd('invoice.export',{id:p.id}),invoice)
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_invoices').first()).n,1)
   assert.equal(edge.calls.filter(call=>call.path==='/v1/payment_intents'&&call.method==='POST').length,1)
+ }finally{await h.close()}
+})
+
+test('AGENT-005 a recorded receipt stops stale recovery approvals and repeat checkout through an issued link', {timeout:120000}, async()=>{
+ const {depositEdge,preparedNoticeDeposit}=await import('./collection-journey.mjs')
+ const edge=depositEdge()
+ const h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-10504'},outboundService:edge.outboundService})
+ try{
+  await finishSetup(h)
+  await h.cmd('provider.connect',{provider:'stripe',version:0,token:'synthetic-platter-10505',publishableKey:'synthetic-platter-10506',consent:true})
+  const p=await preparedNoticeDeposit(h),invoice=await h.cmd('invoice.export',{id:p.id})
+  const refresh=()=>h.send(p.path+'/payment-status.json',{},p.cookie)
+  const recovery=async()=>(await h.state()).proposals.find(row=>row.id===p.id).collection.recovery
+  edge.fail(p.saved)
+  assert.equal((await refresh()).status,200)
+  await h.cmd('payment.recovery-send',{id:p.id,review:(await recovery()).draft.review,consent:true})
+  const link=new URL(edge.mail.at(-1).text.split('\n').at(-1))
+  assert.equal(link.pathname,p.path)
+  edge.fail(p.saved,'expired_card','synthetic-platter-offline-after-second-attempt')
+  assert.equal((await refresh()).status,200)
+  const stale=(await recovery()).draft
+  const before=edge.mail.length,providerCalls=edge.calls.length
+  const receive=(amount,requestId)=>h.cmd('payment.record',{id:p.id,method:'check',amount,reference:requestId,requestId,receivedOn:'2026-12-01',consent:true})
+  await receive('200','partial-check')
+  await h.cmd('payment.recovery-send',{id:p.id,review:stale.review,consent:true},h.owner,409)
+  const view=await h.send(link.pathname,undefined,p.cookie)
+  assert.match(view.text,/Deposit payment under review/)
+  assert.doesNotMatch(view.text,/Continue to secure payment/)
+  const prepare=await h.send(link.pathname+'/payment.json',{method:'card',consent:true},p.cookie)
+  assert.equal(prepare.status,409)
+  assert.match(prepare.value.error,/payment is already recorded/)
+  assert.equal((await h.send(link.pathname+'/payment-consent.json',{consent:true,cents:p.saved.cents},p.cookie)).status,409)
+  assert.equal(edge.calls.length,providerCalls,'A recorded payment blocks another provider preparation')
+  assert.equal((await recovery()).outstanding,40000)
+  assert.equal((await refresh()).status,200,'A provider status read remains available for reconciliation')
+  await receive('400','final-check')
+  assert.equal((await recovery()).outstanding,0)
+  assert.equal((await recovery()).draft,null)
+  assert.equal(edge.mail.length,before)
+  assert.deepEqual(await h.cmd('invoice.export',{id:p.id}),invoice)
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_invoices').first()).n,1)
  }finally{await h.close()}
 })
 

@@ -709,6 +709,30 @@ const paymentTranslations:Record<string,string[]> = {
   "Anzahlung fällig — Zahlung erneut versuchen",
   "Sinal devido — tente pagar novamente"
  ],
+ "Deposit payment under review": [
+  "Pago del anticipo en revisión",
+  "Paiement de l’acompte en cours de vérification",
+  "Anzahlung wird geprüft",
+  "Pagamento do sinal em análise"
+ ],
+ "A payment is already recorded. Contact the firm before attempting another payment.": [
+  "Ya se ha registrado un pago. Contacte con la empresa antes de intentar otro pago.",
+  "Un paiement a déjà été enregistré. Contactez l’entreprise avant de tenter un autre paiement.",
+  "Eine Zahlung wurde bereits erfasst. Kontaktieren Sie das Unternehmen, bevor Sie erneut zahlen.",
+  "Já existe um pagamento registrado. Contate a empresa antes de tentar outro pagamento."
+ ],
+ "Verify your email to review the deposit.": [
+  "Verifique su correo electrónico para revisar el anticipo.",
+  "Vérifiez votre adresse e-mail pour consulter l’acompte.",
+  "Bestätigen Sie Ihre E-Mail-Adresse, um die Anzahlung einzusehen.",
+  "Verifique seu e-mail para consultar o sinal."
+ ],
+ "Verification complete. Review your signed proposal below.": [
+  "Verificación completada. Revise su propuesta firmada a continuación.",
+  "Vérification terminée. Consultez votre proposition signée ci-dessous.",
+  "Verifizierung abgeschlossen. Sehen Sie sich unten Ihr unterzeichnetes Angebot an.",
+  "Verificação concluída. Confira abaixo sua proposta assinada."
+ ],
  " received.": [
   " recibidos.",
   " reçus.",

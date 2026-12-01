@@ -8,7 +8,7 @@ import { confirmedPaymentFailure, failureReason } from './payment-failure-notice
 import { permitted } from './permissions'
 
 // A deposit can be retried at its original total only while no receipt has been recorded.
-const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.attempted_at,r.mail_id,r.review,
+const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.attempted_at,r.mail_id,r.review,r.delivery_status,
  a.email AS recipient,json_extract(a.snapshot,'$.title') AS title,inv.id AS invoice_id,inv.number AS invoice_number,
  s.token,conn.version AS connection_version,o.version AS owner_version,m.status AS mail_status,
  COALESCE((SELECT sum(receipt.cents) FROM p_payment_records receipt
@@ -39,7 +39,7 @@ interface RecoveryContext {
  id:string; proposal_id:string; revision:number; account_id:string; provider_intent:string; authorized_at:number
  status:string; currency:string; cents:number; deposit_cents:number; received_cents:number
  recovery_id:string; provider_attempt:string; reason:string; attempted_at:number; mail_id:string|null
- review:string|null; mail_status:string|null; recipient:string; title:string
+ review:string|null; mail_status:string|null; delivery_status:string|null; recipient:string; title:string
  invoice_id:string|null; invoice_number:string|null; token:string|null; connection_version:number|null; owner_version:number
 }
 
@@ -61,8 +61,9 @@ export async function depositRecoveryView(env:Bindings,actor:Actor,id:string){
  const row=await env.DB.prepare(`SELECT *,(${eligible}) AS can_draft FROM (${context})`).bind(actor.id,id).first<RecoveryContext & {can_draft:number}>()
  if(!row)return
  const outstanding=row.status==='succeeded'?0:Math.max(0,row.deposit_cents-row.received_cents)
+ const archivedStatus=row.delivery_status==='sending'?'uncertain':row.delivery_status==='pending'?'recorded':row.delivery_status
  return {reason:failureReason(row.reason),attemptedAt:row.attempted_at,outstanding,currency:row.currency,
-  invoiceId:row.invoice_id,invoiceNumber:row.invoice_number,status:row.mail_id?(row.mail_status??'recorded'):null,
+  invoiceId:row.invoice_id,invoiceNumber:row.invoice_number,status:row.mail_id?(row.mail_status??archivedStatus??'recorded'):null,
   draft:row.can_draft&&!row.mail_id?await recoveryDraft(env,row):null}
 }
 
@@ -86,7 +87,8 @@ export async function sendDepositRecovery(env:Bindings,actor:Actor,input:Record<
  const mailId=crypto.randomUUID()
  await commit(db,actor,[
   queueMail(env,id,draft.recipient,draft.subject,draft.body,actor.id,null,mailId),
-  db.prepare('UPDATE p_deposit_recovery SET mail_id=?,review=? WHERE id=?').bind(mailId,draft.review,row.recovery_id),
+  db.prepare('UPDATE p_deposit_recovery SET mail_id=?,review=?,delivery_status=(SELECT status FROM p_mail WHERE id=?) WHERE id=?')
+   .bind(mailId,draft.review,mailId,row.recovery_id),
   db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)')
    .bind(crypto.randomUUID(),actor.id,actor.role,'payment.recovery-send',id,Date.now()),
  ],true,{sql:`EXISTS(SELECT 1 FROM (${context}) WHERE ${eligible} AND mail_id IS NULL

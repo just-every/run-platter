@@ -205,9 +205,25 @@ for(const button of document.querySelectorAll('[data-embed-url]'))button.addEven
 (() => {
  const view=document.querySelector('[data-engagement-view]');if(!view)return;
  const totals=new Map(),sections=[...document.querySelectorAll('[data-engagement-section]')];
- let previous=performance.now(),visible=document.visibilityState==='visible',active=null,sequence=0,lastChoice='',pending=Promise.resolve();
- function current(){let best=null,pixels=0;for(const node of sections){const rect=node.closest('section').getBoundingClientRect(),height=Math.max(0,Math.min(innerHeight,rect.bottom)-Math.max(0,rect.top));if(height>pixels){best=node.dataset.engagementSection;pixels=height;}}return best;}
- function tick(){const now=performance.now();if(visible&&active)totals.set(active,(totals.get(active)||0)+now-previous);previous=now;active=current();}
+ const details=[...document.querySelectorAll('[data-engagement-detail]')];
+ let previous=performance.now(),visible=document.visibilityState==='visible',active=current(),sequence=0,lastChoice='',pending=Promise.resolve();
+ function visibleHeight(rect){return Math.max(0,Math.min(innerHeight,rect.bottom)-Math.max(0,rect.top));}
+ function current(){
+  let section=null,pixels=0;
+  for(const node of sections){
+   const height=visibleHeight(node.closest('section').getBoundingClientRect());
+   if(height>pixels){section=node.dataset.engagementSection;pixels=height;}
+  }
+  const keys=new Set();
+  for(const node of details){
+   const rect=node.getBoundingClientRect();
+   if(rect.height>0&&visibleHeight(rect)>=Math.min(rect.height/2,100))keys.add(node.dataset.engagementDetail);
+  }
+  if(section)keys.add(section);
+  if(keys.size)keys.add('proposal');
+  return keys;
+ }
+ function tick(){const now=performance.now();if(visible)for(const key of active)totals.set(key,(totals.get(key)||0)+now-previous);previous=now;active=current();}
  function selection(){
   const select=document.querySelector('select[name="optionId"]'),optionId=select?.value||document.querySelector('input[name="optionId"]:checked')?.value||view.dataset.engagementOption;
   const controls=[...document.querySelectorAll('input[name^="add."]')],renderedOption=select?.form?.querySelector('input[name="itemsOptionId"]')?.value,items=select&&optionId!==renderedOption?[]:controls.length?controls.filter(input=>input.checked).map(input=>({id:input.name.slice(4),quantity:Number([...document.querySelectorAll('input[name^="qty."]')].find(q=>q.name==='qty.'+input.name.slice(4))?.value||1)})):JSON.parse(view.dataset.engagementItems);
@@ -219,7 +235,7 @@ for(const button of document.querySelectorAll('[data-embed-url]'))button.addEven
   pending=pending.catch(()=>{}).then(()=>fetch(view.dataset.engagementEndpoint,{method:'POST',headers:{'content-type':['application','json'].join('/')},credentials:'same-origin',keepalive:true,body:JSON.stringify(payload)}));
  }
  for(const link of document.querySelectorAll('a[href*="/attachments/"]')){const url=new URL(link.href);if(url.origin===location.origin){url.searchParams.set('viewId',view.dataset.engagementView);link.href=url.pathname+url.search;}}
- active=current();flush();setInterval(flush,1000);
+ flush();setInterval(flush,1000);
  document.addEventListener('change',flush);document.addEventListener('scroll',tick,{passive:true});
  document.addEventListener('visibilitychange',()=>{tick();visible=document.visibilityState==='visible';flush();});window.addEventListener('pagehide',flush);
 })();

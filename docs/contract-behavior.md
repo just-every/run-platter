@@ -562,6 +562,10 @@ Reports show win rate, time to sign, time to pay, average deal value and lost re
 
 Reports show which templates, library items, packages and optional items appear in won and lost proposals, how long clients read them (`TRACK-002`), and which packages clients choose.
 
+Each proposal contributes once at its latest recorded decision revision, including a proposal since reopened as an undecided revision. Signed agreements and firm-recorded wins count as wins. Firm-recorded losses and client declines count as losses. Offers come from the frozen decision revision and choices come from its signed agreement. Template and library rows use recorded provenance. Package and add-on rows group by the labels offered on that revision.
+
+Reading time measures how long content is visible in a foreground client page. The template row uses overall measured proposal time. Older views contribute their recorded section times. Package and add-on rows use their own measurements where available. The report adds repeat views and appearances within each proposal before taking a median across measured proposals. An unmeasured proposal has no sample. The report respects tracking retention, holds and erasure and exposes aggregate figures in the current staff member's report scope.
+
 ## REPORT-004
 
 Reports show signed value, one-off and recurring (MRR and first-year value), invoiced, collected and overdue amounts by period and owner, reconciled with payments and accounting (`ACCT-004`).
@@ -569,6 +573,8 @@ Reports show signed value, one-off and recurring (MRR and first-year value), inv
 ## REPORT-005
 
 Every report exports CSV with exactly its screen-filtered and sorted rows (title, client, owner, status, next action, currency, decimal value from integer cents and age in completed days), followed by one total row per currency. This covers the pipeline and its recorded-revenue view; new win-rate, content and revenue reports inherit it. Export authority follows TEAM-001. Scheduled delivery of this CSV is REPORT-006.
+
+The content and pricing report exports its four groups in screen order, followed by the total count of decided proposals. Its rows contain outcomes, rates and measured reading times.
 
 ## REPORT-006
 

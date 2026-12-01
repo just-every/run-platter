@@ -840,6 +840,7 @@ test('SEND-007 desktop and phone replace the unsigned signer, refuse the old lin
 test('TRACK-001 / TRACK-004 owner consent, private alerts, client disclosure and erasure at desktop and phone widths',{timeout:180000},async()=>{const {trackingBrowser}=await import('./tracking-browser.mjs');await trackingBrowser()})
 
 await import('./tracking-details-browser.mjs')
+await import('./content-performance-browser.mjs')
 
 test('AUTO-004 compiled public API reference exposes scoped operations and signed event examples', {timeout:120000},async()=>{
  let app,browser

@@ -2,7 +2,7 @@ import { clientOfflineInvoices } from './offline-invoice-view'
 import { offlineAccountingState } from './offline-accounting'
 import { financeRoles } from './payment-allocations'
 import { captureLearning, learningVersions, readLearning, learningSource } from './reports/template-learning'
-import { contentPerformance, contentPerformancePath } from './reports/content-performance'
+import { contentPerformance, contentPerformanceApi, contentPerformanceCsv, contentPerformancePath } from './reports/content-performance'
 import { templateLearningPage } from './ui/template-learning'
 import { contentPerformancePage } from './ui/content-performance'
 import { hubspotCardData, hubspotCardResponse } from './crm/hubspot-card'
@@ -96,10 +96,14 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)
   actor=await principal(request,env,isAgent)
-  if(path===contentPerformancePath||path==='/api/platter/reports/content-performance'){
+  if(path===contentPerformancePath||path===contentPerformanceApi||path===contentPerformanceApi+'.csv'){
    need(request.method==='GET','Read content and pricing performance with GET',405)
    const report=await contentPerformance(env.DB,actor)
-   if(path!==contentPerformancePath)return json(report)
+   if(path===contentPerformanceApi)return json(report)
+   if(path===contentPerformanceApi+'.csv'){
+    await recordAudit(env.DB,actor,'report.export','content-performance')
+    return new Response(contentPerformanceCsv(report),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="platter-content-performance.csv"'}})
+   }
    return document('Content and pricing performance',contentPerformancePage(report),{actor,path,zone:await installationZone(env.DB)})
   }
   if(path==='/api/platter/drive/authorize'){

@@ -2,7 +2,8 @@ import { ui, clientEnum } from '../locales'
 import { taxFields } from './taxes'
 import { recurrenceEditor } from './recurring'
 import { displayOptions } from '../discounts'
-import { escape, hidden, money } from './shared'
+import { packageReading } from '../tracking/sections'
+import { engagementDetail, escape, hidden, money } from './shared'
 
 const textInput = (label: string, key: string, value: unknown = '', extra = ''): string =>
   `<label>${escape(label)}<input data-pricing-field="${key}" value="${escape(value)}" ${extra}></label>`
@@ -50,8 +51,8 @@ function lineDetails(line: any, currency: string): string {
     ${line.discountBps||line.discountFixedCents?ui`<dt>Line discount</dt><dd>${escape((line.discountBps??0)/100)}% and ${money(line.discountFixedCents??0,currency)}</dd>`:''}${line.groupDiscountBps||line.groupDiscountFixedCents?ui`<dt>Group discount</dt><dd>${escape((line.groupDiscountBps??0)/100)}% and ${money(line.groupDiscountFixedCents??0,currency)} once for ${escape(line.group)}</dd>`:''}${line.recurrence?ui`<dt>Recurring terms</dt><dd>${escape(clientEnum(line.recurrence.interval))} · ${line.recurrence.term} installments from ${escape(line.recurrence.startsOn)}</dd>`:""}<dt>${line.recurrence?ui("Term total"):ui("Line total")}</dt><dd>${money(line.lineTotalCents, currency)}</dd></dl></article></li>`
 }
 
-export function pricingTables(options: any[], currency: string): string {
-  return displayOptions(options).filter(option => option.tables?.length).map(option => ui`<section data-pricing-display>
+export function pricingTables(options: any[], currency: string, measure=false): string {
+  return displayOptions(options).filter(option => option.tables?.length).map(option => ui`<section data-pricing-display${measure ? engagementDetail(packageReading(option.id)) : ''}>
     <h3>${escape(option.label)} pricing</h3>${option.tables.map((table: any) => ui`<section>
       <h4>${escape(table.name)}</h4><ul class="records">${table.lines.map((line: any) => lineDetails(line, currency)).join('')}</ul>
       ${table.groups?.length ? `<dl>${table.groups.map((group: any) => ui`<dt>${escape(group.name || ui('Ungrouped'))} subtotal</dt><dd>${money(group.subtotalCents, currency)}</dd>`).join('')}</dl>` : ''}

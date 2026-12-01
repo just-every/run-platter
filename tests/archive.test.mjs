@@ -244,12 +244,17 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     const measuredPage=await h.send(path,undefined,verified.cookie);assert.equal(measuredPage.status,200)
     const measuredView=measuredPage.text.match(/data-engagement-view="([^"]+)"/)[1]
     assert.equal((await h.send(path+'/engagement',{viewId:measuredView,section:'pricing',milliseconds:0,optionId:'two'},verified.cookie)).status,200)
+    assert.equal((await h.send(path+'/engagement',{viewId:measuredView,readings:{proposal:0,'package:two':0},optionId:'two'},verified.cookie)).status,200)
     for(const [choiceSequence,optionId] of [[1,'two'],[2,'one'],[3,'two']])assert.equal((await h.send(path+'/engagement',{viewId:measuredView,readings:{'block:case':0},choiceSequence,optionId},verified.cookie)).status,200)
     const trackedFile=frozenAttachments[0];assert.equal((await h.send(path+'/attachments/'+trackedFile.id+'?viewId='+measuredView,undefined,verified.cookie)).status,200)
     await h.cmd('tracking.hold',{id:proposal.id,held:'yes',reason:'Synthetic archive hold'})
     const beforeTracking=(await h.state()).tracking
     assert.equal(beforeTracking.views.length,1);assert.equal(beforeTracking.alerts.length,1);assert.equal(beforeTracking.holds.length,1)
     const engagementBefore=(await h.send('/api/platter/engagement?id='+proposal.id,undefined,h.owner)).value
+    const performancePath='/api/platter/reports/content-performance'
+    const performanceBefore=await h.send(performancePath,undefined,h.owner)
+    assert.equal(performanceBefore.status,200)
+    assert.ok(performanceBefore.value.packages.some(row=>row.measured===1&&row.medianMilliseconds===0))
     const identified=await h.send(suggestPath+'/stakeholder',{name:'Riley Procurement',email:'riley@synthetic-platter.example',consent:'yes'});assert.equal(identified.status,200,identified.text)
     const challengeId=identified.text.match(/name="challengeId" value="([^"]+)"/)[1],stakeholderMail=(await h.state()).outbox.find(m=>m.subject==='Verify your stakeholder mailbox'),stakeholderCode=stakeholderMail.body.match(/\b\d{6}\b/)[0]
     assert.equal((await h.send(suggestPath+'/stakeholder',{challengeId,code:stakeholderCode})).status,200)
@@ -325,6 +330,9 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.deepEqual(restoredEngagement.views[0].choices.map(c=>c.option_id),['two','one','two'])
     assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_tracking_transport').first()).n,0)
     assert.equal(restoredEngagement.settings.enabled,false,'Restore requires fresh measurement consent')
+    const restoredPerformance=await h.send(performancePath,undefined,restoredOwner)
+    assert.equal(restoredPerformance.status,200)
+    assert.deepEqual(restoredPerformance.value,performanceBefore.value,'The retained measurements and decisions produce identical reports after restore')
     assert.deepEqual((await h.send('/api/platter/engagement?id='+pending.id,undefined,restoredOwner)).value.stakeholders,stakeholderBefore,'Verified stakeholder records survive without mailbox capabilities')
     assert.deepEqual(business(restoredState),before)
     assert.deepEqual(restoredState.proposals.find(p=>p.id===proposal.id).document,documentFixture(),'EDIT-001 ordered document and brand survive the public CLI archive exactly')

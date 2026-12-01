@@ -11,6 +11,7 @@ export default {
  "Could not complete this action": "Diese Aktion konnte nicht abgeschlossen werden",
  "View privacy": "Datenschutz bei Seitenaufrufen",
  "Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ": "Aufrufe dieser Seite werden gemessen. Das Unternehmen erfasst den Einladungsempfänger, die Uhrzeit, die Geräteklasse sowie den ungefähren Ort, die Region und das Land. Ein Linkaufruf bleibt bis zur Bestätigung der E-Mail-Adresse unbestätigt. Es wird keine vollständige IP-Adresse gespeichert. Interaktionsdaten werden ",
+ "Measurement includes time spent on content, packages and optional items.": "Gemessen wird auch die Zeit, die für Inhalte, Pakete und optionale Posten aufgewendet wird.",
  " days, unless held, and the firm can erase it.": " Tage aufbewahrt, sofern keine Aufbewahrungssperre besteht, und können vom Unternehmen gelöscht werden.",
  "View measurement is off for this proposal. No third-party trackers are used.": "Die Aufrufmessung ist für dieses Angebot deaktiviert. Es werden keine Tracker Dritter verwendet.",
  "Scope of work": "Leistungsumfang",

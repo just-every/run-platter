@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { harness } from './harness.mjs'
 
 const pagePath = '/app/reports/content-performance'
 const apiPath = '/api/platter/reports/content-performance'
@@ -31,7 +32,8 @@ async function retainedDecisions(h, {owner, sales, client, agency, studio, acme,
   const reopened = i === 25
   const selectedOption = i < 12 ? 'growth' : 'essentials'
   const selectedItems = i < 6 ? [rushItem] : i === 12 ? [{...rushItem,label:'Support'}] : []
-  const options = [{id:'essentials',label:'Essentials',cents:10_000,...(i === 12 ? {optionalItems:[{...rushItem,label:'Support'}]} : {})}]
+  const options = [{id:'essentials',label:'Essentials',cents:10_000,
+   ...(i === 1 ? {optionalItems:[rushItem]} : i === 12 ? {optionalItems:[{...rushItem,label:'Support'}]} : {})}]
   if (i < 30) options.push({id:'growth',label:'Growth',cents:20_000,...(i < 25 ? {optionalItems:[rushItem]} : {})})
   const useAcme = acmeProposals.includes(i)
   const libraryUses = useAcme ? [['acme',acme]] : i === 30 || i === 40 ? [['credentials',credentials]] : i === 35 ? [['brochure',brochure]] : []
@@ -72,12 +74,16 @@ async function retainedDecisions(h, {owner, sales, client, agency, studio, acme,
   for (const [block,item] of libraryUses) {
    writes.push(db.prepare('INSERT INTO p_library_uses VALUES(?,?,?,0,1,?,?,?)').bind(id,block,item.id,item.title,item.content,item.kind))
   }
-  const reading = (suffix, sourceRevision, block, milliseconds, viewedAt = at - 300_000) => {
+  const measure = (suffix, sourceRevision, readings, viewedAt = at - 300_000) => {
    const viewId = `${id}-${suffix}`
    writes.push(db.prepare(`INSERT INTO p_views(id,proposal_id,revision,recipient,verified,viewed_at,device) VALUES(?,?,?,?,1,?,'desktop')`)
     .bind(viewId,id,sourceRevision,client.email,viewedAt))
-   writes.push(db.prepare('INSERT INTO p_tracking_reading VALUES(?,?,?)').bind(viewId,'block:'+block,milliseconds))
+   for (const [key, elapsed] of Object.entries(readings)) {
+    writes.push(db.prepare('INSERT INTO p_tracking_reading VALUES(?,?,?)').bind(viewId,key,elapsed))
+   }
   }
+  const reading = (suffix, sourceRevision, block, elapsed, viewedAt) =>
+   measure(suffix,sourceRevision,{['block:'+block]:elapsed},viewedAt)
   if (i === 11) {
    reading('first',revision,'acme',20_000)
    reading('repeat',revision,'acme',40_000)
@@ -88,6 +94,16 @@ async function retainedDecisions(h, {owner, sales, client, agency, studio, acme,
   }
   if (i === 30) reading('expired',revision,'credentials',400_000,at-91*day)
   if (i === 40) reading('measured',revision,'credentials',35_000)
+  if (i === 1) {
+   measure('pricing',revision,{proposal:50_000,'package:growth':30_000,'package:essentials':10_000,
+    'add-on:growth:rush':15_000,'add-on:essentials:rush':25_000})
+   measure('previous-pricing',1,{proposal:90_000,'package:growth':90_000,'add-on:growth:rush':90_000})
+  }
+  if (i === 2) {
+   // A new view has a proposal timer and a section reading. Legacy views of
+   // the same revision still contribute their single visible-section totals.
+   measure('pricing',revision,{proposal:60_000,pricing:55_000,'package:growth':50_000,'add-on:growth:rush':45_000})
+  }
   if (i === 35) {
    // Retained provenance for a block that is absent from the decision revision.
    writes.push(db.prepare('INSERT INTO p_library_uses VALUES(?,?,?,0,1,?,?,?)').bind(id,'removed',acme.id,acme.title,acme.content,acme.kind))
@@ -103,6 +119,7 @@ export async function contentPerformanceJourney(h) {
   headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
  assert.equal(setup.status,303)
  assert.equal((await h.send(apiPath)).status,401)
+ assert.equal((await h.send(apiPath+'.csv')).status,401)
  const signedOut = await h.send(pagePath)
  assert.equal(signedOut.status,303)
  assert.equal(new URL(signedOut.headers.get('location'),h.origin).searchParams.get('returnTo'),pagePath)
@@ -140,10 +157,17 @@ export async function contentPerformanceJourney(h) {
  const { shareUrl } = await h.cmd('proposal.send',{id:proposal.id,version:insert.version+1})
  const path = new URL(shareUrl).pathname
  await h.cmd('tracking.settings',{enabled:'yes',consent:'yes',alerts:'no',quietMinutes:30,retentionDays:90})
- const view = await h.send(path)
+ const view = await h.send(path+'?optionId=growth')
  const viewId = view.text.match(/data-engagement-view="([^"]+)"/)?.[1]
  assert.ok(viewId)
- const tracked = await h.send(path+'/engagement',{viewId,section:'block:'+insert.blockId,milliseconds:0,optionId:'essentials'})
+ assert.match(view.text,/data-engagement-detail="package:growth"/)
+ assert.match(view.text,/data-engagement-detail="add-on:growth:rush"/)
+ for (const section of ['package:absent','add-on:growth:absent','add-on:absent:rush']) {
+  assert.equal((await h.send(path+'/engagement',{viewId,section,milliseconds:0,optionId:'growth'})).status,400)
+ }
+ const tracked = await h.send(path+'/engagement',{viewId,readings:{
+  ['block:'+insert.blockId]:0,proposal:0,'package:growth':0,'add-on:growth:rush':0
+ },optionId:'growth'})
  assert.equal(tracked.status,200)
  assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
  const mail = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject LIKE '%verification code%'").bind(proposal.id).first()
@@ -151,22 +175,23 @@ export async function contentPerformanceJourney(h) {
  assert.equal(verified.status,200)
  assert.equal((await h.send(path+'/action?name=accept',{name:'Fixture signer',optionId:'growth',items:[{id:'rush',quantity:2}],consent:true},verified.cookie)).status,200)
  assert.equal((await h.send(apiPath,undefined,verified.cookie)).status,401,'Client verification grants no staff report access')
+ assert.equal((await h.send(apiPath+'.csv',undefined,verified.cookie)).status,401)
  await h.cmd('template.save',{id:source.id,version:1,name:'Renamed template',templateId:agency.id,templateVersion:1})
  await retainedDecisions(h,{owner,sales,client,agency,studio,acme,credentials,brochure,at:Date.now()})
 
  const expected = {
   decided:100,
   templates:[
-   {name:'Agency retainer',won:18,lost:22,winRate:0.45},
-   {name:'Studio launch',won:22,lost:38,winRate:22/60},
+   {name:'Agency retainer',won:18,lost:22,winRate:0.45,measured:20,medianMilliseconds:95_000},
+   {name:'Studio launch',won:22,lost:38,winRate:22/60,measured:1,medianMilliseconds:35_000},
   ],
   packages:[
-   {name:'Essentials',won:40,lost:60,offered:100,chosen:27,takeUp:0.27},
-   {name:'Growth',won:18,lost:12,offered:30,chosen:12,takeUp:0.4},
+   {name:'Essentials',won:40,lost:60,offered:100,chosen:27,takeUp:0.27,measured:1,medianMilliseconds:10_000},
+   {name:'Growth',won:18,lost:12,offered:30,chosen:12,takeUp:0.4,measured:3,medianMilliseconds:30_000},
   ],
   addOns:[
-   {name:'Rush delivery',won:18,lost:7,offered:25,chosen:6,takeUp:0.24},
-   {name:'Support',won:1,lost:0,offered:1,chosen:1,takeUp:1},
+   {name:'Rush delivery',won:18,lost:7,offered:25,chosen:6,takeUp:0.24,measured:3,medianMilliseconds:40_000},
+   {name:'Support',won:1,lost:0,offered:1,chosen:1,takeUp:1,measured:0,medianMilliseconds:null},
   ],
   libraryItems:[
    {name:'Acme case study',won:12,lost:8,measured:20,medianMilliseconds:95_000},
@@ -176,6 +201,27 @@ export async function contentPerformanceJourney(h) {
  }
  assert.deepEqual(await report(),expected)
  assert.deepEqual(await report(admin.cookie),expected)
+ const download = async (cookie = h.owner) => {
+  const result = await h.send(apiPath+'.csv',undefined,cookie)
+  assert.equal(result.status,200)
+  assert.equal(result.headers.get('cache-control'),'no-store')
+  assert.equal(result.headers.get('content-disposition'),'attachment; filename="platter-content-performance.csv"')
+  return result.text
+ }
+ assert.equal(await download(),[
+  'Category,Name,Won,Lost,Win rate,Offered,Chosen,Take-up,Measured proposals,Median reading time,Decided proposals',
+  'Template,Agency retainer,18,22,45.0%,,,,20,1 min 35 s,',
+  'Template,Studio launch,22,38,36.7%,,,,1,35 s,',
+  'Package,Essentials,40,60,,100,27,27.0%,1,10 s,',
+  'Package,Growth,18,12,,30,12,40.0%,3,30 s,',
+  'Add-on,Rush delivery,18,7,,25,6,24.0%,3,40 s,',
+  'Add-on,Support,1,0,,1,1,100.0%,0,No recorded reading time,',
+  'Library item,Acme case study,12,8,,,,,20,1 min 35 s,',
+  'Library item,Credentials <sample>,1,1,,,,,1,35 s,',
+  'Library item,Unmeasured brochure,0,1,,,,,0,No recorded reading time,',
+  'Total,,,,,,,,,,100',
+  ''
+ ].join('\r\n'))
  await h.cmd('tracking.hold',{id:'content-report-30',held:'yes',reason:'Fixture legal hold'})
  assert.deepEqual((await report()).libraryItems[1],
   {name:'Credentials <sample>',won:1,lost:1,measured:2,medianMilliseconds:217_500})
@@ -189,6 +235,7 @@ export async function contentPerformanceJourney(h) {
  assert.match(page.text,/Acme case study[\s\S]*?12 won · 8 lost[\s\S]*?1 min 35 s/)
  assert.match(page.text,/Credentials &lt;sample&gt;/)
  assert.match(page.text,/No recorded reading time/)
+ assert.ok(page.text.includes(`href="${apiPath}.csv"`))
  assert.match(page.text,new RegExp(`href="${pagePath}" aria-current="page"`))
  assert.match((await h.send('/app',undefined,viewer.cookie)).text,new RegExp(`href="${pagePath}"`))
  assert.doesNotMatch((await h.send('/app',undefined,billing.cookie)).text,new RegExp(`href="${pagePath}"`))
@@ -196,22 +243,37 @@ export async function contentPerformanceJourney(h) {
  assert.equal(noBilling.status,403)
  assert.doesNotMatch(noBilling.text,/Agency retainer/)
  assert.equal((await h.send(apiPath,undefined,billing.cookie)).status,403)
+ assert.equal((await h.send(apiPath+'.csv',undefined,billing.cookie)).status,403)
  assert.equal((await h.send(apiPath,{},h.owner)).status,405)
 
  const eastReport = await report(sales.cookie)
  assert.equal(eastReport.decided,39)
- assert.deepEqual(eastReport.templates,[{name:'Agency retainer',won:17,lost:22,winRate:17/39}])
+ assert.deepEqual(eastReport.templates,[{name:'Agency retainer',won:17,lost:22,winRate:17/39,measured:20,medianMilliseconds:105_000}])
  for (const person of [manager,viewer]) assert.deepEqual(await report(person.cookie),eastReport)
  assert.equal((await report(editor.cookie)).decided,0)
  for (const person of [editor,sales]) await h.cmd('proposal.share',{id:proposal.id,operatorId:person.id,shared:true})
  assert.equal((await report(sales.cookie)).decided,40)
  const editorReport = await report(editor.cookie)
  assert.equal(editorReport.decided,1)
- assert.deepEqual(editorReport.templates,[{name:'Agency retainer',won:1,lost:0,winRate:1}])
+ assert.deepEqual(editorReport.templates,[{name:'Agency retainer',won:1,lost:0,winRate:1,measured:1,medianMilliseconds:0}])
  assert.deepEqual(editorReport.libraryItems,[{name:'Acme case study',won:1,lost:0,measured:1,medianMilliseconds:0}])
+ assert.doesNotMatch(await download(editor.cookie),/Studio launch|Credentials/)
+ assert.match(await download(editor.cookie),/Total,,,,,,,,,,1\r\n$/)
  await h.cmd('proposal.share',{id:proposal.id,operatorId:editor.id,shared:false})
  assert.equal((await report(editor.cookie)).decided,0)
+ assert.doesNotMatch(await download(editor.cookie),/Agency retainer/)
  await h.cmd('tracking.erase',{id:proposal.id,confirm:'erase'})
  assert.deepEqual((await report()).libraryItems[0],
   {name:'Acme case study',won:12,lost:8,measured:19,medianMilliseconds:100_000})
+
+ const other = await harness({auth:{OWNER_EMAIL:'owner@other.example'}})
+ try {
+  assert.equal((await other.send(apiPath,undefined,h.owner)).status,401)
+  assert.equal((await other.send(apiPath+'.csv',undefined,h.owner)).status,401)
+  assert.deepEqual((await other.send(apiPath,undefined,other.owner)).value,
+   {decided:0,templates:[],packages:[],addOns:[],libraryItems:[]})
+  assert.equal((await h.send(apiPath,undefined,other.owner)).status,401)
+ } finally {
+  await other.close()
+ }
 }

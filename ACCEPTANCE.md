@@ -1020,7 +1020,7 @@ Core · target · **partial** · From FOLLOW-002
 1. Complete C with a logged call: it leaves the queue while its separate bounce correction remains open.
 2. Notify B: its follow-up remains open; dismiss E without a reason: the dismissal is refused.
 3. Creation and revision start the required action; explicit scheduling can reopen it.
-4. Acceptance, decline and withdrawal close the action; unanswered question threads remain until answered.
+4. Acceptance, decline and withdrawal close the action and its question threads. The threads remain in proposal history (`AGENT-003`).
 5. History retains actor, time, action and reason through archive; notification transport and invitations do not return.
 
 **Evidence.** `src/platter/followup/queue.ts`; `src/platter/followup/commands.ts`; `tests/followup-journey.mjs`; `tests/platter.test.mjs` — “FOLLOW-002 / FOLLOW-009 / FOLLOW-010 sales queue orders current reasons and separates notification, logged completion, correction and withdrawal”; `tests/site.test.mjs` — “MOB-001 / FOLLOW-002 desktop and phone schedule, notify, complete, dismiss and reopen sales actions with due pipeline reporting” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences”
@@ -2179,7 +2179,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 2. Under the held company policy, the sales owner approves external answers and the named approver decides the external and commitment revised offer before sending.
 3. Each question remains visible until acknowledgement.
 
-**Evidence.** `src/platter/questions.ts`, `src/platter/question-drafts.ts`, `src/platter/ui/questions.ts`, `src/platter/negotiation.ts`, `tests/platter.test.mjs` — “AGENT-003 three client questions hold two cited replies and a revised offer, then close by acknowledgement or decision”
+**Evidence.** `src/platter/questions.ts`, `src/platter/question-drafts.ts`, `src/platter/ui/questions.ts`, `src/platter/negotiation.ts`, `tests/platter.test.mjs` — “AGENT-003 three client questions hold two cited replies and a revised offer, then close by acknowledgement or decision” and the section revision and approval journey. The FOLLOW-004 browser and archive journeys cover acknowledgement and custody.
 **Gap.** Delivered: On-demand drafts cite the sent proposal. The sales owner releases external replies and the company’s proposal approval rules hold external and commitment revisions before send. Verified recipients can acknowledge answers, and undecided threads stay in the queue until acknowledgement. Missing “AGENT-003 complete client question resolution journey”: Watching inbound email and other comment sources, independent library retrieval, and company-configured cadence and autonomous execution.
 
 #### AGENT-004 — Engagement-driven follow-up

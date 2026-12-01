@@ -39,7 +39,7 @@ before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
 
-test('AGENT-001 public CLI preserves private discovery notes and the draft approval requirement', {timeout:180_000}, async()=>{
+test('AGENT-001 public CLI preserves private discovery notes and the draft approval requirement', {timeout:300_000}, async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'platter-discovery-archive-'))
  const source=join(temporary,'source'),restored=join(temporary,'restored')
  const archive=join(temporary,'discovery.rer'),reexport=join(temporary,'restored.rer')

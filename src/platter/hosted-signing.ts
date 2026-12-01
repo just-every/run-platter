@@ -38,7 +38,7 @@ async function start(env:Bindings,request:Request,input:Record<string,unknown>){
  await commit(db,host,[
   db.prepare('DELETE FROM p_hosted_signing WHERE started_at<=?').bind(at-86400000),
   db.prepare('INSERT INTO p_hosted_signing(device_hash,proposal_id,revision,host_id,started_at,require_mailbox) VALUES(?,?,?,?,?,?)')
-   .bind(await hash(device),row.id,row.revision,host.id,at,input.requireMailbox==='yes'?1:0),
+   .bind(await hash(device),row.id,row.revision,host.id,at,input.requireMailbox==='yes'||input.requireMailbox===true?1:0),
   db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE id=?').bind(at,native.id),
   audit(db,host,'hosted-signing.start',row.id,at),
  ],false,{sql:`EXISTS(SELECT 1 FROM p_proposals p WHERE p.id=? AND p.version=? AND p.status='sent' AND ${expiryOpenSql('p')})
@@ -73,11 +73,15 @@ async function advance(env:Bindings,session:HostedSession,host:Actor,row:any,slo
 
 async function returnToWorkspace(env:Bindings,session:HostedSession,request:Request){
  const native=await operatorAuth(env).getSession(request)
- if(!native||native.operator.id!==session.host_id||native.createdAt<session.started_at)return null
+ if(!native||native.operator.id!==session.host_id||native.createdAt<session.started_at||native.kind==='review')return null
  if(new URL(request.url).pathname!==hostedPath+'/finish')
   return handBackPage('<p>You’re signed in again. Return to the proposal to end this handoff.</p>'+handoffForm('finish','Return to proposal'))
  const db=env.DB
- await db.prepare('DELETE FROM p_hosted_signing WHERE device_hash=?').bind(session.device_hash).run()
+ const result=await db.prepare(`DELETE FROM p_hosted_signing WHERE device_hash=?
+  AND EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id AND o.version=s.operator_version
+   WHERE s.id=? AND s.operator_id=p_hosted_signing.host_id AND s.revoked_at IS NULL AND s.expires_at>? AND o.status='active')`)
+  .bind(session.device_hash,native.id,Date.now()).run()
+ need(result.meta.changes===1,'Sign in again to unlock the workspace',409)
  return handoffRedirect('/app/proposal?id='+encodeURIComponent(session.proposal_id),hostedCookie(env,''))
 }
 
@@ -91,6 +95,8 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
   }
   return handoffRedirect('/signin?returnTo=%2Fapp')
  }
+ if(![hostedPath,hostedPath+'/start',hostedPath+'/next',hostedPath+'/action',hostedPath+'/finish'].includes(path)&&!/^\/hosted-signing\/(media|attachments)\/[\w-]+$/.test(path))
+  return handBackPage(signInLink,{error:'Signing page not found',status:404})
  let context:Awaited<ReturnType<typeof clientContext>>|undefined
  try{
   if(path===hostedPath+'/finish')need(post,'Use the return-to-proposal form',405)

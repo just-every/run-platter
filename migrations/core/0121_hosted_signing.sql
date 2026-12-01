@@ -2,7 +2,7 @@
 -- signature records, and this table is excluded from business backups.
 CREATE TABLE p_hosted_signing (
  device_hash TEXT PRIMARY KEY,
- proposal_id TEXT NOT NULL REFERENCES p_proposals(id), revision INTEGER NOT NULL,
+ proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE, revision INTEGER NOT NULL,
  host_id TEXT NOT NULL, started_at INTEGER NOT NULL,
  require_mailbox INTEGER NOT NULL CHECK(require_mailbox IN (0,1)),
  step TEXT, slot_id TEXT, invitation_hash TEXT,

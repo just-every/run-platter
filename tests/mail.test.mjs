@@ -2075,3 +2075,60 @@ test('PAY-005 confirmed deposit attempts notify both parties once and hold revok
   }finally{await h.close()}
  }
 })
+
+test('SIGN-010 hosted SMS keeps the invitation separate and enforces the five-attempt limit', {timeout:120000}, async()=>{
+ const texts=[]
+ const h=await harness({cf:false,origin:'https://platter.example',assetsDirectory:'public',
+  auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9400',TWILIO_ACCOUNT_SID:'synthetic-platter-9401',TWILIO_AUTH_TOKEN:'synthetic-platter-9402',TWILIO_FROM:'+15005550006'},
+  outboundService:async request=>{
+   if(new URL(request.url).hostname==='api.twilio.com'){
+    texts.push(Object.fromEntries(new URLSearchParams(await request.text())))
+    return Response.json({sid:'synthetic-platter-'+(9410+texts.length)},{status:201})
+   }
+   return Response.json({id:'synthetic-platter-9403'})
+  }})
+ try{
+  await finishSetup(h)
+  const tick=async at=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
+  await tick('2030-06-01T15:00:00Z')
+  const id=await approved(h),sent=await h.cmd('proposal.send',{id,version:2}),link=new URL(sent.shareUrl).pathname
+  const {version}=(await h.state()).proposals.find(p=>p.id===id)
+  await h.cmd('sms.configure',{...smsAssent,id,version,consent:true,phone:'+12025550128',timeZone:'America/Los_Angeles',evidence:'synthetic-platter-9404'})
+  await h.cmd('signer.method',{id,version,method:'SMS code'})
+  const path='/hosted-signing',started=await h.send(path+'/start',{id,version},h.owner)
+  assert.equal(started.status,303,started.text)
+  assert.equal((await h.send(path+'/next',{},started.cookie)).status,303)
+  const stepPage=await h.send(path,undefined,started.cookie)
+  assert.match(stepPage.text,/Text verification code/)
+  const step=stepPage.text.match(/name="step" value="([^"]+)"/)[1]
+  const action=(command,p={})=>h.send(path+'/action?name='+command,{step,...p},started.cookie)
+  const accept={name:'Northstar Coffee',optionId:'one',consent:true}
+  assert.equal((await action('accept',accept)).status,401)
+  const firstRequest=await action('code.request')
+  assert.equal(firstRequest.status,200,firstRequest.text)
+  assert.equal(texts.length,1)
+  const first=texts[0].Body.match(/\b\d{6}\b/)[0],wrong=first==='000000'?'000001':'000000'
+  assert.equal((await action('code.request')).status,429)
+  assert.equal((await h.send(link+'/action?name=code.verify',{code:first})).status,401)
+  for(let i=0;i<5;i++)assert.match((await action('code.verify',{code:wrong})).text,/Incorrect verification code/)
+  const limited=await action('code.verify',{code:first})
+  assert.equal(limited.status,401);assert.match(limited.text,/attempt limit/)
+  await tick('2030-06-01T15:01:00Z')
+  assert.equal((await action('code.request')).status,200)
+  const code=texts.at(-1).Body.match(/\b\d{6}\b/)[0]
+  const verified=await action('code.verify',{code})
+  assert.equal(verified.status,200,verified.text)
+  assert.equal(verified.cookie,undefined,'hosted verification issues no remote signer cookie')
+  assert.equal((await action('code.verify',{code})).status,401)
+  const signed=await action('accept',accept)
+  assert.equal(signed.status,303,signed.text)
+  const fresh=await h.signIn(h.auth.OWNER_EMAIL)
+  assert.equal((await h.send(path+'/finish',{},started.cookie+'; '+fresh)).status,303)
+  const certificate=await h.send('/api/platter/certificate.json?id='+id,undefined,fresh)
+  assert.equal(certificate.status,200,certificate.text)
+  const [signer]=certificate.value.signers
+  assert.equal(signer.method,'in person')
+  assert.equal(signer.verificationMethod,'SMS code')
+  assert.equal(signer.verifiedAt,Date.parse('2030-06-01T15:01:00Z'))
+ }finally{await h.close()}
+})

@@ -40,9 +40,13 @@ export function lockedWorkspace(request:Request){
 
 export const clearHostedStep='step=NULL,slot_id=NULL,invitation_hash=NULL,verification_method=NULL,verified_at=NULL,code_generation=NULL'
 
-export function hostedStepGuard({session}:HostedSigning,token:string){
+export function hostedStepGuard({session,method}:HostedSigning,token:string){
  return {
-  sql:'EXISTS(SELECT 1 FROM p_hosted_signing h JOIN p_shares i ON i.proposal_id=h.proposal_id AND i.revision=h.revision AND i.slot_id=h.slot_id WHERE h.device_hash=? AND h.step=? AND i.token=? AND h.started_at>? AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=h.proposal_id AND w.revision=h.revision))',
-  values:[session.device_hash,session.step,token,Date.now()-hostedLifetime],
+  sql:`EXISTS(SELECT 1 FROM p_hosted_signing h JOIN p_proposals p ON p.id=h.proposal_id AND p.revision=h.revision
+   JOIN p_shares i ON i.proposal_id=h.proposal_id AND i.revision=h.revision AND i.slot_id=h.slot_id
+   WHERE h.device_hash=? AND h.step=? AND i.token=? AND h.started_at>?
+   AND (p.recipient_plan='[]' AND EXISTS(SELECT 1 FROM p_signer_methods m WHERE m.proposal_id=p.id AND m.method='SMS code'))=?
+   AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=h.proposal_id AND w.revision=h.revision))`,
+  values:[session.device_hash,session.step,token,Date.now()-hostedLifetime,method==='SMS code'?1:0],
  }
 }

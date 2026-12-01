@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -2210,7 +2210,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-006 — Out-of-scope delivery turned into a change order
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
 
 **Requirement.** The specialist compares Gauge, Asana, Jira, Vector or email delivery actuals and change requests with accepted inclusions/exclusions. It prepares a separately priced change order linked to the agreement. Scope sign-off and binding offer carry commitment; sending adds external, payment adds money. Company policy decides agent execution; the client decides the separate agreement.
 
@@ -2219,8 +2219,8 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 2. Under the held policy, the delivery lead confirms the commitment-class scope and the named approver decides the external and commitment offer; the client accepts and pays it.
 3. The original agreement and history stay byte-identical.
 
-**Evidence.** None.
-**Gap.** No delivery signals or change orders.
+**Evidence.** `src/platter/commands.ts`, `src/platter/ui/proposals.ts`, `tests/platter.test.mjs` — “AGENT-006 a fourth edit becomes a separately approved and signed $450 change order”
+**Gap.** A scoped editor can paste a request against a signed USD agreement, quote its accepted scope and select a one-off catalog item. The linked draft goes through its own approval, invitation and verified signature. The local journey proves the original revision history and signed PDF SHA-256 are preserved. Automated delivery signals, the Gauge fixture, held-policy agent execution and the payment journey remain unproved.
 
 #### AGENT-007 — Win and loss learning for templates and pricing
 

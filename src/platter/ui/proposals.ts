@@ -100,7 +100,7 @@ function changeOrderPanel(state: any, p: any, feedback?: Feedback): string {
     + area('Pasted change request', 'request', input?.request, `required maxlength="${changeRequestLimit}"`)
     + `<label>Catalog item<select name="catalogItem" required><option value="">Choose an item</option>${options}</select></label>`
     + field('Quantity', 'quantity', input?.quantity ?? '1', 'required inputmode="decimal"')
-    + `<details><summary>Read the signed scope</summary><p class="wrap">${escape(scope)}</p></details>`
+    + `<details><summary>Read the signed scope</summary><p class="preserve">${escape(scope)}</p></details>`
     + area('Signed scope excerpt', 'scopeExcerpt', input?.scopeExcerpt, `rows="3" maxlength="${scopeExcerptLimit}"${scope.length > scopeExcerptLimit ? ' required' : ''}`)
     + `<p class="muted">${scope.length > scopeExcerptLimit ? 'Copy the relevant text from the signed scope.' : 'Copy the relevant text from the signed scope, or leave this blank to cite the full scope.'}</p>`
     + '<button>Draft change order</button>') : '<p><a href="/app/catalog">Add a one-off priced catalog item</a> to draft a change order.</p>'

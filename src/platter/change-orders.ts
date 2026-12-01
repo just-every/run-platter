@@ -8,7 +8,8 @@ export const changeRequestLimit = 4000
 export const scopeExcerptLimit = 5000
 
 export function signedScope(acceptance: { snapshot: string }): string {
- return (JSON.parse(acceptance.snapshot).scope ?? '').replace(/\r\n/g, '\n')
+ const { scope } = JSON.parse(acceptance.snapshot)
+ return typeof scope === 'string' ? scope.replace(/\r\n/g, '\n') : ''
 }
 
 export async function changeOrderDraft(db: D1Database, actor: Actor, input: Record<string, unknown>) {

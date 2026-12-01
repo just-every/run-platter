@@ -18,6 +18,7 @@ import { currentTime } from './expiry'
 import { commit, dollars, exact, need, proposal, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { installationZone } from './reports/report-state'
+import { checkRecipientFields } from './recipients'
 
 export async function templateState(db: D1Database, a: Actor) {
  need(['owner','admin','manager','sales','content_editor','agent','viewer','billing'].includes(a.role), 'Personal template access is required', 403)
@@ -69,6 +70,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
   const shared=existing?.shared===1||input.shared===true||input.shared==='yes'
   if(shared)need(resourceEditors.includes(a.role),'Your role cannot edit shared templates',403)
   if(shared&&existing?.shared!==1)need(input.shareConsent===true||input.shareConsent==='yes','Confirm that this content may be shared')
+  checkRecipientFields(displayed,400)
   const folderId=shared?(input.folderId===undefined?existing?.folder_id??null:input.folderId||null):null,folder=await folderGuard(db,a,folderId,'template'),previous=existing?await folderGuard(db,a,existing.folder_id,'template'):{sql:'1',values:[]}
   if(existing?.shared===1)await requireAudienceConsent(db,existing.folder_id,folderId,input.shareConsent)
   const templateName = text(input.name, 'a template name')

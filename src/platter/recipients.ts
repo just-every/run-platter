@@ -11,6 +11,12 @@ import { proposalMail } from './mail'
 export type Recipient = {id:string;name:string;email:string|null;role:'signer'|'approver'|'viewer'|'cc'|'countersigner';group:number}
 export function recipientPlan(row:any):Recipient[]{return typeof row.recipient_plan==='string'?JSON.parse(row.recipient_plan):row.recipient_plan??[]}
 export const requiredRecipient=(r:Recipient)=>['signer','approver','countersigner'].includes(r.role)
+export function checkRecipientFields(row:any,status:number){
+ const plan=recipientPlan(row)
+ for(const block of documentOf(row).blocks.filter(b=>b.recipientRole==='slot')){
+  need(plan.some(r=>r.id===block.recipientId&&requiredRecipient(r)),'Assign field '+block.title+' to a required recipient slot',status)
+ }
+}
 export async function recipientSignatures(db:D1Database,id:string,revision:number){
  return (await db.prepare('SELECT s.*,v.voided_at,v.reason AS void_reason FROM p_recipient_signatures s LEFT JOIN p_void_signatures v ON v.proposal_id=s.proposal_id AND v.revision=s.revision WHERE s.proposal_id=? AND s.revision=? ORDER BY s.signed_at,s.slot_id').bind(id,revision).all<any>()).results
 }
@@ -95,7 +101,7 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
 
 export async function recipientInvitations(env:Bindings,a:Actor,input:Record<string,unknown>,row:any,at:number){
  const plan=recipientPlan(row)
- if(!plan.length)return null
+ if(!plan.length){checkRecipientFields(row,409);return null}
  // Untouched composer text is a system default, resolved for each recipient.
  // Editing either field preserves both submitted fields as authored mail.
  const defaults=proposalMail(row.title,'',clientLocale(row))
@@ -103,7 +109,7 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  need(a.role==='owner','Only the current owner sends configured recipient invitations',403)
  need(plan.some(r=>r.role==='signer'),'Include a client signer before sending',409)
  need(plan.every(r=>!requiredRecipient(r)||r.email),'Fill every required recipient slot before sending: '+plan.filter(r=>requiredRecipient(r)&&!r.email).map(r=>r.name).join(', '),409)
- for(const b of documentOf(row).blocks.filter(b=>b.recipientRole==='slot'))need(plan.some(r=>r.id===b.recipientId&&requiredRecipient(r)),'Assign field '+b.title+' to a required recipient slot',409)
+ checkRecipientFields(row,409)
  for(const r of plan.filter(r=>r.role==='countersigner'))need(r.email===a.email.toLowerCase(),'Choose the current owner as countersigner',403)
  const signatures=await recipientSignatures(env.DB,row.id,row.revision)
  need(!signatures.some(s=>!s.voided_at),'Withdraw this partly signed revision before issuing fresh invitations',409)

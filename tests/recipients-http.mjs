@@ -263,7 +263,15 @@ export async function recipientRolesHttp(h){
   {id:'ceo-detail',type:'field',title:'CEO purchase order',text:'',recipientRole:'slot',recipientId:'ceo',fieldKind:'text',required:true},
   {id:'cfo-detail',type:'field',title:'CFO reference',text:'',recipientRole:'slot',recipientId:'cfo',fieldKind:'text',required:true},
  ]}
- const fieldRevision=await h.cmd('proposal.document',{id:source.id,version:configured.version,document})
+ const unassigned=await h.cmd('proposal.document',{id:source.id,version:configured.version,document:{...document,blocks:[...document.blocks,
+  {id:'extra-signature',type:'signature',title:'Extra signature',text:'',recipientRole:'slot',recipientId:'missing-role'},
+ ]}})
+ const beforePublication=(await h.state()).templates
+ const refused=await h.send('/api/platter/command',{name:'template.save',input:{id:source.id,version:unassigned.version,name:'Leadership roles'}},h.owner)
+ assert.equal(refused.status,400,refused.text)
+ assert.match(refused.text,/Assign field Extra signature to a required recipient slot/)
+ assert.deepEqual((await h.state()).templates,beforePublication,'an unassigned signature blocks template publication')
+ const fieldRevision=await h.cmd('proposal.document',{id:source.id,version:unassigned.version,document})
  const template=await h.cmd('template.save',{id:source.id,version:fieldRevision.version,name:'Leadership roles'})
  const started=await h.cmd('template.start',{id:template.id,version:template.version,clientId:p.offer.clientId})
  let row=(await h.state()).proposals.find(r=>r.id===started.id)

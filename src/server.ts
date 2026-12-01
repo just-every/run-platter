@@ -1,6 +1,7 @@
 import { runCompletionMail } from './platter/mail'
 import { runArchives } from './platter/archiving/jobs'
 import { runWebhooks } from './platter/api/webhooks'
+import { runFollowupAutomations } from './platter/followup/automation'
 import { purgeTracking } from './platter/tracking'
 import { runSms } from './platter/sms'
 import { runNotifications } from './platter/notifications/scheduled'
@@ -53,6 +54,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(controller, env) {
     await purgeTracking(env.DB,controller.scheduledTime)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
+    await runFollowupAutomations(env.DB)
     await runReminders(runtimeBindings(env), controller.scheduledTime)
     await runSms(runtimeBindings(env))
     await runDueReports(runtimeBindings(env), controller.scheduledTime)

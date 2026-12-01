@@ -4,6 +4,7 @@ import { scope, senders } from './permissions'
 import type { Bindings } from '../auth.server'
 import { need, proposal, text, commit, hash, type Actor } from './model'
 import { currentTime } from './expiry-time'
+import { processProposalAutomation } from './followup/automation'
 
 export async function trackingSettings(db:D1Database){
  const settings=await db.prepare('SELECT retention_days,quiet_minutes FROM p_tracking_settings WHERE singleton=1').first<any>()
@@ -40,7 +41,9 @@ export async function trackingCommand(env:Bindings,a:Actor,name:string,p:Record<
  const portability=await createPortability({db,policy:archivePolicy})
  const fence=[...await portability.redactionStatements(),...await portability.invalidateTransfersStatements()]
  // The hold and archive checkpoint are committed atomically with the erasure.
- await commit(db,a,[db.prepare('INSERT INTO p_guard(ok) VALUES(NOT EXISTS(SELECT 1 FROM p_tracking_holds WHERE proposal_id=?))').bind(row.id),...fence,...['p_tracking_challenges','p_tracking_stakeholders','p_views','p_tracking_alerts'].map(table=>db.prepare(`DELETE FROM ${table} WHERE proposal_id=?`).bind(row.id))])
+ await commit(db,a,[db.prepare('INSERT INTO p_guard(ok) VALUES(NOT EXISTS(SELECT 1 FROM p_tracking_holds WHERE proposal_id=?))').bind(row.id),...fence,
+  db.prepare("DELETE FROM p_automation_runs WHERE proposal_id=? AND event='proposal.viewed'").bind(row.id),
+  ...['p_tracking_challenges','p_tracking_stakeholders','p_views','p_tracking_alerts'].map(table=>db.prepare(`DELETE FROM ${table} WHERE proposal_id=?`).bind(row.id))])
  return {id:row.id}
 }
 function coarse(value:unknown){return typeof value==='string'?value.replace(/[\x00-\x1f]/g,'').slice(0,100):null}
@@ -55,6 +58,7 @@ export async function recordView(env:Bindings,c:any,request:Request){
  if(settings.alerts)writes.push(db.prepare("INSERT INTO p_tracking_alerts SELECT ?,?,?,(SELECT actor_id FROM p_invitation_messages WHERE proposal_id=? AND revision=? AND recipient=? ORDER BY queued_at DESC,rowid DESC LIMIT 1),?,CASE WHEN EXISTS(SELECT 1 FROM p_tracking_alerts WHERE proposal_id=? AND recipient=?) THEN 'return' ELSE 'first' END WHERE EXISTS(SELECT 1 FROM p_tracking_authority WHERE singleton=1 AND alerts=1) AND NOT EXISTS(SELECT 1 FROM p_tracking_alerts WHERE proposal_id=? AND recipient=? AND alerted_at>?)").bind(crypto.randomUUID(),c.row.id,c.row.clientEmail,c.row.id,c.row.revision,c.row.clientEmail,at,c.row.id,c.row.clientEmail,c.row.id,c.row.clientEmail,at-settings.quiet_minutes*60000))
  writes.push(db.prepare('INSERT INTO p_tracking_transport(view_id,share_hash) SELECT ?,? WHERE EXISTS(SELECT 1 FROM p_views WHERE id=?)').bind(id,await hash(c.token),id))
  await db.batch(writes)
+ await processProposalAutomation(db,c.row.id,'proposal.viewed')
  return {id}
 }
 export async function trackingState(db:D1Database,a:Actor){

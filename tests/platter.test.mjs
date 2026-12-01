@@ -7,6 +7,7 @@ import { documentFixture } from './document-fixture.mjs'
 import { templatesHttp } from './templates-http.mjs'
 import { thirtyProposalFixture, followupReportingJourney } from './followup-reporting-journey.mjs'
 import { followupJourney } from './followup-journey.mjs'
+import { automationJourney, automationRollback } from './automation-journey.mjs'
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -16,8 +17,8 @@ import { run, harness } from './harness.mjs'
 import { pdfPages } from './pdf-document.mjs'
 const offer={title:'Northstar brand photography',scope:'One studio shoot, edited photographs, and usage licence.',optionOne:'Studio essentials',priceOne:'2400.00',optionTwo:'Full campaign',priceTwo:'4200.00',depositPercent:'25'}
 async function audited(h,action,actor,role,subject){const query=new URLSearchParams({action,actor,subject}),r=await h.send('/api/platter/audit?'+query,undefined,h.owner);assert.equal(r.status,200,r.text);assert.ok(r.value.rows.some(row=>row.action===action&&row.actor_id===actor&&row.actor_role===role&&row.subject===subject&&Number.isSafeInteger(row.occurred_at)&&row.occurred_at>0),'audit identifies the acting role and exact resource for '+action)}
-async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
-async function sent(h){const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}
+async function draft(h,email='avery@northstar.example'){const client=await h.cmd('client.save',{name:'Northstar Coffee',email});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
+async function sent(h,email){const{client,p}=await draft(h,email);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}
 async function verified(h,path){let r=await h.send(path+'/action?name=code.request',{});assert.equal(r.status,200,r.text);const mail=(await h.state()).outbox.find(x=>x.subject.includes('verification code'));const code=mail.body.match(/\b\d{6}\b/)[0];r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);assert.ok(r.cookie);return r.cookie}
 test('EDIT-017 mailbox languages preserve authority, verification limits, authored content and actual certificate language',async()=>{const h=await harness({assetsDirectory:'public'});try{
  const {client,p}=await draft(h)
@@ -1510,6 +1511,8 @@ async function combinedPreviewHttp(h){
 }
 
 test('FOLLOW-002 / FOLLOW-009 / FOLLOW-010 sales queue orders current reasons and separates notification, logged completion, correction and withdrawal',()=>run(h=>followupJourney(h,{offer,verified})))
+test('AUTO-001 Settings schedules sent and first-view follow-ups once and retries failed runs',()=>run(h=>automationJourney(h,sent)))
+test('AUTO-001 a failed follow-up write rolls back and one retry creates one task',()=>run(h=>automationRollback(h,sent)))
 
 test('EDIT-009 conditional sections match selected preview, client, PDF and immutable agreement; revisions, copies and negotiations retain rules',async()=>{
  const h=await harness({assetsDirectory:'public'});try{

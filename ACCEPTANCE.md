@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1556,15 +1556,16 @@ Core · target · **partial**
 
 #### AUTO-001 — Status-driven automations
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Admins set rules on proposal events (sent, viewed, commented, signed, paid, declined, expired): update the CRM, archive documents, create invoices, notify a channel, create a delivery project or start a follow-up. Each run is logged with its outcome and can be retried by hand; a failed step is visible and never silently dropped. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#auto-001).
 
 **Acceptance.**
 1. Set a rule on signed that archives the PDF, posts to Slack and creates an Asana project; sign; see three logged successes; break the Slack fake and see a failed step with a manual retry.
+2. Configure sent and first-view follow-ups in Settings. Replay the same revision's send and client view. See one run per event. Resolve a failed run's task conflict and retry twice. See one new task in the sales follow-up queue.
 
-**Evidence.** None.
-**Gap.** No automations.
+**Evidence.** `tests/platter.test.mjs` — “AUTO-001 Settings schedules sent and first-view follow-ups once and retries failed runs” and “AUTO-001 a failed follow-up write rolls back and one retry creates one task”
+**Gap.** Owners and admins can enable one native sales follow-up rule each for sending and the first measured view of a proposal revision. First-view rules use owner-authorized engagement tracking. Runs show outcomes and allow manual retry after a failure. Replayed events and retries cannot create a second task for the same event and revision. Remaining scope includes other lifecycle triggers and actions, multi-step rules and the signed-to-Drive, Slack and Asana journey.
 
 #### AUTO-002 — Completed documents archived to file storage
 

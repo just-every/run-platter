@@ -737,6 +737,10 @@
       "sha256": "a11821e260bd6e74aa3225b546db536b46ba0585a54a059efc49cad884caa4d1",
       "executable": false
     },
+    "migrations/core/0122_bulk_proposal_history.sql": {
+      "sha256": "492101eabc3886c056306e71efb09ee26a37e25065782b9fad08551f446a82b4",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "8c4d952c03ae738703fe6d612110f94defd1e0244918e89edb794d8fe67e1eb3",
       "executable": false
@@ -2610,7 +2614,7 @@
       "executable": false
     },
     "src/platter/bulk-mail.ts": {
-      "sha256": "8ff5c23049a6f2bdf89085bc47d0188ef912e97e8cba522f61941acc31eb445a",
+      "sha256": "a0f433135caf870330f5aa17ef8b09572186e9ef8898e71dc4977a58471fb96e",
       "executable": false
     },
     "src/platter/bulk-proposals.ts": {
@@ -2898,7 +2902,7 @@
       "executable": false
     },
     "src/platter/mailboxes.ts": {
-      "sha256": "3a9e0780b018441157db40aae9e492b318e2ef63e25cb5436218d1c690be55a4",
+      "sha256": "c866e29c3a16d1a9a8e4e28be2020a1bda1592ce2c0f41353aa248efc82365ca",
       "executable": false
     },
     "src/platter/mcp.ts": {
@@ -3958,7 +3962,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "c2270f9407a628675cf3559e910cf0c821543863c15130222ef09c9cd03f1b7f",
+      "sha256": "c78c4fb69c086d843af2575dcfd1c7879190608f5a6f5a995fcae4c706a9b874",
       "executable": false
     },
     "tests/site.test.mjs": {

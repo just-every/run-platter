@@ -89,7 +89,7 @@ export async function sendingActor(env:Bindings,row:any){
  if(!row.sender_id)return null
  const a=await actorById(env.DB,row.sender_id);need(a&&senders.includes(a.role),'The sender no longer has permission to send',403)
  const proposal=await permitted(env.DB,a,row.proposal_id,'send')
- await requireBulkMailAuthority(env.DB,row.id,proposal)
+ await requireBulkMailAuthority(env.DB,row.id)
  const reminder=await env.DB.prepare('SELECT r.*,t.share_hash,t.settings_version FROM p_reminder_transport t JOIN p_reminder_runs r ON r.id=t.run_id WHERE t.mail_id=?').bind(row.id).first<any>()
  if(reminder){
   const current=await env.DB.prepare('SELECT s.token,COALESCE(s.recipient,c.email) AS recipient,e.deadline_at FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_expiry e ON e.proposal_id=p.id WHERE p.id=? AND s.revision=p.revision').bind(proposal.id).first<any>()

@@ -41,7 +41,7 @@ test('RENEW-001 compiled app prepares, reviews and sends a CSV batch on a phone'
   assert.match(await page.locator('main').innerText(), /1 ready[\s\S]*1 held[\s\S]*Existing client not found/)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await page.getByRole('link', {name: 'Preview draft'}).click()
-  assert.match(await page.locator('main').innerText(), /Seasonal retainer/)
+  assert.match(await page.frameLocator('iframe[title="Client-page preview"]').locator('main').innerText(), /Seasonal retainer/)
   await page.goto(review)
   await page.getByRole('checkbox', {name: /I reviewed the sample drafts/}).check()
   await page.getByRole('button', {name: 'Approve batch and schedule sends'}).click()

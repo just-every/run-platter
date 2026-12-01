@@ -11,13 +11,13 @@ function thread(question:QuestionThread,controls='') {
 
 function draftControls(question:QuestionThread,state:any,p:any){
  if(question.id===p.questionId)return '<p>Revised offer in review · External and commitment</p>'
- if(question.status!=='open'||question.revision!==(p.sentRevision??p.revision))return ''
+ if(question.status!=='open')return ''
  const draft=question.draft
  const target=proposalPath(p.id),fields=hidden('id',p.id)+hidden('questionId',question.id)+hidden('version',p.version)
  const salesOwner=p.sales_owner_id===state.actor.id||(!p.sales_owner_id&&state.actor.role==='owner')
  const reply=draft?.kind==='reply'?'<h4>Draft cited reply · External</h4><p class="preserve">'+escape(draft.text)+'</p>'+
   (salesOwner?form('question.approve-answer',target,fields+hidden('text',draft.text)+'<button>Approve and send cited reply</button>'):'<p>Awaiting sales owner approval.</p>'):''
- if(p.negotiating)return reply
+ if(p.negotiating||question.revision!==p.revision)return reply
  const revision=draft?.kind==='revision'?draft:undefined
  const packages=flatQuestionPackages(p)
  const pricing=packages.length?form('question.negotiate',target,fields+

@@ -34,8 +34,8 @@ export async function questionState(db:D1Database,id?:string,includeDrafts=false
  if(id!==undefined){filters.push('q.proposal_id=?');values.push(id)}
  const where=filters.length?' WHERE '+filters.join(' AND '):''
  const questions=(await db.prepare(`SELECT q.*,p.title,c.name AS clientName,
-  (p.status!='sent' OR EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision IN (q.revision,p.revision))) AS decided
-  ${includeDrafts?',CASE WHEN q.revision=p.revision THEN r.snapshot END AS sentSnapshot':''}
+  (p.status!='sent' OR EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)) AS decided
+  ${includeDrafts?',r.snapshot AS sentSnapshot':''}
   FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id JOIN p_clients c ON c.id=q.client_id
   ${includeDrafts?'JOIN p_revisions r ON r.proposal_id=q.proposal_id AND r.revision=q.revision':''}${where}
   ORDER BY q.created_at,q.id`).bind(...values).all<Omit<QuestionThread,'answers'|'status'> & {decided:number;sentSnapshot?:string}>()).results
@@ -81,7 +81,7 @@ export async function acknowledgeQuestion(env:Bindings,c:ClientContext,input:Rec
   AND lower(COALESCE(s.recipient,(SELECT email FROM p_clients WHERE id=p.client_id)))=lower(?)
   AND EXISTS(SELECT 1 FROM p_questions q WHERE q.id=? AND q.proposal_id=p.id AND q.client_id=p.client_id
    AND lower(q.client_email)=lower(?) AND q.revision<=p.revision
-   AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision IN (p.revision,q.revision))
+   AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)
    AND ?=(SELECT a.id FROM p_question_answers a WHERE a.question_id=q.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1))`
  await atomic([
   db.prepare('UPDATE p_question_answers SET acknowledged_at=? WHERE id=? AND acknowledged_at IS NULL').bind(at,answerId),

@@ -452,7 +452,8 @@ test('AGENT-003 three client questions hold two cited replies and a revised offe
   assert.equal(response.status,200,response.text)
  }
  const {questions,version}=await current()
- const [scope,price]=questions.filter(q=>q.draft?.kind==='reply')
+ const scope=questions.find(q=>q.text==='How many shoots are included?')
+ const price=questions.find(q=>q.text==='What is the starting price for Full campaign?')
  const change=questions.find(q=>q.draft?.kind==='revision')
  assert.equal(questions.length,3)
  assert.equal(questions.filter(q=>q.draft?.kind==='reply').length,2)
@@ -515,6 +516,35 @@ test('AGENT-003 three client questions hold two cited replies and a revised offe
  assert.doesNotMatch(accepted.text,/Acknowledge answer/)
  assert.deepEqual(await queue(),[])
  assert.equal((await current()).questions.length,3)
+}))
+
+test('AGENT-003 a scope revision requires approval with optional routine approvals and stays scoped to its invitation',()=>run(async h=>{
+ const {p,path}=await sent(h),cookie=await verified(h,path)
+ const current=async()=> (await h.state()).proposals.find(row=>row.id===p.id)
+ const asked=await h.send(path+'/action?name=question.create',{revision:1,section:'scope',text:'Could you add a second handoff call?'},cookie)
+ assert.equal(asked.status,200,asked.text)
+ const {questions:[question],version}=await current()
+ assert.match(question.draft.scope,/Additional scope: a second handoff call$/)
+ await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
+
+ const otherClient=await h.cmd('client.save',{name:'Beta Bakery',email:'casey@beta.example'})
+ const other=await h.cmd('proposal.prepare',{...offer,clientId:otherClient.id})
+ const otherPath=new URL((await h.cmd('proposal.send',{id:other.id,version:other.version})).shareUrl).pathname
+ const foreign=await verified(h,otherPath)
+ assert.doesNotMatch((await h.send(otherPath,undefined,foreign)).text,/second handoff call/)
+ await h.cmd('question.negotiate',{id:other.id,questionId:question.id,version:other.version+1,scope:question.draft.scope},h.owner,404)
+
+ const revised=await h.cmd('question.negotiate',{id:p.id,questionId:question.id,version,scope:question.draft.scope})
+ assert.equal((await current()).scope,question.draft.scope)
+ await h.cmd('proposal.send',{id:p.id,version:revised.version},h.owner,409)
+ await h.cmd('proposal.approve',{id:p.id,version:revised.version,revision:revised.revision})
+ const replacement=new URL((await h.cmd('proposal.send',{id:p.id,version:revised.version+1})).shareUrl).pathname
+ const {answers:[answer]}=(await current()).questions[0]
+ const crossProposal=await h.send(otherPath+'/action?name=question.acknowledge',{questionId:question.id,answerId:answer.id},foreign)
+ assert.equal(crossProposal.status,409)
+ assert.equal((await current()).questions[0].status,'answered')
+ const fresh=await verified(h,replacement)
+ assert.match((await h.send(replacement,undefined,fresh)).text,/Additional scope: a second handoff call/)
 }))
 
 test('NEG-001 negotiated offer requires exact approval, preserves the live offer until send, compares changes and accepts revision two',()=>run(async h=>{

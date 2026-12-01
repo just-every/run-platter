@@ -2177,8 +2177,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 91 | 46 | 151 |
-| All | 15 | 102 | 46 | 163 |
+| Target and push further | 14 | 92 | 45 | 151 |
+| All | 15 | 103 | 45 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2334,7 +2334,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `SEC-001` | Provider credential custody | target | partial | `src/platter/connections.ts`, `tests/platter.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`; `tests/drive-credential-journey.mjs` — driveCredentialJourney; `tests/site-documents.mjs`; `migrations/core/0105_drive_oauth.sql` — private single-use authorization state. | Stripe, QuickBooks, HubSpot, Salesforce, Drive, Slack, Google and Microsoft tokens are sealed with purpose-separated AES-GCM, omitted from API/UI/log fields and excluded from archives. tests/platter.test.mjs — “TEAM-001 provider connections verify accounts, seal credentials, enforce admin and own-mailbox rights and disconnect without exposing tokens” proves connection authority, plaintext absence and disconnect; tests/archive.test.mjs — “TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, teams, collaborators, policy and exact revision decisions, costs and library items” proves metadata restoration requires reconnection. Gap: SSO provider credentials, per-provider least-scope verification, OAuth refresh, visible breakage state and job-stop assertions for future synchronization jobs. |
 | `AGENT-001` | Discovery call to priced draft | push-further | partial | `src/platter/http.ts`, `src/platter/commands.ts`, `tests/platter.test.mjs` | Legacy preparation exists only in part. Complete sourced proposal work and seed-wide risk classification/company-policy execution are not proved; the old implementation boundary is recorded in CHANGELOG. |
 | `AGENT-002` | Scope and price tested against delivery reality | push-further | missing |  | No delivery cost, capacity or outcome data is read. |
-| `AGENT-003` | Client questions chased to resolution | push-further | missing |  | No question tracking or agent. |
+| `AGENT-003` | Client questions chased to resolution | push-further | partial | `src/platter/questions.ts`, `src/platter/question-drafts.ts`, `src/platter/ui/questions.ts`, `src/platter/negotiation.ts`, `tests/platter.test.mjs` — “AGENT-003 three client questions hold two cited replies and a revised offer, then close by acknowledgement or decision” | Delivered: On-demand drafts cite the sent proposal. The sales owner releases external replies and the company’s proposal approval rules hold external and commitment revisions before send. Verified recipients can acknowledge answers, and undecided threads stay in the queue until acknowledgement. Missing “AGENT-003 complete client question resolution journey”: Watching inbound email and other comment sources, independent library retrieval, and company-configured cadence and autonomous execution. |
 | `AGENT-004` | Engagement-driven follow-up | push-further | missing |  | No engagement data or follow-up agent. |
 | `AGENT-005` | Payment exceptions closed without duplicate invoices | push-further | partial | `src/platter/invoices.ts`, `tests/platter.test.mjs` | Legacy preparation exists only in part. Complete sourced proposal work and seed-wide risk classification/company-policy execution are not proved; the old implementation boundary is recorded in CHANGELOG. |
 | `AGENT-006` | Out-of-scope delivery turned into a change order | push-further | missing |  | No delivery signals or change orders. |

@@ -5,7 +5,7 @@ import { proposalFields } from './commands'
 import { packageInputs, pricedOptions } from './pricing'
 import { documentMediaIds } from './documents/media'
 import { methodsInput } from './collection-policy'
-import { documentOf, bindDocument, type ProposalDocument } from './documents/blocks'
+import { documentOf, bindDocument } from './documents/blocks'
 import { agentDeliveryDefaults } from './reminder-message-defaults'
 import { assertTemplateLocks } from './section-locks'
 import { folderGuard, resourceScope, resourceEditors, requireAudienceConsent } from './folders'
@@ -18,7 +18,7 @@ import { currentTime } from './expiry'
 import { commit, dollars, exact, need, proposal, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { installationZone } from './reports/report-state'
-import { checkRecipientFields, recipientPlan, type Recipient } from './recipients'
+import { bindRecipientFields, checkRecipientFields, recipientPlan, type Recipient } from './recipients'
 
 const activeOwnerMailbox = "SELECT lower(email) AS email FROM oa_operators WHERE role='owner' AND status='active' AND lower(email)=?"
 
@@ -26,14 +26,6 @@ async function templateCountersigner(db:D1Database,plan:Recipient[]){
  const slot=plan.find(r=>r.role==='countersigner'&&r.email)
  if(slot?.email&&await db.prepare(activeOwnerMailbox).bind(slot.email).first())return slot
  return undefined
-}
-
-function bindTemplateFields(document:ProposalDocument,plan:Recipient[]):ProposalDocument{
- const signer=plan.find(r=>r.role==='signer')
- if(!signer)return document
- return {...document,blocks:document.blocks.map(block=>block.recipientRole==='client'
-  ?{...block,recipientRole:'slot',recipientId:signer.id}
-  :block)}
 }
 
 export async function templateState(db: D1Database, a: Actor) {
@@ -110,7 +102,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
     options})
    if(content.recipient_plan)content.recipient_plan=fields.recipientPlan
   }
-  if(content.document)content.document=bindTemplateFields(bindDocument(content.document),savedPlan)
+  if(content.document)content.document=bindRecipientFields(bindDocument(content.document),savedPlan)
   if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>({...r,email:r.id===countersigner?.id&&r.role==='countersigner'?countersigner.email:null}))
   if(content.template_input){content.template_input.recipientPlan=content.recipient_plan??[];content.template_input.document=content.document}
   if(existing)await assertTemplateLocks(db,existing,content)
@@ -161,7 +153,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const templateLocks=starter?[]:(await db.prepare('SELECT section FROM p_template_locks WHERE template_id=? UNION ALL SELECT section FROM p_template_block_locks WHERE template_id=?').bind(template.id,template.id).all<any>()).results.map(l=>l.section)
  need(!templateLocks.includes('title')||title===content.title,'The template title is locked',403)
  const attachments = copyAttachments(content.attachments ?? [])
- const row = { ...content, options:withoutTaxAddresses(content.options), document:bindTemplateFields(bindDocument(content.document,clientId),recipientPlan(content)), id, client_id: clientId, title, revision: 1, attachments }
+ const row = { ...content, options:withoutTaxAddresses(content.options), document:bindRecipientFields(bindDocument(content.document,clientId),recipientPlan(content)), id, client_id: clientId, title, revision: 1, attachments }
  const preparer = a.role === 'agent' ? `agent:${a.keyId}` : a.email
  await commit(db, a, [
   db.prepare(`INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,

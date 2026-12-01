@@ -2,6 +2,7 @@ import { paymentTerms } from './payment-terms'
 import { documentOf } from './documents/blocks'
 import { folderGuard, resourceEditors } from './folders'
 import { permitted } from './permissions'
+import { bindRecipientFields, recipientPlan } from './recipients'
 import { commit, exact, need, text, type Actor } from './model'
 export const lockSections=['title','scope','terms','pricing','deposit']
 export const lockChoices=(row:any)=>[...lockSections.map(section=>({section,label:section})),...documentOf(row).blocks.map(block=>({section:'block:'+block.id,label:'Block: '+(block.title||block.type)}))]
@@ -14,6 +15,7 @@ export async function assertSectionLocks(db:D1Database,old:any,next:any){
 }
 export async function assertTemplateLocks(db:D1Database,template:any,next:any){
  const locks=(await db.prepare('SELECT section FROM p_template_locks WHERE template_id=? UNION ALL SELECT section FROM p_template_block_locks WHERE template_id=?').bind(template.id,template.id).all<any>()).results,old=JSON.parse(template.snapshot)
+ if(old.document)old.document=bindRecipientFields(documentOf(old),recipientPlan(old))
  for(const {section} of locks)need(JSON.stringify(canonical(fieldValue(old,section)))===JSON.stringify(canonical(fieldValue(next,section))),'The '+section+' template section is locked. Unlock it explicitly before replacing its content.',403)
 }
 export async function sectionLockCommand(db:D1Database,a:Actor,name:string,p:Record<string,unknown>){

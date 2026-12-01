@@ -3937,6 +3937,17 @@ test('EDIT-004 linked deal variables refuse missing values, freeze the sent revi
   const nativeRow=await get(native.id);assert.equal(nativeRow.scope,'Casey Lane Buyer 20 Synthetic Street West Jordan');assert.deepEqual(JSON.parse(nativeRow.recipient_plan).map(r=>[r.name,r.email]),[['Casey Lane',['synthetic-platter-202','example.test'].join('@')]])
   const template=await h.cmd('template.save',{id:native.id,version:1,name:'Synthetic variable roles'}),fromTemplate=await h.cmd('template.start',{id:template.id,version:1,clientId:b.id}),templateRow=await get(fromTemplate.id)
   assert.deepEqual((await h.state()).templates.find(t=>t.id===template.id).snapshot.document.merge.values,{},'templates retain bindings without source contact or deal values');assert.equal(templateRow.scope,nativeRow.scope);assert.deepEqual(JSON.parse(templateRow.recipient_plan).map(r=>[r.name,r.email]),[['Casey Lane',['synthetic-platter-202','example.test'].join('@')]])
+  const collisionSource=await h.cmd('proposal.prepare',{...offer,clientId:b.id,variableValues:{},recipientPlan:[
+   {id:'signer',name:'Client signer',email:'{{Client.Email}}',role:'signer',group:1},
+   {id:'owner',name:'Owner countersigner',email:h.auth.OWNER_EMAIL,role:'countersigner',group:2},
+  ]})
+  const collisionTemplate=await h.cmd('template.save',{id:collisionSource.id,version:1,name:'Synthetic separately verified roles'})
+  const ownerClient=await h.cmd('client.save',{name:'Synthetic internal client',email:h.auth.OWNER_EMAIL})
+  const collision=await h.cmd('template.start',{id:collisionTemplate.id,version:1,clientId:ownerClient.id})
+  await h.cmd('proposal.approve',{id:collision.id,version:1,revision:1})
+  const refusedSend=await h.cmd('proposal.send',{id:collision.id,version:2},h.owner,409)
+  assert.match(refusedSend.error,/Each recipient needs their own mailbox/)
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM p_shares WHERE proposal_id=?').bind(collision.id).first()).n,0)
   const budget=await h.cmd('proposal.prepare',{...offer,clientId:b.id,title:'Synthetic unresolved price',priceOne:'{{Custom.Budget}}',variableValues:{}});await h.cmd('proposal.variables',{id:budget.id,version:1,fields:{terms:'An ordinary draft edit must retain the missing price binding.'}});await h.cmd('proposal.approve',{id:budget.id,version:2,revision:2});const missingPrice=await h.send('/api/platter/command',{name:'proposal.send',input:{id:budget.id,version:3}},h.owner);assert.equal(missingPrice.status,409);assert.match(missingPrice.text,/Custom.Budget/)
   await h.cmd('proposal.variables',{id:budget.id,version:3,values:{'Custom.Budget':'750'}});assert.equal((await get(budget.id)).options[0].cents,75000);await h.cmd('proposal.approve',{id:budget.id,version:4,revision:3});assert.ok((await h.cmd('proposal.send',{id:budget.id,version:5})).shareUrl)
   const scoped=await h.cmd('proposal.prepare',{...offer,clientId:b.id,title:'Native conditional variable',scope:'Only the West office sees this scope.',sectionConditions:{scope:'variable:Custom.Region=West'},variableValues:{}})

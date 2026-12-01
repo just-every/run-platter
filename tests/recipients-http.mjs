@@ -375,6 +375,19 @@ export async function templateSigningRolesHttp(h){
  const certificate=await h.send(paths.ceo+'/certificate.json',undefined,verified.ceo)
  assert.equal(certificate.status,200,certificate.text)
  assert.deepEqual(certificate.value.signers.map(r=>[r.slotId,r.role]),[['ceo','signer'],['cfo','approver'],['owner','countersigner']])
+
+ // Simulate a template saved before default Client fields were bound to named slots.
+ const legacy=await h.cmd('template.save',{id:source.id,version:edited.version,name:'Legacy locked signing role'})
+ await h.db.prepare("UPDATE p_personal_templates SET snapshot=json_set(snapshot,'$.document.blocks[0]',json(?)) WHERE id=?")
+  .bind(JSON.stringify(changedDocument.blocks[0]),legacy.id).run()
+ const locked=await h.cmd('template.locks',{id:legacy.id,version:legacy.version,sections:['block:client-signature']})
+ const legacyDraft=await h.cmd('template.start',{id:legacy.id,version:locked.version,clientId:client.id})
+ const readLegacy=await readDraft(legacyDraft.id)
+ assert.deepEqual(readLegacy.document.blocks[0],boundDocument.blocks[0])
+ const legacyInput={id:legacyDraft.id,version:readLegacy.version,templateId:legacy.id,templateVersion:locked.version,name:'Replaced legacy signing role'}
+ await h.cmd('template.save',legacyInput)
+ const reassigned=await h.cmd('proposal.document',{id:source.id,version:edited.version,document:{...changedDocument,blocks:changedDocument.blocks.map(b=>b.id==='client-signature'?{...b,recipientRole:'slot',recipientId:'cfo'}:b)}})
+ await h.cmd('template.save',{...legacyInput,id:source.id,version:reassigned.version,templateVersion:locked.version+1},h.owner,403)
 }
 export async function recipientWithdrawalHttp(h){
  const p=await recipientFixture(h,'Partly signed withdrawal',[...roles(h.auth.OWNER_EMAIL),

@@ -1,11 +1,48 @@
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { documentOf } from './documents/blocks'
+import { mediaFiles } from './documents/media'
 import { currentTime } from './expiry-time'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { authority, commit, exact, need, text, type Actor } from './model'
 import { administrators, permitted, scope } from './permissions'
 import { flushNotifications, notificationWrite, routeAvailable } from './notifications/dispatch'
+
+export function assertLiveDraft(row:{status:string}){
+ need(['draft','approved'].includes(row.status),'This proposal is no longer open for live editing.',409)
+}
+
+export async function draftSync(db:D1Database,a:Actor,input:Record<string,unknown>){
+ need(a.role!=='agent','A person edits the draft',403)
+ const row=await permitted(db,a,input.id,'edit')
+ assertLiveDraft(row)
+ const version=Number(input.version)
+ need(Number.isSafeInteger(version)&&version>0,'Provide the current draft version')
+ const now=Date.now()
+ if(Object.hasOwn(input,'cursor')){
+  const cursor=input.cursor as {block?:unknown;field?:unknown;offset?:unknown}|null
+  if(cursor!==null){
+   need(cursor&&typeof cursor.block==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(cursor.block),'Choose a current block')
+   need(['title','text','second'].includes(String(cursor.field))&&typeof cursor.offset==='number'&&Number.isInteger(cursor.offset)&&cursor.offset>=0&&cursor.offset<=10000,'Invalid cursor position')
+  }
+  await commit(db,a,[
+   db.prepare('DELETE FROM p_draft_presence WHERE expires_at<=?').bind(now),
+   db.prepare('INSERT INTO p_draft_presence (proposal_id,operator_id,expires_at,cursor) VALUES (?,?,?,?) ON CONFLICT(proposal_id,operator_id) DO UPDATE SET expires_at=excluded.expires_at,cursor=excluded.cursor')
+    .bind(row.id,a.id,now+8000,cursor===null?null:JSON.stringify({block:cursor.block,field:cursor.field,offset:cursor.offset,version})),
+  ],false,{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND status IN ('draft','approved'))",values:[row.id]})
+ }
+ const peers=(await db.prepare(`SELECT o.id,COALESCE(NULLIF(o.display_name,''),o.email) AS name,
+  CASE WHEN o.role IN ('owner','admin') THEN o.role ELSE COALESCE(m.role,'sales') END AS role, presence.cursor
+  FROM p_draft_presence presence JOIN oa_operators o ON o.id=presence.operator_id LEFT JOIN p_members m ON m.operator_id=o.id
+  WHERE presence.proposal_id=? AND presence.operator_id<>? AND presence.expires_at>? AND o.status='active'
+  ORDER BY o.id`).bind(row.id,a.id,now).all<Pick<Actor,'id'|'role'>&{name:string;cursor:string|null}>()).results
+ const scopes=peers.map(peer=>scope({...peer,email:''},'edit'))
+ const checks=scopes.length?await db.batch(scopes.map(s=>db.prepare('SELECT 1 FROM p_proposals p WHERE id=? AND ('+s.sql+')').bind(row.id,...s.values))):[]
+ const presence=peers.flatMap(({id,name,cursor},i)=>checks[i].results.length?[{id,name,cursor:cursor?JSON.parse(cursor):null}]:[])
+ if(version===row.version)return {version:row.version,revision:row.revision,presence}
+ const lockedSections=(await db.prepare('SELECT section FROM p_proposal_locks WHERE proposal_id=? UNION ALL SELECT section FROM p_proposal_block_locks WHERE proposal_id=?').bind(row.id,row.id).all<{section:string}>()).results.map(lock=>lock.section)
+ return {version:row.version,revision:row.revision,presence,document:documentOf(row),options:JSON.parse(row.options),media:await mediaFiles(db,row.id),lockedSections,recipientSlots:JSON.parse(row.recipient_plan??'[]')}
+}
 
 export function collaborationBlocks(row:any){return [{id:'scope',title:'Scope'},{id:'pricing',title:'Pricing table'},{id:'terms',title:'Terms'},...documentOf(row).blocks.map(b=>({id:'block:'+b.id,title:b.title||b.type}))]}
 export async function collaborationStates(db:D1Database,a:Actor,ids:Set<string>){

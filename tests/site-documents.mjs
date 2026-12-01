@@ -3,6 +3,7 @@ import { acceptRevenue } from './revenue-fixture.mjs'
 import { localeBrowser } from './locale-browser.mjs'
 import { collectionBrowser } from './collection-browser.mjs'
 import { documentJourney } from './document-journey.mjs'
+import { collaborationJourney } from './collaboration-journey.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
 import { templatesJourney } from './templates-journey.mjs'
 import { test } from 'node:test'
@@ -14,6 +15,8 @@ import { pdfPages } from './pdf-document.mjs'
 import { builtSite, installedApp } from './site-harness.mjs'
 
 test('EDIT-017 owner-selected mailbox languages and ordered recipients preserve authored content through the compiled client', {timeout:120000},()=>localeBrowser())
+
+test('COLLAB-001 two members see cursors, merge concurrent draft edits within one second and restore a deleted block', {timeout:120000}, collaborationJourney)
 
 test('COLLAB-003 desktop and phone compare revisions and restore an earlier draft requiring fresh approval', { timeout: 120000 }, async () => {
  let app, browser

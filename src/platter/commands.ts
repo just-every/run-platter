@@ -14,7 +14,7 @@ import { recipientCommand, recipientInvitations, recipientInput } from './recipi
 import { unfilledVariables } from './api/variables'
 import { stakeholderRecipient } from './tracking/index'
 import { trackingCommand } from './tracking'
-import { collaborationCommand } from './collaboration'
+import { assertLiveDraft, collaborationCommand } from './collaboration'
 import { replaceSigner } from './signer-replacement'
 import { signerMethodCommand } from './signer-methods'
 import { smsCommand } from './sms'
@@ -129,8 +129,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.document'){
   need(a.role!=='agent','A person edits document blocks',403)
   const original=await proposal(db,p.id);exact(original,p)
+  if(p.liveDraft===true)assertLiveDraft(original)
   const current=negotiatedView(original,await pendingNegotiation(db,original.id)),content=snapshot(current)
-  return command(env,a,'proposal.revise',{id:original.id,version:original.version,clientId:current.client_id,title:current.title,scope:current.scope,terms:current.terms??'',sectionConditions:content.section_conditions??{},depositPercent:current.deposit_bps/100,packages:editablePackages(content.options),pricingTables:pricingInput(content.options),document:p.document})
+  return command(env,a,'proposal.revise',{id:original.id,version:original.version,clientId:current.client_id,title:current.title,scope:current.scope,terms:current.terms??'',sectionConditions:content.section_conditions??{},depositPercent:current.deposit_bps/100,packages:editablePackages(content.options),pricingTables:pricingInput(content.options),document:p.document,liveDraft:p.liveDraft===true})
  }
  if(name==='proposal.variables'){
   const current=await proposal(db,p.id);exact(current,p);const displayed=negotiatedView(current,await pendingNegotiation(db,current.id));
@@ -211,7 +212,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   if(!old)writes.push(...await defaultStatements(db,id))
   if(old)writes.push(copyCosts(db,id,costSourceRevision??old.revision,id,revision),...await detachChangedLibraryCopies(db,id,f.document,f.options))
   if(internalCosts)writes.push(...patchCosts(db,id,revision,internalCosts))
-  await commit(db,a,writes,false,old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:undefined);return{id,revision,version:(old?.version??0)+1}
+  await commit(db,a,writes,false,old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:undefined);return{id,revision,version:(old?.version??0)+1,...(p.liveDraft===true?{document:f.document}:{})}
  }
  if(name==='invoice.export')return exportInvoice(db,a,p)
  if(name==='proposal.approve'||name==='proposal.send'){

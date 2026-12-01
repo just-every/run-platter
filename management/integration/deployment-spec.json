@@ -726,6 +726,12 @@
       "name": "0120_pandadoc_folders.sql",
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
       "sql": "-- Exported folder trees retain private owner custody and participate in import undo.\nALTER TABLE p_proposal_folders ADD COLUMN parent_id TEXT REFERENCES p_proposal_folders(id);\nALTER TABLE p_proposal_folders ADD COLUMN owner_id TEXT;\nALTER TABLE p_proposal_folders ADD COLUMN movein_id TEXT REFERENCES p_document_moveins(id);\nCREATE TABLE p_pandadoc_folder_trees (\n id TEXT PRIMARY KEY REFERENCES p_document_moveins(id),\n value_json TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n-- Explicit new drafts keep their original and never inherit invitation authority.\nCREATE TABLE p_document_reissues (\n document_id TEXT PRIMARY KEY REFERENCES p_imported_documents(id),\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n fingerprint TEXT NOT NULL,\n created_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0121_draft_presence.sql",
+      "sha256": "3a518b9bc1cbedc00d2af14e3e3f02fe0cd9a0fbfa409e1c9e720744db08b7a7",
+      "sql": "CREATE TABLE p_draft_presence (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE,\n operator_id TEXT NOT NULL REFERENCES oa_operators(id) ON DELETE CASCADE,\n expires_at INTEGER NOT NULL,\n cursor TEXT,\n PRIMARY KEY (proposal_id, operator_id)\n);\nCREATE INDEX p_draft_presence_expiry ON p_draft_presence(expires_at);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

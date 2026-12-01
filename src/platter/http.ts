@@ -57,6 +57,7 @@ import { installationZone } from './reports/report-state'
 import { runtimeBindings,type Bindings } from '../auth.server'
 import { principal,credentialCommand } from './credentials'
 import { command } from './commands'
+import { draftSync } from './collaboration'
 import { importCommand, documentImportCommand, importedOriginal } from './movein'
 import { state } from './state'
 import { pipeline } from './pipeline'
@@ -94,6 +95,10 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)
   actor=await principal(request,env,isAgent)
+  if(path==='/api/platter/draft-sync'){
+   need(request.method==='POST','Use a draft sync request',405)
+   return json(await draftSync(env.DB,actor,await body(request,4096)))
+  }
   if(path==='/api/platter/drive/authorize'){
    need(request.method==='POST'&&request.headers.get('origin')===env.AUTH_ORIGIN,'Authorize from this installation',403)
    const result=await driveAuthorize(env,actor,await body(request))

@@ -1,14 +1,20 @@
+import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './draft-merge.js';
+
 // Small native-control editor. Server owns validation, scope, locks and revisions.
 (() => {
  const names={table:'Text table',cover:'Cover page',heading:'Heading',text:'Text',columns:'Columns',pricing:'Pricing table',quote:'Quote or testimonial',bio:'Team bio',case_study:'Case study',image:'Image',video:'Video',gallery:'Image gallery',embed:'External embed',terms:'Terms',field:'Form field',signature:'Signature block',page_break:'Page break'};
  for(const form of document.querySelectorAll('[data-document-editor]')){
   const payload=form.elements.document,container=form.querySelector('[data-document-blocks]'),status=form.querySelector('[data-document-status]'),error=form.querySelector('[data-document-error]'),undo=form.querySelector('[data-block-undo]');
+  const presence=form.querySelector('[data-draft-presence]'),conflictPanel=form.querySelector('[data-draft-conflicts]'),id=form.elements.id.value;
+  const live=Boolean(presence),saveDelay=live?150:800,conflicts=new Map();
+  let peers=[],version=Number(form.elements.version.value),base=JSON.parse(payload.value),lastPresence='',lastHeartbeat=0,polling=false,closed=false,composing=false;
+  let blockLocks=JSON.parse(form.dataset.blockLocks??'[]'),recipientSlots=JSON.parse(form.dataset.recipientSlots??'[]');
   const showError=message=>{error.textContent=message;error.hidden=!message;};
   let doc=JSON.parse(payload.value),options=JSON.parse(form.dataset.options),media=JSON.parse(form.dataset.media??'[]'),history=[],saved=JSON.stringify(doc),pending=false,timer,halted=false,dragged,savePromise;
   const element=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);if(text!==undefined)node.textContent=text;return node;};
   const checkpoint=()=>{const value=JSON.stringify(doc);if(history.at(-1)!==value)history.push(value);if(history.length>20)history.shift();undo.disabled=!history.length;};
-  const dirty=()=>JSON.stringify(doc)!==saved;
-  const schedule=()=>{if(!dirty()&&!pending){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}form.dataset.saveState='unsaved';payload.value=JSON.stringify(doc);status.textContent='Unsaved document changes.';clearTimeout(timer);if(!halted)timer=setTimeout(save,800);};
+  const dirty=()=>live?!same(doc,base):JSON.stringify(doc)!==saved;
+  const schedule=()=>{if(!dirty()&&!pending){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}form.dataset.saveState='unsaved';payload.value=JSON.stringify(doc);status.textContent='Unsaved document changes.';if(!live)clearTimeout(timer);if(!halted&&(!live||!timer))timer=setTimeout(save,saveDelay);};
   const control=(label,key,value,oninput,tag='input')=>{
    const wrap=element('label',{},label),node=element(tag,{'data-block-field':key,'aria-label':label});
    if(tag==='textarea'){node.rows=4;node.maxLength=10000;}else node.maxLength=['url','alt'].includes(key)?1000:200;
@@ -22,7 +28,7 @@
    container.replaceChildren();
    if(!doc.blocks.length)container.append(element('p',{class:'empty-document'},'No blocks yet. Choose a block type and add your first section.'));
    for(const [index,block] of doc.blocks.entries()){
-    const locked=JSON.parse(form.dataset.blockLocks??'[]').includes('block:'+block.id)||(form.dataset.lockTerms==='yes'&&block.type==='terms')||(block.type==='embed'&&form.dataset.externalEdit!=='yes');
+    const locked=blockLocks.includes('block:'+block.id)||(blockLocks.includes('terms')&&block.type==='terms')||(block.type==='embed'&&form.dataset.externalEdit!=='yes');
     const card=element('section',{class:'document-editor-block','data-block-id':block.id,'aria-label':names[block.type]+' block '+(index+1)}),bar=element('div',{class:'document-block-bar'}),title=element('h3',{},(index+1)+'. '+names[block.type]);
     bar.append(title);
     const drag=button('Drag block','⠿',()=>{status.textContent='Drag this handle onto another block, or use Move up and Move down.';});drag.node.draggable=true;drag.node.dataset.blockDrag='';
@@ -38,12 +44,12 @@
      card.append(control('Block heading','title',block.title,v=>block.title=v));
      if(['field','signature'].includes(block.type)){
       const label=element('label',{},'Assigned recipient'),select=element('select',{'aria-label':'Assigned recipient'});select.append(element('option',{value:'client'},'Client recipient'));
-      for(const r of JSON.parse(form.dataset.recipientSlots??'[]').filter(r=>['signer','approver','countersigner'].includes(r.role)))select.append(element('option',{value:'slot:'+r.id},r.name+' · '+r.role));
+      for(const r of recipientSlots.filter(r=>['signer','approver','countersigner'].includes(r.role)))select.append(element('option',{value:'slot:'+r.id},r.name+' · '+r.role));
       select.value=block.recipientRole==='slot'?'slot:'+block.recipientId:'client';
       select.addEventListener('change',()=>{checkpoint();if(select.value==='client'){block.recipientRole='client';delete block.recipientId;}else{block.recipientRole='slot';block.recipientId=select.value.slice(5);}schedule();});
       label.append(select);card.append(label);
       if(block.type==='field'){const wrap=element('label',{},'Field type'),kind=element('select',{'aria-label':'Field type'});for(const [id,name] of [['text','Text'],['date','Date'],['checkbox','Checkbox']]){const option=element('option',{value:id},name);option.selected=block.fieldKind===id;kind.append(option);}kind.addEventListener('change',()=>{checkpoint();block.fieldKind=kind.value;schedule();});wrap.append(kind);card.append(wrap);const required=element('label',{class:'choice'},'Required field'),check=element('input',{type:'checkbox','aria-label':'Required field'});check.checked=block.required;check.addEventListener('change',()=>{checkpoint();block.required=check.checked;schedule();});required.prepend(check);card.append(required);}
-      if(doc.fixedPdf){card.append(control('Fixed PDF page (blank for appended field)','page',block.page??'',v=>{if(v)block.page=Number(v);else delete block.page;}),control('Position from left in PDF points','x',block.x??48,v=>block.x=Number(v)),control('Position from bottom in PDF points','y',block.y??100,v=>block.y=Number(v)));block.x??=48;block.y??=100;}
+      if(doc.fixedPdf){card.append(control('Fixed PDF page (blank for appended field)','page',block.page??'',v=>{if(v){block.page=Number(v);block.x??=48;block.y??=100;}else delete block.page;}),control('Position from left in PDF points','x',block.x??48,v=>block.x=Number(v)),control('Position from bottom in PDF points','y',block.y??100,v=>block.y=Number(v)));}
       card.append(control('Instructions','text',block.text,v=>block.text=v,'textarea'));
      }else if(['image','video'].includes(block.type)){
       const choice=(label,key,files)=>{const wrap=element('label',{},label),select=element('select',{'aria-label':label});for(const file of files){const option=element('option',{value:file.id},file.filename);option.selected=block[key]===file.id;select.append(option);}select.addEventListener('change',()=>{checkpoint();block[key]=select.value;schedule();});wrap.append(select);return wrap;};
@@ -73,6 +79,7 @@
     container.append(card);
    }
    undo.disabled=!history.length;
+   if(live)drawCursors();
   }
   const brandDefaults={name:'',accent:'#7c144a',ink:'#1c1c24',paper:'#ffffff',font:'serif',cover:''};
   const fillBrand=()=>{for(const node of form.querySelectorAll('[data-brand]'))node.value=(doc.brand??brandDefaults)[node.dataset.brand]??'';};
@@ -80,25 +87,231 @@
   form.querySelector('[data-block-add]').addEventListener('click',()=>{if(doc.blocks.length>=400){showError('A document supports up to 400 blocks.');return;}checkpoint();const type=form.querySelector('[data-block-type]').value,block={id:crypto.randomUUID(),type,title:type==='cover'?doc.brand?.cover??'':'',text:''};if(['field','signature'].includes(type)){block.recipientRole='client';block.title=type==='field'?'Client detail':'Client signature';if(type==='field'){block.fieldKind='text';block.required=false;}}if(['image','video'].includes(type)){const file=media.find(f=>f.mediaType.startsWith(type==='image'?'image/':'video/')),poster=media.find(f=>f.mediaType.startsWith('image/'));if(!file||(type==='video'&&!poster)){showError('Upload the display media and, for video, an image poster first.');return;}block.assetId=file.id;block.alt=file.filename;if(type==='video')block.posterId=poster.id;}if(['gallery','embed'].includes(type)){const image=media.find(f=>f.mediaType.startsWith('image/'));if(!image){showError('Upload an image for this gallery or external poster first.');return;}if(type==='gallery')block.images=[{assetId:image.id,alt:image.filename}];else{block.posterId=image.id;block.alt='External content';block.url='';block.consent=false;}}if(type==='columns')block.second='';if(type==='pricing'){const o=options.find(o=>o.tables?.length);if(!o){showError('Create and save an itemised pricing table in the composer before placing it.');return;}block.optionId=o.id;block.tableIndex=0;}doc.blocks.push(block);render();container.lastElementChild.querySelector('input,textarea,button')?.focus();schedule();});
   undo.addEventListener('click',()=>{const previous=history.pop();if(!previous)return;doc=JSON.parse(previous);render();fillBrand();schedule();});
   form.querySelector('[data-brand-apply]').addEventListener('click',()=>{const fields=Array.from(form.querySelectorAll('[data-brand]'));if(fields.some(f=>!f.reportValidity()))return;checkpoint();doc.brand=Object.fromEntries(fields.filter(node=>node.dataset.brand!=='logoId'||node.value).map(node=>[node.dataset.brand,node.value]));schedule();});
+  function activeText(){
+   const node=document.activeElement;
+   return container.contains(node)&&textFields.includes(node.dataset.blockField)?node:null;
+  }
+  function selectionIn(node){
+   return {
+    block:node.closest('[data-block-id]').dataset.blockId,
+    field:node.dataset.blockField,
+    offset:node.selectionDirection==='backward'?node.selectionStart:node.selectionEnd
+   };
+  }
+  function textControl(block,field){
+   return container.querySelector(`[data-block-id="${block}"] [data-block-field="${field}"]`);
+  }
+  function replaceDocument(next,refreshControls=false){
+   next=structuredClone(next);
+   const active=activeText(),cursor=active&&selectionIn(active);
+   const selection=active&&[active.selectionStart,active.selectionEnd,active.selectionDirection];
+   const previousValue=active?.value,brandChanged=!same(doc.brand,next.brand);
+   const withoutText=block=>Object.fromEntries(Object.entries(block).filter(([key])=>!textFields.includes(key)));
+   const canReuse=!refreshControls&&same(doc.fixedPdf,next.fixedPdf)&&same(doc.blocks.map(withoutText),next.blocks.map(withoutText));
+   if(canReuse){
+    // Native controls close over these block objects. Keep them and the active caret.
+    next.blocks=next.blocks.map((block,index)=>{
+     const current=doc.blocks[index];
+     for(const key of textFields){
+      if(current[key]===block[key])continue;
+      if(Object.hasOwn(block,key))current[key]=block[key];
+      else delete current[key];
+      const node=textControl(block.id,key);
+      if(node)node.value=block[key]??'';
+     }
+     return current;
+    });
+   }
+   doc=next;
+   if(!canReuse)render();
+   if(brandChanged)fillBrand();
+   if(cursor){
+    const control=textControl(cursor.block,cursor.field);
+    if(control){
+     if(control!==active)control.focus({preventScroll:true});
+     if(control!==active||previousValue!==control.value){
+      control.setSelectionRange(mapOffset(previousValue,control.value,selection[0]),mapOffset(previousValue,control.value,selection[1]),selection[2]);
+     }
+    }
+   }
+   payload.value=JSON.stringify(doc);
+  }
+  function drawCursors(){
+   container.querySelectorAll('[data-draft-caret]').forEach(node=>node.remove());
+   for(const {name,cursor} of peers){
+    if(!cursor||cursor.version!==version)continue;
+    const field=textControl(cursor.block,cursor.field);
+    const original=base.blocks.find(block=>block.id===cursor.block)?.[cursor.field];
+    if(!field||typeof original!=='string'||cursor.offset>original.length)continue;
+    const offset=mapOffset(original,field.value,cursor.offset),label=field.parentElement;
+    const rect=field.getBoundingClientRect(),parent=label.getBoundingClientRect(),style=getComputedStyle(field);
+    if(!rect.width||!rect.height)continue;
+    const mirror=element('div',{class:'draft-caret-mirror','data-draft-caret':'','aria-hidden':'true'});
+    for(const prop of ['font','letterSpacing','wordSpacing','lineHeight','textTransform','textIndent','padding','borderWidth','direction','textAlign'])mirror.style[prop]=style[prop];
+    Object.assign(mirror.style,{width:field.clientWidth+'px',left:(rect.left-parent.left+field.clientLeft)+'px',top:(rect.top-parent.top+field.clientTop)+'px'});
+    mirror.style.whiteSpace=field.tagName==='TEXTAREA'?'pre-wrap':'pre';
+    const marker=element('span',{},'\u200b');
+    mirror.append(document.createTextNode(field.value.slice(0,offset)),marker,document.createTextNode(field.value.slice(offset)||' '));
+    label.append(mirror);
+    const point=marker.getBoundingClientRect();
+    const x=point.left-field.scrollLeft,y=point.top-field.scrollTop;
+    mirror.remove();
+    if(x<rect.left||x>rect.right||y<rect.top||y>=rect.bottom)continue;
+    const caret=element('span',{class:'draft-caret','data-draft-caret':'','aria-hidden':'true'});
+    caret.style.left=Math.min(x-parent.left,rect.right-parent.left-2)+'px';
+    caret.style.top=(y-parent.top)+'px';
+    caret.append(element('span',{},name));label.append(caret);
+   }
+  }
+  function showPresence(next){
+   peers=next;
+   const people=peers.map(peer=>peer.name).join(', ');
+   presence.textContent=people?'Editing with '+people:'Live draft · Only you here';
+   drawCursors();
+  }
+  function resolveConflict(key,keepMine){
+   const conflict=conflicts.get(key);
+   if(keepMine){
+    checkpoint();
+    if(conflict.kind==='delete')doc.blocks=doc.blocks.filter(block=>block.id!==conflict.block.id);
+    else if(conflict.kind==='order'||conflict.kind==='restore'){
+     const blocks=new Map(doc.blocks.map(block=>[block.id,block]));
+     if(conflict.kind==='restore'&&!blocks.has(conflict.block.id))blocks.set(conflict.block.id,conflict.block);
+     const order=[...doc.blocks.map(block=>block.id)];
+     const ids=conflict.kind==='restore'?withMissingBlocks(order,conflict.order,blocks):withMissingBlocks(conflict.order,order,blocks);
+     doc.blocks=ids.map(id=>blocks.get(id));
+    }else{
+     const target=conflict.block?doc.blocks.find(block=>block.id===conflict.block.id):doc;
+     if(target){
+      if(conflict.value===undefined)delete target[conflict.key];
+      else target[conflict.key]=conflict.value;
+     }
+    }
+    render();fillBrand();schedule();
+   }
+   conflicts.delete(key);showConflicts();
+  }
+  function showConflicts(){
+   conflictPanel.replaceChildren();
+   for(const [key,conflict] of conflicts){
+    const title=conflict.block?conflict.block.title||names[conflict.block.type]:'the document';
+    const [message,action]={
+     restore:['A teammate deleted “'+title+'” while you were editing it. Restore the block to keep your copy.','Restore block'],
+     delete:['A teammate edited “'+title+'” when you deleted it. The edited block is still here.','Delete block'],
+     field:['You and a teammate changed the same setting for '+title+'. Their change is shown.','Use my change'],
+     order:['You and a teammate changed the block order. Their order is shown.','Use my order']
+    }[conflict.kind];
+    const row=element('div',{class:'draft-conflict'});
+    const apply=element('button',{type:'button',class:'secondary'},action);
+    const dismiss=element('button',{type:'button',class:'secondary'},conflict.kind==='restore'?'Keep deleted':'Keep teammate’s change');
+    apply.addEventListener('click',()=>resolveConflict(key,true));
+    dismiss.addEventListener('click',()=>resolveConflict(key,false));
+    row.append(element('p',{role:'alert'},message),apply,dismiss);conflictPanel.append(row);
+   }
+  }
+  function acceptRemote(result){
+   const active=activeText(),focusedBlock=active&&selectionIn(active).block;
+   const merged=mergeDraft(base,doc,result.document,focusedBlock);
+   if(!same(base,result.document)){
+    history=history.map(entry=>JSON.stringify(mergeDraft(base,JSON.parse(entry),result.document).document));
+   }
+   base=result.document;version=result.version;
+   const settingsChanged=!same(options,result.options)||!same(media,result.media)||!same(blockLocks,result.lockedSections)||!same(recipientSlots,result.recipientSlots);
+   options=result.options;media=result.media;blockLocks=result.lockedSections;recipientSlots=result.recipientSlots;
+   form.elements.version.value=String(version);form.dataset.revision=String(result.revision);
+   for(const [key,conflict] of merged.conflicts)conflicts.set(key,conflict);
+   if(merged.conflicts.size)showConflicts();
+   if(!same(doc,merged.document)||settingsChanged)replaceDocument(merged.document,settingsChanged);
+   if(!halted)schedule();
+  }
+  async function exchange(){
+   const active=activeText(),cursor=active?selectionIn(active):null;
+   const original=cursor&&base.blocks.find(block=>block.id===cursor.block)?.[cursor.field];
+   const position=typeof original==='string'?{...cursor,offset:mapOffset(active.value,original,cursor.offset)}:null;
+   const heartbeat=JSON.stringify([version,position]),now=Date.now(),input={id,version};
+   if(heartbeat!==lastPresence||now-lastHeartbeat>=3000)input.cursor=position;
+   const response=await fetch('/api/platter/draft-sync',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(5000)});
+   const result=await response.json();
+   if(!response.ok){
+    const reason=new Error(result.error??'Live draft connection interrupted.');
+    reason.status=response.status;
+    throw reason;
+   }
+   lastPresence=heartbeat;if(Object.hasOwn(input,'cursor'))lastHeartbeat=now;
+   return result;
+  }
+  function stopSync(reason){
+   closed=true;halted=true;showPresence([]);
+   presence.textContent=reason.message;
+   form.dataset.saveState='error';
+   status.textContent='Live editing ended. Reload to review the latest proposal.';
+   for(const control of form.querySelectorAll('input:not([type=hidden]),textarea,select,button')){
+    if(control.tagName==='TEXTAREA'||control.type==='text')control.readOnly=true;
+    else control.disabled=true;
+   }
+   if(dirty())showError('Your unsaved edits remain in this tab. Copy them before leaving.');
+  }
+  async function poll(){
+   if(closed)return;
+   if(!pending&&!polling&&!composing&&!document.hidden){
+    polling=true;
+    try{
+     const result=await exchange();
+     if(!pending&&!composing&&!closed&&result.version>=version){
+      if(result.document&&result.version>version)acceptRemote(result);
+      showPresence(result.presence);
+     }
+    }catch(reason){
+     if([401,403,404,409].includes(reason.status))stopSync(reason);
+     else presence.textContent='Reconnecting to live draft…';
+    }finally{polling=false;}
+   }
+   if(!closed)setTimeout(poll,240);
+  }
+  if(live){
+   form.addEventListener('compositionstart',()=>{composing=true;});
+   form.addEventListener('compositionend',()=>{composing=false;schedule();});
+   container.addEventListener('scroll',drawCursors,true);
+   poll();
+  }
   async function save(){
-   clearTimeout(timer);if(pending)return savePromise;if(!dirty()){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
-   pending=true;form.dataset.saveState='saving';halted=false;showError('');status.textContent='Saving document…';
-   const written=JSON.stringify(doc);
+   clearTimeout(timer);timer=undefined;
+   if(pending)return savePromise;
+   if(closed||composing)return;
+   if(!dirty()){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
+   pending=true;form.dataset.saveState='saving';halted=false;showError('');status.textContent='Saving document changes…';
    savePromise=(async()=>{
-    try{await window.platterWithSaveLock(form.elements.id.value,async()=>{
-     const version=form.elements.version.value;
-     const response=await fetch('/api/platter/command',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'proposal.document',input:{id:form.elements.id.value,version,document:JSON.parse(written)}})});
-     const result=await response.json();if(!response.ok)throw new Error(result.error??'Could not save the document.');
-     window.platterRevisionSaved?.(form.elements.id.value,version,result);form.elements.version.value=String(result.version);form.dataset.revision=String(result.revision);saved=written;form.dataset.saveState=dirty()?'unsaved':'saved';
-     status.replaceChildren(document.createTextNode('Saved revision '+result.revision+'. '));const link=element('a',{href:'/app/proposal?id='+encodeURIComponent(form.elements.id.value)},'Reload proposal to review and approve');status.append(link);
-     // Every save still binds a single exact server version; conflicting requests pause.
-     if(!dirty())payload.value=written;else status.textContent='Saving latest document changes…';
+    try{await window.platterWithSaveLock(id,async()=>{
+     const previous=live?version:form.elements.version.value,writing=structuredClone(doc);
+     const response=await fetch('/api/platter/command',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'proposal.document',input:{id,version:previous,document:writing,liveDraft:live}})});
+     const result=await response.json();
+     if(response.status===409&&live){
+      const remote=await exchange();
+      if(remote.document&&remote.version>version){
+       acceptRemote(remote);showPresence(remote.presence);
+       return;
+      }
+     }
+     if(!response.ok)throw new Error(result.error??'Could not save the document.');
+     window.platterRevisionSaved?.(id,previous,result);form.elements.version.value=String(result.version);form.dataset.revision=String(result.revision);
+     if(live){
+      const merged=mergeDraft(writing,doc,result.document);
+      base=result.document;version=result.version;
+      if(!same(doc,merged.document))replaceDocument(merged.document);
+     }else saved=JSON.stringify(writing);
+     form.dataset.saveState=dirty()?'unsaved':'saved';
+     status.replaceChildren(document.createTextNode('Saved revision '+result.revision+'. '));
+     const link=element('a',{href:'/app/proposal?id='+encodeURIComponent(id)},'Reload proposal to review and approve');status.append(link);
+     if(!dirty())payload.value=JSON.stringify(doc);
+     else status.textContent='Saving latest document changes…';
      form.dispatchEvent(new Event('platter:document-saved'));
-    });}catch(reason){halted=true;form.dataset.saveState='error';showError(reason.message+' Your edits remain here. Reload only after copying any changes you need to keep.');status.textContent='Document not saved. Automatic saving paused.';}
-    finally{pending=false;if(dirty()&&!halted)timer=setTimeout(save,800);}
+    });}catch(reason){
+     if(live&&[401,403,404,409].includes(reason.status))stopSync(reason);
+     halted=true;form.dataset.saveState='error';showError(reason.message+' Your edits remain here. Reload only after copying any changes you need to keep.');status.textContent='Document not saved. Automatic saving paused.';
+    }finally{pending=false;if(dirty()&&!halted&&!timer)timer=setTimeout(save,saveDelay);}
    })();return savePromise;
   }
   form.addEventListener('submit',event=>{event.preventDefault();save();});
-  window.addEventListener('beforeunload',event=>{if(dirty()||pending){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(dirty()||pending||conflicts.size){event.preventDefault();event.returnValue='';}});
  }
 })();

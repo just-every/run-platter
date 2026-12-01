@@ -29,13 +29,16 @@ export async function saveCatalog(db:D1Database,a:Actor,p:Record<string,unknown>
  await commit(db,a,[old?db.prepare('UPDATE p_priced_catalog SET sku=?,name=?,description=?,unit=?,unit_cents=?,unit_cost_cents=?,default_recurrence=?,taxable=?,tax_code=?,income_account=?,updated_by=?,updated_at=?,version=version+1 WHERE id=?').bind(...values,id):db.prepare('INSERT INTO p_priced_catalog(sku,name,description,unit,unit_cents,unit_cost_cents,default_recurrence,taxable,tax_code,income_account,updated_by,updated_at,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(...values,id)],false,old?{sql:'EXISTS(SELECT 1 FROM p_priced_catalog WHERE id=? AND version=?)',values:[id,old.version]}:undefined)
  return{id,version:(old?.version??0)+1}
 }
+export function catalogLine(item:any,quantity:unknown) {
+ return {catalogId:item.id,incomeAccount:item.income_account,...taxFlags({taxable:Boolean(item.taxable),taxCode:item.tax_code}),name:item.name,description:item.description,unit:item.unit,quantity:String(quantity??'1'),unitPrice:(item.unit_cents/100).toFixed(2)}
+}
 export async function catalogInsertion(db:D1Database,a:Actor,p:Record<string,unknown>){
  const original=await permitted(db,a,p.id,'edit');exact(original,p)
  const row=negotiatedView(original,await pendingNegotiation(db,original.id));need(['draft','approved'].includes(row.status),'Add catalog items to an unsent draft',409);need(row.currency==='USD','USD catalog prices do not convert historical agreements',409)
  const item=await db.prepare('SELECT * FROM p_priced_catalog WHERE id=?').bind(text(p.catalogId,'a catalog item')).first<any>();need(item,'Catalog item not found',404);need(item.version===Number(p.catalogVersion),'Catalog item changed. Reload before choosing its price.',409)
  const recurring=recurrenceInput({interval:item.default_recurrence,term:p.term,startsOn:p.startsOn})
  const publicOffer=snapshot(row),options=publicOffer.options,option=options.find((o:any)=>o.id===p.optionId);need(option,'Choose a package')
- const tables=pricingInput(options),existing=option.tables??[],line={catalogId:item.id,incomeAccount:item.income_account,...taxFlags({taxable:Boolean(item.taxable),taxCode:item.tax_code}),...recurring,name:item.name,description:item.description,unit:item.unit,quantity:String(p.quantity??'1'),unitPrice:(item.unit_cents/100).toFixed(2)},baseline=existing.length?[]:[{name:'Original package amount',description:'',unit:'project',quantity:'1',unitPrice:((option.discount?.grossCents??option.cents)/100).toFixed(2)}],tableName='Catalog items'
+ const tables=pricingInput(options),existing=option.tables??[],line={...catalogLine(item,p.quantity),...recurring},baseline=existing.length?[]:[{name:'Original package amount',description:'',unit:'project',quantity:'1',unitPrice:((option.discount?.grossCents??option.cents)/100).toFixed(2)}],tableName='Catalog items'
  tables.push({optionId:option.id,name:tableName,lines:[...baseline,line]})
  const key=await hash(JSON.stringify([option.id,existing.length,baseline.length,tableName,line.name,line.description,line.unit])),costs:CostPatch[]=item.unit_cost_cents===null?[]:[{key,cents:item.unit_cost_cents}]
  if(baseline.length){const oldCost=await db.prepare('SELECT unit_cost_cents FROM p_internal_costs WHERE proposal_id=? AND revision=? AND line_key=?').bind(row.id,row.revision,await flatCostKey(option.id)).first<any>();if(oldCost)costs.push({key:await hash(JSON.stringify([option.id,0,0,tableName,baseline[0].name,baseline[0].description,baseline[0].unit])),cents:oldCost.unit_cost_cents})}

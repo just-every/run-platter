@@ -16,6 +16,7 @@ import { blockEditor, documentBlocks } from './blocks'
 import { reminderPanel } from './reminders'
 import { disputesPanel } from './disputes'
 import { catalogPanel } from './catalog'
+import { changeRequestLimit, scopeExcerptLimit } from '../change-orders'
 import { sectionLocksPanel } from './section-locks'
 import { paymentsPanel } from './payments'
 import { internalPricingPanel } from './internal-pricing'
@@ -40,7 +41,7 @@ import { acceptanceMethod, paperAcceptanceForm } from './paper'
 import { pipelinePanel } from './pipeline'
 import { reportSchedulesPanel } from './report-schedules'
 import { composerForm, composerShelf, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
-import { date, empty, escape, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
+import { area, date, empty, escape, field, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
 
 export function proposalsPage(state: any, selection = new URLSearchParams(), feedback?: Feedback): string {
   const proposals = state.proposals ?? []
@@ -77,6 +78,35 @@ function people(state: any, p: any): string {
   return `<dl class="offer-people"><dt>Client</dt><dd>${escape(p.clientName)} · ${escape(p.clientEmail)}</dd><dt>Prepared by</dt><dd>${escape(p.preparedByName === 'Agent' ? 'Agent' : name(p.preparedByName || p.prepared_by))}</dd><dt>Approved by</dt><dd>${escape(p.approved_by ? name(p.approved_by) : 'Awaiting approval')}</dd><dt>Approved at</dt><dd>${date(p.approved_at)}</dd></dl>`
 }
 
+function changeOrderPanel(state: any, p: any, feedback?: Feedback): string {
+  const links = state.changeOrders ?? []
+  const parent = links.find((order: any) => order.proposalId === p.id)
+  const agreement = parent && state.proposals.find((proposal: any) => proposal.id === parent.agreementId)
+  const linkedAgreement = agreement ? panel('Original agreement', `<p><a href="${escape(proposalPath(agreement.id))}">${escape(agreement.title)}</a> · Signed revision ${escape(agreement.acceptance?.revision)}</p>`) : ''
+  const children = links.filter((order: any) => order.agreementId === p.id)
+  const linkedOrders = state.proposals.filter((proposal: any) => children.some((order: any) => order.proposalId === proposal.id))
+  const orderList = linkedOrders.length ? '<ul class="records">' + linkedOrders.map((order: any) => `<li><a href="${escape(proposalPath(order.id))}">${escape(order.title)}</a>${statusPill(order.status)}</li>`).join('') + '</ul>' : ''
+  const scope = state.changeOrderScopes?.[p.id]
+  if (p.status !== 'accepted' || !scope) return linkedAgreement + (orderList ? panel('Change orders', orderList) : '')
+
+  const items = (state.catalogItems ?? []).filter((item: any) => item.default_recurrence === 'one-off')
+  const input = feedback?.command === 'proposal.change-order' ? feedback.input : undefined
+  const options = items.map((item: any) => {
+    const value = item.id + ':' + item.version
+    return `<option value="${escape(value)}"${value === input?.catalogItem ? ' selected' : ''}>${escape(item.name)} · ${money(item.unit_cents, 'USD')} / ${escape(item.unit)}</option>`
+  }).join('')
+  const draftForm = items.length ? form('proposal.change-order', proposalPath(p.id),
+    hidden('id', p.id) + hidden('version', p.version)
+    + area('Pasted change request', 'request', input?.request, `required maxlength="${changeRequestLimit}"`)
+    + `<label>Catalog item<select name="catalogItem" required><option value="">Choose an item</option>${options}</select></label>`
+    + field('Quantity', 'quantity', input?.quantity ?? '1', 'required inputmode="decimal"')
+    + `<details><summary>Read the signed scope</summary><p class="wrap">${escape(scope)}</p></details>`
+    + area('Signed scope excerpt', 'scopeExcerpt', input?.scopeExcerpt, `rows="3" maxlength="${scopeExcerptLimit}"${scope.length > scopeExcerptLimit ? ' required' : ''}`)
+    + `<p class="muted">${scope.length > scopeExcerptLimit ? 'Copy the relevant text from the signed scope.' : 'Copy the relevant text from the signed scope, or leave this blank to cite the full scope.'}</p>`
+    + '<button>Draft change order</button>') : '<p><a href="/app/catalog">Add a one-off priced catalog item</a> to draft a change order.</p>'
+  return linkedAgreement + panel('Change orders', orderList + draftForm)
+}
+
 export function proposalPage(state: any, id: string, selection = new URLSearchParams(), feedback?: Feedback): string | null {
   const p = state.proposals?.find((item: any) => String(item.id) === id)
   if (!p) return null
@@ -106,6 +136,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   html += !frozen&&person?blockEditor(p):documentBlocks(p,'/api/platter/document-media/'+encodeURIComponent(p.id)+'/')
   const itemised = pricingTables(p.options ?? [], p.currency)
   const dossier: string[] = [failureHistoryPanel(p.collection),expiryNoticePanel(state,p),renewalNoticePanel(state,p),trackingPanel(state,p),collaborationPanel(state,p),p.canSend?collectionPolicyPanel(p):'',p.acceptance&&p.collection?.enabled?panel('Deposit status','<p>'+escape(p.collection.payment?.status??'Deposit due')+' · '+(p.collection.complete?'Acceptance complete':'Acceptance waiting for payment')+'</p>'):'',libraryInsertion(state,p),disputesPanel(state,p),catalogPanel(state,p),sectionLocksPanel(state,p),paymentsPanel(state,p),internalPricingPanel(p,selection.get('costOption')),approvalPanel(p),sharingPanel(state,p),followupPanel(state, p), withdrawalPanel(state, p), itemised ? `<section class="panel wide"><h2>Itemised pricing</h2>${itemised}</section>` : '', panel('Offer record', people(state, p)), proposalAttachments(state, p), p.status === 'withdrawn' ? '' : pdfPanel(state, p), expiryPanel(state, p), reminderPanel(state,p),smsPanel(p)]
+  dossier.unshift(changeOrderPanel(state, p, feedback))
   if (['sent', 'expired', 'withdrawn'].includes(p.status) && person) dossier.push(`<section class="panel wide"><h2>Negotiate a new revision</h2><p>The sent offer stays frozen. Prepare changed terms for a new approval before replacing the client invitation.</p>${composerForm(state, p, 'negotiate', `negotiate-${p.id}`, 'Prepare negotiated revision')}</section>`)
   dossier.push(paperAcceptanceForm(state, p, selection))
   if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd><dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd><dt>${p.collection?.enabled?'Agreed deposit':'Deposit due'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd><dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>`))

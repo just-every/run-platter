@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1695,7 +1695,7 @@ Core · target · **missing**
 
 #### REPORT-003 — Content and pricing performance
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Reports show which templates, library items, packages and optional items appear in won and lost proposals, how long clients read them (`TRACK-002`), and which packages clients choose. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#report-003).
 
@@ -1703,8 +1703,8 @@ Core · target · **missing**
 1. In the `REPORT-002` fixture of 100 decided proposals, template Agency retainer is used on 40 proposals of which 18 are won; package Growth is offered on 30 and chosen on 12; optional item Rush delivery is offered on 25 and chosen on 6; and library item Acme case study appears in 20 proposals, 12 won and 8 lost, with `TRACK-002` reading times whose median is 95 seconds.
 2. The report shows Agency retainer at a 45.0% win rate, Growth at 40.0% take-up, Rush delivery at 24.0% take-up, and Acme case study in 12 won and 8 lost proposals with a median reading time of 1 min 35 s; every other template, package, optional item and library item row equals the fixture's hand-computed values.
 
-**Evidence.** None.
-**Gap.** No content analytics.
+**Evidence.** `src/platter/reports/content-performance.ts`, `src/platter/ui/content-performance.ts`, `tests/platter.test.mjs` — “REPORT-003 staff report reconciles 100 decided proposals with signed selections and section reading times”
+**Gap.** The staff page and JSON report reconcile the 100-proposal fixture, counting each proposal once at its latest recorded decision revision. The report groups templates and library items by recorded provenance and pricing choices by their offered labels. Signed agreements supply the choices and retained TRACK-002 events supply one reading total per proposal and library item. The journey covers staff scope, client refusal, retention and erasure. Per-package and per-add-on reading times and the REPORT-005 export remain open.
 
 #### REPORT-004 — Booked, billed and collected revenue
 

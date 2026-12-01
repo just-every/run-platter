@@ -732,6 +732,12 @@
       "name": "0121_renewal_drafts.sql",
       "sha256": "1902e52349365da68058bc323e0570e160ce411407cbbc091bb23a906edaacff",
       "sql": "ALTER TABLE p_renewal_notice_settings ADD COLUMN increase_bps INTEGER NOT NULL DEFAULT 0 CHECK(increase_bps BETWEEN 0 AND 10000);\nALTER TABLE p_renewal_notice_settings ADD COLUMN increase_cents INTEGER NOT NULL DEFAULT 0 CHECK(increase_cents BETWEEN 0 AND 1000000000);\n\nCREATE TABLE p_renewal_drafts (\n source_id TEXT NOT NULL REFERENCES p_proposals(id),\n source_revision INTEGER NOT NULL,\n draft_id TEXT NOT NULL UNIQUE REFERENCES p_proposals(id),\n notice_date TEXT NOT NULL,\n renews_on TEXT NOT NULL,\n PRIMARY KEY(source_id, source_revision),\n FOREIGN KEY(source_id, source_revision) REFERENCES p_revisions(proposal_id, revision)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0122_renewal_draft_consent.sql",
+      "sha256": "90d3f986750d847461e66f334d2be88211bfc68fa62270c07aa37486bc295b0c",
+      "sql": "-- Existing notice grants authorize delivery only.\nALTER TABLE p_renewal_notice_authority ADD COLUMN prepare_draft INTEGER NOT NULL DEFAULT 0 CHECK(prepare_draft IN (0,1));\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

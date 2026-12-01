@@ -147,6 +147,7 @@ export default {
  " tax (": " — imposto (",
  "Tax address (": "Endereço fiscal (",
  "One-off total: ": "Total de pagamento único: ",
+ " total": " no total",
  "First-year value: ": "Valor do primeiro ano: ",
  " · renewal date ": " · data de renovação ",
  "state": "estado",

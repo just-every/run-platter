@@ -27,7 +27,11 @@ export async function senderNoticeCommand(env:Bindings,a:Actor,name:string,p:Rec
  const fallback={enabled:kind==='renewal'?defaults.renewal_enabled:defaults.enabled,lead_days:kind==='renewal'?defaults.renewal_days:defaults.lead_days}
  const action=String(p.action??'authorize');need(['save','authorize','revoke'].includes(action),'Choose a notice action')
  const changeIncrease=kind==='renewal'&&action!=='revoke'&&(p.increasePercent!==undefined||p.increaseAmount!==undefined)
- if(changeIncrease)need(a.role==='owner','Only the owner sets the renewal price increase',403)
+ const prepareDraft=kind==='renewal'&&action==='authorize'&&(p.prepareDraft===true||p.prepareDraft==='yes')
+ if(changeIncrease){
+  need(a.role==='owner','Only the owner sets the renewal price increase',403)
+  need(!await db.prepare('SELECT 1 FROM p_renewal_drafts WHERE source_id=? AND source_revision=?').bind(row.id,row.revision).first(),'Edit the price on the prepared renewal proposal',409)
+ }
  const increaseBps=changeIncrease?percentBps(p.increasePercent,'a renewal increase'):0
  const increaseCents=changeIncrease?fixedDiscount(p.increaseAmount):0
  need(!increaseBps||!increaseCents,'Choose a percentage or fixed renewal increase')
@@ -54,9 +58,13 @@ export async function senderNoticeCommand(env:Bindings,a:Actor,name:string,p:Rec
   db.prepare('INSERT INTO p_sender_notice_events(id,proposal_id,revision,settings_version,actor_id,actor_role,actor_version,member_version,owner_id,enabled,lead_days,action,occurred_at,kind,email_enabled,slack_route) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,row.id,row.revision,version,a.id,a.role,operator.version,a.memberVersion??0,row.sales_owner_id,on,lead,action==='authorize'&&on?'authorized':action==='revoke'?'revoked':'saved',at,kind,emailEnabled,slackRoute),
   ...(mutable?[db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(row.id)]:[])
  ]
- if(action==='authorize'&&on)writes.push(db.prepare('INSERT INTO '+authorityTable+'(proposal_id,consent_id) VALUES(?,?)').bind(row.id,id))
+ if(action==='authorize'&&on)writes.push(kind==='renewal'
+  ?db.prepare('INSERT INTO p_renewal_notice_authority(proposal_id,consent_id,prepare_draft) VALUES(?,?,?)').bind(row.id,id,Number(prepareDraft))
+  :db.prepare('INSERT INTO p_sender_notice_authority(proposal_id,consent_id) VALUES(?,?)').bind(row.id,id))
  if(changeIncrease)writes.push(db.prepare('UPDATE p_renewal_notice_settings SET increase_bps=?,increase_cents=? WHERE proposal_id=?').bind(increaseBps,increaseCents,row.id))
- await commit(db,a,writes,false,{sql:'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND COALESCE((SELECT version FROM '+settingsTable+' WHERE proposal_id=?),0)=?',values:[row.id,row.version,row.id,old?.version??0]})
+ const unchanged='EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND COALESCE((SELECT version FROM '+settingsTable+' WHERE proposal_id=?),0)=?'
+ const draftOpen=' AND NOT EXISTS(SELECT 1 FROM p_renewal_drafts WHERE source_id=? AND source_revision=?)'
+ await commit(db,a,writes,false,{sql:unchanged+(changeIncrease?draftOpen:''),values:[row.id,row.version,row.id,old?.version??0,...(changeIncrease?[row.id,row.revision]:[])]})
  return {id:row.id,enabled:Boolean(on),leadDays:lead,version:row.version+(mutable?1:0)}
 }
 

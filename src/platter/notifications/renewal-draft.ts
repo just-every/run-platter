@@ -4,11 +4,12 @@ import { documentOf } from '../documents/blocks'
 import { copyDocumentMedia } from '../documents/media'
 import { newDraftWrites } from '../draft'
 import { addDays } from '../expiry-time'
-import { copyCosts } from '../internal-pricing'
+import { flatCostKey, optionalCostKey, tableCostKey } from '../internal-pricing'
 import { need, type Actor } from '../model'
 import { pricedOptions, type PriceLine } from '../pricing'
 import { occurrence } from '../recurring'
 import { offerSelection } from '../selection'
+import { taxFlags } from '../taxes'
 import { copyDefaults } from '../workspace'
 import { copyNotices } from './settings'
 
@@ -36,13 +37,13 @@ export function renewalDraftContent(frozen:any,settings:Increase){
  const document=documentOf(frozen)
  need(!document.fixedPdf,'Prepare a new offer for an agreement with fixed PDF pages.')
  const tables:{name:string;lines:AcceptedLine[]}[]=offered.tables?.length?offered.tables.slice():[
-  {name:'Package amount',lines:[{name:offered.label,description:'',quantity:'1',unit:'package',group:'',lineTotalCents:offered.discount?.grossCents??offered.cents}]},
+  {name:'Package amount',lines:[{...taxFlags(offered),name:offered.label,description:'',quantity:'1',unit:'package',group:'',lineTotalCents:offered.discount?.grossCents??offered.cents}]},
  ]
  if(selection.items.length)tables.push({name:'Accepted add-ons',lines:selection.items.map((item:any)=>({
-  name:item.label,description:'',quantity:String(item.quantity),unit:'item',group:'',lineTotalCents:item.totalCents,recurrence:item.recurrence,
+  ...taxFlags(item),name:item.label,description:'',quantity:String(item.quantity),unit:'each',group:'',lineTotalCents:item.totalCents,recurrence:item.recurrence,
  }))})
  const lines=tables.flatMap(t=>t.lines)
- const accepted=allocateNet(lines.map(l=>l.lineTotalCents),selection.totalCents)
+ const accepted=allocateNet(lines.map(l=>l.lineTotalCents),selection.tax?.subtotalCents??selection.totalCents)
  const recurring=accepted.map((cents,i)=>lines[i].recurrence?cents:0)
  const base=recurring.reduce((sum,cents)=>sum+cents,0)
  const increase=settings.increase_cents+Number((BigInt(base)*BigInt(settings.increase_bps)+5000n)/10000n)
@@ -66,12 +67,26 @@ export function renewalDraftContent(frozen:any,settings:Increase){
  }
 }
 
-export function renewalDraftWrites(db:D1Database,owner:Actor,source:{id:string;revision:number},frozen:any,settings:Increase,noticeDate:string,renewsOn:string,at:number){
+export async function renewalDraftWrites(db:D1Database,owner:Actor,source:{id:string;revision:number},frozen:any,settings:Increase,noticeDate:string,renewsOn:string,at:number){
  const id=crypto.randomUUID(),row={...renewalDraftContent(frozen,settings),id}
+ const [option]=row.options
+ const acceptedOption=frozen.options.find((o:any)=>o.id===option.id)
+ const baseTables=acceptedOption.tables?.length??0
+ const costKeys=await Promise.all(option.tables!.flatMap((table,ti)=>table.lines.map(async (line,li)=>{
+  const to=await tableCostKey(option.id,ti,li,table.name,line)
+  if(ti<baseTables)return {from:to,to}
+  if(!baseTables&&ti===0)return {from:await flatCostKey(option.id),to}
+  const item=frozen.selection.items[li]
+  return {from:await optionalCostKey(option.id,item.id,item.label),to}
+ })))
+ const costs=db.prepare(`INSERT INTO p_internal_costs(proposal_id,revision,line_key,unit_cost_cents)
+  SELECT ?,1,json_extract(keys.value,'$.to'),c.unit_cost_cents FROM p_internal_costs c
+  JOIN json_each(?) keys ON c.line_key=json_extract(keys.value,'$.from') WHERE c.proposal_id=? AND c.revision=?`)
+  .bind(id,JSON.stringify(costKeys),source.id,source.revision)
  return [
   ...newDraftWrites(db,owner,row,at),
   db.prepare('INSERT INTO p_renewal_drafts(source_id,source_revision,draft_id,notice_date,renews_on) VALUES(?,?,?,?,?)').bind(source.id,source.revision,id,noticeDate,renewsOn),
-  copyDocumentMedia(db,source.id,id,row.document),copyCosts(db,source.id,source.revision,id,1),copyDefaults(db,source.id,id),...copyNotices(db,source.id,id),
+  copyDocumentMedia(db,source.id,id,row.document),costs,copyDefaults(db,source.id,id),...copyNotices(db,source.id,id),
   db.prepare('INSERT INTO p_proposal_filing(proposal_id,folder_id) SELECT ?,folder_id FROM p_proposal_filing WHERE proposal_id=?').bind(id,source.id),
   db.prepare('INSERT INTO p_template_sources(proposal_id,template_id,template_version) SELECT ?,template_id,template_version FROM p_template_sources WHERE proposal_id=?').bind(id,source.id),
   ...(row.client_locale?[db.prepare('INSERT INTO p_client_locales(proposal_id,locale) VALUES(?,?)').bind(id,row.client_locale)]:[]),

@@ -186,6 +186,7 @@ export const spanish: Record<string, string> = {
  ' tax (': ' — impuesto (',
  'Tax address (': 'Dirección fiscal (',
  'One-off total: ': 'Total de pago único: ',
+ ' total': ' en total',
  'First-year value: ': 'Valor del primer año: ',
  ' · renewal date ': ' · fecha de renovación ',
  'state': 'estado',

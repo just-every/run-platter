@@ -1663,7 +1663,7 @@ Core · target · **partial**
 1. Accept a 12-month retainer; 45 days before term end a renewal draft with a 5% increase is waiting for approval; approve, send and accept it, and see a new schedule start when the old one ends.
 
 **Evidence.** `tests/mail.test.mjs`; `tests/site-documents.mjs`; `tests/sender-notice-archive.mjs`
-**Gap.** Authorized notices prepare one linked draft per signed recurring agreement at its first term boundary's notice date. The selected scope, optional owner-set increase, approval, signing and new schedule are exercised. Evergreen terms, cancellation disclosure and automatic drafting from fixed PDF pages remain open.
+**Gap.** Explicit authorization prepares one linked draft from signed recurring pricing at its first term boundary's notice date. The selected scope, owner-set increase, internal costs, approval, signing, new schedule and archive custody are exercised. Evergreen terms, cancellation disclosure, the separate payment-schedule retainer and automatic drafting from fixed PDF pages remain open.
 
 ### Reporting
 

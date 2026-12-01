@@ -4,7 +4,7 @@ export async function prepareSenderNoticeArchive(h,client){
  const clock=Date.parse('2032-03-03T12:00:00Z')
   const create=async(title,startsOn)=>{
    const p=await h.cmd('proposal.prepare',{clientId:client.id,title,scope:'Retained renewal terms',depositPercent:'25',packages:[{id:'one',label:'Care',price:'1'}],pricingTables:[{optionId:'one',name:'Services',lines:[{name:'Care',quantity:'1',unit:'month',unitPrice:'1200',interval:'monthly',term:12,startsOn}]}]})
-   await h.cmd('notification.renewal',{id:p.id,version:1,consent:true})
+   await h.cmd('notification.renewal',{id:p.id,version:1,consent:true,prepareDraft:true,...(startsOn<'2032-01-01'?{increasePercent:'5'}:{increaseAmount:'12.34'})})
    await h.cmd('proposal.approve',{id:p.id,version:2,revision:1});const sent=await h.cmd('proposal.send',{id:p.id,version:3}),path=new URL(sent.shareUrl).pathname
    await h.send(path+'/action?name=code.request',{})
    const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0],verified=await h.send(path+'/action?name=code.verify',{code})
@@ -28,8 +28,14 @@ export async function assertSenderNoticeRestore(h,owner,receipt){
  const {due,future,template,acceptance,draft,clientId}=receipt
  const restoredState=await h.state(owner)
  assert.deepEqual(restoredState.renewalNotices.active,[])
+ assert.deepEqual(restoredState.renewalNotices.draftActive,[])
+ for(const [id,bps,cents] of [[due.id,500,0],[future.id,0,1234]]){
+  const settings=restoredState.renewalNotices.settings.find(r=>r.proposal_id===id)
+  assert.deepEqual([settings.increase_bps,settings.increase_cents],[bps,cents])
+ }
  assert.deepEqual(restoredState.renewalLinks,[draft])
- assert.equal(restoredState.proposals.find(p=>p.id===draft.draft_id).status,'draft')
+ const restoredDraft=restoredState.proposals.find(p=>p.id===draft.draft_id)
+ assert.equal(restoredDraft.status,'draft');assert.equal(restoredDraft.options[0].cents,1512000)
  assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(future.id).first()).snapshot,acceptance)
  const retained=restoredState.renewalNotices.followups.find(r=>r.proposal_id===due.id)
  assert.equal(retained.due_date,'2032-03-03');assert.equal(retained.term_end,'2032-04-02')

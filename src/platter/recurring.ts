@@ -54,5 +54,10 @@ export function recurringSelection(option:any,items:any[],total:number,deposit:n
 export function feeLines(fees:any,currency:string,tr:(value:string)=>string=value=>value):string[] {
  if(!fees)return []
  const money=(n:number)=>currency+' '+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
- return [tr('One-off total: ')+money(fees.oneOffCents),...fees.recurring.map((r:any)=>money(r.amountCents)+tr(' per ')+tr({weekly:'week',monthly:'month',quarterly:'quarter',annual:'year'}[r.interval as Recurrence['interval']])+' · '+r.label+' · '+r.term+tr(' installments from ')+r.startsOn+tr(' · renewal date ')+r.renewalOn),tr('First-year value: ')+money(fees.firstYearCents)]
+ return [tr('One-off total: ')+money(fees.oneOffCents),...fees.recurring.map((r:any)=>{
+  const fee=r.totalCents!==undefined&&r.totalCents!==r.amountCents*r.term
+   ?money(r.totalCents)+tr(' total')
+   :money(r.amountCents)+tr(' per ')+tr({weekly:'week',monthly:'month',quarterly:'quarter',annual:'year'}[r.interval as Recurrence['interval']])
+  return fee+' · '+r.label+' · '+r.term+tr(' installments from ')+r.startsOn+tr(' · renewal date ')+r.renewalOn
+ }),tr('First-year value: ')+money(fees.firstYearCents)]
 }

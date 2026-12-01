@@ -73,7 +73,10 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.equal(verified.status,200)
     assert.equal((await h.send(path+'/action?name=question.create',{revision:2,section:'pricing',text:'Does the campaign option include delivery?'},verified.cookie)).status,200)
     const answeredQuestion=(await h.state()).proposals.find(p=>p.id===proposal.id).questions[0]
-    await h.cmd('question.answer',{id:proposal.id,questionId:answeredQuestion.id,text:'Yes, delivery is included in the campaign price.',requestId:crypto.randomUUID()})
+    const answer=await h.cmd('question.answer',{id:proposal.id,questionId:answeredQuestion.id,text:'Yes, delivery is included in the campaign price.',requestId:crypto.randomUUID()})
+    assert.equal((await h.send(path+'/action?name=question.acknowledge',{questionId:answeredQuestion.id,answerId:answer.answerId},verified.cookie)).status,200)
+    const acknowledgedAt=(await h.state()).proposals.find(p=>p.id===proposal.id).questions[0].answers[0].acknowledged_at
+    assert.ok(acknowledgedAt>0)
     assert.equal((await h.send(path+'/action?name=accept',{name:'Avery Chen',optionId:'two',consent:true},verified.cookie)).status,200)
     const agreement=await h.send(path,undefined,verified.cookie)
     assert.match(agreement.text,/Does the campaign option include delivery\?/)
@@ -93,10 +96,11 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     const suggestSession=await h.send(suggestPath+'/action?name=code.verify',{code:suggestCode})
     assert.equal((await h.send(suggestPath+'/action?name=question.create',{revision:1,section:'scope',text:'When will the first photographs be ready?'},suggestSession.cookie)).status,200)
     const unresolvedQuestion=(await h.state()).proposals.find(p=>p.id===pending.id).questions[0]
+    const questionRevision=await h.cmd('question.negotiate',{id:pending.id,questionId:unresolvedQuestion.id,version:4,scope:'Studio photographs and usage licence, with delivery in two weeks'})
     assert.equal((await h.send(suggestPath+'/action?name=suggestion.create',{section:'scope',revision:1,original:'Studio photographs',replacement:'Negotiated campaign photographs'},suggestSession.cookie)).status,200)
     const suggestion=(await h.state()).proposals.find(p=>p.id===pending.id).suggestions[0]
-    await h.cmd('suggestion.resolve',{id:pending.id,version:4,suggestionId:suggestion.id,decision:'accepted'})
-    await h.cmd('proposal.approve',{id:pending.id,version:5,revision:2})
+    const suggestedRevision=await h.cmd('suggestion.resolve',{id:pending.id,version:questionRevision.version,suggestionId:suggestion.id,decision:'accepted'})
+    await h.cmd('proposal.approve',{id:pending.id,version:questionRevision.version+1,revision:suggestedRevision.revision})
     const work=await h.cmd('proposal.prepare',{...offer,title:'Work in progress',pricingTables:pricingFixture(),terms:'Premium timeline: four weeks.',sectionConditions:{terms:'two'}})
     await upload({id:work.id,version:1},'Northstar-case-study.pdf','%PDF case study')
     const request=async()=>{const r=await h.send('/api/platter/agent/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'request_send',arguments:{id:work.id,revision:2}}},'',{authorization:'Bearer '+key.token});assert.equal(r.status,200);assert.ok(!r.value.result.isError);return JSON.parse(r.value.result.content[0].text).request}
@@ -286,6 +290,7 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.equal(archived.filter(item=>item.table==='p_tracking_authority').length,0,'Tracking transport authority never leaves the installation')
     assert.equal(archived.filter(item=>item.table==='p_questions').length,2,'FOLLOW-004 retains answered and unanswered questions')
     assert.equal(archived.filter(item=>item.table==='p_question_answers').length,1,'FOLLOW-004 retains the answer')
+    assert.equal(archived.find(item=>item.table==='p_question_answers').row.acknowledged_at,acknowledgedAt,'AGENT-003 retains the acknowledgement time')
     assert.equal(archived.filter(item=>item.table==='p_question_reply_keys').length,0,'FOLLOW-004 reply credentials are not archived')
     assert.deepEqual(archived.filter(item=>item.table==='p_audit').map(item=>item.row).sort((a,b)=>a.occurred_at-b.occurred_at||a.id.localeCompare(b.id)),beforeAudit,'TEAM-004 audit survives the public CLI archive exactly')
     assert.equal(archived.filter(item=>item.table==='p_tracking_stakeholders').length,1)
@@ -298,6 +303,7 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.equal(revisions.length,2)
     assert.equal(approvals.length,2)
     assert.equal(archived.filter(item=>item.table==='p_negotiations').length,1)
+    assert.equal(archived.find(item=>item.table==='p_negotiations').row.question_id,unresolvedQuestion.id,'AGENT-003 retains the pending revision’s source thread')
     assert.equal(archived.filter(item=>item.table==='p_suggestions')[0].row.decision,'accepted','NEG-002 tracked decision survives CLI restore')
     assert.equal(archived.filter(item=>item.table==='p_suggestion_sections').length,1)
     assert.ok(approvals.every(item=>item.row.actor_id===journal.job.principalId))
@@ -335,6 +341,7 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.deepEqual(restoredState.followups.rows.map(({sentAt,...r})=>r),followupsBefore,'FOLLOW-002 open and completed actions survive public CLI restore')
     assert.deepEqual(restoredState.proposals.find(p=>p.id===proposal.id).questions,acceptedThread,'FOLLOW-004 agreement thread survives public CLI restore exactly')
     assert.deepEqual(restoredState.proposals.find(p=>p.id===pending.id).questions,openThread,'FOLLOW-004 unanswered question survives public CLI restore exactly')
+    assert.equal(restoredState.proposals.find(p=>p.id===pending.id).questionId,unresolvedQuestion.id)
     assert.equal((await h.db.prepare('SELECT COUNT(*) AS count FROM p_question_reply_keys').first()).count,0,'restoring business threads never restores email reply authority')
     assert.deepEqual(restoredState.proposals.find(p=>p.id===withdrawn.id).withdrawals,withdrawalHistory,'SEND-010 history survives CLI restore without invitation authority')
     assert.equal(restoredState.proposals.find(p=>p.id===withdrawn.id).status,'withdrawn')

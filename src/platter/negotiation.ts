@@ -11,7 +11,7 @@ import { commit, dollars, exact, hash, need, secret, snapshot, text, type Actor 
 import { dispatchMail } from './mail'
 import { permitted, senders } from './permissions'
 import { editableVariableFields } from './variables'
-import { flatQuestionPackages } from './question-drafts'
+import { flatQuestionPackages, questionTextTarget, type DraftQuestion } from './question-drafts'
 import { clientLocale, clientText } from './locales'
 
 export async function pendingNegotiation(db: D1Database, id: string) {
@@ -26,12 +26,19 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
  const offer=await permitted(db,actor,input.id,'send'),questionId=text(input.questionId,'a question')
  exact(offer,input)
  need(offer.status==='sent','Only an open proposal can be revised',409)
- const question=await db.prepare('SELECT 1 FROM p_questions WHERE id=? AND proposal_id=? AND revision=?').bind(questionId,offer.id,offer.revision).first()
+ const question=await db.prepare('SELECT section,block_id FROM p_questions WHERE id=? AND proposal_id=? AND revision=?').bind(questionId,offer.id,offer.revision).first<Pick<DraftQuestion,'section'|'block_id'>>()
  need(question,'Question not found on the current sent revision',404)
  const current=snapshot(offer),fields=editableVariableFields(current)
  if(input.scope!==undefined){
-  fields.scope=text(input.scope,'the revised scope',10000)
-  need(fields.scope!==current.scope,'Enter a change to the scope')
+  const target=questionTextTarget(question,current)
+  need(target,'This question has no editable text section')
+  const revised=text(input.scope,'the revised section text',10000)
+  need(revised!==target.text,'Enter a change to the section text')
+  if(target.section)fields[target.section]=revised
+  else{
+   const document=documentOf(current)
+   fields.document={...document,blocks:document.blocks.map(block=>block.id===target.blockId?{...block,text:revised}:block)}
+  }
  }else{
   const option=flatQuestionPackages(current).find(item=>item.id===input.optionId)
   need(option,'Choose a flat-price package for this revision')

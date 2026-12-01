@@ -2,7 +2,7 @@ import { ui, clientEnum } from '../locales'
 import { documentOf } from '../documents/blocks'
 import { area, date, escape, form, hidden, panel, proposalPath, statusPill } from './shared'
 import type { QuestionThread } from '../questions'
-import { flatQuestionPackages } from '../question-drafts'
+import { flatQuestionPackages, questionTextTarget } from '../question-drafts'
 
 function thread(question:QuestionThread,controls='') {
  const status=question.status==='answered'?ui('Awaiting acknowledgement'):question.status==='acknowledged'?ui('Acknowledged'):clientEnum(question.status)
@@ -24,7 +24,9 @@ function draftControls(question:QuestionThread,state:any,p:any){
   '<label>Package<select name="optionId" required><option value="">Choose a package</option>'+
   packages.map(option=>'<option value="'+escape(option.id)+'"'+(option.id===revision?.optionId?' selected':'')+'>'+escape(option.label)+'</option>').join('')+
   '</select></label><label>Revised package price<input name="price" inputmode="decimal" required value="'+escape(revision?.price??'')+'"></label><button>Prepare price revision</button>'):''
- const scope=form('question.negotiate',target,fields+area('Revised scope','scope',revision?.scope??p.scope,'required maxlength="10000"')+'<button>Prepare scope revision</button>')
+ const section=questionTextTarget(question,p)
+ const scope=section?form('question.negotiate',target,fields+area(section.section==='scope'?'Revised scope':'Revised section text','scope',revision?.scope??section.text,'required maxlength="10000"')+'<button>Prepare text revision</button>'):''
+ if(!pricing&&!scope)return reply
  return reply+'<details'+(revision?' open':'')+'><summary>Prepare revised offer · External and commitment</summary><p>The revised offer goes through proposal approval before it can be sent.</p>'+
   (revision?.change==='pricing'?pricing+scope:scope+pricing)+'</details>'
 }

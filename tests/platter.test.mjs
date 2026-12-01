@@ -516,15 +516,23 @@ test('AGENT-003 three client questions hold two cited replies and a revised offe
  assert.doesNotMatch(accepted.text,/Acknowledge answer/)
  assert.deepEqual(await queue(),[])
  assert.equal((await current()).questions.length,3)
+ const beforeClosed=await outbound()
+ await h.cmd('question.answer',{id:p.id,questionId:price.id,text:'An answer after the decision'},h.owner,409)
+ await h.cmd('question.email',{id:p.id,questionId:price.id},h.owner,409)
+ assert.deepEqual(await outbound(),beforeClosed)
 }))
 
-test('AGENT-003 a scope revision requires approval with optional routine approvals and stays scoped to its invitation',()=>run(async h=>{
- const {p,path}=await sent(h),cookie=await verified(h,path)
+test('AGENT-003 a section revision keeps its thread through editor changes and requires fresh approval with optional routine approvals',()=>run(async h=>{
+ const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
+ const document={version:1,blocks:[{id:'deliverables',type:'text',title:'Deliverables',text:'One handoff call.'}]}
+ const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id,document})
+ await h.cmd('proposal.approve',{id:p.id,version:1,revision:1})
+ const path=new URL((await h.cmd('proposal.send',{id:p.id,version:2})).shareUrl).pathname,cookie=await verified(h,path)
  const current=async()=> (await h.state()).proposals.find(row=>row.id===p.id)
- const asked=await h.send(path+'/action?name=question.create',{revision:1,section:'scope',text:'Could you add a second handoff call?'},cookie)
+ const asked=await h.send(path+'/action?name=question.create',{revision:1,section:'block:deliverables',text:'Could you add a second handoff call?'},cookie)
  assert.equal(asked.status,200,asked.text)
  const {questions:[question],version}=await current()
- assert.match(question.draft.scope,/Additional scope: a second handoff call$/)
+ assert.equal(question.draft.scope,'One handoff call.\n\nAdditional scope: a second handoff call')
  await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
 
  const otherClient=await h.cmd('client.save',{name:'Beta Bakery',email:'casey@beta.example'})
@@ -535,16 +543,24 @@ test('AGENT-003 a scope revision requires approval with optional routine approva
  await h.cmd('question.negotiate',{id:other.id,questionId:question.id,version:other.version+1,scope:question.draft.scope},h.owner,404)
 
  const revised=await h.cmd('question.negotiate',{id:p.id,questionId:question.id,version,scope:question.draft.scope})
- assert.equal((await current()).scope,question.draft.scope)
+ const pending=await current()
+ assert.equal(pending.scope,offer.scope)
+ assert.equal(pending.document.blocks[0].text,question.draft.scope)
+ assert.doesNotMatch((await h.send(path,undefined,cookie)).text,/Additional scope:/)
  await h.cmd('proposal.send',{id:p.id,version:revised.version},h.owner,409)
  await h.cmd('proposal.approve',{id:p.id,version:revised.version,revision:revised.revision})
- const replacement=new URL((await h.cmd('proposal.send',{id:p.id,version:revised.version+1})).shareUrl).pathname
+ const edited=await h.cmd('proposal.revise',{...offer,id:p.id,clientId:client.id,version:revised.version+1,title:'Northstar campaign photography'})
+ assert.equal((await current()).questionId,question.id)
+ await h.cmd('proposal.send',{id:p.id,version:edited.version},h.owner,409)
+ await h.cmd('proposal.approve',{id:p.id,version:edited.version,revision:edited.revision})
+ const replacement=new URL((await h.cmd('proposal.send',{id:p.id,version:edited.version+1})).shareUrl).pathname
  const {answers:[answer]}=(await current()).questions[0]
  const crossProposal=await h.send(otherPath+'/action?name=question.acknowledge',{questionId:question.id,answerId:answer.id},foreign)
  assert.equal(crossProposal.status,409)
  assert.equal((await current()).questions[0].status,'answered')
  const fresh=await verified(h,replacement)
  assert.match((await h.send(replacement,undefined,fresh)).text,/Additional scope: a second handoff call/)
+ assert.match(answer.text,/Review revision 3/)
 }))
 
 test('NEG-001 negotiated offer requires exact approval, preserves the live offer until send, compares changes and accepts revision two',()=>run(async h=>{

@@ -12,6 +12,7 @@ export type QuestionSection = 'scope' | 'pricing' | 'terms'
 /** One sent revision accepts this many questions in any rolling day, bounding stored threads and owner notices. */
 const QUESTION_LIMIT=20,QUESTION_WINDOW=24*60*60*1000
 const limitMessage='This proposal has reached its limit of '+QUESTION_LIMIT+' questions in 24 hours. Try again later.'
+const openThreadSql=`p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)`
 export interface QuestionAnswer {
  id:string; question_id:string; text:string; owner_id:string; owner_email:string;
  source:'app'|'email'; created_at:number; acknowledged_at:number|null
@@ -34,10 +35,10 @@ export async function questionState(db:D1Database,id?:string,includeDrafts=false
  if(id!==undefined){filters.push('q.proposal_id=?');values.push(id)}
  const where=filters.length?' WHERE '+filters.join(' AND '):''
  const questions=(await db.prepare(`SELECT q.*,p.title,c.name AS clientName,
-  (p.status!='sent' OR EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)) AS decided
+  NOT (${openThreadSql}) AS decided
   ${includeDrafts?',r.snapshot AS sentSnapshot':''}
   FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id JOIN p_clients c ON c.id=q.client_id
-  ${includeDrafts?'JOIN p_revisions r ON r.proposal_id=q.proposal_id AND r.revision=q.revision':''}${where}
+  ${includeDrafts?'LEFT JOIN p_revisions r ON r.proposal_id=q.proposal_id AND r.revision=q.revision':''}${where}
   ORDER BY q.created_at,q.id`).bind(...values).all<Omit<QuestionThread,'answers'|'status'> & {decided:number;sentSnapshot?:string}>()).results
  const answers=(await db.prepare(`SELECT a.id,a.question_id,a.text,a.owner_id,a.owner_email,a.source,a.created_at,a.acknowledged_at FROM p_question_answers a JOIN p_questions q ON q.id=a.question_id${where} ORDER BY a.created_at,a.id`).bind(...values).all<QuestionAnswer>()).results
  const grouped=new Map<string,QuestionAnswer[]>()
@@ -54,7 +55,7 @@ export async function questionState(db:D1Database,id?:string,includeDrafts=false
 export async function clientQuestionState(db:D1Database,c:ClientContext) {
  if(!c.verified)return {questions:[]}
  const state=await questionState(db,c.row.id)
- return {questions:state.questions.filter(q=>q.client_id===c.row.client_id&&q.client_email.toLowerCase()===c.row.clientEmail.toLowerCase())}
+ return {questions:state.questions.filter(q=>q.revision<=c.row.revision&&q.client_id===c.row.client_id&&q.client_email.toLowerCase()===c.row.clientEmail.toLowerCase())}
 }
 
 async function activeOwner(db:D1Database,a:Actor) {
@@ -81,7 +82,7 @@ export async function acknowledgeQuestion(env:Bindings,c:ClientContext,input:Rec
   AND lower(COALESCE(s.recipient,(SELECT email FROM p_clients WHERE id=p.client_id)))=lower(?)
   AND EXISTS(SELECT 1 FROM p_questions q WHERE q.id=? AND q.proposal_id=p.id AND q.client_id=p.client_id
    AND lower(q.client_email)=lower(?) AND q.revision<=p.revision
-   AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)
+   AND ${openThreadSql}
    AND ?=(SELECT a.id FROM p_question_answers a WHERE a.question_id=q.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1))`
  await atomic([
   db.prepare('UPDATE p_question_answers SET acknowledged_at=? WHERE id=? AND acknowledged_at IS NULL').bind(at,answerId),
@@ -136,11 +137,11 @@ export async function recordAnswer(env:Bindings,a:Actor,input:AnswerInput,hook?:
  need(source!=='email'||hook,'Authenticated inbound authorization is required',403)
  const sourceId=input.sourceId===undefined?await hash(`${a.id}\n${id}\n${questionId}\n${body}`):text(input.sourceId,'a message identity',500)
  const sourceKey=await hash(`${source}\n${sourceId}`),answerId=crypto.randomUUID(),at=await currentTime(db)
- need(!(await db.prepare('SELECT w.id FROM p_withdrawals w JOIN p_proposals p ON p.id=w.proposal_id AND p.revision=w.revision WHERE p.id=?').bind(id).first()),'Withdrawn proposals are read-only',409)
  const question=await db.prepare('SELECT q.*,p.title FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?').bind(questionId,id).first<any>()
  need(question,'Question not found on this proposal',404)
- need(!(await db.prepare('SELECT id FROM p_withdrawals WHERE proposal_id=? AND revision=?').bind(id,question.revision).first()),'Withdrawn revisions are read-only',409)
- const guard={sql:"NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?) AND EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND email=? AND version=? AND status='active') AND EXISTS(SELECT 1 FROM p_questions WHERE id=? AND proposal_id=? AND revision=? AND client_id=? AND client_email=?)",values:[id,question.revision,owner.id,owner.email,owner.version,questionId,id,question.revision,question.client_id,question.client_email]}
+ const guard={sql:`EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND email=? AND version=? AND status='active')
+  AND EXISTS(SELECT 1 FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id
+   WHERE q.id=? AND q.proposal_id=? AND q.revision=? AND q.client_id=? AND q.client_email=? AND ${openThreadSql})`,values:[owner.id,owner.email,owner.version,questionId,id,question.revision,question.client_id,question.client_email]}
  if(hook){guard.sql+=' AND ('+hook.guard.sql+')';guard.values.push(...hook.guard.values)}
  const prior=await db.prepare('SELECT id,question_id,text,owner_id FROM p_question_answers WHERE source_key=?').bind(sourceKey).first<any>()
  if(prior){need(source!=='email','This reply has already been recorded',409);need(prior.question_id===questionId&&prior.owner_id===a.id&&prior.text===body,'This message identity has already been used',409);await commit(db,a,[],true,guard);return {id,questionId,answerId:prior.id,replayed:true}}
@@ -177,9 +178,8 @@ export async function questionCommand(env:Bindings,a:Actor,name:string,input:Rec
    guard:{
     sql:`EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status='sent'
       AND COALESCE(sales_owner_id,?)=?)
-     AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?)
      AND NOT EXISTS(SELECT 1 FROM p_question_answers WHERE question_id=?)`,
-    values:[offer.id,offer.version,a.role==='owner'?a.id:null,a.id,offer.id,offer.revision,questionId],
+    values:[offer.id,offer.version,a.role==='owner'?a.id:null,a.id,questionId],
    },
    writes:[audit(db,a.id,a.role,'question.approve-answer',questionId,await currentTime(db))],
   })
@@ -189,11 +189,11 @@ export async function questionCommand(env:Bindings,a:Actor,name:string,input:Rec
  if(name==='question.email'){
   need(a.role==='owner','Only the owner uses inbound reply capabilities',403)
   const db=env.DB,owner=await activeOwner(db,a),id=text(input.id,'a proposal'),questionId=text(input.questionId,'a question')
-  need(!(await db.prepare('SELECT w.id FROM p_withdrawals w JOIN p_proposals p ON p.id=w.proposal_id AND p.revision=w.revision WHERE p.id=?').bind(id).first()),'Withdrawn proposals are read-only',409)
- const question=await db.prepare('SELECT q.*,p.title FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?').bind(questionId,id).first<any>()
+  const question=await db.prepare('SELECT q.*,p.title FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?').bind(questionId,id).first<any>()
   need(question,'Question not found on this proposal',404)
- need(!(await db.prepare('SELECT id FROM p_withdrawals WHERE proposal_id=? AND revision=?').bind(id,question.revision).first()),'Withdrawn revisions are read-only',409)
-  await commit(db,a,[...await prepareReplyNotice(env,owner,question),audit(db,a.id,'owner','question.email',questionId,Date.now())],true,{sql:'NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?)',values:[id,question.revision]})
+  const guard={sql:`EXISTS(SELECT 1 FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id
+   WHERE q.id=? AND q.proposal_id=? AND ${openThreadSql})`,values:[questionId,id]}
+  await commit(db,a,[...await prepareReplyNotice(env,owner,question),audit(db,a.id,'owner','question.email',questionId,Date.now())],true,guard)
   await dispatchMail(env,id)
   return {id,questionId,message:'Question notice queued for your owner mailbox.'}
  }

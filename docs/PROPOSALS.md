@@ -97,7 +97,7 @@ attempts and provider event receipts remain installation-local.
 
 After verifying their mailbox, the invited client can ask about scope, pricing or terms on the sent revision. The owner sees open questions on Proposals and the proposal, answers in the thread, and the client receives a notification. Questions and answers remain with the accepted agreement and portable archive.
 
-In **Client questions**, Platter suggests replies that quote the sent proposal and identify the source section and revision. The sales owner reviews each draft and chooses **Approve and send cited reply**. Use **Prepare revised offer** to change the scope or a flat package price. Review the draft in the proposal editor, then use the proposal’s approval and sending steps. The live offer stays available until its approved replacement is sent.
+In **Client questions**, Platter suggests replies that quote the sent proposal and identify the source section and revision. The sales owner reviews each draft and chooses **Approve and send cited reply**. Use **Prepare revised offer** to update the question’s text section or a flat package price. Review the draft in the proposal editor, then use the proposal’s approval and sending steps. The live offer stays available until its approved replacement is sent.
 
 The original verified recipient can choose **Acknowledge answer**, including after verifying a replacement invitation. Until then, the thread stays in **Open client questions**. A proposal decision closes its remaining threads and preserves their history.
 

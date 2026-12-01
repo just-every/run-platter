@@ -901,10 +901,10 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 
 *Tier:* Core · *Cites:* BASE-AGENT-007, BASE-MAIL-001
 
-**Requirement.** A client asks a question or comments on any section from the proposal page. The firm answers in the same thread, by email reply or from the app; the client is notified. Open questions show on the proposal and in the queue until answered, and the thread is kept with the agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#follow-004).
+**Requirement.** A client asks a question or comments on any section from the proposal page. The firm answers in the same thread, by email reply or from the app; the client is notified. Questions show on the proposal and in the queue until the verified recipient acknowledges the latest answer or a proposal decision closes the thread (`AGENT-003`). The thread is kept with the agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#follow-004).
 
 **Acceptance.**
-1. As the verified client comment on pricing; the owner answers from the app; the client receives the exact answer; the question leaves the queue; the accepted agreement lists the thread.
+1. As the verified client comment on pricing; the owner answers from the app; the client receives the exact answer and acknowledges it; the question leaves the queue; the accepted agreement lists the thread.
 2. Repeat scope and terms, refusing unverified, stale-revision and invalid-section writes.
 3. Assert the member queue’s scoped refusal. Under the held company policy, an agent answer carrying external waits for the named person; under all-autonomous company policy a permitted answer runs.
 4. Through signed Resend HTTP intake and a real adapter at its network edge, assert exact thread/owner resolution, client notification, invalid signature, wrong sender, expiry, rotation, owner change and replay refusal with no second answer or notification.

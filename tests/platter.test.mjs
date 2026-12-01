@@ -4835,7 +4835,13 @@ test('EDIT-013 two verified signers complete a fixed-page NDA with no agreed amo
   const sign=(path,cookie,recipient,fields={})=>h.send(path+'/action?name=accept',{
    name:recipient.name,consent:true,['signature:sign-'+recipient.id]:recipient.name,['field:date-'+recipient.id]:'2026-11-30',...fields
   },cookie)
+  await h.cmd('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:90,quietMinutes:30,consent:'yes'})
   const firstPage=await h.send(firstPath,undefined,firstCookie)
+  const viewId=firstPage.text.match(/data-engagement-view="([^"]+)"/)?.[1]
+  assert.ok(viewId)
+  assert.equal((await h.send(firstPath+'/engagement',{viewId,choiceSequence:1,readings:{'block:sign-first':100}},firstCookie)).status,200)
+  assert.equal((await h.db.prepare('SELECT milliseconds FROM p_tracking_reading WHERE view_id=? AND section=?').bind(viewId,'block:sign-first').first()).milliseconds,100)
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_tracking_choices WHERE view_id=?').bind(viewId).first()).n,0)
   assert.match(firstPage.text,/Sign this document/)
   assert.match(firstPage.text,/name="signature:sign-first"/)
   assert.doesNotMatch(firstPage.text,/name="signature:sign-second"|Choose one option|Deposit due|data-stripe-payment/)
@@ -4919,12 +4925,20 @@ test('EDIT-013 write and sign an NDA through the signing document composer', asy
   assert.equal(prepared.status,303,await prepared.text())
   const id=new URL(prepared.headers.get('location'),h.origin).searchParams.get('id')
   assert.ok(id)
-  await h.cmd('proposal.approve',{id,version:1,revision:1})
-  const path=new URL((await h.cmd('proposal.send',{id,version:2})).shareUrl).pathname,cookie=await verified(h,path)
+  await h.cmd('reminder.configure',{id,version:1,enabled:true,consent:true,timeZone:'UTC',subject:'NDA reminder',message:'Please review and sign the NDA.'})
+  await h.cmd('proposal.approve',{id,version:2,revision:1})
+  const path=new URL((await h.cmd('proposal.send',{id,version:3})).shareUrl).pathname
+  await h.cmd('reminder.send',{id,requestId:'written-nda-reminder'})
+  assert.ok((await h.state()).outbox.some(m=>m.proposal_id===id&&m.subject==='NDA reminder'&&m.body.includes(path)))
+  const cookie=await verified(h,path)
   assert.ok((await h.send(path,undefined,cookie)).text.includes(content))
   const signed=await h.send(path+'/action?name=accept',{name:'Avery Chen',consent:true},cookie)
   assert.equal(signed.status,200,signed.text)
   assert.match(signed.text,/No amount agreed/)
   assert.equal((await h.send(path+'/certificate.json',undefined,cookie)).value.agreedAmountCents,null)
+  const pipeline=(await h.send('/api/platter/pipeline',undefined,h.owner)).value
+  assert.equal(pipeline.rows.find(row=>row.id===id).nextAction,'complete')
+  const revenue=(await h.send('/api/platter/pipeline?view=recorded-revenue',undefined,h.owner)).value
+  assert.ok(revenue.rows.every(row=>row.id!==id))
  }finally{await h.close()}
 })

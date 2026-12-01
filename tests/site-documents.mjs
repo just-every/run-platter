@@ -1451,3 +1451,69 @@ test('FOLLOW-003 sender Settings explicitly save, authorize, edit and revoke exp
   }finally{await context.close()}
  }finally{await browser?.close();await app?.close()}
 })
+
+test('EDIT-013 mobile composer uploads a signing PDF and assigns fields to two recipients', {timeout:120000}, async()=>{
+ const {PDFDocument}=await import('pdf-lib')
+ const app=await installedApp({scheduled:true})
+ let browser
+ try{
+  browser=await chromium.launch({headless:true})
+  const context=await browser.newContext({viewport:{width:390,height:900}})
+  const page=await context.newPage()
+  const post=(path,data)=>context.request.post(app.origin+path,{headers:{origin:app.origin},data,maxRedirects:0})
+  assert.equal((await post('/auth/bootstrap',{token:app.token,displayName:'Jordan Northstar'})).status(),303)
+  await page.goto(app.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  const client=await post('/api/platter/command',{name:'client.save',input:{name:'Northstar Coffee',email:'avery@example.test'}})
+  assert.equal(client.status(),200,await client.text())
+  await page.goto(app.origin+'/app')
+  await page.getByRole('link',{name:'Prepare a document without pricing'}).click()
+  await page.locator('#composer-document select[name=clientId]').selectOption({label:'Northstar Coffee'})
+  await page.getByLabel('Document title').fill('Mutual NDA')
+  await page.getByRole('button',{name:'Prepare signing document'}).click()
+  await page.waitForURL('**/app/proposal?id=*')
+  assert.equal(await page.locator('[name="depositPercent"]').count(),0)
+  const source=await PDFDocument.create()
+  source.addPage([612,792]).drawText('Mutual NDA - first party')
+  source.addPage([612,792]).drawText('Mutual NDA - second party')
+  await page.getByText('Upload fixed-page PDF',{exact:true}).click()
+  const upload=page.locator('form[action="/app/document-import"]')
+  await upload.getByLabel('Source PDF').setInputFiles({name:'mutual-nda.pdf',mimeType:'application/pdf',buffer:Buffer.from(await source.save())})
+  await upload.getByRole('checkbox').check()
+  await upload.getByRole('button',{name:'Upload PDF',exact:true}).click()
+  assert.equal(await page.getByText(/2 fixed PDF pages/).count(),1)
+
+  for(const [name,email] of [['Avery Chen','avery@example.test'],['Morgan Lee','morgan@example.test']]){
+   await page.getByText('Add recipient',{exact:true}).click()
+   const form=page.locator('form[action*="name=recipient.save"]').last()
+   await form.getByLabel('Recipient name',{exact:true}).fill(name)
+   await form.getByLabel('Recipient email',{exact:true}).fill(email)
+   await form.getByRole('button',{name:'Add recipient slot'}).click()
+  }
+  const editor=page.locator('[data-document-editor]')
+  for(const [index,name] of ['Avery Chen','Morgan Lee'].entries()){
+   for(const type of ['signature','field']){
+    await editor.locator('[data-block-type]').selectOption(type)
+    await editor.getByRole('button',{name:'Add block',exact:true}).click()
+    const block=editor.locator('[data-block-id]').last()
+    await block.getByLabel('Block heading',{exact:true}).fill(name+' '+(type==='signature'?'signature':'date'))
+    await block.getByLabel('Assigned recipient').selectOption({label:name+' · signer'})
+    await block.getByLabel('Fixed PDF page').fill(String(index+1))
+    if(type==='field'){
+     await block.getByLabel('Field type').selectOption('date')
+     await block.getByLabel('Required field').check()
+     await block.getByLabel('Position from bottom in PDF points').fill('150')
+    }
+   }
+  }
+  await editor.getByRole('button',{name:'Save document',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('[data-document-editor]').dataset.saveState==='saved')
+  await page.reload()
+  await page.getByRole('button',{name:'Approve this revision'}).click()
+  await page.getByRole('button',{name:'Send approved proposal'}).click()
+  assert.equal(await page.getByRole('link',{name:'Open Avery Chen invitation'}).count(),1)
+  assert.equal(await page.getByRole('link',{name:'Open Morgan Lee invitation'}).count(),1)
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ }finally{await browser?.close();await app.close()}
+})

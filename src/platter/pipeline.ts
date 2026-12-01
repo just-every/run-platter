@@ -12,7 +12,7 @@ function bound(params: URLSearchParams, key: string, money = false) {
  return money ? Math.round(Number(raw) * 100) : Number(raw)
 }
 export function pipeline(proposals: any[], params = new URLSearchParams(), now = Date.now(), followups?:any) {
- const revenue=params.get('view')==='recorded-revenue';need(!params.get('view')||revenue,'Choose a report view');if(revenue)proposals=proposals.filter(p=>p.acceptance)
+ const revenue=params.get('view')==='recorded-revenue';need(!params.get('view')||revenue,'Choose a report view');if(revenue)proposals=proposals.filter(p=>p.acceptance&&p.options.length)
  const periods=revenue?revenuePeriods(params):undefined,currency=params.get('currency')||''
  need(!currency||/^[A-Z]{3}$/.test(currency),'Choose a currency')
  const query = params.get('q') || ''
@@ -36,7 +36,7 @@ export function pipeline(proposals: any[], params = new URLSearchParams(), now =
   clientId: String(p.client_id), client: String(p.clientName), age: Math.max(0, Math.floor((now - p.created_at) / 86400000)),
   dueDate: followups?.rows.find((r:any)=>r.id===p.id)?.dueDate??null,
   dueFollowup: Boolean(followups?.rows.some((r:any)=>r.id===p.id&&['overdue','today'].includes(r.period))),
-  nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice ? 'complete' : 'export-deposit') as keyof typeof nextActions,
+  nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice || !p.options.length ? 'complete' : 'export-deposit') as keyof typeof nextActions,
  }))
  const currencies=[...new Set(proposals.map(p=>String(revenue?p.acceptance.currency:p.currency)))].sort()
  const owners = [...new Map(rows.map(r => [r.ownerId || 'unrecorded', { id: r.ownerId || 'unrecorded', name: r.owner }])).values()].sort((a,b) => a.name.localeCompare(b.name))

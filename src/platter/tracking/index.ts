@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server'
-import { commit, hash, need, proposal, text, type Actor, snapshot } from '../model'
+import { commit, hash, need, proposal, text, type Actor, snapshot, isUnpriced } from '../model'
 import { currentTime } from '../expiry-time'
 import { documentSelection, selectionItems } from '../selection'
 import { trackingSettings, purgeTracking } from '../tracking'
@@ -17,7 +17,7 @@ export async function stakeholderRecipient(env:Bindings,a:Actor,p:Record<string,
 
 /** Section identities come from the frozen revision, never a caller supplied title. */
 function sections(content:any){
- return new Map<string,string>([['scope','Scope of work'],['pricing','Pricing'],['terms','Terms'],['attachments','Attachments'],...documentOf(content).blocks.filter(b=>b.type!=='page_break').map(b=>['block:'+b.id,b.title||b.type.replaceAll('_',' ')] as [string,string])])
+ return new Map<string,string>([['scope',isUnpriced(content)?'Document text':'Scope of work'],...(!isUnpriced(content)?[['pricing','Pricing'] as [string,string]]:[]),['terms','Terms'],['attachments','Attachments'],...documentOf(content).blocks.filter(b=>b.type!=='page_break').map(b=>['block:'+b.id,b.title||b.type.replaceAll('_',' ')] as [string,string])])
 }
 async function authorizedView(env:Bindings,c:any,id:unknown){
  const db=env.DB,at=await currentTime(db);await purgeTracking(db,at)

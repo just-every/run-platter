@@ -103,7 +103,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   } else {
     const share = owner && p.shareToken && frozen ? `<a class="button-link" href="/p/${encodeURIComponent(p.shareToken)}">Open client proposal</a>` : ''
     const fresh = p.canSend && ['sent', 'expired'].includes(p.status) ? `<button form="invitation-${escape(p.id)}" class="secondary">Send fresh client link</button>` : ''
-    const note = frozen ? `${pricing} This ${unpriced?'document':'offer'} is frozen.${fresh ? ' A fresh invitation replaces any previous client link and verification session while keeping the offer frozen.' : ''}` : pricing
+    const note = frozen ? `${pricing} ${unpriced?'This document is frozen.':'This offer is frozen. Its scope, options, and prices can no longer be revised.'}${fresh ? ' A fresh invitation replaces any previous client link and verification session while keeping the offer frozen.' : ''}` : pricing
     html += `<div class="composer-page frozen">${offerCards(p)}${exceptionBand(state, p, feedback, `negotiate-${p.id}`) ?? notices(feedback)}${receipt(sum, fresh + share, note)}</div>`
   }
   if(['owner','admin'].includes(state.actor.role))html+=panel('Proposal folder',form('proposal.folder',proposalPath(p.id),hidden('id',p.id)+hidden('version',p.version)+hidden('folderVersion',p.folderVersion)+folderSelect(state,'proposal',p.folderId)+'<label><input type="checkbox" name="shareConsent" value="yes" required>I confirm this folder audience. Existing proposal permissions still apply.</label><button>File proposal</button>'))

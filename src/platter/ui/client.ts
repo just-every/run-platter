@@ -1,5 +1,5 @@
 import { electronicRecordsPanel } from './electronic-records'
-import { electronicConsent } from '../electronic-records'
+import { electronicConsent, signingDecision } from '../electronic-records'
 import { inClientLocale, ui, clientText, clientLocale } from '../locales'
 import { recipientClientPanel } from './recipients'
 import { collectionPanel } from './collection'
@@ -10,7 +10,6 @@ import { hasExpandedSelection, itemChoices, selectedSummary, selectionChoices } 
 import { pricingTables } from './pricing'
 import { sectionConditions } from '../conditional'
 import { previewBanner, previewSelection } from './preview'
-import { signingDecision } from '../signing'
 import { offerSelection } from '../selection'
 import { clientQuestions } from './questions'
 import { clientExpiryPanel } from './expiry'
@@ -65,7 +64,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   const maySign=(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)&&(view.preview||view.recipientProgress.ready&&!view.recipientProgress.signed))&&!view.electronic?.blocked
   if (view.acceptance) {
     const accepted = view.acceptance
-    html += panel(view.collection?.enabled&&!view.collection.complete?ui('Agreement signed — waiting for payment'):ui('Proposal accepted'), ui`<p>${view.collection?.enabled&&!view.collection.complete?ui('Your signature is retained. Acceptance completes when the deposit succeeds.'):ui('This agreement is complete and cannot be changed.')}</p><dl><dt>${view.collection?.enabled?ui('Signed by'):ui('Accepted by')}</dt><dd>${escape(accepted.name)}${accepted.email && accepted.method !== 'upload' ? ` · ${escape(accepted.email)}` : ''}</dd>${unpriced?ui('<dt>Agreed amount</dt><dd>No amount agreed</dd>'):ui`<dt>Chosen option</dt><dd>${escape(options.find((option: any) => option.id === accepted.optionId)?.label)}</dd><dt>Total</dt><dd>${money(accepted.totalCents,accepted.currency??currency)}</dd><dt>${view.collection?.enabled?ui('Agreed deposit'):ui('Deposit due')}</dt><dd>${money(accepted.depositCents,accepted.currency??currency)}</dd>`}<dt>${view.collection?.enabled?ui('Signed at'):ui('Accepted at')}</dt><dd>${date(accepted.acceptedAt)}</dd>${acceptanceMethod(accepted)}</dl>`)
+    html += panel(view.collection?.enabled&&!view.collection.complete?ui('Agreement signed — waiting for payment'):unpriced?ui('Document signed'):ui('Proposal accepted'), ui`<p>${view.collection?.enabled&&!view.collection.complete?ui('Your signature is retained. Acceptance completes when the deposit succeeds.'):ui('This agreement is complete and cannot be changed.')}</p><dl><dt>${view.collection?.enabled?ui('Signed by'):ui('Accepted by')}</dt><dd>${escape(accepted.name)}${accepted.email && accepted.method !== 'upload' ? ` · ${escape(accepted.email)}` : ''}</dd>${unpriced?ui('<dt>Agreed amount</dt><dd>No amount agreed</dd>'):ui`<dt>Chosen option</dt><dd>${escape(options.find((option: any) => option.id === accepted.optionId)?.label)}</dd><dt>Total</dt><dd>${money(accepted.totalCents,accepted.currency??currency)}</dd><dt>${view.collection?.enabled?ui('Agreed deposit'):ui('Deposit due')}</dt><dd>${money(accepted.depositCents,accepted.currency??currency)}</dd>`}<dt>${view.collection?.enabled?ui('Signed at'):ui('Accepted at')}</dt><dd>${date(accepted.acceptedAt)}</dd>${acceptanceMethod(accepted)}</dl>`)
     if(view.certificateAvailable&&view.collection?.complete)html+=panel(ui('Agreement downloads'),ui`<p><a href="/p/${encodeURIComponent(token)}/agreement.pdf">Signed agreement PDF</a></p><p><a href="/p/${encodeURIComponent(token)}/certificate.pdf">Certificate of completion</a></p>`)
   } else if (view.status === 'accepted') {
     html += panel(ui('Proposal accepted'), ui('<p>This proposal has already been accepted. Its agreement cannot be changed.</p>'))
@@ -77,7 +76,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(view.verified&&view.offlineInvoices?.length)html+=panel('Invoices',view.offlineInvoices.map((i:any)=>'<article data-client-invoice><h3>Invoice '+escape(i.number)+' · '+escape(i.status)+'</h3><p>Total '+money(i.totalCents,i.currency)+' · Remaining '+money(i.balanceCents,i.currency)+'</p><p>Issued '+escape(i.issuedOn??'Not recorded')+' · Due '+escape(i.dueOn)+'</p><p>Remittance instructions: '+escape(i.remittance)+'</p></article>').join(''))
   if(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role))html+=collectionPanel(view,token)
   if(view.status!=='accepted'&&view.verified&&maySign)html+=panel(ui('Decline this proposal'),ui('<p>Declining closes this offer and revokes its client links. The firm can send a new revision for a fresh decision.</p>')+publicForm('decline',hidden('revision',view.revision)+field(ui('Decline reason'),'reason','','required maxlength="1000"')+ui('<button class="secondary">Decline proposal</button>')))
-  for(const [heading,key] of [[ui('Scope of work'),'scope'],[ui('Offer options'),'pricing'],[ui('Terms'),'terms'],[view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),'attachments']])html=html.replace('<h2>'+heading+'</h2>','<h2 data-engagement-section="'+key+'">'+heading+'</h2>')
+  for(const [heading,key] of [[unpriced?ui('Document text'):ui('Scope of work'),'scope'],[ui('Offer options'),'pricing'],[ui('Terms'),'terms'],[view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),'attachments']])html=html.replace('<h2>'+heading+'</h2>','<h2 data-engagement-section="'+key+'">'+heading+'</h2>')
   return document(view.title, html, { client: true, collection:Boolean(view.collection?.enabled&&view.verified), styles:documentBrandCss(view)+(view.collection?.enabled?'[data-stripe-payment][hidden],[data-collection][hidden]{display:none}':''), feedback, eyebrow: ui`<p class="eyebrow">Proposal · Revision ${escape(view.revision)}${view.status === 'accepted' ? view.collection?.enabled&&!view.collection.complete?ui(' · signed · payment pending'):ui(' · accepted') : ''}</p>` })
 }
 

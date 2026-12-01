@@ -1,11 +1,10 @@
 import { clientOfflineInvoices } from './offline-invoice-view'
-import { electronicDisclosure, electronicConsent, electronicState, electronicOpenSql } from './electronic-records'
+import { electronicDisclosure, electronicConsent, electronicState, electronicOpenSql, signingDecision } from './electronic-records'
 import { signingContext } from './signing-context'
 import { completionMailStatements } from './completion-mail'
 import { completionSmsStatements, queueCompletionSms } from './sms-completion'
 import { archiveCompletion } from './archiving/jobs'
 import { clientLocale, clientText, invitationLocale, clientLocales, type ClientLocale } from './locales'
-import { paymentTerms } from './payment-terms'
 import { recipientContent, recipientPlan, recipientProgress, recipientSignatures, requiredRecipient } from './recipients'
 import { trackingSettings } from './tracking'
 import { signerMethod } from './signer-methods'
@@ -57,12 +56,6 @@ export function acceptanceView(a:any){
  const frozen=JSON.parse(a.snapshot)
  const amounts=isUnpriced(frozen)?{documentType:'unpriced',optionId:null,totalCents:null,depositCents:null,agreedAmountCents:null}:{optionId:a.option_id,totalCents:a.total_cents,depositCents:a.deposit_cents}
  return {...amounts,...(frozen.language?{language:frozen.language}:{}),...(a.verification_method?{verificationMethod:a.verification_method}:{}),name:a.name,email:a.email,acceptedAt:a.accepted_at,revision:a.revision,currency:a.currency??'AUD',...(frozen.paymentSchedule?{paymentSchedule:frozen.paymentSchedule}:{}),...(frozen.fieldValues?{fieldValues:frozen.fieldValues}:{}),...(frozen.selection?{selection:frozen.selection}:{})}
-}
-export function signingDecision(row:any,approver=false){
- const language=clientLocale(row)
- if(isUnpriced(row))return clientText(approver?'I approve this exact document revision.':'I agree to this document and sign this exact revision.',language)
- if(approver)return clientText('I approve this exact proposal revision and selected package.',language)
- return clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language)
 }
 async function atomic(env:Bindings,c:any,writes:D1PreparedStatement[],condition:string,values:any[],completed=false,sms=false){
  if(sms){
@@ -122,7 +115,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   const code=text(p.code,'the six-digit code',6);need(/^\d{6}$/.test(code),'Enter the six-digit code');need(share.code_hash&&share.code_expires>at&&share.code_attempts<5,'Code expired, was used, or reached its attempt limit. Request another code.',401)
   const correct=await hash(`${env.SESSION_SECRET}:${share.token}:${share.code_generation}:${code}`)===share.code_hash,session=secret()
   await atomic(env,c,correct?[db.prepare('UPDATE p_shares SET code_hash=NULL,session_hash=?,session_expires=?,session_method=?,session_verified_at=? WHERE token=?').bind(await hash(session),at+86400000,share.code_method,at,c.token),db.prepare("UPDATE p_mail SET body='Verification code consumed' WHERE proposal_id=? AND recipient=? AND subject IN (?,?,?,?,?)").bind(row.id,row.clientEmail,...clientLocales.map(locale=>codeMail('', '', locale)[0]))]:[db.prepare('UPDATE p_shares SET code_attempts=code_attempts+1 WHERE token=?').bind(c.token)],'s.code_hash=? AND s.code_attempts=? AND s.code_attempts<5 AND s.code_expires>?',[share.code_hash,share.code_attempts,at],true,share.code_method==='SMS code');need(correct,'Incorrect verification code',401)
-  return{message:c.progress?'Mailbox verified. Review your recipient role below.':share.code_method==='SMS code'?'Text code verified. Choose your option and accept.':'Email verified. Choose your option and accept.',cookie:`${cookieName}=${session}; Path=/p/${c.token}; HttpOnly; SameSite=${c.embedded&&env.AUTH_ORIGIN.startsWith('https:')?'None':'Strict'}; Max-Age=86400${env.AUTH_ORIGIN.startsWith('https:')?'; Secure':''}`}
+  return{message:c.progress?'Mailbox verified. Review your recipient role below.':share.code_method==='SMS code'?'Text code verified. Choose your option and accept.':isUnpriced(row)?'Email verified. Review the document and sign.':'Email verified. Choose your option and accept.',cookie:`${cookieName}=${session}; Path=/p/${c.token}; HttpOnly; SameSite=${c.embedded&&env.AUTH_ORIGIN.startsWith('https:')?'None':'Strict'}; Max-Age=86400${env.AUTH_ORIGIN.startsWith('https:')?'; Secure':''}`}
  }
  if(name==='accept'){
   if(c.progress)return multiRecipientAccept(env,c,p,at)
@@ -130,7 +123,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   need(!c.expiry.expired,'This proposal has expired. Ask the firm to reopen it.',409)
   need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
   need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm that you accept this proposal');const signer=text(p.name,'your full name',200),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at),fieldValues=acceptanceFields(frozen.document,p,signer);const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+signingDecision(row);const policy=option?await collectionPolicy(db,row.id):undefined;if(policy?.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
-  await atomic(env,c,[db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option?.id??'',option?.cents??0,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,share.session_method,share.session_verified_at??null,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`s.session_hash=? AND s.session_expires>? AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[share.session_hash,at,at,discountDeadline(option?[option]:[]),at],false,share.session_method==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy?.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':'Proposal accepted. Your agreed version is frozen.'}
+  await atomic(env,c,[db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option?.id??'',option?.cents??0,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,share.session_method,share.session_verified_at??null,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`s.session_hash=? AND s.session_expires>? AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[share.session_hash,at,at,discountDeadline(option?[option]:[]),at],false,share.session_method==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy?.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':option?'Proposal accepted. Your agreed version is frozen.':'Document signed. Your agreed revision is frozen.'}
  }
  fail('Unknown client action',404)
 }
@@ -178,5 +171,5 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  const ownerGuard=recipient.role==='countersigner'?" AND EXISTS(SELECT 1 FROM oa_operators WHERE lower(email)=? AND role='owner' AND status='active')":''
  await atomic(env,c,writes,'p.version=? AND s.slot_id=? AND s.session_hash=? AND s.session_expires>? AND '+electronicOpenSql+' AND '+expiryOpenSql('p')+' AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))'+ownerGuard,[row.version,recipient.id,share.session_hash,at,at,discountDeadline(option?[option]:[]),at,...(ownerGuard?[row.clientEmail.toLowerCase()]:[])])
  if(complete)await dispatchMail(env,row.id)
- return {message:complete?'Proposal accepted. Every required signature is retained.':recipient.role==='approver'?'Your approval is retained. Waiting for the remaining recipients.':'Your signature is retained. Waiting for the remaining recipients.'}
+ return {message:complete?(option?'Proposal accepted. Every required signature is retained.':'Document signed. Every required signature is retained.'):recipient.role==='approver'?'Your approval is retained. Waiting for the remaining recipients.':'Your signature is retained. Waiting for the remaining recipients.'}
 }

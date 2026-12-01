@@ -1,5 +1,4 @@
-import { signingDecision } from '../signing'
-import { electronicConsent } from '../electronic-records'
+import { electronicConsent, signingDecision } from '../electronic-records'
 import { ui } from '../locales'
 import { recipientPlan } from '../recipients'
 import { date, escape, field, form, hidden, panel, proposalPath } from './shared'

@@ -729,6 +729,12 @@
     },
     {
       "binding": "DB",
+      "name": "0121_catalog_packages.sql",
+      "sha256": "8247e2ff2811d083179064210dbae48954a33518ea23dcbb5799a6ce0544767f",
+      "sql": "ALTER TABLE p_priced_catalog ADD COLUMN bundle_components TEXT NOT NULL DEFAULT '[]'\n  CHECK(json_valid(bundle_components) AND json_type(bundle_components)='array');\n"
+    },
+    {
+      "binding": "DB",
       "name": "0121_delivery_feasibility.sql",
       "sha256": "0d2a87640b67d3361b64b69fd968a3059639751cae95c0ef0a30b3a95a72ff6f",
       "sql": "CREATE TABLE p_delivery_review_settings (\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n margin_floor_bps INTEGER CHECK(margin_floor_bps BETWEEN 0 AND 9999),\n version INTEGER NOT NULL DEFAULT 0\n);\n\nCREATE TABLE p_delivery_review_jobs (\n currency TEXT NOT NULL CHECK(currency IN ('USD','AUD')),\n reference TEXT NOT NULL,\n job_type TEXT NOT NULL,\n planned_hour_units INTEGER NOT NULL CHECK(planned_hour_units>0),\n actual_hour_units INTEGER NOT NULL CHECK(actual_hour_units>0),\n actual_cost_cents INTEGER NOT NULL CHECK(actual_cost_cents>=0),\n updated_at INTEGER NOT NULL,\n PRIMARY KEY(currency,reference)\n);\nCREATE INDEX p_delivery_review_jobs_type ON p_delivery_review_jobs(currency,job_type,updated_at DESC,reference);\n\nCREATE TABLE p_delivery_review_capacity (\n week_of TEXT PRIMARY KEY,\n available_hour_units INTEGER NOT NULL CHECK(available_hour_units>=0)\n);\n"

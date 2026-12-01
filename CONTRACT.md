@@ -1598,6 +1598,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 4. Upload, as library items, the Word download of one PandaDoc document holding 10 inserted library items, and get 10 items.
 5. Upload another template only as a PDF and see fixed pages listed as "Word download needed for editing".
 6. Uploading the same zip again adds nothing; undo the import.
+7. Import a PandaDoc catalog CSV with a two-SKU bundle. Review its component quantities and fixed USD price, promote it to the priced catalog, and add it as a separate package on a draft. Select that package in the client preview and see the included SKUs and quantities and the reviewed package total. Send the offer, change the catalog price, and see the original package in the selected PDF and the accepted agreement. Export and restore the source CSV, priced package and proposal.
 
 #### MIG-002 — Proposify move-in
 
@@ -2177,8 +2178,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 96 | 41 | 151 |
-| All | 15 | 107 | 41 | 163 |
+| Target and push further | 14 | 97 | 40 | 151 |
+| All | 15 | 108 | 40 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2316,7 +2317,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `TEAM-003` | Multiple brands and workspaces | target | missing |  | One workspace and brand. |
 | `TEAM-004` | Audit log | target | partial | `src/platter/audit.ts`; `src/platter/auth-audit.ts`; `tests/platter.test.mjs` — “TEAM-004 current person, agent, invitation, signature, native, import and invoice actions have searchable/exportable actors and times”; `tests/site.test.mjs` — “TEAM-004 owner searches audit actions and downloads the same filtered activity at desktop and phone widths” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences” | The named journey covers this descendant through its called helpers. The prior partial floor is retained pending a fresh ct judgment; this fix round does not promote it. |
 | `TEAM-005` | Security review pack for procurement | target | missing |  | No security page, questionnaire answers, DPA, subprocessor list or audit report. |
-| `MIG-001` | PandaDoc move-in | target | missing |  | No PandaDoc import. |
+| `MIG-001` | PandaDoc move-in | target | partial | `src/platter/catalog-import.ts`; `src/platter/catalog.ts`; `tests/site-documents.mjs` — “MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its reviewed USD price”; `tests/pandadoc-archive.mjs` — “MIG-003, MIG-006 and MIG-007 public CLI archives imported business records, exported documents, original CSV and image bytes with undo custody” (registered through `tests/archive.test.mjs`) | Owners can promote a reviewed fixed, one-time USD bundle as a separate proposal option. The client preview, selected PDF and accepted agreement retain its component SKUs, quantities and price. Images, categories, custom columns and costs that cannot be represented exactly in cents stay with the source import. Production API enrichment and the full combined move-in journey remain unverified. |
 | `MIG-002` | Proposify move-in | target | missing |  | No Proposify import. |
 | `MIG-003` | Better Proposals move-in | target | missing | `migrations/core/0102_betterproposals_export.sql`; `tests/platter.test.mjs` — “MIG-003 and MIG-007 exported document move-in resumes across sessions, holds ambiguous report matches and guards originals and undo” (30 downloaded PDFs and a contacts CSV, exact supplied company and contact facts, explicit column mappings and bindings, held identities, original bytes and signature-page evidence, changed-review refusals, replay, concurrent resume, demotion and dependency-safe undo); `tests/site.test.mjs` loads `tests/site-documents.mjs` — “MIG-003 and MIG-007 owner uploads exported ZIPs, reviews report ambiguity, downloads read-only originals and undoes the move-in” (compiled review, contact bindings, exact downloads, journal and undo at 1440, screens at 1440 and 390); `tests/archive.test.mjs` — “MIG-003, MIG-006 and MIG-007 public CLI archives imported business records, exported documents, original CSV and image bytes with undo custody” (exact restored PDFs, contacts CSV, bindings, source-specific provenance, counts and working combined undo). | No Better Proposals import. |
 | `MIG-004` | Qwilr and Ignition move-in | target | partial | `tests/platter.test.mjs` — review, retained source fields, omitted links, fingerprint, owner scope and overlap for Qwilr Pages and Ignition Proposals CSVs. `tests/site.test.mjs` — upload and review both exports, undo Qwilr history and download retained Ignition proposals. `tests/archive.test.mjs` — restore imported documents and Ignition proposal history with undo custody. | Both CSVs supply read-only history and exclude access-bearing source links. The Qwilr API and PDF paths and the Ignition active billing schedule journey remain unproved. |

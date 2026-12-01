@@ -992,8 +992,8 @@ Core · target · **partial** · From FOLLOW-001
 2. A second to that recipient that day is refused; one to the other recipient and another to the first next day succeed.
 3. Email dispatches immediately; text waits for the recipient’s quiet hours under SEND-008.
 
-**Evidence.** `tests/mail.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`
-**Gap.** Sender-authorized scheduled reminders exist. Multiple unsigned recipients, every creation door, audit/timeline custody and opt-out persistence across revisions still need proof under RL-101; policy adoption certifies no implementation.
+**Evidence.** `tests/mail.test.mjs` — “FOLLOW-008 individual unsigned recipients receive only their own manual reminder link and timeline entry via local outbox” and the same journey “via hosted mail edge”; existing single-recipient scope, schedule-cap and mailbox-refresh coverage.
+**Gap.** Current senders can edit and immediately email an individual unsigned recipient with schedules off. Both journeys prove separate invitation links, a daily limit in each explicitly supplied IANA zone, a successful send at the next local midnight, signer and opt-out refusals, and the exact copy in the proposal timeline. Individual-recipient SMS with quiet-hour enforcement and opt-out custody across revisions remain.
 
 #### FOLLOW-002 — Next-action follow-up queue by sales owner
 

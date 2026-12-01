@@ -1,9 +1,34 @@
-import { recipientPlan } from '../recipients'
+import { recipientPlan, requiredRecipient, type Recipient } from '../recipients'
 import { reminderMessageChoice } from './reminder-messages'
 import { area, date, escape, field, form, hidden, panel, proposalPath } from './shared'
 
+function recipientReminders(p:any,plan:Recipient[]){
+ const note='<p>Scheduled email reminders are off for proposals with configured recipients.</p>'
+ if(!p.canSend||p.negotiating||p.status!=='sent')return panel('Email reminders',note)
+ const recipients=plan.filter(r=>r.email&&requiredRecipient(r)
+  &&p.recipientLinks?.some((link:any)=>link.slot_id===r.id)
+  &&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.id&&!s.voided_at)
+  &&!p.reminderOptouts?.some((o:any)=>o.revision===p.revision&&o.recipient===r.email))
+ if(!recipients.length)return panel('Email reminders',note+'<p>No unsigned recipients are available to remind.</p>')
+ const base=p.deliveryDefaults,template=base?.reminderMessageTemplate
+ const subject=template?.subject??base?.reminderSubject??'Reminder: '+p.title
+ const message=template?.message??base?.reminderMessage??'Please review your proposal and verify your email before accepting.'
+ const forms=recipients.map(r=>{
+  const zone=p.reminderRuns?.findLast((run:any)=>run.kind==='manual'&&run.recipient===r.email)?.time_zone??''
+  return '<details><summary>'+escape(r.name)+' · '+escape(r.email)+'</summary>'
+   +form('reminder.send',proposalPath(p.id),hidden('id',p.id)+hidden('version',p.version)+hidden('recipientId',r.id)+hidden('requestId',crypto.randomUUID())
+    +field('Recipient IANA time zone','timeZone',zone,'required placeholder="America/Los_Angeles" maxlength="100"')
+    +(template?hidden('messageTemplateId',template.id)+field('Recipient first name for reminder variables','clientFirstName','','maxlength="100"'):'')
+    +field('Manual reminder subject','subject',subject,'required maxlength="200"')
+    +area('Manual reminder message','message',message,'required maxlength="10000"')
+    +'<button>Send manual email reminder</button>')+'</details>'
+ }).join('')
+ return panel('Email reminders',note+'<h3>Send a manual email reminder</h3><p>Email sends immediately, with one reminder per recipient per day in their time zone.</p>'+forms)
+}
+
 export function reminderPanel(state:any,p:any){
- if(recipientPlan(p).length)return panel('Reminders','<p>Scheduled and manual reminders for multiple recipients are not available yet. Expiry warnings still reach every unsigned signer.</p>')
+ const plan=recipientPlan(p)
+ if(plan.length)return recipientReminders(p,plan)
  const old=p.reminderSettings?.revision===p.revision?p.reminderSettings:null,base=p.deliveryDefaults??{remindersEnabled:true,reminderDays:[2,5,9],beforeExpiryDays:[3],reminderCap:3}
  const settings=old?JSON.parse(old.settings):{afterDays:base.reminderDays,beforeDays:base.beforeExpiryDays,cap:base.reminderCap},enabled=old?Boolean(old.enabled):base.remindersEnabled
  const optedOut=p.reminderOptouts?.some((o:any)=>o.revision===p.revision),active=Boolean(old?.authorized&&old.enabled)&&!optedOut&&['draft','approved','sent'].includes(p.status)

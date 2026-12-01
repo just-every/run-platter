@@ -917,6 +917,123 @@ test('FOLLOW-008 / TEAM-001 manual reminders require live send scope, editable t
  }finally{await h.close()}
 })
 
+for(const mode of ['local outbox','hosted mail edge']){
+ test('FOLLOW-008 individual unsigned recipients receive only their own manual reminder link and timeline entry via '+mode,{timeout:120000},async()=>{
+  const sent=[],hosted=mode==='hosted mail edge'
+  const h=await harness(hosted?{
+   origin:'https://platter.example',
+   auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-6500'},
+   outboundService:async request=>{
+    assert.equal(new URL(request.url).hostname,'api.resend.com')
+    sent.push(await request.json())
+    return Response.json({id:'synthetic-platter-'+(6500+sent.length)})
+   },
+  }:{outboundService:()=>assert.fail('Local reminder must not contact a provider')})
+  try{
+   await finishSetup(h)
+   const worker=await h.mf.getWorker()
+   const tick=date=>worker.scheduled({scheduledTime:new Date(date),cron:'*/15 * * * *'})
+   await tick('2030-06-02T06:45:00Z')
+   await h.cmd('workspace.defaults',{version:0,remindersEnabled:false,reminderDays:[2,5,9],beforeExpiryDays:[],reminderCap:0,expiryDays:30,warningDays:1})
+   const client=await h.cmd('client.save',{name:'Northstar Coffee',email:recipient})
+   const {id}=await h.cmd('proposal.prepare',{...offer,clientId:client.id})
+   const recipients=[
+    {id:'west',name:'West signer',email:'west@northstar.example',role:'signer',group:1},
+    {id:'east',name:'East signer',email:'east@northstar.example',role:'signer',group:2},
+    {id:'viewer',name:'Proposal observer',email:'observer@northstar.example',role:'viewer',group:1},
+   ]
+   const configured=await h.cmd('recipient.save',{id,version:1,recipients})
+   await h.cmd('proposal.approve',{id,version:configured.version,revision:configured.revision})
+   const invitation=await h.cmd('proposal.send',{id,version:configured.version+1})
+   const current=async()=>(await h.state()).proposals.find(p=>p.id===id)
+   const proposal=await current()
+   assert.equal(proposal.deliveryDefaults.remindersEnabled,false)
+   assert.equal(proposal.reminderSettings,null)
+   const pagePath='/app/proposal?id='+id
+   const rendered=await h.send(pagePath,undefined,h.owner)
+   assert.equal(rendered.status,200)
+   const formFor=(html,name)=>html.match(new RegExp('<details><summary>'+name+' · [^<]+</summary>([\\s\\S]*?)</details>'))?.[1]
+   const westForm=formFor(rendered.text,'West signer'),eastForm=formFor(rendered.text,'East signer')
+   assert.ok(westForm&&eastForm)
+   assert.equal(formFor(rendered.text,'Proposal observer'),undefined)
+   for(const [form,slot] of [[westForm,'west'],[eastForm,'east']]){
+    assert.ok(form.includes('name="recipientId" value="'+slot+'"'))
+    assert.ok(form.includes('name="timeZone" value=""'),'Each signer needs an explicit zone')
+   }
+   const postForm=async(form,{timeZone,subject,message})=>{
+    const action=form.match(/action="([^"]+)"/)[1].replaceAll('&amp;','&')
+    const input=Object.fromEntries([...form.matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(([,name,value])=>[name,value]))
+    const response=await h.mf.dispatchFetch(h.origin+action,{
+     method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},
+     body:new URLSearchParams({...input,timeZone,subject,message}),
+    })
+    const html=await response.text()
+    assert.equal(response.status,200,html)
+    assert.match(html,/role="status">Saved\.<\/p>/)
+   }
+   const west={id,recipientId:'west',timeZone:'America/Los_Angeles',subject:'West reminder',message:'Could you review your scope today?'}
+   const east={id,recipientId:'east',timeZone:'Asia/Tokyo',subject:'East reminder',message:'Please confirm your signing date.'}
+   const next={...west,subject:'West reminder tomorrow',message:'Here is the next-day follow-up.'}
+   await h.cmd('reminder.send',{...west,requestId:'missing-zone',timeZone:''},h.owner,400)
+   await h.cmd('reminder.send',{...west,requestId:'observer',recipientId:'viewer'},h.owner,409)
+   await postForm(westForm,west)
+   await h.cmd('reminder.send',{...west,requestId:'duplicate-west'},h.owner,429)
+   await h.cmd('reminder.send',{...west,requestId:'changed-west-zone',timeZone:east.timeZone},h.owner,429)
+   await postForm(eastForm,east)
+   await tick('2030-06-02T06:59:00Z')
+   await h.cmd('reminder.send',{...west,requestId:'before-local-midnight'},h.owner,429)
+   await tick('2030-06-02T07:00:00Z')
+   const attempts=await Promise.all(['next-west-a','next-west-b'].map(requestId=>h.send('/api/platter/command',{name:'reminder.send',input:{...next,requestId}},h.owner)))
+   assert.deepEqual(attempts.map(r=>r.status).sort(),[200,429])
+   const mailbox=async()=>hosted?sent:(await h.state()).outbox.filter(m=>m.proposal_id===id).map(m=>({to:[m.recipient],subject:m.subject,text:m.body}))
+   const mail=await mailbox(),links=Object.fromEntries(invitation.recipients.map(r=>[r.id,r.shareUrl]))
+   assert.notEqual(links.west,links.east)
+   const reminders=mail.filter(m=>m.subject.includes('reminder'))
+   assert.equal(reminders.length,3)
+   for(const input of [west,east,next]){
+    const message=reminders.find(m=>m.subject===input.subject)
+    assert.deepEqual(message?.to,[recipients.find(r=>r.id===input.recipientId).email])
+    assert.equal(message.text.split('\n\n')[0],input.message)
+    assert.deepEqual(message.text.match(/https?:\/\/[^\s]+/g),[links[input.recipientId]])
+   }
+   const timeline=(await current()).reminderRuns
+   const transport=hosted?'accepted':'local'
+   assert.deepEqual(timeline.toSorted((a,b)=>a.subject.localeCompare(b.subject)).map(r=>[r.kind,r.recipient,r.subject,r.message,r.local_date,r.transport_status]),[
+    ['manual',recipients[1].email,east.subject,east.message,'2030-06-02',transport],
+    ['manual',recipients[0].email,west.subject,west.message,'2030-06-01',transport],
+    ['manual',recipients[0].email,next.subject,next.message,'2030-06-02',transport],
+   ])
+   const history=(await h.send(pagePath,undefined,h.owner)).text.match(/<article><h3>Manual email reminder<\/h3>.*?<\/article>/g)
+   assert.equal(history?.length,3)
+   for(const r of timeline){
+    const entry=history.find(html=>html.includes('<p>'+r.subject+'</p>'))
+    assert.ok(entry?.includes(r.recipient)&&entry.includes(r.message))
+    assert.ok(!Object.values(links).some(link=>entry.includes(link)),'Timeline contains text without invitation links')
+   }
+   const verify=async slot=>{
+    const path=new URL(links[slot]).pathname
+    assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
+    const address=recipients.find(r=>r.id===slot).email
+    const code=(await mailbox()).findLast(m=>m.to.includes(address)&&m.subject==='Your Platter verification code').text.match(/\b\d{6}\b/)[0]
+    const response=await h.send(path+'/action?name=code.verify',{code})
+    assert.equal(response.status,200)
+    return {path,cookie:response.cookie}
+   }
+   const signed=await verify('west')
+   assert.equal((await h.send(signed.path+'/action?name=accept',{name:recipients[0].name,optionId:'one',consent:true},signed.cookie)).status,200)
+   const optedOut=await verify('east')
+   assert.equal((await h.send(optedOut.path+'/action?name=reminder.opt-out',{},optedOut.cookie)).status,200)
+   await tick('2030-06-03T07:00:00Z')
+   assert.match((await h.cmd('reminder.send',{...west,requestId:'already-signed'},h.owner,409)).error,/already signed/)
+   assert.match((await h.cmd('reminder.send',{...east,requestId:'opted-out'},h.owner,409)).error,/opted out/)
+   assert.deepEqual((await current()).reminderRuns,timeline)
+   const closed=(await h.send(pagePath,undefined,h.owner)).text
+   assert.equal(formFor(closed,'West signer'),undefined)
+   assert.equal(formFor(closed,'East signer'),undefined)
+  }finally{await h.close()}
+ })
+}
+
 test('SEND-001 / TEAM-001 reminder sending rechecks opt-out, acceptance, withdrawal, invitation rotation and sender role after mailbox refresh', {timeout:120000}, async()=>{
  let race=null,h;const sent=[]
  h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-6600',GOOGLE_MAIL_CLIENT_ID:'synthetic-platter-6601',GOOGLE_MAIL_CLIENT_SECRET:'synthetic-platter-6602'},outboundService:async request=>{

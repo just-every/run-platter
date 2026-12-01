@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6e5f7d17af0ec923af204597e1f4d2db8160d3470835cf15ba02b71ff27e79d5",
+      "sha256": "1e8b7f3533b303ee5c9dcec05666d47e2b470348da9a348d3dbe57e2df9a4d8e",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "09ef88c02e5db4e892ac4ac3a8efb2d5391a9ac73517e8fa521db4467d9d86b5",
+      "sha256": "47f86936c5cd4b850638ae21e740d00cc1c0baaf0179498af20d416689ba1061",
       "executable": false
     },
     "deploy-demo.json": {
@@ -2886,7 +2886,7 @@
       "executable": false
     },
     "src/platter/mailboxes.ts": {
-      "sha256": "216cd81895d4af5f090fe29952a32963a18a1edb707ef3f95f1a63fc3aa99e7a",
+      "sha256": "71ec895412b89f97c22f032669b6418a400fc741703dab60ddc66ece5e8bea97",
       "executable": false
     },
     "src/platter/mcp.ts": {
@@ -3118,7 +3118,7 @@
       "executable": false
     },
     "src/platter/reminders.ts": {
-      "sha256": "a65b07c916609381d10fa039d66440e551ab34073f00ab591ca010713d31de68",
+      "sha256": "0c46f4a54f8b11aa6942329e3386218f7526b6090637c8951a910c047ff558d4",
       "executable": false
     },
     "src/platter/reports/pipeline-csv.ts": {
@@ -3426,7 +3426,7 @@
       "executable": false
     },
     "src/platter/ui/reminders.ts": {
-      "sha256": "bf91365437d621f86af0818589c5a7ebf5bdee892b357fe44c92305bb488bf21",
+      "sha256": "12e6559ff750e217c8242be1ab3dc950100f552f068a84b068e1ab6288c2c04a",
       "executable": false
     },
     "src/platter/ui/renewal-notices.ts": {
@@ -3822,7 +3822,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "696a2e6d6d1d5c31043e56b2290f83fe3b8cd524f06b8563e71d87cfefd77484",
+      "sha256": "b216387d904dcd5dcc0c8938f3a207599518bfc170e49e01547849823c3c96aa",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

@@ -78,7 +78,7 @@ export async function resolveVariables(env:Bindings,a:Actor,input:Record<string,
  for(const [key,value]of Object.entries(values))need(typeof value==='string'&&value.length<=10000&&!variableNames(value).length,'Use plain text variable values')
  if(rebind&&old)for(const [path,pattern]of Object.entries(old.patterns)){const keys=path.slice(1).split('/');let parent=p;for(const key of keys.slice(0,-1)){if(parent[key]===undefined)break;parent=parent[key]}if(parent&&typeof parent==='object')parent[keys.at(-1)!]=pattern}
  p=walk(p,(v,path)=>{
-  if(path.startsWith('/variable'))return v
+  if(path.startsWith('/variable')||path==='/proposalReference')return v
   const original=old?.patterns[path],rendered=original?replace(original,previous):'',numeric=/(?:price|priceOne|priceTwo|unitPrice|quantity)$/i.test(path)
   const sameNumber=numeric&&/^-?\d+(?:\.\d+)?$/.test(rendered)&&/^-?\d+(?:\.\d+)?$/.test(v)&&Number(rendered)===Number(v)
   const retained=original&&(rebind||rendered===v||sameNumber||numeric&&variableNames(rendered).length>0)

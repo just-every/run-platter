@@ -2,6 +2,7 @@ import { templateNotices, saveTemplateNotices, editTemplateNotices, noticeSnapsh
 import { withoutTaxAddresses } from './taxes'
 import { resolveVariables, editableVariableFields, unfilledVariableFields } from './variables'
 import { proposalFields } from './commands'
+import { proposalReferenceWrites } from './customization'
 import { packageInputs, pricedOptions } from './pricing'
 import { documentMediaIds } from './documents/media'
 import { methodsInput } from './collection-policy'
@@ -149,7 +150,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const templateLocks=starter?[]:(await db.prepare('SELECT section FROM p_template_locks WHERE template_id=? UNION ALL SELECT section FROM p_template_block_locks WHERE template_id=?').bind(template.id,template.id).all<any>()).results.map(l=>l.section)
  need(!templateLocks.includes('title')||title===content.title,'The template title is locked',403)
  const draft=await templateDraft(db,a,template,content,id,clientId,title,at,Boolean(starter))
- await commit(db, a, draft.writes, false, {
+ await commit(db, a, [...draft.writes,...proposalReferenceWrites(db,id,input.proposalReference)], false, {
   sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=?) AND '+access.sql,
   values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,...access.values],
  })

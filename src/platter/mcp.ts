@@ -1,5 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { command } from './commands'
+import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
 import { state } from './state'
 import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
@@ -13,7 +14,9 @@ const json = (value: unknown, status = 200) => Response.json(value, { status, he
 const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value)
 const string = { type: 'string', minLength: 1, maxLength: 200 }
 const integer = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
+const referenceField = proposalReferenceLabel ? { proposalReference: { type: 'string', maxLength: proposalReferenceLimit, description: proposalReferenceLabel } } : {}
 const fields = {
+ ...referenceField,
  clientId: string, title: string, scope: { ...string, maxLength: 10000 },
  depositPercent: { type: 'number', exclusiveMinimum: 0, maximum: 100 },
  optionOne: string, priceOne: { type: ['string', 'number'] },
@@ -23,9 +26,9 @@ const schema = (properties: Record<string, any>, required: string[] = []) => ({ 
 const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (USD up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const tools = [
- { name: 'search_proposals', description: 'Search current proposals by title, scope or client. Includes matching existing clients for preparing a draft; at most 100 results of each kind.', inputSchema: schema({ query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['draft', 'approved', 'sent', 'accepted'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }) },
+ { name: 'search_proposals', description: 'Search current proposals by title, scope' + (proposalReferenceLabel ? ', client or ' + proposalReferenceLabel : ' or client') + '. Includes matching existing clients for preparing a draft; at most 100 results of each kind.', inputSchema: schema({ query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['draft', 'approved', 'sent', 'accepted'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }) },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
- { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string }, ['templateId', 'templateVersion', 'clientId']) },
+ { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The owner must review, approve and send it.', inputSchema: schema(draftingFields, draftRequired) },
@@ -59,9 +62,9 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'search_proposals') {
   const query = (input.query ?? '').toLocaleLowerCase(), limit = input.limit ?? 50
   const matches = (value: string) => value.toLocaleLowerCase().includes(query)
-  const found = current.proposals.filter(p => (!input.status || p.status === input.status) && matches(`${p.title}\n${p.scope}\n${p.clientName}`))
+  const found = current.proposals.filter(p => (!input.status || p.status === input.status) && (matches(`${p.title}\n${p.scope}\n${p.clientName}`) || (proposalReferenceLabel && matches(p.proposal_reference ?? ''))))
   const clients = current.clients.filter(c => matches(`${c.name}\n${c.email}`))
-  return { proposals: found.slice(0, limit).map(p => ({ id: p.id, title: p.title, clientId: p.client_id, clientName: p.clientName, status: p.status, revision: p.revision, version: p.version })), clients: clients.slice(0, limit), proposalCount: found.length, clientCount: clients.length }
+  return { proposals: found.slice(0, limit).map(p => ({ id: p.id, title: p.title, clientId: p.client_id, clientName: p.clientName, status: p.status, revision: p.revision, version: p.version, ...(proposalReferenceLabel ? { proposalReference: p.proposal_reference } : {}) })), clients: clients.slice(0, limit), proposalCount: found.length, clientCount: clients.length }
  }
  const found = current.proposals.find(p => p.id === input.id)
  need(found, 'Proposal not found', 404)

@@ -40,6 +40,7 @@ import { suggestionsPanel } from './suggestions'
 import { historyPanel } from './history'
 import { acceptanceMethod, paperAcceptanceForm } from './paper'
 import { pipelinePanel } from './pipeline'
+import { proposalReferenceLabel } from '../customization'
 import { reportSchedulesPanel } from './report-schedules'
 import { composerForm, composerShelf, discoveryComposer, discoveryReview, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
 import { hostedPath } from '../hosted-session'
@@ -47,7 +48,7 @@ import { area, date, empty, escape, field, form, hidden, money, notices, panel, 
 
 export function proposalsPage(state: any, selection = new URLSearchParams(), feedback?: Feedback): string {
   const proposals = state.proposals ?? []
-  const list = proposals.length ? `<ul class="records">${proposals.map((p: any) => `<li><a href="${escape(proposalPath(p.id))}">${escape(p.title)}</a><span>${escape(p.clientName)} · ${statusPill(p.status)}</span></li>`).join('')}</ul>` : empty('No proposals yet. Prepare your first proposal below.')
+  const list = proposals.length ? `<ul class="records">${proposals.map((p: any) => `<li><a href="${escape(proposalPath(p.id))}">${escape(p.title)}</a><span>${escape(p.clientName)} · ${statusPill(p.status)}${proposalReferenceLabel && p.proposal_reference ? ` · ${escape(proposalReferenceLabel)} ${escape(p.proposal_reference)}` : ''}</span></li>`).join('')}</ul>` : empty('No proposals yet. Prepare your first proposal below.')
   const canPrepare = ['owner','admin','manager','sales','content_editor'].includes(state.actor?.role)
   const owner = ['owner','admin','manager','sales','viewer'].includes(state.actor?.role)||(state.actor?.role==='billing'&&selection.get('view')==='recorded-revenue')
   // Exceptions appear only when there is one, above the line they interrupt (owner pick A).
@@ -80,7 +81,7 @@ export const personName = (state: any, email: unknown) => (state.reportPeople ??
 
 function people(state: any, p: any): string {
   const name = (email: unknown) => personName(state, email)
-  return `<dl class="offer-people"><dt>Client</dt><dd>${escape(p.clientName)} · ${escape(p.clientEmail)}</dd>${p.publicSigningCompany?'<dt>Company from public signing form</dt><dd>'+escape(p.publicSigningCompany)+'</dd>':''}<dt>Prepared by</dt><dd>${escape(p.preparedByName === 'Agent' ? 'Agent' : name(p.preparedByName || p.prepared_by))}</dd><dt>Approved by</dt><dd>${escape(p.approved_by ? name(p.approved_by) : 'Awaiting approval')}</dd><dt>Approved at</dt><dd>${date(p.approved_at)}</dd></dl>`
+  return `<dl class="offer-people"><dt>Client</dt><dd>${escape(p.clientName)} · ${escape(p.clientEmail)}</dd>${p.publicSigningCompany?'<dt>Company from public signing form</dt><dd>'+escape(p.publicSigningCompany)+'</dd>':''}${proposalReferenceLabel && p.proposal_reference ? `<dt>${escape(proposalReferenceLabel)}</dt><dd>${escape(p.proposal_reference)}</dd>` : ''}<dt>Prepared by</dt><dd>${escape(p.preparedByName === 'Agent' ? 'Agent' : name(p.preparedByName || p.prepared_by))}</dd><dt>Approved by</dt><dd>${escape(p.approved_by ? name(p.approved_by) : 'Awaiting approval')}</dd><dt>Approved at</dt><dd>${date(p.approved_at)}</dd></dl>`
 }
 
 function changeOrderPanel(state: any, p: any, feedback?: Feedback): string {

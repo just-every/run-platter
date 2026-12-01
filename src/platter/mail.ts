@@ -7,9 +7,10 @@ import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { openReplyAddress, type SealedReplyAddress } from './mail-reply-address'
 import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import branding from '#platter-branding'
 // Local development captures mail for the outbox; a demo sends it through the demo guard instead.
 export const capturesMail=(env:Bindings)=>env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'
-export const proposalMail=(title:string,shareUrl:string,locale:ClientLocale='en'):[string,string]=>[clientText('Your proposal: ',locale)+title,clientText('Review your proposal and verify your email before accepting:',locale)+'\n'+shareUrl]
+export const proposalMail=(title:string,shareUrl:string,locale:ClientLocale='en'):[string,string]=>[clientText('Your proposal: ',locale)+title,(branding.invitationIntro ? branding.invitationIntro+'\n\n' : '')+clientText('Review your proposal and verify your email before accepting:',locale)+'\n'+shareUrl]
 export function queueMail(env:Bindings,proposalId:string,to:string,subject:string,body:string,senderId:string|null=null,replyTo:SealedReplyAddress|null=null,mailId=crypto.randomUUID(),requiresApproval=false,replyConsent=false){return env.DB.prepare('INSERT INTO p_mail(id,proposal_id,recipient,subject,body,status,created_at,sender_id,provider,reply_to,requires_approval,reply_consent,proposal_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,(SELECT revision FROM p_proposals WHERE id=?))').bind(mailId,proposalId,to,subject,body,capturesMail(env)?'local':'pending',Date.now(),senderId,env.MAIL_PROVIDER??null,replyTo,requiresApproval?1:0,replyConsent?1:0,proposalId)}
 // Claim before contacting the provider; an uncertain attempt is never resent blindly.
 export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string){if(capturesMail(env)){

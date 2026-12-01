@@ -19,7 +19,8 @@ The foundation edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
-- `src/branding.json`, which stores the app's actual name and color.
+- `src/branding.json`, which stores the app name, colour and optional business
+  copy and proposal reference label. See [Adapt Platter](docs/ADAPT.md).
 
 The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
 `SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI

@@ -1,6 +1,7 @@
 import { documentText } from './documents/blocks'
 import { periodRevenue, revenueKeys, revenuePeriods } from './reports/recorded-revenue'
 import { need } from './model'
+import { proposalReferenceLabel } from './customization'
 
 export const nextActions = { approve: 'Approve revision', send: 'Send approved offer', 'await-client': 'Await client decision', 'export-deposit': 'Export deposit invoice', complete: 'Deposit invoice exported', withdrawn: 'Prepare a new revision', reopen: 'Review expiry or reopening', followup: 'Sales follow-up' }
 const statuses = ['draft', 'awaiting-approval', 'approved', 'sent', 'viewed', 'accepted', 'expired', 'withdrawn', 'declined', 'lost', 'won']
@@ -34,6 +35,7 @@ export function pipeline(proposals: any[], params = new URLSearchParams(), now =
   valueCents: Number(revenue?financial.get(p.id)!.valueCents:p.acceptance ? p.acceptance.totalCents : Math.max(0,...p.options.map((o: any) => o.cents))),
   ownerId: p.sales_owner_id as string | null, owner: p.sales_owner_name || 'Not recorded',
   clientId: String(p.client_id), client: String(p.clientName), age: Math.max(0, Math.floor((now - p.created_at) / 86400000)),
+  ...(proposalReferenceLabel ? { proposalReference: p.proposal_reference ?? null } : {}),
   dueDate: followups?.rows.find((r:any)=>r.id===p.id)?.dueDate??null,
   dueFollowup: Boolean(followups?.rows.some((r:any)=>r.id===p.id&&['overdue','today'].includes(r.period))),
   nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice || !p.options.length ? 'complete' : 'export-deposit') as keyof typeof nextActions,
@@ -53,7 +55,7 @@ export function pipeline(proposals: any[], params = new URLSearchParams(), now =
 
 /** Search only offer content and visible metadata; invitation and verification credentials never participate. */
 function proposalText(p: any): string[] {
- return [p.attachmentText,documentText(p.document),p.title, p.clientName, p.clientEmail, p.sales_owner_name, p.pipelineStatus ?? p.status, p.scope, p.terms,
+ return [p.attachmentText,documentText(p.document),p.title, p.clientName, p.clientEmail, p.sales_owner_name, p.pipelineStatus ?? p.status, p.scope, p.terms, proposalReferenceLabel ? p.proposal_reference : null,
   ...p.options.flatMap((option: any) => [option.label,
    ...(option.optionalItems ?? []).flatMap((item: any) => [item.label, item.description]),
    ...(option.tables ?? []).flatMap((table: any) => [table.name, ...table.lines.flatMap((line: any) => [line.name, line.description, line.group, line.unit])]),

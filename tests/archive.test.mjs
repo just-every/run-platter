@@ -211,6 +211,43 @@ test('AGENT-001 public CLI preserves private discovery notes and the draft appro
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
 
+
+test('PORT-001 Northwind Freight proposal lanes round-trip through the public CLI', { timeout:180_000 }, async () => {
+ const temporary = await mkdtemp(join(tmpdir(), 'platter-reference-archive-'))
+ const source = join(temporary, 'source'), restored = join(temporary, 'restored')
+ const archive = join(temporary, 'original.rer')
+ const profile = { alias: { '#platter-branding': './examples/northwind-freight/branding.json' } }
+ const lane = 'Columbus, OH → Cleveland, OH'
+ let h
+ try {
+  await checkout(source)
+  await checkout(restored)
+  h = await harness({ root:source, ...profile })
+  const client = await h.cmd('client.save', { name:'Lake Erie Components', email:'shipping@example.test' })
+  const quote = await h.cmd('proposal.prepare', { clientId:client.id, title:'Regional freight', scope:'Dry van shipment',
+   optionOne:'Standard pickup', priceOne:'950', optionTwo:'Guaranteed delivery', priceTwo:'1175', depositPercent:'25', proposalReference:lane })
+  const sourceReport = await h.send('/api/platter/pipeline.csv?q=Cleveland', undefined, h.owner)
+  assert.equal(sourceReport.status, 200)
+  const auth = h.auth
+  await h.close(); h = null
+  await command(source, ['export', '--output', archive, '--no-queue'])
+  await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
+  const exported = (await readFile(archive, 'utf8')).trim().split('\n').map(JSON.parse)
+   .filter(record => record.kind === 'part').flatMap(record => record.items)
+   .find(item => item.table === 'p_proposals' && item.row?.id === quote.id)?.row
+  assert.equal(exported?.proposal_reference, lane)
+  h = await harness({ root:restored, ...profile, auth, unclaimed:true })
+  assert.deepEqual(await h.db.prepare('SELECT * FROM p_proposals WHERE id=?').bind(quote.id).first(), exported)
+  const owner = await h.signIn(auth.OWNER_EMAIL)
+  const restoredReport = await h.send('/api/platter/pipeline.csv?q=Cleveland', undefined, owner)
+  assert.equal(restoredReport.status, 200)
+  assert.equal(restoredReport.text, sourceReport.text)
+ } finally {
+  if (h) await h.close()
+  await rm(temporary, { recursive:true, force:true })
+ }
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {

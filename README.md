@@ -22,7 +22,9 @@ Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-platte
 
 To start it again later, run `cd run-platter && rer dev` from the folder where you first launched it. If installation or launch is interrupted, use that same command to resume; if you are already inside `run-platter`, run `rer dev`. Follow any repair command printed by the launcher before retrying.
 
-RER installs the pinned dependencies, selects Node 22.20.0, creates local D1, and opens a local owner account. The first run takes a few minutes and needs 15 GiB free. Open the private `RER_OPEN` URL printed in your terminal. Keep that link private. Complete the short setup screen, then open **Proposals** at `/app`.
+Already working in a Git checkout? Run `rer dev` from its root, with no repository argument. It will use that checkout, including your changes. If the pinned Node or pnpm download fails but npm works, use the [exact-version npm fallback](RUN-LOCALLY.md#recover-a-pinned-runtime-download). If setup claims the owner and then fails in a Linux container, see the [child reaper launch command](RUN-LOCALLY.md#run-in-a-linux-container-without-child-reaping).
+
+RER installs the pinned dependencies, selects Node 22.20.0, creates local D1, and opens a local owner account. First-run time and disk use depend on what is already cached. Open the private owner link printed in your terminal, under **Open your app** and again as `RER_OPEN`. Keep both lines out of shared logs. Complete the short setup screen, then open **Proposals** at `/app`.
 
 For a real owner's local install, install rer as above, then run `rer setup just-every/run-platter --owner-email you@example.com` in place of the start command, then `cd run-platter && rer dev`. Review installs use a local owner automatically. To stop the managed server, run `rer dev --stop`.
 
@@ -63,13 +65,13 @@ Stop the app before an archive operation:
 
 ```sh
 rer dev --stop
-rer export --output ../platter-backup.rer
+rer export --output "$HOME/platter-backup.rer"
 ```
 
 Backups are private files and must stay outside the checkout and served folders. Restore into a fresh clone with empty D1:
 
 ```sh
-rer import --input ../platter-backup.rer --yes
+rer import --input "$HOME/platter-backup.rer" --yes
 rer setup --owner-email you@example.com
 rer dev
 ```
@@ -87,9 +89,12 @@ Use your own Cloudflare account, D1 and verified mail sender. A push does not de
 3. Commit your nonsecret configuration, then run `rer deploy`. RER provisions the declared resources on that account, applies all migrations, configures the origin and checks health. [OPERATIONS.md](OPERATIONS.md) covers account permissions and private configuration.
 4. Use `rer signin` for the hosted owner's initial entry, then complete setup. Test real mail with your own mailbox before inviting clients. Mail marked **Accepted by provider** means handoff, not delivery. An uncertain provider attempt is retained and is not retried automatically.
 
-The optional product domain is not needed to run or deploy this seed. The run site can be built locally with `rer build --site`. Its homepage links to `/run`; the domain is not registered yet, so use the local commands above. Run-site deployment stays off until its release gate.
+The optional product domain is not needed to run or deploy this seed. Build the run site locally with `rer build --site` to review its homepage and `/run` page.
 
 ## Development
+
+To adapt this seed for a business, see [Adapt Platter](docs/ADAPT.md) and the
+[Northwind Freight example](examples/northwind-freight/README.md).
 
 The checkout uses its own pinned `@runeditrun/rer` package and Node 22.20.0. After stopping dev:
 
@@ -97,4 +102,4 @@ The checkout uses its own pinned `@runeditrun/rer` package and Node 22.20.0. Aft
 rer verify
 ```
 
-Verify builds, typechecks, runs eight integration tests through Worker/auth/D1 and archive commands, and checks the hosted build. CI runs runtime, business-flow and archive shards in parallel. Clone/install journeys belong to release tags and the nightly workflow. Build and deploy do not run tests. See [source reuse](docs/SOURCE.md) for the Base starting revision and sibling adaptations. The porcelain theme carries the picked Platter design through the run site, docs, shared setup/sign-in screens and app.
+Full verification builds the Worker and run site, typechecks, and runs browser, Worker/D1 business-flow and archive suites. It can take well over ten minutes. For a shorter local loop, run `rer check` for the command contract, then `PLATTER_VERIFY_SHARD=core rer verify` for generated contract docs, builds and types. Run the tests for the behavior you changed as well. See [the verification workflow](VERIFY-WORKFLOW.md) and [source reuse](docs/SOURCE.md).

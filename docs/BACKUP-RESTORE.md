@@ -4,11 +4,11 @@ RER archives preserve Platter's business records so you can restore them into a 
 
 ## Make a backup
 
-From your Platter checkout, stop the app and export to a private file outside the checkout:
+From your Platter checkout, stop the app and export to a private file using an absolute path outside the checkout:
 
 ```sh
 rer dev --stop
-rer export --output ../platter-backup.rer
+rer export --output "$HOME/platter-backup.rer"
 ```
 
 If you ran preview, stop it with `rer preview --stop` too. Keep the archive in a private, backed-up location outside served folders. It contains client and agreement data. Choose a new filename when keeping another dated copy.
@@ -24,7 +24,7 @@ Sign-in sessions, agent keys, client invitations, verification sessions, outbox 
 Keep the original installation and its archive until you have checked the restored copy. Clone Platter into a new folder, then run these commands from that new checkout before launching it:
 
 ```sh
-rer import --input ../platter-backup.rer --yes
+rer import --input "$HOME/platter-backup.rer" --yes
 rer setup --owner-email you@example.com
 rer dev
 ```

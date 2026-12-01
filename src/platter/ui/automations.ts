@@ -27,7 +27,7 @@ export function automationPage(data: Awaited<ReturnType<typeof automationHistory
  }).join('')
  const pagination = (data.page>1?'<a href="'+automationPath+'?page='+(data.page-1)+'">Previous page</a> ':'')
   + (data.hasNext?'<a href="'+automationPath+'?page='+(data.page+1)+'">Next page</a>':'')
- return panel('Rules','<p>Enabled rules schedule a task for the proposal’s sales owner, due today in their time zone. Each rule runs once per proposal revision. Disable a rule to stop its pending runs and retries.</p>'
+ return panel('Rules','<p>Enabled rules schedule a task for the proposal’s sales owner, due today in their time zone. Each rule runs once per proposal revision. Complete or dismiss an open task before retrying a blocked run. Disabling a rule stops its pending runs and retries.</p>'
   + (data.trackingEnabled
    ? '<p>The first-view rule uses the first measured client visit.</p>'
    : '<p>The owner must enable engagement tracking in <a href="/app/settings">Settings</a> for the first-view rule to run.</p>')

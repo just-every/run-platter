@@ -1564,8 +1564,8 @@ Core · target · **partial**
 1. Set a rule on signed that archives the PDF, posts to Slack and creates an Asana project; sign; see three logged successes; break the Slack fake and see a failed step with a manual retry.
 2. Configure sent and first-view follow-ups in Settings. Replay the same revision's send and client view. See one run per event. Resolve a failed run's task conflict and retry twice. See one new task in the sales follow-up queue.
 
-**Evidence.** `tests/platter.test.mjs` — “AUTO-001 Settings schedules sent and first-view follow-ups once and retries failed runs” and “AUTO-001 a failed follow-up write rolls back and one retry creates one task”
-**Gap.** Owners and admins can enable one native sales follow-up rule each for sending and the first measured view of a proposal revision. First-view rules use owner-authorized engagement tracking. Runs show outcomes and allow manual retry after a failure. Replayed events and retries cannot create a second task for the same event and revision. Remaining scope includes other lifecycle triggers and actions, multi-step rules and the signed-to-Drive, Slack and Asana journey.
+**Evidence.** `tests/platter.test.mjs` — “AUTO-001 Settings schedules sent and first-view follow-ups once and retries failed runs” and “AUTO-001 a failed follow-up write rolls back and one retry creates one task”; `tests/archive.test.mjs` — “SEND-002 public CLI preserves bounce follow-ups and logged action without provider events or invitation credentials” covers restored automation history
+**Gap.** Owners and admins can enable one native sales follow-up rule each for sending and the first measured view of a proposal revision. First-view rules use owner-authorized engagement tracking. Runs show outcomes and allow manual retry after a failure. Replayed events and retries cannot create a second task for the same event and revision. Restores preserve run history and require fresh rules for future events. Remaining scope includes other lifecycle triggers and actions, multi-step rules and the signed-to-Drive, Slack and Asana journey.
 
 #### AUTO-002 — Completed documents archived to file storage
 

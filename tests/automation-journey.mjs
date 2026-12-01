@@ -109,6 +109,14 @@ export async function automationJourney(h, sent) {
  assert.equal((await submit(h,'automation.disable',{event:'proposal.sent',version:1},member)).status,200)
  const disabled = await sent(h,'disabled-rule@example.test')
  assert.equal((await scheduled(h,disabled.p.id)).length,0)
+ for(const result of await Promise.all([h.send(disabled.path),h.send(disabled.path)])) assert.equal(result.status,200)
+ assert.equal((await task(h,disabled.p.id)).action,viewRule.action)
+ assert.equal((await scheduled(h,disabled.p.id)).length,1,'replayed first-view events create exactly one task')
+
+ await h.cmd('tracking.erase',{id:disabled.p.id,confirm:'erase'})
+ history = await h.send(settings,undefined,member)
+ assert.doesNotMatch(history.text,new RegExp('href="/app/proposal\\?id='+disabled.p.id+'"'))
+ assert.equal((await task(h,disabled.p.id)).action,viewRule.action,'erasure keeps the native task without its view history')
 }
 
 export async function automationRollback(h, sent) {

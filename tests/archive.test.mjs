@@ -558,8 +558,15 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   h=await harness({root:source,origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'network-edge-key',MAIL_WEBHOOK_KEY:events.key},outboundService:()=>Response.json({id:'archive-provider-'+(++submitted)})})
   const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
   const offer={clientId:client.id,title:'Brand campaign',scope:'Studio photographs and usage licence',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'}
-  const ids=[]
-  for(let i=0;i<2;i++){const p=await h.cmd('proposal.prepare',offer);ids.push(p.id);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});await h.cmd('proposal.send',{id:p.id,version:2});assert.equal((await events.emit(h,'archive-provider-'+(i+1),'email.bounced')).status,200)}
+  const ids=[],action='Confirm proposal delivery'
+  await h.cmd('automation.save',{event:'proposal.sent',version:0,action})
+  for(let i=0;i<2;i++){
+   const p=await h.cmd('proposal.prepare',offer);ids.push(p.id)
+   await h.cmd('proposal.approve',{id:p.id,version:1,revision:1})
+   if(i===1)await h.cmd('followup.schedule',{id:p.id,action:'Confirm timing',dueDate:'2030-01-01'})
+   await h.cmd('proposal.send',{id:p.id,version:2})
+   assert.equal((await events.emit(h,'archive-provider-'+(i+1),'email.bounced')).status,200)
+  }
   let notices=(await h.state()).bounceNotices
   await h.cmd('delivery.read',{noticeId:notices[0].id})
   await h.cmd('delivery.dismiss',{noticeId:notices[0].id,reason:'Spoke with Avery; offer paused'})
@@ -575,6 +582,16 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   const cookie=await h.signIn(identity.auth.OWNER_EMAIL)
   assert.deepEqual((await h.state(cookie)).bounceNotices,notices)
   assert.ok((await h.state(cookie)).proposals.every(p=>p.deliveries.length===0&&!p.shareToken))
+  const finish=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+  assert.equal(finish.status,303)
+  const history=await h.send('/app/settings/automations',undefined,cookie)
+  assert.equal(history.status,200)
+  assert.match(history.text,/>Follow-up created</)
+  assert.match(history.text,/>Inactive</)
+  assert.doesNotMatch(history.text,/>Retry run</)
+  assert.equal((await h.state(cookie)).followupActions.filter(row=>row.proposal_id===ids[0]&&row.action===action).length,1)
+  await h.cmd('automation.save',{event:'proposal.sent',version:0,action},cookie)
+  assert.doesNotMatch((await h.send('/app/settings/automations',undefined,cookie)).text,/>Retry run</,'new activation cannot replay restored runs')
   const open=notices.find(n=>!n.closed_at)
   await h.cmd('delivery.correct',{noticeId:open.id,email:'corrected@northstar.example'},cookie)
   assert.ok((await h.state(cookie)).bounceNotices.find(n=>n.id===open.id).closed_at)

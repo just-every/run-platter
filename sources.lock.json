@@ -3630,7 +3630,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "bc90239fec7eeb43455358f0d54b74e4c5ea01650a6ed5d9ecf811fc1cc1ff5b",
+      "sha256": "4986445b4e897c7244313f4ffd47e847457fe6abe5642edd59dc0d7070da8ce3",
       "executable": false
     },
     "tests/browser-edge.mjs": {

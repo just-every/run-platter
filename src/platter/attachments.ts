@@ -191,22 +191,23 @@ export async function downloadAttachment(db: D1Database, allowed: AttachmentRef)
  need(row, 'Attachment not found', 404)
  need(row.filename === attachment.filename && row.media_type === attachment.mediaType && row.size === attachment.size && row.sha256 === attachment.sha256, 'Attachment snapshot does not match its retained version', 409)
  const partCount = Math.ceil(attachment.size / chunkSize)
- const count = await db.prepare('SELECT COUNT(*) AS count FROM p_attachment_chunks WHERE file_id=?').bind(attachment.id).first<number>('count')
- need(count === partCount, 'Attachment bytes are incomplete', 409)
  const bytes = new Uint8Array(attachment.size)
  let offset = 0
  let part = 0
- while (part < partCount) {
+ do {
+  const expected = Math.min(chunksPerRead, partCount - part)
+  // Look one past the expected final chunk to detect extra rows in the retained file.
+  const limit = part + expected === partCount ? expected + 1 : expected
   const { results } = await db.prepare('SELECT part,bytes_base64 FROM p_attachment_chunks WHERE file_id=? AND part>=? ORDER BY part LIMIT ?')
-   .bind(attachment.id, part, chunksPerRead).all<{ part: number; bytes_base64: string }>()
-  need(results.length === Math.min(chunksPerRead, partCount - part), 'Attachment bytes are incomplete', 409)
+   .bind(attachment.id, part, limit).all<{ part: number; bytes_base64: string }>()
+  need(results.length === expected, 'Attachment bytes are incomplete', 409)
   for (const chunk of results) {
    need(chunk.part === part++, 'Attachment bytes are incomplete', 409)
    const binary = atob(chunk.bytes_base64)
    need(binary.length === Math.min(chunkSize, attachment.size - offset), 'Attachment bytes are incomplete', 409)
    for (let i = 0; i < binary.length; i++) bytes[offset++] = binary.charCodeAt(i)
   }
- }
+ } while (part < partCount)
  need(await fingerprint(bytes.buffer) === attachment.sha256, 'Attachment integrity check failed', 409)
  const asciiName = attachment.filename.replace(/[^\x20-\x7e]|["\\]/g, '_')
  const encodedName = encodeURIComponent(attachment.filename).replace(/[!'()*]/g, character => '%' + character.charCodeAt(0).toString(16).toUpperCase())

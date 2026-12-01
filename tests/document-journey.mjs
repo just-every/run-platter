@@ -177,6 +177,12 @@ export async function documentJourney(){
     const evidence=client.getByLabel('Insurance evidence',{exact:true}),original=await readFile('public/brand/apple-touch-icon.png')
     assert.equal(await evidence.evaluate(input=>input.required&&input.form.enctype==='multipart/form-data'),true)
     await evidence.setInputFiles({name:'insurance-evidence.png',mimeType:'image/png',buffer:original})
+    const [unsigned]=await Promise.all([
+     client.waitForEvent('download'),
+     client.getByRole('button',{name:'Download unsigned proposal PDF',exact:true}).click(),
+    ])
+    assert.match((await pdfPages(await readFile(await unsigned.path()))).join(' '),/Not signed, revision/)
+    assert.equal(await evidence.evaluate(input=>input.files[0]?.name),'insurance-evidence.png')
     await client.getByLabel('Type your full name for Client signature',{exact:true}).fill('Synthetic Platter signer')
     await client.getByLabel('Your full name',{exact:true}).fill('Synthetic Platter signer');await client.locator('input[name=consent]').check();await client.getByRole('button',{name:'Accept proposal',exact:true}).click()
     assert.equal(await client.getByRole('heading',{name:'Proposal accepted',exact:true}).count(),1)

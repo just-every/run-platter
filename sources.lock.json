@@ -2598,7 +2598,7 @@
       "executable": false
     },
     "src/platter/attachments.ts": {
-      "sha256": "1966ae3fc4ed2f2ebaf04c8f3a8543fb7d08b1b9d957a475e296ca7ac5da07f1",
+      "sha256": "f84f3e89a35c174209c608e497f61fa22cff1c9ff85ce7aa8fa213895cf59aad",
       "executable": false
     },
     "src/platter/audit.ts": {
@@ -3746,7 +3746,7 @@
       "executable": false
     },
     "tests/document-journey.mjs": {
-      "sha256": "3db0633d0bc7e42432f9b66b58f78f7cef1f1d50e5be75f1b54cfd2929bff93b",
+      "sha256": "3b8a1b47e2e8ffd0b4e28ca53092814e993f17b4f3b44900d0eb3c4f0d2a196b",
       "executable": false
     },
     "tests/document-movein-fixture.mjs": {
@@ -3874,7 +3874,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "be17b712e0f8b6d2fe6b48215432bbaa3feb43ba868afc7defc47f737d75237c",
+      "sha256": "58d1113ec2ec629cf376a8b2c59b451d8fbac46ad1f46b3e106d1e506d7ddded",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

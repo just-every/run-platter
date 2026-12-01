@@ -7,7 +7,7 @@ import { documentFixture } from './document-fixture.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
 import { pricingFixture, pricingExpected } from './pricing-fixture.mjs'
 import { templateClients, variableTemplateFields } from './template-variables-fixture.mjs'
-import { after, before, test } from 'node:test'
+import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
@@ -250,10 +250,18 @@ test('PORT-001 Northwind Freight proposal lanes round-trip through the public CL
 
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
-test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {
-  const temporary = await mkdtemp(join(tmpdir(),'platter-archive-')), source=join(temporary,'source'), restored=join(temporary,'restored'), erased=join(temporary,'erased')
-  let h
-  try {
+describe('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', () => {
+  let temporary, restored, erased, h, receipt
+  after(async () => {
+    try { await h?.close() }
+    finally { if (temporary) await rm(temporary, { recursive:true, force:true }) }
+  })
+
+  test('Round-trip populated business records without restore authority', { timeout: 360_000 }, async () => {
+    temporary=await mkdtemp(join(tmpdir(),'platter-archive-'))
+    const source=join(temporary,'source')
+    restored=join(temporary,'restored')
+    erased=join(temporary,'erased')
     for (const path of [source,restored,erased]) await checkout(path,{migrated:path===source})
     h=await harness({root:source,assetsDirectory:'public',outboundService:()=>new Response(null,{status:204})})
     const p=await h.cmd('client.save',{name:'Temporary joiner',email:'temporary@studio.example'})
@@ -637,8 +645,14 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     const paperPage=await h.send('/app/proposal?id='+paper.id,undefined,restoredOwner);assert.equal(paperPage.status,200);assert.match(paperPage.text,/2,301\.00/);assert.match(paperPage.text,/500\.00/);assert.match(paperPage.text,/Rush delivery/)
     const standard=await h.send(`/app/preview/client?id=${duplicate.id}&revision=1&optionId=one`,undefined,restoredOwner),premium=await h.send(`/app/preview/client?id=${duplicate.id}&revision=1&optionId=two`,undefined,restoredOwner)
     assert.match(standard.text,/403\.89/);assert.match(standard.text,/Project services/);assert.equal(standard.status,200);assert.equal(premium.status,200);assert.ok(!standard.text.includes('Premium timeline: four weeks.'));assert.ok(premium.text.includes('Premium timeline: four weeks.'),'EDIT-009 restored conditions remain functional')
-    await h.cmd('tracking.hold',{id:proposal.id,held:'no'},restoredOwner)
-    await h.cmd('tracking.erase',{id:proposal.id,confirm:'erase'},restoredOwner)
+    receipt={proposalId:proposal.id,acceptance:restoredState.proposals.find(p=>p.id===proposal.id).acceptance,restoredOwner,identity,old,later}
+  })
+
+  test('Restore after engagement erasure and preserve the accepted agreement', { timeout: 240_000 }, async () => {
+    assert.ok(receipt,'The populated archive must round-trip before checking erasure')
+    const {proposalId,acceptance,restoredOwner,identity,old,later}=receipt
+    await h.cmd('tracking.hold',{id:proposalId,held:'no'},restoredOwner)
+    await h.cmd('tracking.erase',{id:proposalId,confirm:'erase'},restoredOwner)
     assert.equal((await h.state(restoredOwner)).tracking.views.length,0)
     await h.close();h=null
     await command(restored,['export','--output',later,'--no-queue'])
@@ -650,14 +664,22 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     h=await harness({root:erased,...identity})
     const cleanOwner=await h.signIn(h.auth.OWNER_EMAIL),cleanState=await h.state(cleanOwner)
     assert.deepEqual(cleanState.tracking.views,[]);assert.deepEqual(cleanState.tracking.alerts,[])
-    assert.deepEqual(cleanState.proposals.find(p=>p.id===proposal.id).acceptance,restoredState.proposals.find(p=>p.id===proposal.id).acceptance,'Engagement erasure preserves the accepted agreement')
+    assert.deepEqual(cleanState.proposals.find(p=>p.id===proposalId).acceptance,acceptance,'Engagement erasure preserves the accepted agreement')
     await h.close();h=null
-  } finally { if(h)await h.close();await rm(temporary,{recursive:true,force:true}) }
+  })
 })
 
-test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains accepted money through the later erasure journal', {timeout:300000}, async()=>{
- const temporary=await mkdtemp(join(tmpdir(),'platter-erasure-')),source=join(temporary,'source'),erased=join(temporary,'erased');let h
- try{
+describe('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains accepted money through the later erasure journal',()=>{
+ let temporary,source,erased,h,receipt
+ after(async()=>{
+  try{await h?.close()}
+  finally{if(temporary)await rm(temporary,{recursive:true,force:true})}
+ })
+
+ test('Refuse corrupt and pre-tracking-erasure archives', {timeout:300000}, async()=>{
+  temporary=await mkdtemp(join(tmpdir(),'platter-erasure-'))
+  source=join(temporary,'source')
+  erased=join(temporary,'erased')
   for(const path of [source,erased])await checkout(path,{migrated:path===source})
   h=await harness({root:source})
   const p=await h.cmd('client.save',{name:'Temporary joiner',email:'synthetic-platter-8200@example.com'}),client=await h.cmd('client.save',{name:'Retained client',email:'synthetic-platter-8201@example.com'})
@@ -688,8 +710,14 @@ test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains a
     await cp(trackingOnly,join(recovery,'tracking.rer'))
     const trackingRefusal=await command(erased,['import','--input',old,'--journal','.rer/recovery/tracking.rer','--yes','--no-queue'],4)
     assert.match(trackingRefusal.stdout+' '+trackingRefusal.stderr,/\((?:erased_row|erasure_epoch)\)/,'Tracking-only refusal must name the erasure fence')
+    receipt={clientId:p.id,proposalId:proposal.id,identity,old,later,recovery}
+ })
+
+ test('Refuse pre-client-erasure archives and restore accepted money once', {timeout:300000}, async()=>{
+    assert.ok(receipt,'The earlier restore refusals must finish before checking client erasure')
+    const {clientId,proposalId,identity,old,later,recovery}=receipt
     h=await harness({root:source,...identity})
-    try{await h.cmd('client.erase',{id:p.id,confirmName:'Temporary joiner'},await h.signIn(h.auth.OWNER_EMAIL))}finally{await h.close();h=null}
+    try{await h.cmd('client.erase',{id:clientId,confirmName:'Temporary joiner'},await h.signIn(h.auth.OWNER_EMAIL))}finally{await h.close();h=null}
     await command(source,['export','--output',later,'--no-queue'])
     await cp(later,join(recovery,'latest.rer'))
     const refused=await command(erased,['import','--input',old,'--journal','.rer/recovery/latest.rer','--yes','--no-queue'],4)
@@ -698,16 +726,16 @@ test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains a
     await command(erased,['import','--input',later,'--yes','--no-queue'],4)
     h=await harness({root:erased,unclaimed:true,auth:identity.auth})
     const restoredOwner=await h.signIn(identity.auth.OWNER_EMAIL),restoredState=await h.state(restoredOwner)
-    assert.ok(!restoredState.clients.some(row=>row.id===p.id),'erased clients stay absent through the restored app door')
-    const retained=restoredState.proposals.find(row=>row.id===proposal.id)
+    assert.ok(!restoredState.clients.some(row=>row.id===clientId),'erased clients stay absent through the restored app door')
+    const retained=restoredState.proposals.find(row=>row.id===proposalId)
     assert.equal(retained.acceptance.depositCents,105000)
     const retainedCsv=await h.send('/api/platter/invoices/'+retained.invoice.id+'.csv',undefined,restoredOwner)
     assert.equal(retainedCsv.status,200);assert.match(retainedCsv.text,/1050\.00/)
     await h.close();h=null
     const proxy=await getPlatformProxy({configPath:join(erased,'wrangler.jsonc'),persist:{path:join(erased,'.wrangler/state/v3')},remoteBindings:false})
-    try { assert.equal(await proxy.env.DB.prepare('SELECT name FROM p_clients WHERE id=?').bind(p.id).first(),null);assert.equal((await proxy.env.DB.prepare('SELECT total_cents,deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(proposal.id).first()).deposit_cents,105000);assert.match((await proxy.env.DB.prepare('SELECT csv FROM p_invoices WHERE proposal_id=?').bind(proposal.id).first()).csv,/1050\.00/) }
+    try { assert.equal(await proxy.env.DB.prepare('SELECT name FROM p_clients WHERE id=?').bind(clientId).first(),null);assert.equal((await proxy.env.DB.prepare('SELECT total_cents,deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(proposalId).first()).deposit_cents,105000);assert.match((await proxy.env.DB.prepare('SELECT csv FROM p_invoices WHERE proposal_id=?').bind(proposalId).first()).csv,/1050\.00/) }
     finally { await proxy.dispose() }
- }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
+ })
 })
 
 test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-exported first-release AUD bytes and new proposals and acceptances use USD without conversion', { timeout: 180_000 }, async () => {

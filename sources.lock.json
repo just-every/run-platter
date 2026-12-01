@@ -3746,7 +3746,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "e829e460e0eabef6ad7da6316c5b65fa0f926f830883e54b709ffab8b77119d2",
+      "sha256": "4b1368748ec5fe92992deddf3cbb326e70c5996b76181a123a34fb2e930d6165",
       "executable": false
     },
     "tests/approval-preview-fixture.mjs": {
@@ -3762,7 +3762,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "a75dffc26220bd7109c25f3bb6b6c86e801f7e50d3b426a1af07f39e2ccd37a7",
+      "sha256": "f3c24a6f0cf1317ebd610dead81e2d6d2fe018dbeeca095080d9856424ebec99",
       "executable": false
     },
     "tests/browser-edge.mjs": {

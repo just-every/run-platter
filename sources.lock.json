@@ -786,7 +786,7 @@
       "executable": false
     },
     "public/app/shell.css": {
-      "sha256": "7cbb0781abdcb5749a96f992ab2190d51962fa18a5c15eedeff99065a4a47b53",
+      "sha256": "95c9eca5fadc63291707038115fe5e7732d9673f457ec65e82bdf7b89c1ad249",
       "executable": false
     },
     "public/brand/apple-touch-icon.png": {
@@ -3462,7 +3462,7 @@
       "executable": false
     },
     "src/platter/ui/shell.ts": {
-      "sha256": "068f4aeb9dc20f5c55dd1b086dfe15ab04997c873332c5b922fdc9c5b56420de",
+      "sha256": "102ed5e9d055348f1e1a9d667e1065bfb9cff27b1d8be466fea7a8bb33f8cb52",
       "executable": false
     },
     "src/platter/ui/sms.ts": {
@@ -3946,7 +3946,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "129292361916c27a8a2caa4e002e4548abcf40fa8665cb7ac91083e7364f96e3",
+      "sha256": "b49e0058be7d95b1d3267dd29a252d79b08dc5a4633744890cf40721eeea3eb6",
       "executable": false
     },
     "tests/site-harness.mjs": {

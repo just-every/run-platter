@@ -2,11 +2,12 @@ import { renderingLocale, ui } from '../locales'
 import { embedFrameSources } from '../documents/embeds'
 import { createHash } from 'node:crypto'
 import { fontHead } from '../../base/font-head'
+import { contentPerformancePath, contentPerformanceReaders } from '../reports/content-performance'
 import { escape, notices, type Feedback } from './shared'
 
 // The app's one frame (owner pick A): a white top bar with the mark and serif wordmark, the tabs with the
 // gradient underline on the current one, the installation's clock and the person's initials.
-const tabs = [['/app', 'Proposals'], ['/app/clients', 'Clients'], ['/app/import', 'Import'], ['/app/access', 'Agent access'], ['/app/audit', 'Audit log'], ['/app/settings', 'Vendor documents'], ['/app/team','Team'], ['/app/approvals','Approvals']]
+const tabs = [['/app', 'Proposals'], [contentPerformancePath, 'Content performance'], ['/app/clients', 'Clients'], ['/app/import', 'Import'], ['/app/access', 'Agent access'], ['/app/audit', 'Audit log'], ['/app/settings', 'Vendor documents'], ['/app/team','Team'], ['/app/approvals','Approvals']]
 const icons = '<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">'
 // Each part of the app's stylesheet is linked from the head so all load at once (an @import chain loads them in turn).
 const parts = ['shell', 'forms', 'panels', 'composer', 'line', 'document'].map(part => `<link rel="stylesheet" href="/app/${part}.css">`).join('')
@@ -24,7 +25,7 @@ export function document(title: string, contents: string, options: FrameOptions 
   const { actor, path, feedback, client } = options
   const zone = options.zone ?? 'UTC'
   const current = path?.split('?')[0]
-  const links = tabs.filter(([href]) => actor?.role === 'owner' || href === '/app' || ['owner','admin'].includes(actor?.role)&&['/app/team','/app/approvals','/app/audit','/app/settings'].includes(href) || actor?.role!=='agent'&&href==='/app/team')
+  const links = tabs.filter(([href]) => href === contentPerformancePath ? contentPerformanceReaders.includes(actor?.role) : actor?.role === 'owner' || href === '/app' || ['owner','admin'].includes(actor?.role)&&['/app/team','/app/approvals','/app/audit','/app/settings'].includes(href) || actor?.role!=='agent'&&href==='/app/team')
     .map(([href, label]) => `<a href="${href}"${(current === href || href === '/app' && path?.startsWith('/app/proposal')) ? ' aria-current="page"' : ''}>${label}</a>`).join('')
   const headerDetails = actor
     ? clock(Date.now(), zone)

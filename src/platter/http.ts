@@ -2,7 +2,9 @@ import { clientOfflineInvoices } from './offline-invoice-view'
 import { offlineAccountingState } from './offline-accounting'
 import { financeRoles } from './payment-allocations'
 import { captureLearning, learningVersions, readLearning, learningSource } from './reports/template-learning'
+import { contentPerformance, contentPerformancePath } from './reports/content-performance'
 import { templateLearningPage } from './ui/template-learning'
+import { contentPerformancePage } from './ui/content-performance'
 import { hubspotCardData, hubspotCardResponse } from './crm/hubspot-card'
 import { crmDraftSources } from './crm/hubspot-draft'
 import { driveAuthorize, driveCallback } from './drive-oauth'
@@ -66,7 +68,7 @@ import { renderApp,renderClient,renderMissing } from './ui'
 import { need,fail,type Actor } from './model'
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers})
-const pages=new Set(['/app/template-learning','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
+const pages=new Set([contentPerformancePath,'/app/template-learning','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
 async function body(request:Request,maxBytes=150000){const raw=await request.text();need(new TextEncoder().encode(raw).length<=maxBytes,'Request too large',413);if(request.headers.get('content-type')?.includes('application/json')){let v;try{v=JSON.parse(raw)}catch{fail('Invalid JSON')}need(v&&typeof v==='object'&&!Array.isArray(v),'Expected an object');return v as Record<string,unknown>}need(request.headers.get('content-type')?.includes('application/x-www-form-urlencoded'),'Use JSON or a form',415);return Object.fromEntries(new URLSearchParams(raw))}
 export async function platterResponse(request:Request,original:Bindings):Promise<Response|null>{const env=runtimeBindings(original),url=new URL(request.url),path=url.pathname,isClient=path.startsWith('/p/'),isAgent=path.startsWith('/api/platter/agent/');if(!isClient&&!path.startsWith('/api/platter/')&&path!=='/app'&&!path.startsWith('/app/'))return null
  let actor:Actor|undefined;const requestedBack=new URL(url.searchParams.get('returnTo')||'/app',env.AUTH_ORIGIN);const back=requestedBack.origin===env.AUTH_ORIGIN&&pages.has(requestedBack.pathname)?requestedBack.pathname+requestedBack.search:'/app';let context:any,submitted:Record<string,unknown>|undefined
@@ -94,6 +96,12 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)
   actor=await principal(request,env,isAgent)
+  if(path===contentPerformancePath||path==='/api/platter/reports/content-performance'){
+   need(request.method==='GET','Read content and pricing performance with GET',405)
+   const report=await contentPerformance(env.DB,actor)
+   if(path!==contentPerformancePath)return json(report)
+   return document('Content and pricing performance',contentPerformancePage(report),{actor,path,zone:await installationZone(env.DB)})
+  }
   if(path==='/api/platter/drive/authorize'){
    need(request.method==='POST'&&request.headers.get('origin')===env.AUTH_ORIGIN,'Authorize from this installation',403)
    const result=await driveAuthorize(env,actor,await body(request))

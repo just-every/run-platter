@@ -2,6 +2,7 @@ import { currentTime } from '../expiry-time'
 import { ownTemplate } from '../templates'
 import { resourceScope } from '../folders'
 import { commit, hash, need, text, type Actor } from '../model'
+import { rankedDecisions } from './decisions'
 
 interface Cohort { templateId:string; version:number; packageCount:number }
 interface Source { proposalId:string; revision:number; cohort:number; basis:string; decidedAt:number; snapshotHash:string }
@@ -26,11 +27,7 @@ export async function learningVersions(db:D1Database,a:Actor){
 }
 // Read all decisions together. The latest decision at the current revision wins;
 // repeated revision snapshots and duplicate legacy outcomes cannot inflate a cohort.
-const decidedSql=`WITH decisions AS (
- SELECT proposal_id,revision,'signed' AS basis,accepted_at AS decided_at,0 AS priority FROM p_acceptances
- UNION ALL SELECT proposal_id,revision,CASE kind WHEN 'won' THEN 'recorded-won' ELSE kind END,occurred_at,1 FROM p_outcome_records
- UNION ALL SELECT proposal_id,revision,kind,occurred_at,2 FROM p_outcomes
-), ranked AS (SELECT *,ROW_NUMBER() OVER(PARTITION BY proposal_id ORDER BY revision DESC,priority,decided_at DESC) AS n FROM decisions)
+const decidedSql=`${rankedDecisions}
 SELECT d.*,r.snapshot,s.template_id,s.template_version FROM ranked d
  JOIN p_proposals p ON p.id=d.proposal_id AND p.revision=d.revision
  JOIN p_revisions r ON r.proposal_id=d.proposal_id AND r.revision=d.revision

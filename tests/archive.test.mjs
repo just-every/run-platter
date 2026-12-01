@@ -38,6 +38,80 @@ const template=archiveTemplate()
 before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
+
+test('SIGN-009 public CLI retains handoff defaults and evidence and reissues only the current signer after restore', {timeout:240000},async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'platter-delegation-archive-'))
+ const source=join(temporary,'source'),restored=join(temporary,'restored'),archive=join(temporary,'delegation.rer')
+ const original='original@example.test',delegate='delegate@example.test',scope='Confidential retained scope'
+ const pathOf=value=>new URL(value).pathname
+ let h
+ const verify=async(path,id,recipient)=>{
+  assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
+  const message=await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your Platter verification code' ORDER BY rowid DESC LIMIT 1").bind(id,recipient).first()
+  assert.ok(message,'the current signer receives a fresh code')
+  const verified=await h.send(path+'/action?name=code.verify',{code:message.body.match(/\b\d{6}\b/)[0]})
+  assert.equal(verified.status,200)
+  return verified.cookie
+ }
+ const recordsFor=async table=>(await h.db.prepare('SELECT * FROM '+table+' ORDER BY 1').all()).results
+ try{
+  for(const path of [source,restored])await checkout(path)
+  h=await harness({root:source,assetsDirectory:'public'})
+  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+  assert.equal(setup.status,303);await setup.text()
+  const client=await h.cmd('client.save',{name:'Archive client',email:original})
+  const seed=await h.cmd('proposal.prepare',{clientId:client.id,title:'Archive handoff',scope,optionOne:'Studio',priceOne:'100',optionTwo:'Campaign',priceTwo:'200',depositPercent:'25'})
+  const saved=await h.cmd('template.save',{id:seed.id,version:1,name:'Delegating template'})
+  await h.cmd('template.delivery',{id:saved.id,version:1,signerDelegation:'yes'})
+  const handoff=async()=>{
+   const p=await h.cmd('template.start',{id:saved.id,version:2,clientId:client.id})
+   await h.cmd('proposal.approve',{id:p.id,version:1,revision:1})
+   const from=pathOf((await h.cmd('proposal.send',{id:p.id,version:2})).shareUrl)
+   const cookie=await verify(from,p.id,original)
+   assert.equal((await h.send(from+'/action?name=signer.delegate',{name:'Archive delegate',recipient:delegate},cookie)).status,200)
+   const row=(await h.state()).proposals.find(row=>row.id===p.id)
+   return {id:p.id,from,path:'/p/'+row.shareToken,event:row.signerReplacements[0].id,version:row.version}
+  }
+  const open=await handoff(),signed=await handoff()
+  const session=await verify(signed.path,signed.id,delegate)
+  assert.equal((await h.send(signed.path+'/action?name=accept',{name:'Archive delegate',optionId:'one',consent:true},session)).status,200)
+  const certificate=await h.send(signed.path+'/certificate.json',undefined,session)
+  assert.equal(certificate.status,200);assert.equal(certificate.value.delegations[0].new_recipient,delegate)
+  const artifactBytes=async(id,owner)=>{
+   const response=await h.mf.dispatchFetch(h.origin+'/api/platter/certificate.pdf?id='+id,{headers:{cookie:owner}})
+   assert.equal(response.status,200)
+   return Buffer.from(await response.arrayBuffer())
+  }
+  const pdf=await artifactBytes(signed.id,h.owner)
+  const tables=['p_signer_replacements','p_personal_templates','p_proposals']
+  const before=Object.fromEntries(await Promise.all(tables.map(async table=>[table,await recordsFor(table)])))
+  await h.close();h=null
+  await command(source,['export','--output',archive])
+  const bytes=await readFile(archive,'utf8')
+  const exported=bytes.split('\n').filter(Boolean).map(JSON.parse).filter(item=>item.kind==='part').flatMap(part=>part.items).filter(item=>item.kind==='row')
+  for(const table of tables)assert.deepEqual(exported.filter(item=>item.table===table).map(item=>item.row).sort((a,b)=>a.id.localeCompare(b.id)),before[table])
+  for(const table of ['p_shares','p_replaced_links','p_sms_authority','p_mail'])assert.equal(exported.some(item=>item.table===table),false,table)
+  for(const path of [open.from,open.path,signed.from,signed.path])assert.ok(!bytes.includes(path),'archive excludes invitation URLs')
+  await command(restored,['import','--input',archive,'--yes'])
+  h=await harness({root:restored,unclaimed:true,assetsDirectory:'public'})
+  const owner=await h.signIn(h.auth.OWNER_EMAIL)
+  for(const table of tables)assert.deepEqual(await recordsFor(table),before[table],table)
+  assert.equal((await h.send('/api/platter/certificate.json?id='+signed.id,undefined,owner)).text,certificate.text)
+  assert.deepEqual(await artifactBytes(signed.id,owner),pdf)
+  for(const path of [open.from,open.path,signed.from,signed.path])assert.equal((await h.send(path,undefined,session)).status,404)
+  const fresh=pathOf((await h.cmd('proposal.send',{id:open.id,version:open.version},owner)).shareUrl)
+  assert.notEqual(fresh,open.path)
+  const mail=await h.db.prepare('SELECT recipient FROM p_mail WHERE proposal_id=? ORDER BY rowid DESC LIMIT 1').bind(open.id).first()
+  assert.equal(mail?.recipient,delegate)
+  assert.equal((await h.send(fresh,undefined,session)).text.includes(scope),false)
+  assert.equal((await h.send(fresh+'/data.json',undefined,session)).status,401)
+  const undone=await h.cmd('signer.delegation.undo',{id:open.id,version:open.version+1,delegationId:open.event},owner)
+  assert.equal((await h.send(fresh)).status,410)
+  const returned=pathOf(undone.shareUrl),returnedCookie=await verify(returned,open.id,original)
+  assert.equal((await h.send(returned+'/action?name=accept',{name:'Archive original',optionId:'one',consent:true},returnedCookie)).status,200)
+ }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {
@@ -700,6 +774,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   retained=(await h.state()).proposals.find(row=>row.id===real.id).invitationMessages
   const replacements=(await h.state()).proposals.find(row=>row.id===real.id).signerReplacements
   assert.equal(replacements.length,1);assert.equal(replacements[0].signing_position,1)
+  const replacementRows=(await h.db.prepare('SELECT * FROM p_signer_replacements WHERE proposal_id=?').bind(real.id).all()).results
   assert.equal((await h.send(replacementPath+'/action?name=code.request',{})).status,200)
   const code=(await h.state()).outbox.find(m=>m.proposal_id===real.id&&m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
   const verified=await h.send(replacementPath+'/action?name=code.verify',{code});assert.equal(verified.status,200)
@@ -767,7 +842,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   assert.deepEqual(records.filter(item=>item.table==='p_recipient_signatures').map(item=>item.row).sort((a,b)=>a.proposal_id.localeCompare(b.proposal_id)||a.revision-b.revision||a.slot_id.localeCompare(b.slot_id)),signatures)
   assert.deepEqual(records.filter(item=>item.table==='p_void_signatures').map(item=>item.row),voids)
   assert.equal(records.filter(item=>item.table==='p_replaced_links').length,0)
-  assert.deepEqual(records.filter(item=>item.table==='p_signer_replacements').map(item=>item.row),replacements)
+  assert.deepEqual(records.filter(item=>item.table==='p_signer_replacements').map(item=>item.row),replacementRows)
   assert.deepEqual(records.filter(item=>item.table==='p_invitation_messages').map(item=>item.row).sort((a,b)=>a.id.localeCompare(b.id)),[...allInvitationHistory].sort((a,b)=>a.id.localeCompare(b.id)))
   assert.equal(records.filter(item=>item.table==='p_mail').length,0)
   const tests=records.filter(item=>item.table==='p_audit'&&item.row.action==='proposal.test-mail')
@@ -792,6 +867,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   assert.equal((await h.send(new URL(invitation.shareUrl).pathname)).status,404)
   assert.equal((await h.send(replacementPath)).status,404)
   assert.deepEqual(after.proposals.find(row=>row.id===real.id).signerReplacements,replacements)
+  assert.deepEqual((await h.db.prepare('SELECT * FROM p_signer_replacements WHERE proposal_id=?').bind(real.id).all()).results,replacementRows)
   assert.deepEqual((await h.db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(real.id).all()).results,artifacts)
   assert.equal((await h.send('/api/platter/certificate.json?id='+real.id,undefined,owner)).text,certificate.text)
   assert.equal((await h.send('/api/platter/certificate.json?id='+multi.id,undefined,owner)).text,multiCertificate.text)

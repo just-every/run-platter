@@ -15,16 +15,24 @@ export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:
  return true
 }
 
+export function invitationDefaults(offer:{title:string;client_locale?:string},shareUrl:string,verifyByText=false){
+ const locale=clientLocale(offer)
+ const [subject,message]=proposalMail(offer.title,shareUrl,locale)
+ return [subject,verifyByText
+  ?clientText('Verify by text to open the proposal. The firm must record your consent before you can request an identity code.',locale)+'\n'+shareUrl
+  :message]
+}
+
 /** Queue transport and retain link-free invitation text in the caller's atomic send. */
 export function invitationMail(
  env: Bindings, actor: Actor, input: Record<string, unknown>,
  offer: { id: string; title: string; revision: number; client_locale?: string },
- recipient: string, shareUrl: string, at: number, smsOnly=false,
+ recipient: string, shareUrl: string, at: number, smsOnly=false, verifyByText=false,
 ): D1PreparedStatement[] {
  if(smsOnly)return [env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actor.id,actor.role,'sms.invitation.prepare',offer.id,at)]
  let subject: string, message: string, body: string
  if (input.localizedDefaults === 'yes' || input.mailSubject === undefined && input.mailMessage === undefined) {
-  const defaults = proposalMail(offer.title, shareUrl, clientLocale(offer))
+  const defaults = invitationDefaults(offer, shareUrl, verifyByText)
   subject = defaults[0]
   body = defaults[1]
   message = body.slice(0, -(shareUrl.length + 1))

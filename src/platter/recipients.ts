@@ -11,6 +11,29 @@ import { proposalMail } from './mail'
 export type Recipient = {id:string;name:string;email:string|null;role:'signer'|'approver'|'viewer'|'cc'|'countersigner';group:number}
 export function recipientPlan(row:any):Recipient[]{return typeof row.recipient_plan==='string'?JSON.parse(row.recipient_plan):row.recipient_plan??[]}
 export const requiredRecipient=(r:Recipient)=>['signer','approver','countersigner'].includes(r.role)
+
+type SignerHandoff = {
+ id: string
+ slot_id: string
+ kind: 'replacement' | 'delegation' | 'delegation_undo'
+ new_recipient: string
+ required_method: string
+ delegation_phone: string | null
+ delegation_previous_phone: string | null
+}
+
+/** Retained same-revision handoffs identify the recipient even without a live share. */
+export async function currentSignerHandoffs(db:D1Database,id:string,revision:number){
+ const {results}=await db.prepare(`SELECT id,slot_id,kind,new_recipient,required_method,delegation_phone,delegation_previous_phone
+  FROM p_signer_replacements WHERE proposal_id=? AND revision=? AND slot_id IS NOT NULL
+  ORDER BY COALESCE(proposal_version,0),replaced_at,rowid`).bind(id,revision).all<SignerHandoff>()
+ const slots=new Map<string,SignerHandoff>()
+ for(const event of results){
+  if(event.kind!=='replacement'||slots.has(event.slot_id))slots.set(event.slot_id,event)
+ }
+ return slots
+}
+
 export async function recipientSignatures(db:D1Database,id:string,revision:number){
  return (await db.prepare('SELECT s.*,v.voided_at,v.reason AS void_reason FROM p_recipient_signatures s LEFT JOIN p_void_signatures v ON v.proposal_id=s.proposal_id AND v.revision=s.revision WHERE s.proposal_id=? AND s.revision=? ORDER BY s.signed_at,s.slot_id').bind(id,revision).all<any>()).results
 }
@@ -107,7 +130,7 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  for(const r of plan.filter(r=>r.role==='countersigner'))need(r.email===a.email.toLowerCase(),'Choose the current owner as countersigner',403)
  const signatures=await recipientSignatures(env.DB,row.id,row.revision)
  need(!signatures.some(s=>!s.voided_at),'Withdraw this partly signed revision before issuing fresh invitations',409)
- const current=(await env.DB.prepare('SELECT slot_id,recipient,delegation_event_id FROM p_shares WHERE proposal_id=? AND revision=? AND delegation_event_id IS NOT NULL').bind(row.id,row.revision).all<{slot_id:string;recipient:string;delegation_event_id:string}>()).results
+ const current=await currentSignerHandoffs(env.DB,row.id,row.revision)
  const links=plan.filter(r=>r.email).map(r=>({...r,token:secret()}))
  const writes:D1PreparedStatement[]=[
   retireInvitations(env.DB,row.id),
@@ -115,7 +138,8 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  ]
  for(const r of links){
   const url=env.AUTH_ORIGIN+'/p/'+r.token
-  const delegation=current.find(s=>s.slot_id===r.id&&s.recipient===r.email)?.delegation_event_id??null
+  const handoff=current.get(r.id)
+  const delegation=handoff?.new_recipient===r.email?handoff.id:null
   writes.push(env.DB.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient,slot_id,signing_position,delegation_event_id) VALUES(?,?,?,?,?,?,?)').bind(row.id,row.revision,r.token,r.email,r.id,r.group,delegation),...invitationMail(env,a,input,{...row,client_locale:(await env.DB.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?').bind(row.id,r.id).first<{locale:string}>())?.locale??row.client_locale},r.email!,url,at))
  }
  return {writes,links:links.map(({token,...r})=>({...r,shareUrl:env.AUTH_ORIGIN+'/p/'+token}))}

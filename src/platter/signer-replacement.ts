@@ -1,11 +1,11 @@
-import { clientLocale, clientLocales, clientText, retireInvitations } from './locales'
+import { clientLocales, retireInvitations } from './locales'
 import { recipientPlan } from './recipients'
 import type { Bindings } from '../auth.server'
 import { commit, email, exact, need, secret, text, type Actor } from './model'
 import { permitted, scope, senders } from './permissions'
 import { currentTime } from './expiry-time'
 import { invitationMail } from './invitation-mail'
-import { dispatchMail, proposalMail, queueMail } from './mail'
+import { dispatchMail, queueMail } from './mail'
 import { signerMethod } from './signer-methods'
 import { expiryOpenSql } from './expiry'
 import { actorById } from './credentials'
@@ -50,7 +50,10 @@ export async function delegateSigner(env:Bindings,c:Awaited<ReturnType<typeof cl
   need(phone!==sms.c.phone,'Enter a different mobile number for the new signer')
   need(!await db.prepare('SELECT 1 FROM p_sms_optouts WHERE phone=?').bind(phone).first(),'This mobile number is unavailable for verification',409)
  }
- const original=(await db.prepare('SELECT actor_id FROM p_invitation_messages WHERE proposal_id=? AND revision=? AND recipient=? ORDER BY queued_at DESC,rowid DESC LIMIT 1').bind(row.id,row.revision,row.clientEmail).first<{actor_id:string}>())?.actor_id
+ const original=(await db.prepare(`SELECT COALESCE(
+  (SELECT actor_id FROM p_invitation_messages WHERE proposal_id=? AND revision=? AND recipient=? ORDER BY queued_at DESC,rowid DESC LIMIT 1),
+  (SELECT owner_id FROM p_expiry WHERE proposal_id=?)
+ ) AS actor_id`).bind(row.id,row.revision,row.clientEmail,row.id).first<{actor_id:string|null}>())?.actor_id
  let sender=original?await actorById(db,original):undefined
  if(sender){
   const access=scope(sender,'send')
@@ -106,12 +109,11 @@ async function rotateSigner(env:Bindings,sender:Actor,row:any,share:any,recipien
  const at=await currentTime(db),token=secret(),shareUrl=env.AUTH_ORIGIN+'/p/'+token,id=crypto.randomUUID()
  const delegationId=event.kind!=='replacement'||share.delegation_event_id?id:null
  const action=event.kind==='delegation'?'signer.delegate':event.kind==='delegation_undo'?'signer.delegation.undo':'signer.replace'
- const offer={...row,client_locale:chosen}
- const invitation=event.kind!=='replacement'&&method==='SMS code'
-  ?{mailSubject:proposalMail(row.title,'',clientLocale(offer))[0].slice(0,200),mailMessage:clientText('Verify by text to open the proposal. The firm must record your consent before you can request an identity code.',clientLocale(offer))}
-  :input
  const writes=[
-  db.prepare('INSERT INTO p_signer_replacements(id,proposal_id,revision,old_recipient,new_recipient,actor_id,actor_email,replaced_at,reason,signing_position,required_method,kind,slot_id,delegate_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,row.id,row.revision,share.email,recipient,event.id,event.email,at,reason,share.signing_position,method,event.kind,slotId,event.name??null),
+  db.prepare(`INSERT INTO p_signer_replacements(id,proposal_id,revision,old_recipient,new_recipient,actor_id,actor_email,replaced_at,reason,signing_position,
+   required_method,kind,slot_id,delegate_name,proposal_version,delegation_phone,delegation_previous_phone) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+   .bind(id,row.id,row.revision,share.email,recipient,event.id,event.email,at,reason,share.signing_position,method,event.kind,slotId,event.name??null,
+    row.version,event.phone??null,event.previousPhone??null),
   retireInvitations(db,row.id,slotId),localeWrite,
   db.prepare('DELETE FROM p_invitation_languages WHERE token=?').bind(share.token),
   db.prepare("UPDATE p_shares SET token=?,recipient=?,delegation_event_id=?,delegation_phone=?,delegation_previous_phone=?,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL,code_method=?,session_method=?,session_verified_at=NULL WHERE token=?").bind(token,recipient,delegationId,event.phone??null,event.previousPhone??null,method,method,share.token),
@@ -123,7 +125,7 @@ async function rotateSigner(env:Bindings,sender:Actor,row:any,share:any,recipien
   db.prepare("UPDATE p_mail SET status='uncertain',held_reason='recipient_replaced' WHERE proposal_id=? AND recipient=? AND status='pending'").bind(row.id,share.email),
   db.prepare('DELETE FROM p_mail_reply_keys WHERE mail_id IN (SELECT id FROM p_mail WHERE proposal_id=?)').bind(row.id),
   db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(id,event.id,event.role,action,row.id,at),
-  ...invitationMail(env,sender,invitation,offer,recipient,shareUrl,at),...extra,
+  ...invitationMail(env,sender,input,{...row,client_locale:chosen},recipient,shareUrl,at,false,event.kind!=='replacement'&&method==='SMS code'),...extra,
  ]
  const session=event.kind==='delegation'
   ?{sql:" AND p.signer_delegation=1 AND s.session_hash=? AND s.session_method=? AND s.session_expires>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))",values:[share.session_hash,method,at]}
@@ -132,12 +134,12 @@ async function rotateSigner(env:Bindings,sender:Actor,row:any,share:any,recipien
  const optedOut=event.kind==='delegation'&&event.phone
   ?{sql:' AND NOT EXISTS(SELECT 1 FROM p_sms_optouts WHERE phone=?)',values:[event.phone]}:{sql:'',values:[]}
  const expiryGuard=event.kind==='delegation'?{sql:' AND '+expiryOpenSql('p'),values:[at]}:{sql:'',values:[]}
+ const pendingGuard=event.kind==='delegation_undo'?'':' AND NOT EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=p.id)'
  await commit(db,sender,writes,false,{
   sql:`EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.version=? AND p.revision=? AND p.status='sent' AND s.token=? AND s.revision=p.revision AND s.slot_id=? AND s.signing_position=?${session.sql}${expiryGuard.sql}
    AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)
    AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures WHERE proposal_id=p.id AND revision=p.revision AND slot_id=s.slot_id)
-   AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=p.id AND revision=p.revision)
-   AND NOT EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=p.id))
+   AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=p.id AND revision=p.revision)${pendingGuard})
    AND (?=1 OR COALESCE((SELECT method FROM p_signer_methods WHERE proposal_id=? AND (revision=? OR method='SMS code')),'mailbox code')=?)${identity?' AND '+identity.sql:''}${optedOut.sql}`,
   values:[row.id,row.version,row.revision,share.token,slotId,share.signing_position,...session.values,...expiryGuard.values,plan.length?1:0,row.id,row.revision,method,...(identity?.values??[]),...optedOut.values],
  })

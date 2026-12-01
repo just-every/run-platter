@@ -164,11 +164,18 @@ export async function delegationUndoHttp(h) {
  const delegatePath = await invitation(h, p.id, delegate.recipient)
  const delegateCookie = await verify(delegatePath, delegate.recipient)
  const delegated = await row(h, p.id)
- const undo = { id: p.id, version: delegated.version, delegationId: delegated.signerReplacements[0].id }
+ await h.cmd('proposal.negotiate', {
+  id:p.id, version:delegated.version, clientId:client.id, title:'Pending separate negotiation', scope:'Proposed scope',
+  optionOne:'Studio', priceOne:'2600', optionTwo:'Campaign', priceTwo:'4400', depositPercent:'25',
+ })
+ assert.equal((await h.send('/app/proposal?id='+p.id,undefined,h.owner)).text.includes('Undo delegation'),true)
+ const undo = { id: p.id, version: delegated.version+1, delegationId: delegated.signerReplacements[0].id }
  const response = await formPost(h, '/app/action?name=signer.delegation.undo&returnTo=/app/proposal', undo, h.owner)
  assert.equal(response.status, 200)
  assert.equal(response.text.includes('Delegation undone'), true)
  const restored = await row(h, p.id)
+ assert.equal(restored.negotiating,true)
+ assert.equal(restored.sentRevision,1)
  const restoredPath = '/p/' + restored.shareToken
  assert.ok(restoredPath !== originalPath && restoredPath !== delegatePath)
  await h.cmd('signer.delegation.undo', { ...undo, version: restored.version }, h.owner, 409)

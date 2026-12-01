@@ -1,11 +1,10 @@
-import { clientLocale } from '../locales'
-import { proposalMail } from '../mail'
+import { invitationDefaults } from '../invitation-mail'
 import { recipientPlan } from '../recipients'
 import { action, date, escape, field, form, hidden, panel, proposalPath, type Feedback } from './shared'
 
 export function invitationComposer(state: any, p: any, feedback?: Feedback) {
  if (!p.canSend || (!p.approval?.complete && !['sent','expired'].includes(p.status))) return ''
- const defaults=proposalMail(p.title,'',clientLocale(p))
+ const defaults=invitationDefaults(p,'',Boolean(p.sms?.handoff))
  const localizedDefaults=recipientPlan(p).length&&(p.recipientLocales??[]).some((r:any)=>r.locale!=='en')?'<p>Use the standard invitation in each recipient’s selected language instead of the personal text above.</p><button class="secondary" name="localizedDefaults" value="yes">Send recipient-language defaults</button>':''
  const retry = feedback?.command === 'proposal.send' && feedback.input?.id === p.id ? feedback.input : undefined
  return panel('Review invitation email', `<form id="invitation-${escape(p.id)}" method="post" action="${action('proposal.send', proposalPath(p.id))}">${hidden('id', p.id)}${hidden('version', p.version)}<p>The personal message goes with a new client link. Sending freezes this revision’s content.</p>` +
@@ -29,7 +28,7 @@ export function signerReplacementPanel(p:any){
  const setting=manage&&['draft','approved','sent'].includes(p.status)&&!p.negotiating?form('signer.delegation.set',proposalPath(p.id),current+hidden('enabled',p.signer_delegation?'no':'yes')+'<p>Signer delegation is '+(p.signer_delegation?'on':'off')+' for this proposal. Verified client signers can hand off their own unsigned signing position when it is on.</p><button>'+(p.signer_delegation?'Turn off signer delegation':'Allow signer delegation')+'</button>'):''
  const delegation=history.filter((r:any)=>r.kind==='delegation'||r.kind==='delegation_undo')
  const delegationRows=delegation.length?'<ol>'+delegation.map((r:any)=>{
-  const undo=manage&&['sent','expired'].includes(p.status)&&!p.negotiating&&r.kind==='delegation'&&p.activeDelegations?.includes(r.id)&&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.slot_id)
+  const undo=manage&&(['sent','expired'].includes(p.status)||p.negotiating)&&!p.activeWithdrawal&&r.kind==='delegation'&&p.activeDelegations?.includes(r.id)&&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.slot_id)
    ?form('signer.delegation.undo',proposalPath(p.id),current+hidden('delegationId',r.id)+'<button>Undo delegation</button>'):''
   return '<li><p>'+escape(r.kind==='delegation'?'Delegated':'Delegation undone')+' · Revision '+escape(r.revision)+' · Position '+escape(r.signing_position)+'</p><p>'+escape(r.old_recipient)+' → '+(r.delegate_name?escape(r.delegate_name)+' · ':'')+escape(r.new_recipient)+' · '+date(r.replaced_at)+'</p>'+undo+'</li>'
  }).join('')+'</ol>':''

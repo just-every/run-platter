@@ -24,7 +24,7 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  const unpriced=isUnpriced(row)
  const recurring=options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))
  const changedStandardTerms=(condition:any)=>condition.standardTerms!==null&&String(row.terms??'')!==condition.standardTerms
- const totals=options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n),first=await db.prepare('SELECT snapshot,prepared_by FROM p_revisions WHERE proposal_id=? AND revision=1').bind(row.id).first<any>(),origin=await db.prepare('SELECT template_id FROM p_template_sources WHERE proposal_id=?').bind(row.id).first<any>()
+ const totals=options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n),first=await db.prepare('SELECT snapshot,prepared_by,discovery_notes IS NOT NULL AS discovery FROM p_revisions WHERE proposal_id=? AND revision=1').bind(row.id).first<any>(),origin=await db.prepare('SELECT template_id FROM p_template_sources WHERE proposal_id=?').bind(row.id).first<any>()
  let costing:any
  const holds=async(r:any)=>{
   if(r.templates.length&&!r.templates.includes(origin?.template_id))return false
@@ -66,7 +66,13 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  }
  const agent=String(row.prepared_by).startsWith('agent:')||String(first?.prepared_by).startsWith('agent:')
  const steps=selected.map(r=>({id:r.id,name:r.name,approvers:r.approvers as string[],any:false,trigger:trigger(r)}))
- if(!steps.length&&(policy.required||agent||row.questionId))steps.push({id:'default',name:agent&&!policy.required?'Person approval for agent draft':'Default approval',approvers:agent&&!policy.required?['role:owner','role:admin','role:manager']:['role:'+policy.default_role],any:agent&&!policy.required,trigger:{name:agent&&!policy.required?'Person approval for agent draft':'Default approval',kind:'default',detail:row.questionId?'A person must approve the revised offer before it is sent.':agent?'A person must approve this agent-prepared proposal.':'Approval is required for every proposal.'}})
+ const generated=agent||Boolean(first?.discovery)
+ if(!steps.length&&(policy.required||generated||row.questionId)){
+  const fallback=generated&&!policy.required
+  const name=fallback?(agent?'Person approval for agent draft':'Person approval for discovery draft'):'Default approval'
+  const detail=agent?'A person must approve this agent-prepared proposal.':first?.discovery?'A person must approve this discovery draft.':row.questionId?'A person must approve the revised offer before it is sent.':'Approval is required for every proposal.'
+  steps.push({id:'default',name,approvers:fallback?['role:owner','role:admin','role:manager']:['role:'+policy.default_role],any:fallback,trigger:{name,kind:'default',detail}})
+ }
  const plan=await hash(JSON.stringify({version:policy.version,steps:steps.map(({trigger,...step})=>step),revision:row.revision})),history=(await db.prepare('SELECT * FROM p_approval_decisions WHERE proposal_id=? AND revision=? ORDER BY occurred_at,id').bind(row.id,row.revision).all<any>()).results,decisions=history.filter(d=>d.plan===plan)
  const legacy=policy.version===0&&row.approved_by&&steps.length===1&&steps[0].id==='default'
  let prior=true,rejected=history.some(d=>d.decision==='rejected')

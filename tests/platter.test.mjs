@@ -407,6 +407,138 @@ test('HTTP-001 complete authorized domain dispatch journey and native auth, CSRF
  assert.deepEqual(await h.cmd('invoice.export',{id:p.id}),invoice);assert.equal((await h.send(downloadPath,undefined,h.owner)).text,download.text)
  assert.deepEqual(await h.cmd('import.journal',{id:imported.job.id}),retainedJournal)
 }))
+test('AGENT-001 sellers turn timestamped discovery notes into editable catalog packages held for approval',()=>run(async h=>{
+ const {id:clientId}=await h.cmd('client.save',{name:'Lakeside Dental',email:'lakeside@synthetic-platter.example'})
+ const invite=async(name,role)=>{
+  const email=name.toLowerCase().replaceAll(' ','-')+'@synthetic-platter.example'
+  assert.equal((await h.send('/auth/invite',{email,displayName:name,role,returnTo:'/app'},h.owner)).status,202)
+  return h.signIn(email)
+ }
+ const seller=await invite('Discovery seller','member'),approver=await invite('Discovery approver','admin'),outsider=await invite('Other seller','member')
+ const approverId=(await h.state(approver)).actor.id,sellerActor=(await h.state(seller)).actor
+ await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
+ const rule=await h.cmd('approval.rule',{version:1,name:'Lakeside review',position:0,condition:{kind:'totalOver',cents:0,currency:'USD'},approvers:['person:'+approverId]})
+ const emptyCatalog=await h.cmd('proposal.prepare-discovery',{discoveryNotes:'[04:12] Tower server'},seller,400)
+ assert.match(emptyCatalog.error,/Add a priced item/)
+ const items=[
+  {sku:'SRV-101',name:'Tower server',unit:'each',unitPrice:'2600.00',unitCost:'2180.00'},
+  {sku:'INS-102',name:'On-site install',unit:'hour',unitPrice:'150.00'},
+  {sku:'BAK-103',name:'Backup appliance',unit:'each',unitPrice:'1000.00'},
+  {sku:'CARE-104',name:'Managed care',unit:'month',unitPrice:'390.00',defaultRecurrence:'monthly'},
+ ]
+ const catalog=[]
+ for(const item of items)catalog.push(await h.cmd('catalog.save',item))
+ await h.cmd('catalog.save',{sku:'OTHER-105',name:'INS-102',unit:'each',unitPrice:'730.00'})
+ const notes=[
+  '[04:12] Dr. Alvarez: We need a tower server.',
+  '11:48 12 x INS-102',
+  '[19:05] Include the backup appliance.',
+  '[21:00] Assumption: The office will be closed on Saturday.',
+  '[23:15] Optional: Managed care; 12 installments from 2027-01-01',
+  '[26:01] Exclusion: Cabling is handled by the building contractor.',
+  '[27:30] Can you replace the front-desk phones too? <internal>',
+  '[28:41] Include the tower server and replace the front-desk phones.',
+  '[29:50] Do not include the backup appliance.',
+ ].join('\n')
+ const input={discoveryClientId:clientId,discoveryTitle:'Lakeside upgrade',discoveryDeposit:'30',discoveryNotes:notes}
+ const app=await h.send('/app',undefined,seller)
+ assert.equal(app.status,200)
+ assert.match(app.text,/<summary>Draft from discovery notes<\/summary>/)
+ assert.match(app.text,/name="discoveryNotes"/)
+ assert.match(app.text,/<a href="\/app\/catalog">priced catalog<\/a>/)
+ const formPath='/app/action?name=proposal.prepare-discovery&returnTo=%2Fapp'
+ const post=(fields,cookie)=>h.mf.dispatchFetch(h.origin+formPath,{method:'POST',headers:{origin:h.origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),redirect:'manual'})
+ const submit=fields=>post(fields,seller)
+ assert.equal((await post(input,'')).status,401)
+ const invalid=await submit({...input,discoveryNotes:'04:12 Tower server\nUntimed note'})
+ assert.equal(invalid.status,400)
+ const invalidPage=await invalid.text()
+ assert.match(invalidPage,/Start note 2 with a timestamp/)
+ assert.match(invalidPage,/Untimed note/)
+ assert.equal((await h.state(seller)).proposals.length,0)
+ const submitted=await submit({...input,priceOne:'0.01',scope:'POST body must not supply scope'})
+ assert.equal(submitted.status,303,await submitted.text())
+ const path=submitted.headers.get('location'),id=new URL(path,h.origin).searchParams.get('id')
+ assert.match(path,/^\/app\/proposal\?id=/)
+ const state=await h.state(seller),first=state.proposals.find(p=>p.id===id)
+ assert.equal(first.prepared_by,sellerActor.email)
+ assert.equal(first.status,'draft')
+ assert.equal(first.deposit_bps,3000)
+ assert.deepEqual(first.scope.split('\n'),[
+  '[04:12] Requirement: Tower server',
+  '[11:48] Requirement: On-site install',
+  '[19:05] Requirement: Backup appliance',
+  '[21:00] Assumption: The office will be closed on Saturday.',
+  '[23:15] Expanded package only: Managed care',
+  '[26:01] Exclusion: Cabling is handled by the building contractor.',
+ ])
+ assert.deepEqual(first.options.map(p=>[p.label,p.cents]),[['Core scope',540000],['Expanded scope',1008000]])
+ const lines=first.options.map(p=>p.tables.flatMap(t=>t.lines))
+ for(const [index,packageLines] of lines.entries()){
+  assert.deepEqual(packageLines.map((line,i)=>[line.name,line.catalogId,line.unit,line.unitPrice,line.quantity,line.description,line.lineTotalCents]),items.slice(0,index===0?3:4).map((item,i)=>[
+   item.name,catalog[i].id,item.unit,item.unitPrice,['1','12','1','1'][i],
+   'Discovery notes ['+['04:12','11:48','19:05','23:15'][i]+']',[260000,180000,100000,468000][i],
+  ]))
+ }
+ assert.deepEqual(lines[1][3].recurrence,{interval:'monthly',term:12,startsOn:'2027-01-01'})
+ const original=(await h.state(h.owner)).proposals.find(p=>p.id===id)
+ assert.equal(original.internalPricing.lines[0].unitCostCents,218000)
+ assert.equal(first.internalPricing,undefined)
+ await audited(h,'proposal.prepare-discovery',sellerActor.id,'sales',id)
+ const page=await h.send(path,undefined,seller)
+ assert.match(page.text,/Unmatched requests<\/h3><ul><li><strong>\[27:30\]<\/strong> Can you replace the front-desk phones too\? &lt;internal&gt; · No matching catalog item/)
+ assert.match(page.text,/Dr. Alvarez: We need a tower server\./)
+ assert.match(page.text,/\[28:41\]<\/strong> Include the tower server and replace the front-desk phones\./)
+ assert.match(page.text,/\[29:50\]<\/strong> Do not include the backup appliance\./)
+ assert.match(page.text,/Lakeside review/)
+ assert.match(page.text,/data-package-field="label" value="Core scope"/)
+ assert.match(page.text,/data-package-field="label" value="Expanded scope"/)
+ assert.match(page.text,/data-pricing-field="quantity" value="12"/)
+ assert.doesNotMatch(page.text,/aria-label="Send approved proposal"/)
+ assert.equal((await h.send(path,undefined,outsider)).status,403)
+ assert.equal((await h.state(outsider)).revisions.some(r=>r.proposal_id===id),false)
+ const {token:agentToken}=await h.cmd('agent.create',{label:'Prepare regular drafts'})
+ const agent=await h.send('/api/platter/agent/context',undefined,'',{authorization:'Bearer '+agentToken})
+ assert.equal(agent.status,200)
+ assert.ok(agent.value.revisions.some(r=>r.proposal_id===id))
+ assert.doesNotMatch(agent.text,/discoveryNotes|front-desk phones|Dr\. Alvarez/)
+ assert.match((await h.cmd('proposal.send',{id,version:1},seller,409)).error,/Approve this revision/)
+ assert.match((await h.cmd('proposal.approve',{id,version:1,revision:1},h.owner,403)).error,/No current approval step names you/)
+ await h.cmd('proposal.approve',{id,version:1,revision:1},approver)
+ const revisedTables=lines.map((entry,index)=>({
+  optionId:index===0?'one':'two',name:'Catalog items',
+  lines:entry.map(line=>line.catalogId===catalog[1].id?{...line,quantity:'16'}:line),
+ }))
+ const revised=await h.cmd('proposal.revise',{
+  id,version:2,clientId,title:first.title,scope:first.scope,depositPercent:'30',
+  packages:[{id:'one',label:'Server setup'},{id:'two',label:'Server setup and care'}],
+  pricingTables:revisedTables,
+ },seller)
+ assert.equal(revised.revision,2)
+ const editedPage=await h.send(path,undefined,seller)
+ assert.match(editedPage.text,/data-package-field="label" value="Server setup and care"/)
+ assert.match(editedPage.text,/data-pricing-field="quantity" value="16"/)
+ assert.match(editedPage.text,/front-desk phones/)
+ assert.deepEqual((await h.state(seller)).proposals.find(p=>p.id===id).options.map(p=>p.cents),[600000,1068000])
+ await h.cmd('proposal.send',{id,version:3},seller,409)
+ assert.equal((await h.state()).outbox.some(m=>m.proposal_id===id),false)
+ await h.cmd('proposal.approve',{id,version:3,revision:2},approver)
+ const sent=await h.cmd('proposal.send',{id,version:4},seller)
+ const clientPage=await h.send(new URL(sent.shareUrl).pathname)
+ assert.equal(clientPage.status,200)
+ assert.match(clientPage.text,/Server setup and care/)
+ assert.match(clientPage.text,/Discovery notes \[04:12\]/)
+ assert.doesNotMatch(clientPage.text,/front-desk phones|Dr\. Alvarez|Unmatched requests/)
+
+ await h.cmd('approval.rule.delete',{id:rule.id,version:2})
+ const fallback=await h.cmd('proposal.prepare-discovery',input,seller)
+ assert.deepEqual(fallback.unmatchedRequests.map(note=>[note.timestamp,note.unmatched]),[
+  ['27:30','No matching catalog item.'],['28:41','No matching catalog item.'],['29:50','No matching catalog item.'],
+ ])
+ assert.match((await h.cmd('proposal.send',{id:fallback.id,version:1},seller,409)).error,/Approve this revision/)
+ await h.cmd('proposal.approve',{id:fallback.id,version:1,revision:1},approver)
+ assert.ok((await h.cmd('proposal.send',{id:fallback.id,version:2},seller)).shareUrl)
+}))
 test('PROP-001 / PROP-002 exact approvals, frozen offers and fresh invitations invalidate old authority',()=>run(async h=>{
  const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:2},h.owner,409);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});await h.cmd('proposal.revise',{...offer,clientId:client.id,id:p.id,version:2,priceOne:'2600'});await h.cmd('proposal.send',{id:p.id,version:3},h.owner,409);await h.cmd('proposal.approve',{id:p.id,version:2,revision:1},h.owner,409);await h.cmd('proposal.approve',{id:p.id,version:3,revision:2});await h.cmd('proposal.send',{id:p.id,version:4});await h.cmd('proposal.revise',{...offer,clientId:client.id,id:p.id,version:5},h.owner,409)
  const state=await h.state();assert.equal(state.proposals[0].prepared_by,h.auth.OWNER_EMAIL);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_approvals').first()).n,2)

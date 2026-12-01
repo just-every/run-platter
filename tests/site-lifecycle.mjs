@@ -339,6 +339,55 @@ test('AI-003 desktop and phone owners review MCP requests, approve/send explicit
  }finally{await browser?.close();await app?.close()}
 })
 
+test('AGENT-001 seller submits discovery notes and saves catalog packages in the compiled composer', {timeout:120000}, async()=>{
+ let app,browser
+ try{
+  app=await installedApp()
+  browser=await chromium.launch({headless:true})
+  const context=await browser.newContext({viewport:{width:390,height:900}})
+  const page=await context.newPage()
+  const command=async(name,input)=>{
+   const response=await context.request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}})
+   assert.equal(response.status(),200)
+   return response.json()
+  }
+  const bootstrap=await context.request.post(app.origin+'/auth/bootstrap',{
+   headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0,
+  })
+  assert.equal(bootstrap.status(),303)
+  await page.goto(app.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  const client=await command('client.save',{name:'Harbor Studio',email:'studio@synthetic-platter.example'})
+  const session=await command('catalog.save',{sku:'ST-1',name:'Studio session',unit:'hour',unitPrice:'95.50'})
+  await command('catalog.save',{sku:'LT-2',name:'Lighting kit',unit:'each',unitPrice:'48.50'})
+  await page.goto(app.origin+'/app')
+  await page.getByText('Draft from discovery notes',{exact:true}).click()
+  await page.getByLabel('Discovery client').selectOption(client.id)
+  await page.getByLabel('Discovery proposal title').fill('Studio booking')
+  await page.getByLabel('Timestamped discovery notes').fill('[00:41] 2 x ST-1\n[01:00] Optional: LT-2\n[01:30] Can you provide a sound engineer?')
+  await page.getByRole('button',{name:'Create priced draft'}).click()
+  await page.waitForURL('**/app/proposal?id=*')
+  assert.match(await page.locator('main').innerText(),/Unmatched requests[\s\S]*sound engineer/)
+  const core=page.locator('[data-pricing-option="one"]').locator('[data-pricing-line]')
+  assert.equal(await core.locator('[data-pricing-field="quantity"]').inputValue(),'2')
+  assert.equal(await page.locator('[data-pricing-option="two"] [data-pricing-line]').count(),2)
+  assert.equal(await page.getByRole('button',{name:'Send approved proposal'}).count(),0)
+  await core.locator('[data-pricing-field="quantity"]').fill('3')
+  await page.locator('[data-package-id="one"] [data-package-field="label"]').fill('Three-hour session')
+  const saving=page.waitForResponse(response=>response.url().includes('name=proposal.revise')&&response.request().method()==='POST')
+  await page.getByRole('button',{name:'Save revision',exact:true}).click()
+  assert.equal((await saving).status(),200)
+  const state=await (await context.request.get(app.origin+'/api/platter/state')).json()
+  const proposal=state.proposals.find(p=>p.title==='Studio booking')
+  assert.equal(proposal.revision,2)
+  assert.deepEqual(proposal.options.map(p=>[p.label,p.cents]),[['Three-hour session',28650],['Expanded scope',23950]])
+  assert.equal(proposal.options[0].tables[0].lines[0].catalogId,session.id)
+  assert.equal(proposal.options[0].tables[0].lines[0].description,'Discovery notes [00:41]')
+  assert.equal(await page.getByRole('button',{name:'Send approved proposal'}).count(),0)
+ }finally{await browser?.close();await app?.close()}
+})
+
 test('NEG-002 desktop and phone client suggests two terms edits; firm accepts one, rejects one and sends revision two', {timeout:120000}, async()=>{
  let app,browser
  try{

@@ -25,8 +25,7 @@ export const startTemplateCosts=(db:D1Database,template:string,id:string)=>db.pr
 /** Private amounts never enter the public offer snapshot or its option objects. */
 export const flatCostKey=(optionId:string)=>hash(JSON.stringify(['package',optionId]))
 export const optionalCostKey=(optionId:string,itemId:string,label:string)=>hash(JSON.stringify(['optional',optionId,itemId,label]))
-const tableCostKey=(optionId:string,tableIndex:number,lineIndex:number,table:string,line:Pick<PriceLine,'name'|'description'|'unit'>)=>
- hash(JSON.stringify([optionId,tableIndex,lineIndex,table,line.name,line.description,line.unit]))
+export const tableCostKey=(optionId:string,tableIndex:number,lineIndex:number,tableName:string,line:{name:string;description:string;unit:string})=>hash(JSON.stringify([optionId,tableIndex,lineIndex,tableName,line.name,line.description,line.unit]))
 export async function internalPricing(db:D1Database,row:any,a:Actor){
  if(!costReaders.includes(a.role))return undefined
  const options=typeof row.options==='string'?JSON.parse(row.options):row.options

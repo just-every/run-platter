@@ -1,10 +1,17 @@
 import { recurrenceInput, catalogInterval } from './recurring'
 import { taxFlags } from './taxes'
-import { costReaders, flatCostKey, type CostPatch } from './internal-pricing'
+import { costReaders, flatCostKey, tableCostKey, type CostPatch } from './internal-pricing'
 import { permitted } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { editablePackages, pricingInput } from './pricing'
-import { commit, dollars, exact, hash, need, snapshot, text, type Actor } from './model'
+import { commit, dollars, exact, need, snapshot, text, type Actor } from './model'
+
+interface CatalogItem {
+ id:string; sku:string; name:string; description:string; unit:string; unit_cents:number; unit_cost_cents:number|null
+ income_account:string; taxable:number; tax_code:string; default_recurrence:string; version:number
+ source_id?:string; source_version?:number; bundle_components:string
+}
+
 export const catalogEditors=['owner','admin','manager']
 export const catalogReaders=[...catalogEditors,'sales','content_editor','billing']
 export type BundleComponent={sku:string;name:string;quantity:string}
@@ -13,9 +20,16 @@ export function bundleDescription(description:string,components:BundleComponent[
  return [description,...components.map(({sku,name,quantity})=>`${quantity} × ${name} (SKU: ${sku})`)].filter(Boolean).join('\n')
 }
 
+export const catalogPricingRows=async(db:D1Database)=>(await db.prepare('SELECT * FROM p_priced_catalog ORDER BY name,id').all<CatalogItem>()).results
+export function catalogPriceLine(item:CatalogItem,quantity:unknown,term:unknown,startsOn:unknown){
+ return {
+  ...catalogLine(item,quantity),
+  ...recurrenceInput({interval:item.default_recurrence,term,startsOn}),
+ }
+}
 export async function catalogState(db:D1Database,a:Actor){
  if(!catalogReaders.includes(a.role))return []
- const rows=(await db.prepare('SELECT * FROM p_priced_catalog ORDER BY name,id').all<any>()).results
+ const rows=await catalogPricingRows(db)
  return rows.map(({unit_cost_cents,source_id,source_version,bundle_components,...row})=>({...row,...(bundle_components!=='[]'?{components:JSON.parse(bundle_components) as BundleComponent[]}:{}),...(a.role==='owner'?{source_id,source_version}:{}),...(costReaders.includes(a.role)?{unitCostCents:unit_cost_cents}:{})}))
 }
 export function catalogValues(p:Record<string,any>,old?:any,components:BundleComponent[]=[]){
@@ -54,14 +68,13 @@ export async function catalogInsertion(db:D1Database,a:Actor,p:Record<string,unk
   need(p.optionId===undefined&&(p.quantity===undefined||String(p.quantity)==='1')&&!p.term&&!p.startsOn,'Add this bundle as a separate package with its reviewed quantities')
   const optionId=crypto.randomUUID(),tableName='Package contents',line={...catalogLine(item,1),description:bundleDescription(item.description,components)}
   tables.push({optionId,name:tableName,lines:[line]})
-  const key=await hash(JSON.stringify([optionId,0,0,tableName,line.name,line.description,line.unit]))
+  const key=await tableCostKey(optionId,0,0,tableName,line)
   return {fields:{...fields,packages:editablePackages([...options,{id:optionId,label:item.name,cents:item.unit_cents}])},costs:item.unit_cost_cents===null?[]:[{key,cents:item.unit_cost_cents}]}
  }
- const recurring=recurrenceInput({interval:item.default_recurrence,term:p.term,startsOn:p.startsOn})
  const option=options.find((o:any)=>o.id===p.optionId);need(option,'Choose a package')
- const existing=option.tables??[],line={...catalogLine(item,p.quantity),...recurring},baseline=existing.length?[]:[{name:'Original package amount',description:'',unit:'project',quantity:'1',unitPrice:((option.discount?.grossCents??option.cents)/100).toFixed(2)}],tableName='Catalog items'
+ const existing=option.tables??[],line=catalogPriceLine(item,p.quantity,p.term,p.startsOn),baseline=existing.length?[]:[{name:'Original package amount',description:'',unit:'project',quantity:'1',unitPrice:((option.discount?.grossCents??option.cents)/100).toFixed(2)}],tableName='Catalog items'
  tables.push({optionId:option.id,name:tableName,lines:[...baseline,line]})
- const key=await hash(JSON.stringify([option.id,existing.length,baseline.length,tableName,line.name,line.description,line.unit])),costs:CostPatch[]=item.unit_cost_cents===null?[]:[{key,cents:item.unit_cost_cents}]
- if(baseline.length){const oldCost=await db.prepare('SELECT unit_cost_cents FROM p_internal_costs WHERE proposal_id=? AND revision=? AND line_key=?').bind(row.id,row.revision,await flatCostKey(option.id)).first<any>();if(oldCost)costs.push({key:await hash(JSON.stringify([option.id,0,0,tableName,baseline[0].name,baseline[0].description,baseline[0].unit])),cents:oldCost.unit_cost_cents})}
+ const costs:CostPatch[]=item.unit_cost_cents===null?[]:[{key:await tableCostKey(option.id,existing.length,baseline.length,tableName,line),cents:item.unit_cost_cents}]
+ if(baseline.length){const oldCost=await db.prepare('SELECT unit_cost_cents FROM p_internal_costs WHERE proposal_id=? AND revision=? AND line_key=?').bind(row.id,row.revision,await flatCostKey(option.id)).first<any>();if(oldCost)costs.push({key:await tableCostKey(option.id,0,0,tableName,baseline[0]),cents:oldCost.unit_cost_cents})}
  return {fields,costs}
 }

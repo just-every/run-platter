@@ -172,6 +172,45 @@ test('AGENT-004 public CLI retains an edited follow-up draft and its reading wit
  }
 })
 
+
+test('AGENT-001 public CLI preserves private discovery notes and the draft approval requirement', {timeout:300_000}, async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'platter-discovery-archive-'))
+ const source=join(temporary,'source'),restored=join(temporary,'restored')
+ const archive=join(temporary,'discovery.rer'),reexport=join(temporary,'restored.rer')
+ let h
+ try{
+  await checkout(source)
+  await checkout(restored)
+  h=await harness({root:source})
+  await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
+  const {id:clientId}=await h.cmd('client.save',{name:'Harbor Studio',email:'studio@synthetic-platter.example'})
+  await h.cmd('catalog.save',{sku:'ST-1',name:'Studio session',unit:'hour',unitPrice:'95.50',unitCost:'56.00'})
+  const draft=await h.cmd('proposal.prepare-discovery',{
+   discoveryClientId:clientId,discoveryTitle:'Studio booking',discoveryDeposit:'25',
+   discoveryNotes:'[00:41] 2 x ST-1\n[01:30] Can you provide a sound engineer?',
+  })
+  const before=await h.state(),revision=before.revisions.find(row=>row.proposal_id===draft.id)
+  assert.equal(revision.discoveryNotes.length,2)
+  assert.deepEqual(revision.discoveryNotes.filter(note=>note.unmatched),draft.unmatchedRequests)
+  const identity={auth:h.auth,owner:h.owner}
+  await h.close();h=null
+  await command(source,['export','--output',archive,'--no-queue'])
+  await command(restored,['import','--input',archive,'--yes','--no-queue'])
+  await command(restored,['export','--output',reexport,'--no-queue'])
+  const archivedRevision=async path=>(await readFile(path,'utf8')).split('\n').filter(Boolean).map(JSON.parse)
+   .filter(record=>record.kind==='part').flatMap(part=>part.items)
+   .find(item=>item.table==='p_revisions'&&item.row.proposal_id===draft.id).row
+  const exported=await archivedRevision(archive)
+  assert.deepEqual(JSON.parse(exported.discovery_notes),revision.discoveryNotes)
+  assert.doesNotMatch(exported.snapshot,/sound engineer|discovery_notes/)
+  assert.deepEqual(await archivedRevision(reexport),exported)
+  h=await harness({root:restored,...identity})
+  const actor=await h.signIn(identity.auth.OWNER_EMAIL),after=await h.state(actor)
+  assert.deepEqual(after.revisions.find(row=>row.proposal_id===draft.id),revision)
+  assert.match((await h.cmd('proposal.send',{id:draft.id,version:1},actor,409)).error,/Approve this revision/)
+ }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {
@@ -682,8 +721,9 @@ test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-expor
     ? item.row.id===original.row.id
     : item.row.proposal_id===original.row.proposal_id&&item.row.revision===original.row.revision))
    assert.equal(matches.length,1,original.table+' retained exactly once by its primary key')
-   const {currency,document,payment_terms,previous_sent_revision,sales_owner_id,sales_owner_name,terms,attachments,section_conditions,recipient_plan,...unchanged}=matches[0].row
+   const {currency,document,payment_terms,previous_sent_revision,sales_owner_id,sales_owner_name,terms,attachments,section_conditions,recipient_plan,discovery_notes,...unchanged}=matches[0].row
    if(original.table==='p_proposals'){assert.deepEqual(JSON.parse(recipient_plan),[],'Legacy proposals gain no recipient roles or authority');assert.equal(payment_terms,null,'Legacy payment terms stay absent');assert.deepEqual(JSON.parse(document),{},'EDIT-001 legacy proposals have no added blocks');assert.deepEqual(JSON.parse(section_conditions),{},'EDIT-009 legacy proposals remain unconditional');assert.equal(terms,'');assert.deepEqual(JSON.parse(attachments),[]);assert.equal(previous_sent_revision,null,'legacy proposal has no earlier sent revision');assert.equal(sales_owner_id,null);assert.equal(sales_owner_name,null,'legacy sales ownership is not inferred')}
+   if(original.table==='p_revisions')assert.equal(discovery_notes,null,'Legacy revisions gain no discovery source')
    assert.equal(currency,'AUD');assert.deepEqual(unchanged,original.row,original.table+' first-release bytes and amounts unchanged')
   }
  } finally {await h?.close();await rm(temporary,{recursive:true,force:true})}

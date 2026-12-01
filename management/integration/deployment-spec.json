@@ -753,6 +753,12 @@
     },
     {
       "binding": "DB",
+      "name": "0121_discovery_notes.sql",
+      "sha256": "fabd2fe81d0ec04b3df3c2f573068f812dcf4775f5967a7382c5bff1e30a4fe9",
+      "sql": "-- Internal source review belongs to the immutable first revision, outside the client snapshot.\nALTER TABLE p_revisions ADD COLUMN discovery_notes TEXT;\n"
+    },
+    {
+      "binding": "DB",
       "name": "0121_followup_drafts.sql",
       "sha256": "2fb69136f80f2a054d3a044d0c0d28ebc9b08a373ea069d770e34182a2cbfb2a",
       "sql": "CREATE TABLE p_followup_drafts (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n revision INTEGER NOT NULL,\n recipient TEXT NOT NULL,\n view_id TEXT NOT NULL,\n section TEXT NOT NULL,\n subject TEXT NOT NULL,\n body TEXT NOT NULL,\n version INTEGER NOT NULL CHECK(version > 0),\n PRIMARY KEY(proposal_id, revision, recipient),\n FOREIGN KEY(view_id, section) REFERENCES p_tracking_reading(view_id, section) ON DELETE CASCADE\n);\nCREATE INDEX p_followup_drafts_reading ON p_followup_drafts(view_id, section);\n"

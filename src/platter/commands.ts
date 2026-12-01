@@ -34,6 +34,7 @@ import { reminderCommand } from './reminders'
 import { disputeCommand } from './disputes'
 import { catalogInsertion, saveCatalog } from './catalog'
 import { changeOrderDraft, changeOrderRecipient, isChangeOrder } from './change-orders'
+import { discoveryDraft } from './discovery'
 import { assertSectionLocks, sectionLockCommand } from './section-locks'
 import { folderCommand, fileProposal } from './folders'
 import { paymentCommand } from './payments'
@@ -98,6 +99,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(questionRevision){name='proposal.negotiate';p=questionRevision.fields}
  await authorizeCommand(db,a,name,p)
  if(name==='proposal.duplicate'||name==='template.save')need(!await isChangeOrder(db,text(p.id,'proposal')),'A linked change order cannot be reused as another proposal or template',409)
+ const discovery=name==='proposal.prepare-discovery'?await discoveryDraft(db,p.discoveryNotes):undefined
+ const preparing=name==='proposal.prepare'||Boolean(discovery)
+ if(discovery)p={clientId:p.discoveryClientId,title:p.discoveryTitle,depositPercent:p.discoveryDeposit,...discovery.fields}
  if(name.startsWith('xero.'))return xeroCommand(env,a,name,p)
  if(name==='crm.card.configure')return configureHubspotCard(env,a,p)
  if(name.startsWith('crm.pipedrive.sync.'))return providerSyncCommand(env,a,name,p,'pipedrive')
@@ -109,8 +113,8 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.locale')return saveClientLocale(db,a,p)
  if(name==='tax.rate')return saveTaxRate(db,a,p)
  let tax:TaxSnapshot|undefined
- if(['proposal.prepare','proposal.revise','proposal.negotiate'].includes(name)){
-  const current=name==='proposal.prepare'?null:negotiatedView(await proposal(db,p.id),await pendingNegotiation(db,String(p.id)))
+ if(preparing||name==='proposal.revise'||name==='proposal.negotiate'){
+  const current=preparing?null:negotiatedView(await proposal(db,p.id),await pendingNegotiation(db,String(p.id)))
   const existing=current?optionTax(snapshot(current).options):undefined
   if(current){
    exact(await proposal(db,p.id),p)
@@ -225,7 +229,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   await assertSectionLocks(db,oldContent,nextFields)
   if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...nextFields,...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard,questionRevision?.questionId)
  }
- if(name==='proposal.prepare'||name==='proposal.revise'||name==='proposal.change-order'){
+ if(preparing||name==='proposal.revise'||name==='proposal.change-order'){
   const changeOrder=name==='proposal.change-order'?await changeOrderDraft(db,a,p):undefined
   p=(await resolveVariables(env,a,changeOrder?.fields??p)).fields
   const f=proposalFields(p,tax);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>o.cents>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
@@ -239,14 +243,16 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   else writes.push(db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,terms,attachments) VALUES(?,?,?,?,1,?,'draft',?,?,?,?,?,?,?,?,?)").bind(id,f.client_id,f.title,f.scope,revision,f.deposit_bps,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,a.id,a.email,f.terms,JSON.stringify(attachments)))
   writes.push(db.prepare('UPDATE p_proposals SET recipient_plan=? WHERE id=?').bind(row.recipient_plan,id))
   writes.push(db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(JSON.stringify(f.section_conditions),JSON.stringify(f.document),f.payment_terms?JSON.stringify(f.payment_terms):null,id))
-  writes.push(db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,?,?,?,?,?)').bind(id,revision,JSON.stringify(snapshot(row)),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency))
+  writes.push(db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency,discovery_notes) VALUES(?,?,?,?,?,?,?)').bind(id,revision,JSON.stringify(snapshot(row)),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,discovery?JSON.stringify(discovery.sources):null))
   if(!old)writes.push(...await defaultStatements(db,id))
   if(changeOrder)writes.push(db.prepare('INSERT INTO p_change_orders(proposal_id,agreement_id) VALUES(?,?)').bind(id,changeOrder.agreementId),...patchCosts(db,id,revision,changeOrder.costs))
   if(old)writes.push(copyCosts(db,id,costSourceRevision??old.revision,id,revision),...await detachChangedLibraryCopies(db,id,f.document,f.options))
   if(internalCosts)writes.push(...patchCosts(db,id,revision,internalCosts))
-  const guard=old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:changeOrder?.guard
+  if(discovery)writes.push(...patchCosts(db,id,revision,discovery.costs))
+  const guard=old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:changeOrder?.guard??discovery?.catalogGuard
   if(guard&&revisionGuard){guard.sql+=' AND ('+revisionGuard.sql+')';guard.values.push(...revisionGuard.values)}
-  await commit(db,a,writes,false,guard);return{id,revision,version:(old?.version??0)+1}
+  await commit(db,a,writes,false,guard)
+  return{id,revision,version:(old?.version??0)+1,...(discovery?{unmatchedRequests:discovery.sources.filter(note=>note.unmatched)}:{})}
  }
  if(name==='invoice.export')return exportInvoice(db,a,p)
  if(name==='proposal.approve'||name==='proposal.send'){

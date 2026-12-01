@@ -732,6 +732,12 @@
       "name": "0121_hosted_signing.sql",
       "sha256": "346ed2f35942e88518f1ab242c53b2f360db21c67c814ddb8b06b5d12d9eb96e",
       "sql": "-- Local device authority. Agreement facts live in the existing immutable\n-- signature records, and this table is excluded from business backups.\nCREATE TABLE p_hosted_signing (\n device_hash TEXT PRIMARY KEY,\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE, revision INTEGER NOT NULL,\n host_id TEXT NOT NULL, started_at INTEGER NOT NULL,\n require_mailbox INTEGER NOT NULL CHECK(require_mailbox IN (0,1)),\n step TEXT, slot_id TEXT, invitation_hash TEXT,\n verification_method TEXT, verified_at INTEGER, code_generation INTEGER\n);\nALTER TABLE p_shares ADD COLUMN code_scope TEXT;\n\nDROP TRIGGER p_frozen_signature_facts;\nCREATE TABLE p_signature_facts_next (\n proposal_id TEXT PRIMARY KEY REFERENCES p_acceptances(proposal_id), revision INTEGER NOT NULL,\n method TEXT NOT NULL CHECK(method IN ('mailbox code','SMS code','in person')),\n verified_at INTEGER, language TEXT CHECK(language IN ('en','es','fr','de','pt')), context TEXT\n);\nINSERT INTO p_signature_facts_next(proposal_id,revision,method,verified_at,language,context)\n SELECT proposal_id,revision,method,verified_at,language,context FROM p_signature_facts;\nDROP TABLE p_signature_facts;\nALTER TABLE p_signature_facts_next RENAME TO p_signature_facts;\nCREATE TRIGGER p_frozen_signature_facts BEFORE UPDATE ON p_signature_facts\n BEGIN SELECT RAISE(ABORT,'Signature facts are immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0122_hosted_recipient_sms.sql",
+      "sha256": "dff91652b497789bd0232714df9f7fc6259886927184d301e056784c5289e541",
+      "sql": "-- Keep the firm’s identity policy when an archive restores business records.\nCREATE TABLE p_hosted_sms_choices (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE,\n slot_id TEXT NOT NULL,\n PRIMARY KEY(proposal_id,slot_id)\n);\n-- Invitation-bound authority for identity texts during an in-person handoff.\n-- Assent and delivery history remain in the existing business tables.\nCREATE TABLE p_hosted_sms_authority (\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id) ON DELETE CASCADE,\n slot_id TEXT NOT NULL,\n assent_id TEXT NOT NULL REFERENCES p_sms_assents(id),\n revoked_at INTEGER,\n member_version INTEGER NOT NULL,\n operator_version INTEGER NOT NULL,\n PRIMARY KEY(proposal_id,slot_id)\n);\n\nALTER TABLE p_hosted_signing ADD COLUMN single_signer_name TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

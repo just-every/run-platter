@@ -78,6 +78,7 @@ export async function hostedSigningBrowser(){
   await page.goto(url)
   const sideTab=await phone.newPage()
   await sideTab.goto(app.origin+'/app')
+  await page.getByLabel(/Require a code for each signer/).check()
   await page.getByRole('button',{name:'Start in-person signing'}).click()
   const handBack=()=>expect(page.getByRole('heading',{name:'Hand the device back'})).toBeVisible()
   await handBack()
@@ -99,7 +100,17 @@ export async function hostedSigningBrowser(){
   }
   await locked()
   assert.equal((await post(phone,device+'/finish',{})).status(),403)
+  const verifySigner=async signer=>{
+   await expect(page.getByRole('heading',{name:'Verify your email'})).toBeVisible()
+   await expect(page.getByRole('heading',{name:title})).toHaveCount(0)
+   await page.getByRole('button',{name:'Send verification code'}).click()
+   const mail=mailTo(signer.email,m=>m.subject==='Your Platter verification code')
+   assert.ok(mail)
+   await page.getByLabel('Email verification code').fill(mail.text.match(/\b\d{6}\b/)[0])
+   await page.getByRole('button',{name:'Verify code'}).click()
+  }
   await page.getByRole('button',{name:'Continue to signer'}).click()
+  await verifySigner(signers[0])
   await expect(page.getByRole('heading',{name:title})).toBeVisible()
   await noOverflow()
   const acceptance=page.locator('#platter-acceptance')
@@ -130,6 +141,7 @@ export async function hostedSigningBrowser(){
   assert.equal(sentMail.filter(m=>m.subject.startsWith('Agreement complete:')).length,0)
   await locked()
   await page.getByRole('button',{name:'Continue to signer'}).click()
+  await verifySigner(signers[1])
   await expect(disclosure).toBeVisible()
   await noOverflow()
   await expect(page.getByLabel('Avery reference')).toHaveCount(0)
@@ -166,7 +178,7 @@ export async function hostedSigningBrowser(){
   assert.equal(json.status(),200,await json.text())
   const facts=await json.json()
   assert.deepEqual(facts.signers.map(s=>[s.name,s.method,s.hostedBy.name,s.hostedBy.email]),signers.map(s=>[s.name,'in person',host.name,host.email]))
-  assert.ok(facts.signers.every(s=>s.signedAt>0&&s.userAgent.includes('Chrome')&&s.verifiedAt===null))
+  assert.ok(facts.signers.every(s=>s.signedAt>0&&s.userAgent.includes('Chrome')&&s.verifiedAt>0&&s.verificationMethod==='mailbox code'))
   assert.ok(facts.signers[0].signedAt<=facts.signers[1].signedAt)
   const pdf=await phone.request.get(certificateUrl+'.pdf?id='+proposal.id)
   assert.equal(pdf.status(),200)
@@ -188,6 +200,7 @@ export async function hostedSigningBrowser(){
    assert.match(agreement,/Client signature: Jules Park/)
   }
 
+  await app.fireCron(Date.now()+60_000)
   const clientPage=await remote.newPage()
   await clientPage.goto(app.origin+links.ceo)
   await clientPage.getByRole('button',{name:'Send verification code'}).click()

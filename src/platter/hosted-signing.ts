@@ -6,7 +6,7 @@ import { fixedPagePreview } from './documents/import-export'
 import { documentMedia } from './documents/media'
 import { currentTime, expiryFor, expiryOpenSql } from './expiry'
 import { clearHostedStep, deviceHandoff, handoffRedirect, hostedCookie, hostedLifetime, hostedPath, type HostedSession } from './hosted-session'
-import { commit, exact, hash, need, secret, snapshot, type Actor } from './model'
+import { commit, exact, hash, need, secret, snapshot, text, type Actor } from './model'
 import { permitted, senders } from './permissions'
 import { nextHostedRecipient, recipientPlan } from './recipients'
 import { signerMethod } from './signer-methods'
@@ -34,11 +34,14 @@ async function start(env:Bindings,request:Request,input:Record<string,unknown>){
  exact(row,input)
  need(native&&native.operator.id===host.id,'Sign in to host signing',401)
  need(row.status==='sent'&&!(await expiryFor(db,row)).expired,'Send the current proposal before hosting signing',409)
+ const singleSignerName=recipientPlan(row).length?null:input.signerName
+  ?text(input.signerName,'the name of the person signing',200)
+  :await db.prepare('SELECT name FROM p_clients WHERE id=?').bind(row.client_id).first<string>('name')
  const device=secret(),at=Date.now(),logical=await currentTime(db)
  await commit(db,host,[
   db.prepare('DELETE FROM p_hosted_signing WHERE started_at<=?').bind(at-86400000),
-  db.prepare('INSERT INTO p_hosted_signing(device_hash,proposal_id,revision,host_id,started_at,require_mailbox) VALUES(?,?,?,?,?,?)')
-   .bind(await hash(device),row.id,row.revision,host.id,at,input.requireMailbox==='yes'||input.requireMailbox===true?1:0),
+  db.prepare('INSERT INTO p_hosted_signing(device_hash,proposal_id,revision,host_id,started_at,require_mailbox,single_signer_name) VALUES(?,?,?,?,?,?,?)')
+   .bind(await hash(device),row.id,row.revision,host.id,at,input.requireMailbox==='yes'||input.requireMailbox===true?1:0,singleSignerName),
   db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE id=?').bind(at,native.id),
   audit(db,host,'hosted-signing.start',row.id,at),
  ],false,{sql:`EXISTS(SELECT 1 FROM p_proposals p WHERE p.id=? AND p.version=? AND p.status='sent' AND ${expiryOpenSql('p')})
@@ -114,16 +117,20 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
     need(path===hostedPath+'/next'&&next,'No signer is ready for handoff',409)
     return await advance(env,session,host,row,next.id)
    }
-   return handBackPage((next?'<p>When '+escape(next.name??'the next signer')+' has the device, open their signing step.</p>'
+   return handBackPage((next?'<p>When '+escape(next.name??session.single_signer_name??'the next signer')+' has the device, open their signing step.</p>'
     +handoffForm('next','Continue to signer'):'<p>The remaining recipients can sign from their invitations.</p>')+signInLink)
   }
   const share=await env.DB.prepare('SELECT token FROM p_shares WHERE proposal_id=? AND revision=? AND slot_id=?')
    .bind(row.id,row.revision,session.slot_id).first<{token:string}>()
   need(share&&await hash(share.token)===session.invitation_hash,'This invitation changed. Sign in again to restart the handoff.',409)
   const hostName=await env.DB.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(host.id).first<string>('display_name')
-  const plan=recipientPlan(row),configured=plan.length?null:await signerMethod(env.DB,row.id,row.revision)
-  const method=configured==='SMS code'?configured:session.require_mailbox||plan.some(r=>r.id===session.slot_id&&r.role==='countersigner')?'mailbox code':null
-  const current=await clientContext(env,share.token,request,{session,host,hostName:hostName??host.email,method})
+  const plan=recipientPlan(row),recipientSlot=plan.length?session.slot_id:null
+  const sms=recipientSlot
+   ? await env.DB.prepare('SELECT 1 FROM p_hosted_sms_choices WHERE proposal_id=? AND slot_id=?').bind(row.id,recipientSlot).first()
+   : await signerMethod(env.DB,row.id,row.revision)==='SMS code'
+  const method=sms?'SMS code':session.require_mailbox||plan.some(r=>r.id===session.slot_id&&r.role==='countersigner')?'mailbox code':null
+  const hosted={session,host,hostName:hostName??host.email,method,recipientSlot}
+  const current=await clientContext(env,share.token,request,hosted)
   need(!current.progress||current.progress.ready&&!current.progress.signed,'This signing step changed. Sign in again to restart the handoff.',409)
   context=current
   if(post){
@@ -136,7 +143,7 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
    // Re-read proof after code verification and consent state after records requests.
    const updated=await deviceHandoff(env,request)
    need(updated?.step===session.step,'This signing step changed',409)
-   const fresh=await clientContext(env,share.token,request,{session:updated,host,hostName:hostName??host.email,method})
+   const fresh=await clientContext(env,share.token,request,{...hosted,session:updated})
    return renderClient(await hostedClientView(env,fresh),'',{message:result?.message})
   }
   const file=path.match(/^\/hosted-signing\/(media|attachments)\/([\w-]+)$/)

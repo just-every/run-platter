@@ -7,11 +7,11 @@ const lockAge=86400
 
 export type HostedSession={
  device_hash:string; proposal_id:string; revision:number; host_id:string; started_at:number;
- require_mailbox:number; step:string|null; slot_id:string|null; invitation_hash:string|null;
+ require_mailbox:number; single_signer_name:string|null; step:string|null; slot_id:string|null; invitation_hash:string|null;
  verification_method:string|null; verified_at:number|null; code_generation:number|null;
 }
 export type HostedSigning={
- session:HostedSession; host:Actor; hostName:string; method:string|null;
+ session:HostedSession; host:Actor; hostName:string; method:string|null; recipientSlot:string|null;
 }
 
 const cookieName=(env:Bindings)=>env.AUTH_LOCAL==='true'
@@ -45,7 +45,11 @@ export function hostedStepGuard({session,method}:HostedSigning,token:string){
   sql:`EXISTS(SELECT 1 FROM p_hosted_signing h JOIN p_proposals p ON p.id=h.proposal_id AND p.revision=h.revision
    JOIN p_shares i ON i.proposal_id=h.proposal_id AND i.revision=h.revision AND i.slot_id=h.slot_id
    WHERE h.device_hash=? AND h.step=? AND i.token=? AND h.started_at>?
-   AND (p.recipient_plan='[]' AND EXISTS(SELECT 1 FROM p_signer_methods m WHERE m.proposal_id=p.id AND m.method='SMS code'))=?
+   AND (CASE WHEN p.recipient_plan='[]'
+    THEN EXISTS(SELECT 1 FROM p_signer_methods m WHERE m.proposal_id=p.id AND m.method='SMS code')
+    ELSE EXISTS(SELECT 1 FROM p_hosted_sms_choices a WHERE a.proposal_id=p.id AND a.slot_id=h.slot_id)
+   END)=?
+   AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.slot_id=h.slot_id)
    AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=h.proposal_id AND w.revision=h.revision))`,
   values:[session.device_hash,session.step,token,Date.now()-hostedLifetime,method==='SMS code'?1:0],
  }

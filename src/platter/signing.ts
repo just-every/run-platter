@@ -9,7 +9,7 @@ import { paymentTerms } from './payment-terms'
 import { recipientContent, recipientPlan, recipientProgress, recipientSignatures, requiredRecipient } from './recipients'
 import { trackingSettings } from './tracking'
 import { signerMethod } from './signer-methods'
-import { deliverSmsCode, flushSms, reserveSmsCode, smsCodeContext, smsGuard } from './sms'
+import { deliverSmsCode, flushSms, reserveSmsCode, smsCodeContext, smsCodeGuard } from './sms'
 import { collectionView, clientCollection } from './collection'
 import { collectionPolicy } from './collection-policy'
 import { synchronizeOutcome } from './outcomes'
@@ -40,14 +40,20 @@ export async function clientContext(env:Bindings,token:string,request:Request,ho
  const cookie=request.headers.get('cookie')?.split(';').map(v=>v.trim()).find(v=>v.startsWith(cookieName+'='))?.slice(cookieName.length+1),verified=Boolean(cookie&&share.session_hash&&share.session_expires>await currentTime(env.DB)&&await hash(cookie)===share.session_hash)
  let smsValid=true;if(verified&&share.session_method==='SMS code'){try{await smsCodeContext(env,row.id,false)}catch{smsValid=false}}
  const params=Object.fromEntries(new URL(request.url).searchParams);const embedded=!hosted&&params.embed==='1';need(!embedded||share.embed_origin,'Embedding is not authorized for this invitation',403);const options=JSON.parse(row.options),optionId=progress?.choice?.optionId??params.optionId??options[0].id,selection=offerSelection(options,row.deposit_bps,optionId,progress?.choice?.items??reviewItems(params),row);const hostedProof=hosted?.session
- const hostedVerified=hosted&&(!hosted.method||Boolean(hostedProof?.verified_at&&hostedProof.verification_method===hosted.method))
+ let hostedVerified=hosted&&(!hosted.method||Boolean(hostedProof?.verified_at&&hostedProof.verification_method===hosted.method))
+ if(hostedVerified&&hosted?.method==='SMS code'){
+  try{await smsCodeContext(env,row.id,false,hosted)}catch(error){
+   if(![400,403,409].includes((error as {status?:number}).status??500))throw error
+   hostedVerified=false
+  }
+ }
  const context=signingContext(request)
  const evidence=hosted?{...context,hostedBy:{id:hosted.host.id,name:hosted.hostName,email:hosted.host.email},verificationMethod:hosted.method}:context
  return{signingContext:evidence,embedded,progress,share,row,verified:hosted?Boolean(hostedVerified):verified&&smsValid,token,optionId,selection,expiry:await expiryFor(env.DB,row),hosted}
 }
 export async function hostedClientView(env:Bindings,c:Awaited<ReturnType<typeof clientContext>>){
  const content=recipientContent(selectedContent(snapshot(c.row),c.optionId,c.selection.items),c.progress)
- return {...content,hosted:{step:c.hosted!.session.step,name:c.progress?.recipient.name??c.row.clientName},
+ return {...content,hosted:{step:c.hosted!.session.step,name:c.progress?.recipient.name??c.hosted!.session.single_signer_name??c.row.clientName},
   clientLocale:clientLocale(c.row),verified:c.verified,verificationRequired:true,verificationMethod:c.hosted!.method,
   electronic:c.verified?await electronicState(env.DB,c.row,c.share):null,recipientProgress:c.progress,
   selection:c.selection,selectedOptionId:c.optionId,status:c.row.status,expiry:c.expiry,timeZone:await installationZone(env.DB)}
@@ -70,7 +76,7 @@ function verificationGuard(c:ClientContext,at:number){
 function signerName(c:ClientContext,input:unknown){
  const name=text(input,'your full name',200)
  if(c.hosted){
-  const expected=c.progress?.recipient.name??c.row.clientName
+  const expected=c.progress?.recipient.name??c.hosted.session.single_signer_name??c.row.clientName
   const normalized=(value:string)=>value.normalize('NFC').replace(/\s+/g,' ').toLowerCase()
   need(normalized(name)===normalized(expected),'Enter the full name shown for this signing step')
  }
@@ -84,9 +90,9 @@ async function atomic(env:Bindings,c:ClientContext,writes:D1PreparedStatement[],
  const guard={sql:`EXISTS(SELECT 1 FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id WHERE s.token=? AND s.revision=p.revision AND p.status IN (${completed?"'sent','accepted'":"'sent'"}) AND ${condition})`+(handoff?' AND '+handoff.sql:''),
   values:[c.token,...values,...(handoff?.values??[])]}
  if(sms){
-  const ctx=await smsCodeContext(env,c.row.id,false),smsAuthority=smsGuard(ctx)
+  const ctx=await smsCodeContext(env,c.row.id,false,c.hosted),smsAuthority=smsCodeGuard(ctx)
   need(ctx.share.token===c.token,'SMS invitation changed',409)
-  return commit(db,ctx.a,[...(c.hosted?[authority(db,c.hosted.host)]:[]),...writes],false,{sql:smsAuthority.sql+' AND '+guard.sql+" AND EXISTS(SELECT 1 FROM p_sms_code_runs WHERE proposal_id=? AND invitation_hash=? AND generation=? AND status='accepted')",values:[...smsAuthority.values,...guard.values,c.row.id,ctx.c.share_hash,c.hosted?.session.code_generation??c.share.code_generation]})
+  return commit(db,ctx.a,[...(c.hosted?[authority(db,c.hosted.host)]:[]),...writes],false,{sql:smsAuthority.sql+' AND '+guard.sql+" AND EXISTS(SELECT 1 FROM p_sms_code_runs WHERE proposal_id=? AND invitation_hash=? AND generation=? AND assent_id=? AND status='accepted')",values:[...smsAuthority.values,...guard.values,c.row.id,ctx.c.share_hash,c.hosted?.session.code_generation??c.share.code_generation,ctx.c.assent_id]})
  }
  if(c.hosted)return commit(db,c.hosted.host,writes,false,guard)
  try{await db.batch([db.prepare(`INSERT INTO p_guard(ok) VALUES((${guard.sql}))`).bind(...guard.values),...writes,db.prepare('DELETE FROM p_guard')])}
@@ -142,7 +148,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   const codeHash=await hash(`${env.SESSION_SECRET}:${share.token}:${generation}:${code}`)
   if(method==='SMS code'){
    const runId=await reserveSmsCode(env,row.id,c.token,codeHash,generation,c.hosted)
-   await deliverSmsCode(env,row.id,code,runId,clientLocale(row))
+   await deliverSmsCode(env,row.id,c.token,code,runId,clientLocale(row),c.hosted)
   }else{
    await atomic(env,c,[db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=?,code_scope=? WHERE token=?').bind(codeHash,at+600000,generation,at,method,scope,c.token),queueMail(env,row.id,row.clientEmail,...codeMail(code,row.title,clientLocale(row)))],'s.code_generation=? AND s.code_generation<10 AND (s.code_sent_at IS NULL OR s.code_sent_at<=?)',[share.code_generation,at-60000],!c.hosted)
    await dispatchMail(env,row.id)

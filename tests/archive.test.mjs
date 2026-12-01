@@ -1639,3 +1639,76 @@ test('PORT-002 / AUTO-002 populated product archive retains exact document archi
   console.log('PROBE PORT-002 2: decoded CLI archive and restored public doors -> no credentials, invitations, sessions, verification state or queued mail; old capabilities refused; scheduled processing made no provider calls')
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
+
+test('SIGN-010 public CLI retains hosted signing evidence and SMS choices without restoring handoff authority', {timeout:240000},async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'platter-hosted-archive-'))
+ const source=join(temporary,'source'),restored=join(temporary,'restored'),archive=join(temporary,'signing.rer')
+ let h
+ try{
+  await checkout(source)
+  await checkout(restored,{migrated:false})
+  h=await harness({root:source,assetsDirectory:'public'})
+  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+  assert.equal(setup.status,303)
+  await setup.text()
+  const clients=[
+   {id:'buyer',role:'signer',name:'Avery Chen',email:'avery@northstar.example',group:1},
+   {id:'finance',role:'signer',name:'Jules Park',email:'jules@northstar.example',group:2},
+  ]
+  const company=await h.cmd('client.save',{name:'Northstar Coffee',email:clients[0].email})
+  const staff=h.owner
+  const prepare=async(owner,title)=>{
+   const {id}=await h.cmd('proposal.prepare',{clientId:company.id,title,scope:'Studio photography',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'},owner)
+   const plan=await h.cmd('recipient.save',{id,version:1,recipients:clients},owner)
+   await h.cmd('proposal.approve',{id,version:plan.version,revision:plan.revision},owner)
+   const invitation=await h.cmd('proposal.send',{id,version:plan.version+1},owner)
+   const {version,revision}=(await h.state(owner)).proposals.find(p=>p.id===id)
+   return {id,version,revision,invitation}
+  }
+  const completed=await prepare(staff,'Hosted agreement to retain')
+  const path='/hosted-signing',start=await h.send(path+'/start',{id:completed.id,version:completed.version},staff)
+  assert.equal(start.status,303,start.text)
+  for(const signer of clients){
+   assert.equal((await h.send(path+'/next',{},start.cookie)).status,303)
+   const page=await h.send(path,undefined,start.cookie)
+   const step=page.text.match(/name="step" value="([^"]+)"/)[1]
+   assert.equal((await h.send(path+'/action?name=accept',{step,name:signer.name,optionId:'one',consent:true},start.cookie)).status,303)
+  }
+  const fresh=await h.signIn(h.auth.OWNER_EMAIL)
+  const factsPath='/api/platter/certificate.json?id='+completed.id
+  const certificate=await h.send(factsPath,undefined,fresh)
+  assert.equal(certificate.status,200,certificate.text)
+  assert.deepEqual(certificate.value.signers.map(s=>[s.name,s.method,s.hostedBy.name]),clients.map(s=>[s.name,'in person','Jordan Venue']))
+  const pending=await prepare(fresh,'Hosted SMS handoff to exclude')
+  await h.cmd('sms.configure',{id:pending.id,version:pending.version,slotId:clients[0].id,recipient:clients[0].email,
+   firm:'Northstar Studio',purposes:['identity'],disclosure:'Text a signing code. Reply STOP to stop.',assentedAt:Date.now()-1000,
+   method:'Written instruction',evidence:'Signer showed their written assent',timeZone:'Etc/UTC',phone:'+12025550159',consent:true},fresh)
+  const original=await h.send(path+'/start',{id:pending.id,version:pending.version},fresh)
+  assert.equal(original.status,303)
+  assert.equal((await h.send(path+'/next',{},original.cookie)).status,303)
+  assert.match((await h.send(path,undefined,original.cookie)).text,/Text verification code/)
+  const assents=(await h.db.prepare('SELECT * FROM p_sms_assents ORDER BY id').all()).results
+  await h.close();h=undefined
+
+  await command(source,['export','--output',archive])
+  const bytes=await readFile(archive,'utf8')
+  const records=bytes.split('\n').filter(Boolean).map(JSON.parse).filter(r=>r.kind==='part').flatMap(p=>p.items).filter(r=>r.kind==='row')
+  for(const table of ['p_hosted_signing','p_hosted_sms_authority','p_shares','p_completion_authority','oa_sessions']){
+   assert.ok(!records.some(r=>r.table===table),table+' stays local')
+  }
+  assert.deepEqual(records.filter(r=>r.table==='p_hosted_sms_choices').map(r=>r.row),[{proposal_id:pending.id,slot_id:clients[0].id}])
+  await command(restored,['import','--input',archive,'--yes'])
+  h=await harness({root:restored,unclaimed:true,assetsDirectory:'public'})
+  const restoredOwner=await h.signIn(h.auth.OWNER_EMAIL)
+  assert.deepEqual((await h.send(factsPath,undefined,restoredOwner)).value,certificate.value)
+  assert.deepEqual((await h.db.prepare('SELECT * FROM p_sms_assents ORDER BY id').all()).results,assents)
+  assert.equal((await h.send(new URL(pending.invitation.recipients[0].shareUrl).pathname)).status,404)
+  const replay=await h.send(path,undefined,original.cookie)
+  assert.equal(replay.status,303,'a restored installation cannot open the source device handoff')
+  assert.match(replay.headers.get('location'),/^\/signin\?/)
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_hosted_sms_authority').first()).n,0)
+ }finally{
+  await h?.close()
+  await rm(temporary,{recursive:true,force:true})
+ }
+})

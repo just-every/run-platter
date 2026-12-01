@@ -558,6 +558,14 @@ A dashboard shows proposals by status (draft, awaiting approval, sent, viewed, a
 
 Reports show win rate, time to sign, time to pay, average deal value and lost reasons by owner, template, service, client segment and period.
 
+Open Sales performance from the proposal pipeline. Group by recorded sales owner, originating template, service, client segment or UTC decision quarter. The quarter filter applies to the overall figures and the breakdown. Set the service on the proposal and the segment in Clients. The report uses current classifications, with the built-in starter's service description when no service has been set. Older records without classifications have their own unrecorded groups.
+
+Each proposal counts once at its current decided revision. Signatures and recorded wins count as wins. Declines and recorded losses count as losses, with their retained reasons. A reopened proposal enters the report again when its new revision is decided. Average deal value uses the exact accepted total for signatures and the highest offered option for a recorded win. Averages are computed per currency from integer cents and rounded to the nearest cent.
+
+Signing time starts at the recorded send time of the accepted revision. Paper signatures use the attested signing date and UTC calendar days. Payment time counts UTC calendar days from signing to the first dated receipt on the same revision and currency. Missing dates are excluded from timing medians. The screen shows how many proposals contributed to each median and average.
+
+The pipeline's live proposal scope applies to every number and available quarter. Owner and admin see all proposals. Manager and viewer see their teams and proposals shared with them, and sales sees owned and shared proposals. Folder permissions also apply. Content editor and billing retain their specialist report permissions. Owner and admin can download the same filtered figures as CSV.
+
 ## REPORT-003
 
 Reports show which templates, library items, packages and optional items appear in won and lost proposals, how long clients read them (`TRACK-002`), and which packages clients choose.

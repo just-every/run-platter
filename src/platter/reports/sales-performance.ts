@@ -17,6 +17,7 @@ interface Decision {
  segment: string
  decidedAt: number
  acceptedAt: number | null
+ paperSignedOn: string | null
  sentAt: number | null
  paidOn: string | null
  currency: string
@@ -60,12 +61,18 @@ function summarize(decisions: Decision[]) {
    reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
   }
   if (decision.acceptedAt === null) continue
-  if (decision.sentAt !== null && decision.sentAt <= decision.acceptedAt) {
-   signDays.push((decision.acceptedAt - decision.sentAt) / dayMs)
+  const signedDay = decision.paperSignedOn
+   ? Date.parse(decision.paperSignedOn + 'T00:00:00Z') / dayMs
+   : Math.floor(decision.acceptedAt / dayMs)
+  if (decision.sentAt !== null) {
+   const elapsed = decision.paperSignedOn
+    ? signedDay - Math.floor(decision.sentAt / dayMs)
+    : (decision.acceptedAt - decision.sentAt) / dayMs
+   if (elapsed >= 0) signDays.push(elapsed)
   }
   if (decision.paidOn) {
    const receipt = Date.parse(decision.paidOn + 'T00:00:00Z')
-   if (Number.isFinite(receipt)) payDays.push(receipt / dayMs - Math.floor(decision.acceptedAt / dayMs))
+   if (Number.isFinite(receipt)) payDays.push(receipt / dayMs - signedDay)
   }
  }
  return {
@@ -109,11 +116,11 @@ export async function salesPerformance(db: D1Database, actor: Actor, params: URL
  const decisions = (await db.prepare(`
   SELECT p.sales_owner_id AS ownerId, p.sales_owner_name AS ownerName,
    s.template_id AS templateId, COALESCE(v.name,t.name) AS templateName, tag.service, c.segment,
-   COALESCE(a.accepted_at,o.occurred_at,l.occurred_at) AS decidedAt,
-   a.accepted_at AS acceptedAt, e.sent_at AS sentAt,
+   COALESCE(unixepoch(paper.signed_on)*1000,a.accepted_at,o.occurred_at,l.occurred_at) AS decidedAt,
+   a.accepted_at AS acceptedAt, paper.signed_on AS paperSignedOn, e.sent_at AS sentAt,
    (SELECT MIN(payment.received_on) FROM p_payment_records payment
     WHERE payment.proposal_id=a.proposal_id AND payment.revision=a.revision AND payment.currency=a.currency
-     AND payment.received_on>=strftime('%Y-%m-%d',a.accepted_at/1000.0,'unixepoch')) AS paidOn,
+     AND payment.received_on>=COALESCE(paper.signed_on,strftime('%Y-%m-%d',a.accepted_at/1000.0,'unixepoch'))) AS paidOn,
    COALESCE(a.currency,r.currency,p.currency) AS currency,
    a.proposal_id IS NOT NULL OR o.kind IS 'won' AS won,
    COALESCE(o.reason,l.reason) AS reason,
@@ -124,6 +131,7 @@ export async function salesPerformance(db: D1Database, actor: Actor, params: URL
   FROM p_proposals p
   JOIN p_clients c ON c.id=p.client_id
   LEFT JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=p.revision
+  LEFT JOIN p_paper_acceptances paper ON paper.proposal_id=a.proposal_id
   LEFT JOIN p_outcome_records o ON o.proposal_id=p.id AND o.revision=p.revision
   LEFT JOIN p_outcomes l ON l.proposal_id=p.id AND l.revision=p.revision
   LEFT JOIN p_revisions r ON r.proposal_id=p.id AND r.revision=p.revision

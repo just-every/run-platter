@@ -74,8 +74,15 @@ async function decisionFixture(h, owner, east, west) {
     db.prepare(`INSERT INTO ${table}(proposal_id,revision,kind,actor_id,actor_role,actor_email,occurred_at,reason) VALUES(?,?,?,?,'owner',?,?,?)`)
      .bind(id, revision, kind, owner.id, h.auth.OWNER_EMAIL, at, reason)
    if (signed) {
+    const paper = group === 2 && i === 1
+    const recordedAt = paper ? at + 100 * day : at
     writes.push(db.prepare("INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,'Synthetic signer','signer@example.test','one',?,?,?,'Yes',?)")
-     .bind(id, rev, snapshot, profile.value, profile.value / 4, at, profile.currency))
+     .bind(id, rev, snapshot, profile.value, profile.value / 4, recordedAt, profile.currency))
+    if (paper) {
+     const fileId = id + '-paper'
+     writes.push(db.prepare("INSERT INTO p_attachment_files VALUES(?,'signed.pdf','application/pdf',0,?,?)").bind(fileId, '0'.repeat(64), recordedAt),
+      db.prepare('INSERT INTO p_paper_acceptances VALUES(?,?,?,?,?)').bind(id, fileId, profile.date.slice(0,10), h.auth.OWNER_EMAIL, recordedAt))
+    }
     if (profile.signs[i] !== null) {
      writes.push(db.prepare("INSERT INTO p_expiry(proposal_id,mode,sent_at) VALUES(?,'never',?)").bind(id, at - day * profile.signs[i]))
     }
@@ -188,6 +195,9 @@ export async function salesPerformanceJourney(h) {
  assert.equal(html.status, 200, html.text)
  assert.match(html.text, /45\.0%/)
  assert.doesNotMatch(html.text, /Restricted|No capacity|2099-Q3|Download sales performance CSV/)
+ const salesState = await h.state(sales.cookie)
+ assert.ok(salesState.clients.every(client => !Object.hasOwn(client, 'segment')))
+ assert.ok(salesState.proposals.every(proposal => !proposal.service?.includes('Restricted')))
  await h.cmd('proposal.share', { id:ids[3][0], operatorId:viewer.id, shared:false })
  assert.deepEqual((await read('', viewer.cookie)).overall, westOnly)
  await h.cmd('member.set', { operatorId:manager.id, role:'manager', teams:[westTeam.id], version:1 })

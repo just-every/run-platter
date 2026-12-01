@@ -45,8 +45,8 @@ export function salesPerformancePage(report: SalesPerformance, canExport: boolea
  </form>`
  return '<p><a href="/app">Proposal pipeline</a> · <a href="/app?view=recorded-revenue">Recorded revenue</a></p>'
   + panel('Report filters', filters)
-  + panel('Overall', metrics(report.overall) + '<p class="muted">Win rate uses signed and recorded wins divided by current decisions. Deal value averages wins within each currency, using signed totals or the highest offer for a recorded win. Signing time starts when the accepted revision was sent. Payment time counts UTC calendar days from acceptance to the first dated receipt. The counts in parentheses show how many proposals contribute to each metric.</p>')
+  + panel('Overall', metrics(report.overall) + '<p class="muted">Win rate uses signed and recorded wins divided by current decisions. Deal value averages wins within each currency, using signed totals or the highest offer for a recorded win. Signing time starts when the accepted revision was sent. Payment time counts UTC calendar days from signing to the first dated receipt. The counts in parentheses show how many proposals contribute to each metric.</p>', 'wrap')
   + (report.rows.length
-   ? `<div class="client-grid">${report.rows.map(row => panel(row.label, metrics(row))).join('')}</div>`
+   ? `<div class="client-grid">${report.rows.map(row => panel(row.label, metrics(row), 'wrap')).join('')}</div>`
    : empty('No decided proposals match these filters.'))
 }

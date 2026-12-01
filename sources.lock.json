@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6e5f7d17af0ec923af204597e1f4d2db8160d3470835cf15ba02b71ff27e79d5",
+      "sha256": "856b3e1dd1ce6d73089e153c678d5cfec36af9825c246b08c51bf8ac2d42ef93",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "09ef88c02e5db4e892ac4ac3a8efb2d5391a9ac73517e8fa521db4467d9d86b5",
+      "sha256": "7376419e45c71933c59a8b8af502e5f0857616775b41978f00e00dd9f6475a00",
       "executable": false
     },
     "deploy-demo.json": {
@@ -126,7 +126,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "efe9d4c1314375b996bd4f5d073882c94809f88c56c76960afbd80f2d6c0ba0f",
+      "sha256": "f2e3b9f4855095a295b050e2f01d30ad56fd0700ff4c2927e16d106e614e3bb7",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -3142,7 +3142,7 @@
       "executable": false
     },
     "src/platter/reports/sales-performance.ts": {
-      "sha256": "2c41252496f671d4c229c228729c1c573484adac1a96e889c85a32e5d14c1d8b",
+      "sha256": "b752963b07f53a11b32d6bc763904ae0cba8d1ad4670d59361c9ed211ee1998c",
       "executable": false
     },
     "src/platter/reports/schedules.ts": {
@@ -3206,7 +3206,7 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "10e39ec2716ddd1ab5522cabc709bc87f1d35fa0768deb36a07e3ef3e9c1a859",
+      "sha256": "4448ec38bc813398dae80710c364832fc40ecf6a79c83c4f0b4afb08968a0ce1",
       "executable": false
     },
     "src/platter/suggestions.ts": {
@@ -3450,7 +3450,7 @@
       "executable": false
     },
     "src/platter/ui/sales-performance.ts": {
-      "sha256": "f635ee20aa44216a13c0b3ac5064d611cb6f9c1577633aed2b11f4d24fcc82d7",
+      "sha256": "187ac2a34625218e949e2aa3d5d81bc699265275bf6570227ebefaa69eb6697b",
       "executable": false
     },
     "src/platter/ui/section-locks.ts": {
@@ -3934,7 +3934,7 @@
       "executable": false
     },
     "tests/sales-performance-journey.mjs": {
-      "sha256": "54e89ccc02c4d7bb1c1c9701c7965eeafac099399d2815d0df071e058b1054fa",
+      "sha256": "e405c70cb7c5ac35200335ba1b9700d310c1324a7b314d4c884ad46a075ca0c2",
       "executable": false
     },
     "tests/sender-notice-archive.mjs": {

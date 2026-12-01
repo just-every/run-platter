@@ -59,6 +59,131 @@ test('SEND-009 a single-signer public submission keeps its own identity and copi
  assert.deepEqual((await h.send(path+'/data.json',undefined,cookie)).value.acceptance,signed.value.acceptance)
 }))
 
+test('AGENT-006 a fourth edit becomes a separately approved and signed $450 change order',async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try{
+ const setup=await h.mf.dispatchFetch(h.origin+'/setup',{
+  method:'POST',redirect:'manual',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',
+ })
+ assert.equal(setup.status,303)
+ const {client,p}=await draft(h)
+ const excerpt='The project includes three edits.\nAdditional cuts are outside the signed scope.'
+ const original={...offer,title:'Sweet Ridge brand film',scope:'Deliver a 60-second brand film.\n'+excerpt,clientId:client.id}
+ const item={sku:'EXTRA-EDIT',name:'Additional video edit',unit:'each',unitPrice:'450.00'}
+ const catalog=await h.cmd('catalog.save',item)
+ const catalogItem=catalog.id+':'+catalog.version
+ const request='Please add a fourth edit: a 15-second holiday cut.'
+ const change={id:p.id,version:1,catalogItem,request,scopeExcerpt:excerpt}
+ const originalPage='/app/proposal?id='+p.id
+ const unsignedPage=await h.send(originalPage,undefined,h.owner)
+ assert.equal(unsignedPage.status,200)
+ assert.doesNotMatch(unsignedPage.text,/Draft change order/)
+ await h.cmd('proposal.change-order',change,h.owner,409)
+
+ await h.cmd('proposal.revise',{...original,id:p.id,version:1})
+ await h.cmd('proposal.approve',{id:p.id,version:2,revision:2})
+ const previousPath=new URL((await h.cmd('proposal.send',{id:p.id,version:3})).shareUrl).pathname
+ const signerEmail='maya@signed-client.example'
+ const originalPath=new URL((await h.cmd('signer.replace',{id:p.id,version:4,recipient:signerEmail,reason:'Use the authorized client signer'})).shareUrl).pathname
+ assert.equal((await h.send(previousPath)).status,410)
+ const originalCookie=await verified(h,originalPath)
+ const sign={name:'Maya Delgado',optionId:'one',consent:true}
+ assert.equal((await h.send(originalPath+'/action?name=accept',sign,originalCookie)).status,200)
+ const agreementBytes=async(path,cookie)=>{
+  const response=await h.mf.dispatchFetch(h.origin+path+'/agreement.pdf',{headers:{cookie}})
+  assert.equal(response.status,200)
+  return Buffer.from(await response.arrayBuffer())
+ }
+ const signedOriginal=await agreementBytes(originalPath,originalCookie)
+ const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
+ const originalHash=sha256(signedOriginal)
+ const originalCertificate=(await h.send(originalPath+'/certificate.json',undefined,originalCookie)).value
+ assert.equal(originalCertificate.documentSha256,originalHash)
+ const before=await h.state()
+ const signed=before.proposals.find(row=>row.id===p.id)
+ const input={...change,version:signed.version}
+
+ const originalHtml=(await h.send(originalPage,undefined,h.owner)).text
+ assert.ok(originalHtml.includes('Draft change order'))
+ assert.ok(originalHtml.includes('Additional video edit · $450.00 USD / each'))
+ assert.ok(originalHtml.includes(excerpt))
+ const memberEmail='other-sales@example.test'
+ await h.send('/auth/invite',{email:memberEmail,displayName:'Other sales',role:'member',returnTo:'/app'},h.owner)
+ const member=await h.signIn(memberEmail)
+ await h.cmd('proposal.change-order',input,member,403)
+ await h.cmd('proposal.change-order',{...input,scopeExcerpt:'The project includes four edits.'},h.owner,400)
+ await h.cmd('proposal.change-order',{...input,catalogItem:catalog.id+':0'},h.owner,409)
+ assert.deepEqual((await h.state()).changeOrders,[])
+
+ const action='/app/action?name=proposal.change-order&returnTo='+encodeURIComponent(originalPage)
+ const created=await h.mf.dispatchFetch(h.origin+action,{
+  method:'POST',redirect:'manual',headers:{cookie:h.owner,origin:h.origin,'content-type':'application/x-www-form-urlencoded'},
+  body:new URLSearchParams({...input,scopeExcerpt:excerpt.replaceAll('\n','\r\n'),quantity:'1'}),
+ })
+ assert.equal(created.status,303)
+ const orderPage=created.headers.get('location')
+ const orderId=new URL(orderPage,h.origin).searchParams.get('id')
+ assert.ok(orderId)
+ assert.notEqual(orderId,p.id)
+ const afterDraft=await h.state()
+ const order=afterDraft.proposals.find(row=>row.id===orderId)
+ assert.equal(order.status,'draft')
+ assert.equal(order.client_id,client.id)
+ assert.equal(order.acceptance,undefined)
+ assert.deepEqual(afterDraft.changeOrders,[{proposalId:orderId,agreementId:p.id}])
+ assert.equal(afterDraft.outbox.length,before.outbox.length,'drafting sends no invitation')
+ assert.equal(order.options.length,1)
+ assert.equal(order.options[0].cents,45000)
+ assert.equal(order.options[0].tables[0].lines[0].catalogId,catalog.id)
+ assert.ok((await h.send(originalPage,undefined,h.owner)).text.includes('href="'+orderPage+'"'))
+ const orderHtml=(await h.send(orderPage,undefined,h.owner)).text
+ assert.ok(orderHtml.includes(originalPage))
+ assert.ok(orderHtml.includes('Signed revision 2'))
+ assert.ok(orderHtml.includes(excerpt))
+ assert.ok(orderHtml.includes(request))
+ assert.ok(!orderHtml.includes('Copy for client'))
+ assert.ok(!orderHtml.includes('Save personal template'))
+ assert.ok(!orderHtml.includes('<select name="clientId"'))
+ assert.deepEqual((await h.state(member)).changeOrders,[])
+ const otherClient=await h.cmd('client.save',{name:'Other client',email:'other@example.test'})
+ await h.cmd('proposal.revise',{...offer,id:orderId,version:order.version,clientId:otherClient.id},h.owner,409)
+ await h.cmd('proposal.duplicate',{id:` ${orderId} `,version:order.version,clientId:otherClient.id},h.owner,409)
+ await h.cmd('template.save',{id:orderId,version:order.version,name:'Reused private change request'},h.owner,409)
+
+ await h.cmd('catalog.save',{...item,...catalog,unitPrice:'500.00'})
+ await h.cmd('proposal.send',{id:orderId,version:order.version},h.owner,409)
+ await h.cmd('proposal.approve',{id:orderId,version:order.version,revision:order.revision})
+ const approvedHtml=(await h.send(orderPage,undefined,h.owner)).text
+ assert.ok(approvedHtml.includes(`Recipient <strong>${signerEmail}</strong>`))
+ const orderPath=new URL((await h.cmd('proposal.send',{id:orderId,version:order.version+1})).shareUrl).pathname
+ assert.deepEqual((await h.state()).outbox.filter(mail=>mail.proposal_id===orderId).map(mail=>mail.recipient),[signerEmail])
+ assert.notEqual(orderPath,originalPath)
+ const clientPage=await h.send(orderPath)
+ assert.equal(clientPage.status,200)
+ assert.ok(clientPage.text.includes(request))
+ assert.ok(clientPage.text.includes(excerpt))
+ assert.ok(clientPage.text.includes('$450.00'))
+ assert.equal((await h.send(orderPath+'/action?name=accept',sign,originalCookie)).status,401)
+ const orderCookie=await verified(h,orderPath)
+ assert.ok((await h.state()).outbox.filter(mail=>mail.proposal_id===orderId).every(mail=>mail.recipient===signerEmail))
+ assert.equal((await h.send(orderPath+'/action?name=accept',sign,orderCookie)).status,200)
+ const signedOrder=await agreementBytes(orderPath,orderCookie)
+ const orderPdf=(await pdfPages(signedOrder)).join(' ').replace(/\s+/g,' ')
+ assert.ok(orderPdf.includes(excerpt.replaceAll('\n',' ')))
+ assert.ok(orderPdf.includes('Selected option total: USD 450.00'))
+ const final=await h.state()
+ assert.equal(final.proposals.find(row=>row.id===orderId).acceptance.totalCents,45000)
+ assert.equal(final.proposals.find(row=>row.id===orderId).acceptance.email,signerEmail)
+ assert.ok(final.outbox.filter(mail=>mail.proposal_id===orderId).every(mail=>mail.recipient===signerEmail||mail.recipient===h.auth.OWNER_EMAIL))
+ assert.deepEqual(final.proposals.find(row=>row.id===p.id).acceptance,signed.acceptance)
+ const originalHistory=state=>state.revisions.filter(row=>row.proposal_id===p.id)
+ assert.deepEqual(originalHistory(final),originalHistory(before))
+ assert.deepEqual((await h.send(originalPath+'/certificate.json',undefined,originalCookie)).value,originalCertificate)
+ const retainedOriginal=await agreementBytes(originalPath,originalCookie)
+ assert.equal(sha256(retainedOriginal),originalHash)
+ assert.deepEqual(retainedOriginal,signedOriginal)
+ }finally{await h.close()}
+})
 test('EDIT-017 mailbox languages preserve authority, verification limits, authored content and actual certificate language',async()=>{const h=await harness({assetsDirectory:'public'});try{
  const {client,p}=await draft(h)
  const at=Date.parse('2030-06-01T15:00:00Z'),tick=async time=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(time),cron:'*/15 * * * *'})

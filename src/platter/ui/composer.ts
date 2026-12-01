@@ -57,7 +57,10 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
     + `<div class="packages-foot"><button type="button" class="quiet" data-package-action="add-package">Add package</button><p class="muted">Offer one or more packages. Optional items start unselected; the client can add them and review the server total before accepting.</p><p class="muted" role="status" data-packages-status></p></div>`
     + `<template data-package-template>${tier(undefined, -1, currency, bps, false, id, true)}</template><template data-optional-template>${optionalEditor()}</template><script src="/packages.js" defer></script></div>`
     : `<div class="tiers">${columns}</div>`
-  const details = `<div class="details-row"><label>Client<select name="clientId" required><option value="">Choose a client</option>${clients}</select><span class="field-note" data-client-email>${escape(chosen?.email ?? '')}</span></label>`
+  const clientField = proposal?.changeOrder
+    ? hidden('clientId', proposal.client_id) + `<div>Client<p>${escape(proposal.clientName)}</p></div>`
+    : `<label>Client<select name="clientId" required><option value="">Choose a client</option>${clients}</select><span class="field-note" data-client-email>${escape(chosen?.email ?? '')}</span></label>`
+  const details = `<div class="details-row">${clientField}`
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
     + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '', 'inputmode="decimal" placeholder="25"') + '</div>'
   const command = mode === 'negotiate' ? 'proposal.negotiate' : mode === 'revise' ? 'proposal.revise' : 'proposal.prepare'

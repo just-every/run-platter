@@ -735,6 +735,12 @@
     },
     {
       "binding": "DB",
+      "name": "0121_change_orders.sql",
+      "sha256": "f85c8553a44b0bbe6ced618dfe2a3a7b94e7ad9bfdaab054057b1c5aa1eb1ed6",
+      "sql": "CREATE TABLE p_change_orders (\n proposal_id TEXT PRIMARY KEY REFERENCES p_proposals(id),\n agreement_id TEXT NOT NULL REFERENCES p_acceptances(proposal_id),\n CHECK(proposal_id <> agreement_id)\n);\nCREATE INDEX p_change_orders_agreement ON p_change_orders(agreement_id);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0121_delivery_feasibility.sql",
       "sha256": "0d2a87640b67d3361b64b69fd968a3059639751cae95c0ef0a30b3a95a72ff6f",
       "sql": "CREATE TABLE p_delivery_review_settings (\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n margin_floor_bps INTEGER CHECK(margin_floor_bps BETWEEN 0 AND 9999),\n version INTEGER NOT NULL DEFAULT 0\n);\n\nCREATE TABLE p_delivery_review_jobs (\n currency TEXT NOT NULL CHECK(currency IN ('USD','AUD')),\n reference TEXT NOT NULL,\n job_type TEXT NOT NULL,\n planned_hour_units INTEGER NOT NULL CHECK(planned_hour_units>0),\n actual_hour_units INTEGER NOT NULL CHECK(actual_hour_units>0),\n actual_cost_cents INTEGER NOT NULL CHECK(actual_cost_cents>=0),\n updated_at INTEGER NOT NULL,\n PRIMARY KEY(currency,reference)\n);\nCREATE INDEX p_delivery_review_jobs_type ON p_delivery_review_jobs(currency,job_type,updated_at DESC,reference);\n\nCREATE TABLE p_delivery_review_capacity (\n week_of TEXT PRIMARY KEY,\n available_hour_units INTEGER NOT NULL CHECK(available_hour_units>=0)\n);\n"

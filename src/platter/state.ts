@@ -29,6 +29,7 @@ import { resendReplyAvailable } from './question-reply-mail'
 import { recordedRevenue, revenueReaders } from './reports/recorded-revenue'
 import { disputeState } from './disputes'
 import { catalogState } from './catalog'
+import { changeOrderEditors, changeOrderRecipient, signedScope } from './change-orders'
 import { resourceFolders, proposalFolders } from './folders'
 import { allocationState } from './payment-allocations'
 import { paymentState } from './payments'
@@ -86,6 +87,16 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){const d
  const [accepted,invoices,shares]=await Promise.all([db.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id').all<any>(),db.prepare('SELECT id,proposal_id,number,exported_at FROM p_invoices').all<any>(),canWork?db.prepare('SELECT proposal_id,token,slot_id,embed_origin FROM p_shares').all<any>():Promise.resolve({results:[]})])
  const approvalRequests=await requestStates(env,a,proposals.map(p=>p.id))
  const visible=new Set(proposals.map(p=>p.id)),personalTimeZone=(await db.prepare('SELECT time_zone FROM p_members WHERE operator_id=?').bind(a.id).first<any>())?.time_zone??await installationZone(db)
+ const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
+  .filter(link=>visible.has(link.proposalId))
+ const changeOrders=visibleOrders.filter(link=>visible.has(link.agreementId))
+ const changeOrderDetails=new Map(await Promise.all(visibleOrders.map(async ({proposalId})=>[proposalId,{
+  changeOrder:true,
+  ...(sendIds.has(proposalId)?{changeOrderRecipient:await changeOrderRecipient(db,proposalId)}:{}),
+ }] as const)))
+ const changeOrderScopes=changeOrderEditors.includes(a.role)?Object.fromEntries(accepted.results
+  .filter(row=>visible.has(row.proposal_id)&&row.currency==='USD')
+  .map(row=>[row.proposal_id,signedScope(row)])):{}
  const mailReplies=(await db.prepare('SELECT id,proposal_id,revision,client_id,client_email,claimed_from,spf_result,dkim_result,text,received_at FROM p_mail_replies ORDER BY received_at,id').all<any>()).results
  const mailAttributions=(await db.prepare('SELECT m.*,o.email AS actor_email FROM p_mail_attributions m JOIN oa_operators o ON o.id=m.actor_id ORDER BY m.occurred_at DESC,m.mail_id').all<any>()).results
  const deliveryChanges=(await db.prepare('SELECT * FROM p_delivery_changes ORDER BY occurred_at,sequence').all<any>()).results
@@ -99,8 +110,9 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){const d
  const renewalFollowups=canReport||canWork?(await db.prepare('SELECT * FROM p_renewal_followups').all<any>()).results:[]
  const followupRecords=canReport||canWork?(await db.prepare('SELECT * FROM p_followups').all<any>()).results:[]
  const notices=canReport||canWork?(await db.prepare('SELECT proposal_id,closed_at FROM p_bounce_notices').all<any>()).results:[]
+ for(const row of result.proposals)Object.assign(row,changeOrderDetails.get(row.id))
  const drafts=a.role==='owner'&&trackingPolicy.enabled?await followupDrafts(db,result.proposals):undefined
- return {...result,crmProviderSyncHistory:await providerSyncHistory(env,a),...noticeState,xero:await xeroState(env,a),crmSyncHistory:await syncHistory(env,a),crmDraftSources:['owner','admin'].includes(a.role)?(await db.prepare('SELECT * FROM p_crm_draft_sources').all<any>()).results:[],starterTemplates:starterTemplates(),templates:await templateState(db,a),...(canReport||canWork?{followups:followupQueue(result.proposals,followupRecords,notices,personalTimeZone,logicalNow,undefined,renewalFollowups,drafts),followupActions:(await db.prepare('SELECT * FROM p_followup_actions ORDER BY occurred_at,id').all<any>()).results.filter(r=>visible.has(r.proposal_id))}:{})}
+ return {...result,changeOrders,changeOrderScopes,crmProviderSyncHistory:await providerSyncHistory(env,a),...noticeState,xero:await xeroState(env,a),crmSyncHistory:await syncHistory(env,a),crmDraftSources:['owner','admin'].includes(a.role)?(await db.prepare('SELECT * FROM p_crm_draft_sources').all<any>()).results:[],starterTemplates:starterTemplates(),templates:await templateState(db,a),...(canReport||canWork?{followups:followupQueue(result.proposals,followupRecords,notices,personalTimeZone,logicalNow,undefined,renewalFollowups,drafts),followupActions:(await db.prepare('SELECT * FROM p_followup_actions ORDER BY occurred_at,id').all<any>()).results.filter(r=>visible.has(r.proposal_id))}:{})}
 }
 
 function copyAttachmentSearch(value:any,rows:any[]){const files=typeof value==='string'?JSON.parse(value):value??[];return files.map((file:any)=>rows.find(row=>row.file_id===file.id)?.content??'').join('\n')}

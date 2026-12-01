@@ -7,7 +7,7 @@ export function renewalNoticePanel(state:any,p:any){
  const d=s??{enabled:defaults.renewal_enabled,lead_days:defaults.renewal_days},path=proposalPath(p.id),base=hidden('id',p.id)+hidden('version',p.version)+hidden('settingsVersion',s?.version??0)
  const events=rows.events.filter((r:any)=>r.proposal_id===p.id),terms=rows.terms.filter((r:any)=>r.proposal_id===p.id),followups=rows.followups.filter((r:any)=>r.proposal_id===p.id)
  const owner=state.expiryNotices.recipients.find((r:any)=>r.proposal_id===p.id)
- const review=terms.length?'<div id="renewal-review"><h3>Review renewal</h3><p>Review the accepted scope and prepare an independent copy if needed. Update its term dates and prices, then use ordinary approval and sending. Automatic renewal preparation remains unavailable.</p>'+
+ const review=terms.length&&!p.changeOrder?'<div id="renewal-review"><h3>Review renewal</h3><p>Review the accepted scope and prepare an independent copy if needed. Update its term dates and prices, then use ordinary approval and sending. Automatic renewal preparation remains unavailable.</p>'+
   form('proposal.duplicate','/app',base+hidden('clientId',p.client_id)+field('Renewal copy title','title',p.title.slice(0,180)+' (renewal)','required maxlength="200"')+'<button>Prepare independent renewal copy</button>')+'</div>':''
  return panel('Sender renewal notice','<p>Recipient: '+escape(owner?.name??'Recorded sales owner')+(owner?.email?' · '+escape(owner.email):'')+'. Notices use the selected accepted recurring terms. An unrelated manual sales follow-up stays unchanged.</p>'+
  '<p data-renewal-consent>'+ (rows.active.includes(p.id)?'Authorized for this revision':'Inactive · explicit authorization required')+'</p>'+

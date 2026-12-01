@@ -14,7 +14,16 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
   const element=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);if(text!==undefined)node.textContent=text;return node;};
   const checkpoint=()=>{const value=JSON.stringify(doc);if(history.at(-1)!==value)history.push(value);if(history.length>20)history.shift();undo.disabled=!history.length;};
   const dirty=()=>live?!same(doc,base):JSON.stringify(doc)!==saved;
-  const schedule=()=>{if(!dirty()&&!pending){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}form.dataset.saveState='unsaved';payload.value=JSON.stringify(doc);status.textContent='Unsaved document changes.';if(!live)clearTimeout(timer);if(!halted&&(!live||!timer))timer=setTimeout(save,saveDelay);};
+  function schedule(localChange=true){
+   if(closed)return;
+   if(live&&localChange&&halted){halted=false;showError('');}
+   payload.value=JSON.stringify(doc);
+   if(!dirty()&&!pending){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
+   if(halted)return;
+   form.dataset.saveState='unsaved';status.textContent='Unsaved document changes.';
+   if(!live)clearTimeout(timer);
+   if(!live||!timer)timer=setTimeout(save,saveDelay);
+  }
   const control=(label,key,value,oninput,tag='input')=>{
    const wrap=element('label',{},label),node=element(tag,{'data-block-field':key,'aria-label':label});
    if(tag==='textarea'){node.rows=4;node.maxLength=10000;}else node.maxLength=['url','alt'].includes(key)?1000:200;
@@ -191,9 +200,9 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
      doc.blocks=ids.map(id=>blocks.get(id));
     }else{
      const target=conflict.block?doc.blocks.find(block=>block.id===conflict.block.id):doc;
-     if(target){
-      if(conflict.value===undefined)delete target[conflict.key];
-      else target[conflict.key]=conflict.value;
+     if(target)for(const [field,value] of Object.entries(conflict.fields)){
+      if(value===undefined)delete target[field];
+      else target[field]=value;
      }
     }
     render();fillBrand();schedule();
@@ -232,7 +241,7 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    for(const [key,conflict] of merged.conflicts)conflicts.set(key,conflict);
    if(!same(doc,merged.document)||settingsChanged)replaceDocument(merged.document,settingsChanged);
    if(conflicts.size)showConflicts();
-   if(!halted)schedule();
+   schedule(false);
   }
   async function exchange(){
    const active=activeText(),cursor=active?selectionIn(active):null;
@@ -251,6 +260,7 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    return result;
   }
   function stopSync(reason){
+   if(closed)return;
    closed=true;halted=true;showPresence([]);
    presence.textContent=reason.message;
    form.dataset.saveState='error';
@@ -258,6 +268,7 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    for(const control of form.querySelectorAll('input:not([type=hidden]),textarea,select,button')){
     if(control.tagName==='TEXTAREA'||control.type==='text')control.readOnly=true;
     else control.disabled=true;
+    if(control.draggable)control.draggable=false;
    }
    if(dirty())showError('Your unsaved edits remain in this tab. Copy them before leaving.');
   }
@@ -291,10 +302,14 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    if(!dirty()){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
    pending=true;form.dataset.saveState='saving';halted=false;showError('');status.textContent='Saving document changes…';
    savePromise=(async()=>{
+    let writing;
     try{await window.platterWithSaveLock(id,async()=>{
-     const previous=live?version:form.elements.version.value,writing=structuredClone(doc);
+     if(closed)return;
+     const previous=live?version:form.elements.version.value;
+     writing=structuredClone(doc);
      const response=await fetch('/api/platter/command',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'proposal.document',input:{id,version:previous,document:writing,liveDraft:live}})});
      const result=await response.json();
+     if(closed)return;
      if(response.status===409&&live){
       const remote=await exchange();
       if(remote.document&&remote.version>version){
@@ -302,7 +317,7 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
        return;
       }
      }
-     if(!response.ok)throw new Error(result.error??'Could not save the document.');
+     if(!response.ok)throw Object.assign(new Error(result.error??'Could not save the document.'),{status:response.status});
      window.platterRevisionSaved?.(id,previous,result);form.elements.version.value=String(result.version);form.dataset.revision=String(result.revision);
      if(live){
       const merged=mergeDraft(writing,doc,result.document);
@@ -316,8 +331,12 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
      else status.textContent='Saving latest document changes…';
      form.dispatchEvent(new Event('platter:document-saved'));
     });}catch(reason){
-     if(live&&[401,403,404,409].includes(reason.status))stopSync(reason);
-     halted=true;form.dataset.saveState='error';showError(reason.message+' Your edits remain here. Reload only after copying any changes you need to keep.');status.textContent='Document not saved. Automatic saving paused.';
+     if(closed)return;
+     if(live&&[401,404].includes(reason.status)){stopSync(reason);return;}
+     if(live&&writing&&dirty()&&!same(doc,writing))return;
+     halted=true;form.dataset.saveState='error';
+     showError(reason.message+(live?' Correct the fields or choose Save document to try again.':' Your edits remain here. Reload only after copying any changes you need to keep.'));
+     status.textContent='Document not saved. Automatic saving paused.';
     }finally{pending=false;if(dirty()&&!halted&&!timer)timer=setTimeout(save,saveDelay);}
    })();return savePromise;
   }

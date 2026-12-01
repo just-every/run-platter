@@ -55,6 +55,9 @@ export async function collaborationJourney() {
   })
   const sync = (page, input) => post(page, '/api/platter/draft-sync', { id: proposal.id, version: proposal.version, ...input })
   assert.equal((await sync(member, { cursor: null })).status(), 403, 'an unshared member cannot publish presence or read the draft')
+  assert.equal((await owner.request.post(app.origin + '/api/platter/draft-sync', {
+   headers: { origin: 'https://another-installation.example' }, data: { id: proposal.id, version: proposal.version },
+  })).status(), 403)
   const anonymous = await browsers[0].newContext({ ignoreHTTPSErrors: true })
   try {
    const response = await anonymous.request.post(app.origin + '/api/platter/draft-sync', {
@@ -125,6 +128,19 @@ export async function collaborationJourney() {
   await restore.click()
   await Promise.all(pages.map(page => expect(text(page, 'handoff')).toHaveValue('We will hand over files and a training guide.', { timeout: 1000 })))
   await expect.poll(async () => (await state(owner)).proposals.find(row => row.id === proposal.id).document.blocks.at(-1)?.text).toBe('We will hand over files and a training guide.')
+
+  // Correct a failed autosave directly in the field, without losing live edits.
+  await owner.getByRole('combobox', { name: 'Block type' }).selectOption('signature')
+  await owner.getByRole('button', { name: 'Add block', exact: true }).click()
+  const signatures = pages.map(page => page.getByRole('region', { name: /^Signature block\b/ }))
+  const titles = signatures.map(block => block.getByRole('textbox', { name: 'Block heading' }))
+  await expect(titles[1]).toHaveValue('Client signature')
+  await titles[0].fill('')
+  await expect(owner.locator('[data-document-error]')).toContainText('Name each field or signature block')
+  await expect(titles[1]).toHaveValue('Client signature')
+  await titles[0].fill('Approval signature')
+  await expect(titles[1]).toHaveValue('Approval signature', { timeout: 1000 })
+  await expect(owner.locator('[data-document-error]')).toBeHidden()
 
   await command('proposal.share', { id: proposal.id, operatorId: (await state(member)).actor.id, shared: false })
   assert.equal((await sync(member, { cursor: null })).status(), 403)

@@ -7,14 +7,17 @@ export function same(left, right) {
 }
 
 // A bounded shortest edit script keeps separate edits in a long field separate.
-// Offsets match the UTF-16 indices used by native text controls.
+// Compare whole code points and report UTF-16 offsets for native controls.
 function edits(before, after) {
  if (before === after) return [];
- let start = 0, end = before.length, afterEnd = after.length;
- while (start < end && start < afterEnd && before[start] === after[start]) start++;
- while (end > start && afterEnd > start && before[end - 1] === after[afterEnd - 1]) { end--; afterEnd--; }
- const a = before.slice(start, end), b = after.slice(start, afterEnd);
- if (!a || !b) return [{ start, end, text: b }];
+ const left = [...before], right = [...after], offsets = [0];
+ for (const point of left) offsets.push(offsets.at(-1) + point.length);
+ let start = 0, end = left.length, afterEnd = right.length;
+ while (start < end && start < afterEnd && left[start] === right[start]) start++;
+ while (end > start && afterEnd > start && left[end - 1] === right[afterEnd - 1]) { end--; afterEnd--; }
+ const a = left.slice(start, end), b = right.slice(start, afterEnd);
+ const replacement = () => [{ start: offsets[start], end: offsets[end], text: b.join('') }];
+ if (!a.length || !b.length) return replacement();
 
  const trace = [];
  let frontier = new Map([[1, 0]]);
@@ -34,7 +37,8 @@ function edits(before, after) {
     const insertion = diagonal === -d || (diagonal !== d && down(row, diagonal));
     const prevX = row.get(diagonal + (insertion ? 1 : -1));
     const prevY = prevX - diagonal - (insertion ? 1 : -1);
-    steps.push(insertion ? { start: start + prevX, end: start + prevX, text: b[prevY] } : { start: start + prevX, end: start + prevX + 1, text: '' });
+    const offset = offsets[start + prevX];
+    steps.push(insertion ? { start: offset, end: offset, text: b[prevY] } : { start: offset, end: offsets[start + prevX + 1], text: '' });
     x = prevX;
     y = prevY;
    }
@@ -48,7 +52,7 @@ function edits(before, after) {
   }
   frontier = next;
  }
- return [{ start, end, text: b }];
+ return replacement();
 }
 
 export function mapOffset(before, after, offset) {
@@ -91,8 +95,26 @@ export function mergeDraft(base, local, remote, focusedBlock) {
  const conflicts = new Map();
  const mergeFields = (before, mine, theirs, block) => {
   const result = { ...theirs };
+  const linkedFields = {
+   pricing: [['optionId', 'tableIndex']],
+   field: [['recipientRole', 'recipientId'], ['page', 'x', 'y']],
+   signature: [['recipientRole', 'recipientId'], ['page', 'x', 'y']],
+  }[block?.type] ?? [];
+  for (const fields of linkedFields) {
+   if (fields.every(key => same(before[key], mine[key])) || fields.every(key => same(mine[key], theirs[key]))) continue;
+   if (fields.every(key => same(before[key], theirs[key]))) {
+    for (const key of fields) {
+     if (Object.hasOwn(mine, key)) result[key] = mine[key];
+     else delete result[key];
+    }
+   } else {
+    conflicts.set(block.id + ':' + fields[0], {
+     kind: 'field', block, fields: Object.fromEntries(fields.map(key => [key, mine[key]])),
+    });
+   }
+  }
   for (const key of new Set([...Object.keys(before), ...Object.keys(mine)])) {
-   if (key === 'blocks' || same(before[key], mine[key]) || same(mine[key], theirs[key])) continue;
+   if (key === 'blocks' || linkedFields.some(fields => fields.includes(key)) || same(before[key], mine[key]) || same(mine[key], theirs[key])) continue;
    if (same(before[key], theirs[key])) {
     if (Object.hasOwn(mine, key)) result[key] = mine[key];
     else delete result[key];
@@ -100,7 +122,7 @@ export function mergeDraft(base, local, remote, focusedBlock) {
     result[key] = mergeText(before[key], mine[key], theirs[key]);
    } else {
     conflicts.set((block?.id ?? 'document') + ':' + key, {
-     kind: 'field', block, key, value: mine[key],
+     kind: 'field', block, fields: { [key]: mine[key] },
     });
    }
   }

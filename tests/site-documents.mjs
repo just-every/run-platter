@@ -4,6 +4,7 @@ import { localeBrowser } from './locale-browser.mjs'
 import { collectionBrowser } from './collection-browser.mjs'
 import { documentJourney } from './document-journey.mjs'
 import { collaborationJourney } from './collaboration-journey.mjs'
+import { mergeDraft } from '../public/draft-merge.js'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
 import { templatesJourney } from './templates-journey.mjs'
 import { test } from 'node:test'
@@ -17,6 +18,20 @@ import { builtSite, installedApp } from './site-harness.mjs'
 test('EDIT-017 owner-selected mailbox languages and ordered recipients preserve authored content through the compiled client', {timeout:120000},()=>localeBrowser())
 
 test('COLLAB-001 two members see cursors, merge concurrent draft edits within one second and restore a deleted block', {timeout:120000}, collaborationJourney)
+
+test('COLLAB-001 preserves Unicode and keeps a conflicting pricing table selection intact', () => {
+ const draft = (text, optionId, tableIndex) => ({ version: 1, blocks: [
+  { id: 'scope', type: 'text', title: '', text },
+  { id: 'price', type: 'pricing', title: '', text: '', optionId, tableIndex },
+ ] })
+ const base = draft('Review 🙂 tomorrow.', 'one', 0)
+ const local = draft('Review 👍 tomorrow.', 'one', 1)
+ const remote = draft('Review 🚀 tomorrow.', 'two', 0)
+ const merged = mergeDraft(base, local, remote)
+ assert.equal(merged.document.blocks[0].text, 'Review 🚀👍 tomorrow.')
+ assert.deepEqual(merged.document.blocks[1], remote.blocks[1])
+ assert.deepEqual(merged.conflicts.get('price:optionId').fields, { optionId: 'one', tableIndex: 1 })
+})
 
 test('COLLAB-003 desktop and phone compare revisions and restore an earlier draft requiring fresh approval', { timeout: 120000 }, async () => {
  let app, browser

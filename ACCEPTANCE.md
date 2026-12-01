@@ -1650,7 +1650,7 @@ Core · target · **partial**
 **Acceptance.**
 1. Create 40 proposals from a template with a Client signer role and a pre-assigned countersigner, using a CSV in which three rows miss a variable and two have no signer contact; the five are held as exceptions naming the variable or role; approve the batch and see 35 sent at the set pace, each with its own link and timeline, its signer filled from the CSV and the owner as countersigner.
 
-**Evidence.** `tests/platter.test.mjs` — `RENEW-001` journeys for local capture, exact-draft custody and hosted outbox recovery; `tests/archive.test.mjs` — `RENEW-001 / PORT-002` archive and restore journey.
+**Evidence.** `tests/platter.test.mjs` — `RENEW-001` journeys for local capture, exact-draft custody and hosted outbox recovery; `tests/site.test.mjs` — `RENEW-001` compiled phone journey; `tests/archive.test.mjs` — `RENEW-001 / PORT-002` archive and restore journey.
 **Gap.** Staff personalize CSV batches for existing clients from an accessible template. The owner previews exact drafts, reviews held rows, and approves paced invitations. Delivery defaults are copied. The 40-row journey proves 35 proposals create invitations and five rows stay held. Concurrent triggers, worker restarts and changed addresses, drafts or policy cannot send stale or duplicate invitations. Archives retain batch reviews and results without restoring mail or schedule authority. Direct CRM lists and quarter-end agreement selection remain open. Single-recipient reminders require separate per-proposal consent and a recipient time zone (FOLLOW-001).
 
 #### RENEW-002 — Renewal proposals from accepted agreements

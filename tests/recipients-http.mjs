@@ -105,13 +105,21 @@ export async function ownershipHandoffHttp(h){
  assert.equal((await decision(h,handoff.links.ceo,handoffSessions.ceo)).status,200)
  assert.equal((await decision(h,handoff.links.cfo,handoffSessions.cfo)).status,200)
  const oldOwner=(await h.state()).actor,successorEmail=address(1020)
+ const handoffSource=(await h.state()).proposals.find(r=>r.id===handoff.id)
+ const shared=await h.cmd('template.save',{id:handoff.id,version:handoffSource.version,name:'Shared owner assignment',shared:true,shareConsent:true})
  assert.equal((await h.send('/auth/invite',{email:successorEmail,displayName:'Successor owner',role:'admin',returnTo:'/app'},h.owner)).status,202)
  const successorAdmin=await h.signIn(successorEmail),successorId=(await h.state(successorAdmin)).actor.id
+ const replacement=await h.cmd('template.save',{id:handoff.id,version:handoffSource.version,templateId:shared.id,templateVersion:shared.version,name:'Shared owner assignment revised by admin'},successorAdmin)
+ const sharedSnapshot=(await h.state(successorAdmin)).templates.find(t=>t.id===shared.id).snapshot
+ assert.equal(sharedSnapshot.recipient_plan.find(r=>r.id==='owner').email,oldOwner.email,'an admin replacing a shared template keeps the active owner’s assignment')
  const freshOwner=await h.signIn(oldOwner.email)
  assert.equal((await h.send('/auth/operator/role',{operatorId:successorId,role:'owner'},freshOwner)).status,200)
  const successor=await h.signIn(successorEmail)
  assert.equal((await h.send('/auth/operator/role',{operatorId:oldOwner.id,role:'admin'},successor)).status,200)
  const beforeHandoff=await h.state(successor)
+ const nextDraft=await h.cmd('template.start',{id:shared.id,version:replacement.version,clientId:handoff.offer.clientId},successor)
+ const nextPlan=JSON.parse((await h.state(successor)).proposals.find(r=>r.id===nextDraft.id).recipient_plan)
+ assert.equal(nextPlan.find(r=>r.id==='owner').email,null,'new drafts leave a former owner’s countersigner slot unfilled')
  const retained=(await h.db.prepare('SELECT * FROM p_recipient_signatures WHERE proposal_id=? ORDER BY slot_id').bind(handoff.id).all()).results
  const denied=await decision(h,handoff.links.owner,handoffSessions.owner)
  assert.equal(denied.status,403,denied.text)
@@ -254,52 +262,132 @@ export async function recipientRolesHttp(h){
   await h.cmd('proposal.send',{id:blank.id,version:configured.version+1},h.owner,409)
   assert.equal((await h.db.prepare('SELECT count(*) n FROM p_shares WHERE proposal_id=?').bind(blank.id).first()).n,0,missingRole+' slot prevents every invitation')
  }
- const source=await h.cmd('proposal.prepare',{...p.offer,title:'Role slot source'})
+}
+
+export async function templateSigningRolesHttp(h){
+ const postForm=(path,fields)=>h.mf.dispatchFetch(h.origin+path,{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),redirect:'manual'})
+ const setup=await postForm('/setup',{confirm:'yes'});assert.equal(setup.status,303)
+ const client=await h.cmd('client.save',{name:'Synthetic Platter',email:address(1000)})
+ const source=await h.cmd('proposal.prepare',{clientId:client.id,title:'Role slot source',scope:'Exact leadership agreement.',optionOne:'Studio',priceOne:'2500',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'})
+ const plan=roles(h.auth.OWNER_EMAIL).map(r=>r.id==='ceo'?{...r,name:'Client signer'}:r.id==='cfo'?{...r,name:'Client CFO',role:'approver'}:r)
  const pricing=(await h.state()).proposals.find(r=>r.id===source.id).internalPricing
  const cost=await h.cmd('pricing.cost',{id:source.id,version:1,lineKey:pricing.lines[0].key,unitCost:'80'})
- const configured=await h.cmd('recipient.save',{id:source.id,version:cost.version,recipients:roles(h.auth.OWNER_EMAIL)})
+ const configured=await h.cmd('recipient.save',{id:source.id,version:cost.version,recipients:plan})
  assert.equal((await h.state()).proposals.find(r=>r.id===source.id).internalPricing.lines[0].unitCostCents,8000,'adding recipient roles preserves private cost records')
  const document={version:1,blocks:[
-  {id:'ceo-detail',type:'field',title:'CEO purchase order',text:'',recipientRole:'slot',recipientId:'ceo',fieldKind:'text',required:true},
-  {id:'cfo-detail',type:'field',title:'CFO reference',text:'',recipientRole:'slot',recipientId:'cfo',fieldKind:'text',required:true},
+  {id:'client-signature',type:'signature',title:'Client signature',text:'',recipientRole:'client'},
+  {id:'client-po',type:'field',title:'Client purchase order',text:'',recipientRole:'slot',recipientId:'ceo',fieldKind:'text',required:true},
+  {id:'cfo-date',type:'field',title:'CFO approval date',text:'',recipientRole:'slot',recipientId:'cfo',fieldKind:'date',required:true},
+  {id:'owner-signature',type:'signature',title:'Owner signature',text:'',recipientRole:'slot',recipientId:'owner'},
  ]}
- const fieldRevision=await h.cmd('proposal.document',{id:source.id,version:configured.version,document})
- const template=await h.cmd('template.save',{id:source.id,version:fieldRevision.version,name:'Leadership roles'})
- const started=await h.cmd('template.start',{id:template.id,version:template.version,clientId:p.offer.clientId})
- let row=(await h.state()).proposals.find(r=>r.id===started.id)
- const copied=JSON.parse(row.recipient_plan)
- assert.deepEqual(copied.map(r=>[r.id,r.group,r.email]),[['ceo',1,null],['cfo',2,null],['owner',3,null]])
- await h.cmd('proposal.approve',{id:row.id,version:row.version,revision:row.revision})
- row=(await h.state()).proposals.find(r=>r.id===started.id)
- await h.cmd('proposal.send',{id:row.id,version:row.version},h.owner,409)
- assert.equal((await h.db.prepare('SELECT count(*) n FROM p_shares WHERE proposal_id=?').bind(row.id).first()).n,0)
+ const beforePublication=(await h.state()).templates
+ let version=configured.version
+ for(const extra of [
+  {id:'extra-signature',type:'signature',title:'Extra signature',text:'',recipientRole:'slot',recipientId:'missing-role'},
+  {id:'extra-field',type:'field',title:'Unassigned billing reference',text:'',recipientRole:'slot',recipientId:'missing-role',fieldKind:'text',required:true},
+ ]){
+  const unassigned=await h.cmd('proposal.document',{id:source.id,version,document:{...document,blocks:[...document.blocks,extra]}})
+  version=unassigned.version
+  const refused=await h.cmd('template.save',{id:source.id,version,name:'Leadership roles'},h.owner,400)
+  assert.match(refused.error,new RegExp('Assign field '+extra.title+' to a required recipient slot'))
+  assert.deepEqual((await h.state()).templates,beforePublication,'an unassigned field blocks template publication')
+ }
+ const fieldRevision=await h.cmd('proposal.document',{id:source.id,version,document})
+ const proposalPage=await h.send('/app/proposal?id='+source.id,undefined,h.owner)
+ assert.equal(proposalPage.status,200,proposalPage.text)
+ assert.match(proposalPage.text,/To preassign the owner countersigner, enter your mailbox in that slot/)
+ const published=await postForm('/app/action?name=template.save&returnTo=%2Fapp%2Fproposal',{id:source.id,version:fieldRevision.version,name:'Leadership roles'})
+ assert.equal(published.status,200,await published.text())
+ const template=(await h.state()).templates.find(t=>t.name==='Leadership roles')
+ assert.ok(template)
+ const library=await h.send('/app',undefined,h.owner)
+ assert.equal(library.status,200,library.text)
+ for(const label of ['Signing roles','Client signer','Client CFO','Client approver','Owner countersigner','Preassigned to','CFO approval date','Client purchase order'])assert.ok(library.text.includes(label),label)
+ const start=await postForm('/app/action?name=template.start&returnTo=%2Fapp',{id:template.id,version:template.version,clientId:client.id})
+ assert.equal(start.status,303,await start.text())
+ const startedId=new URL(start.headers.get('location'),h.origin).searchParams.get('id')
+ const readDraft=async (id=startedId)=>(await h.state()).proposals.find(r=>r.id===id)
+ const original=await readDraft()
+ const copied=plan.map(r=>r.role==='countersigner'?r:{...r,email:null})
+ const boundDocument={...document,blocks:document.blocks.map(b=>b.recipientRole==='client'?{...b,recipientRole:'slot',recipientId:'ceo'}:b)}
+ assert.deepEqual(JSON.parse(original.recipient_plan),copied)
+ assert.deepEqual(original.document,boundDocument)
+ const invitationCount=async()=> (await h.db.prepare('SELECT count(*) n FROM p_shares WHERE proposal_id=?').bind(startedId).first()).n
+ assert.equal(await invitationCount(),0,'starting the template creates no invitations')
  const beforePreview=await h.state()
- for(const [id,own,other] of [['ceo','CEO purchase order','CFO reference'],['cfo','CFO reference','CEO purchase order']]){
-  const preview=await h.send('/app/preview/client?id='+row.id+'&revision='+row.revision+'&recipientId='+id,undefined,h.owner)
+ for(const [id,own,other] of [['ceo','Client purchase order','CFO approval date'],['cfo','CFO approval date','Client purchase order']]){
+  const preview=await h.send('/app/preview/client?id='+startedId+'&revision='+original.revision+'&recipientId='+id,undefined,h.owner)
   assert.equal(preview.status,200,preview.text);assert.ok(preview.text.includes(own));assert.ok(!preview.text.includes(other))
   assert.match(preview.text,/fieldset disabled/)
-  assert.equal((await h.send('/app/preview/client/action?id='+row.id+'&revision='+row.revision+'&recipientId='+id,{},h.owner)).status,403)
+  assert.equal((await h.send('/app/preview/client/action?id='+startedId+'&revision='+original.revision+'&recipientId='+id,{},h.owner)).status,403)
  }
  assert.deepEqual(await h.state(),beforePreview,'recipient previews create no revision, decision, invitation, mail or tracking')
- // Saving a template again changes only future drafts, never the started role snapshot.
- const changedRoles=await h.cmd('recipient.save',{id:source.id,version:fieldRevision.version,recipients:roles(h.auth.OWNER_EMAIL).map(r=>r.id==='cfo'?{...r,group:1}:r)})
- const changedTemplate=await h.cmd('template.save',{id:source.id,version:changedRoles.version,templateId:template.id,templateVersion:template.version,name:'Updated leadership roles'})
- const later=await h.cmd('template.start',{id:template.id,version:changedTemplate.version,clientId:p.offer.clientId})
- assert.equal(JSON.parse((await h.state()).proposals.find(r=>r.id===later.id).recipient_plan).find(r=>r.id==='cfo').group,1)
- assert.deepEqual(JSON.parse((await h.state()).proposals.find(r=>r.id===started.id).recipient_plan),copied)
- const filled=await h.cmd('recipient.save',{id:row.id,version:row.version,recipients:roles(h.auth.OWNER_EMAIL)})
- await h.cmd('proposal.approve',{id:row.id,version:filled.version,revision:filled.revision})
- const invitations=await h.cmd('proposal.send',{id:row.id,version:filled.version+1})
+ const cfoFirst=plan.map(r=>({...r,group:r.id==='cfo'?1:r.id==='ceo'?2:r.group}))
+ const changedRoles=await h.cmd('recipient.save',{id:source.id,version:fieldRevision.version,recipients:cfoFirst})
+ const changedDocument={...document,blocks:document.blocks.map(b=>b.id==='client-po'?{...b,recipientId:'cfo'}:b)}
+ const edited=await h.cmd('proposal.document',{id:source.id,version:changedRoles.version,document:changedDocument})
+ const changedTemplate=await h.cmd('template.save',{id:source.id,version:edited.version,templateId:template.id,templateVersion:template.version,name:'Updated leadership roles'})
+ const later=await h.cmd('template.start',{id:template.id,version:changedTemplate.version,clientId:client.id})
+ const laterDraft=await readDraft(later.id)
+ assert.deepEqual(JSON.parse(laterDraft.recipient_plan),cfoFirst.map(r=>r.role==='countersigner'?r:{...r,email:null}))
+ assert.deepEqual(laterDraft.document,{...boundDocument,blocks:boundDocument.blocks.map(b=>b.id==='client-po'?{...b,recipientId:'cfo'}:b)})
+ const addedSigner={id:'second-signer',name:'Second client signer',role:'signer',email:null,group:1}
+ const reordered=await h.cmd('recipient.save',{id:later.id,version:laterDraft.version,recipients:[addedSigner,...JSON.parse(laterDraft.recipient_plan)]})
+ const secondSignerPreview=await h.send('/app/preview/client?id='+later.id+'&revision='+reordered.revision+'&recipientId='+addedSigner.id,undefined,h.owner)
+ assert.equal(secondSignerPreview.status,200,secondSignerPreview.text)
+ assert.doesNotMatch(secondSignerPreview.text,/Client signature/,'reordering signers does not silently reassign the template’s signature')
+ const retained=await readDraft()
+ assert.deepEqual(JSON.parse(retained.recipient_plan),copied)
+ assert.deepEqual(retained.document,boundDocument)
+ const signerOnly=await h.cmd('recipient.save',{id:startedId,version:retained.version,recipients:[plan[0],...copied.slice(1)]})
+ await h.cmd('proposal.approve',{id:startedId,version:signerOnly.version,revision:signerOnly.revision})
+ const refused=await h.cmd('proposal.send',{id:startedId,version:signerOnly.version+1},h.owner,409)
+ assert.match(refused.error,/Fill every required recipient slot before sending: Client CFO/)
+ assert.equal(await invitationCount(),0,'the empty CFO role blocks every invitation')
+ assert.equal((await h.db.prepare('SELECT count(*) n FROM p_mail WHERE proposal_id=?').bind(startedId).first()).n,0)
+ const filled=await h.cmd('recipient.save',{id:startedId,version:signerOnly.version+1,recipientId:'cfo',recipientName:'Client CFO',recipientEmail:plan[1].email,recipientRole:'approver',recipientGroup:2})
+ assert.deepEqual(JSON.parse((await readDraft()).recipient_plan),plan)
+ await h.cmd('proposal.approve',{id:startedId,version:filled.version,revision:filled.revision})
+ const invitations=await h.cmd('proposal.send',{id:startedId,version:filled.version+1})
  const paths=Object.fromEntries(invitations.recipients.map(r=>[r.id,new URL(r.shareUrl).pathname])),verified={}
  for(const [id,path] of Object.entries(paths))verified[id]=await verifyRecipient(h,path)
+ const clientFields={'signature:client-signature':'Synthetic signer','field:client-po':'synthetic-platter-2001'}
+ const cfoFields={'field:cfo-date':'2026-12-02'}
+ const ownerFields={'signature:owner-signature':'Synthetic signer'}
+ assert.equal((await decision(h,paths.cfo,verified.cfo,'one','recipient.approve',cfoFields)).status,409,'the CFO waits for the signer')
+ assert.equal((await decision(h,paths.owner,verified.owner,'one','accept',ownerFields)).status,409,'the owner waits for the client')
  assert.equal((await decision(h,paths.ceo,verified.ceo)).status,400,'missing required own field refuses signing')
- assert.equal((await decision(h,paths.ceo,verified.ceo,'one','accept',{'field:ceo-detail':'synthetic-platter-2001','field:cfo-detail':'forged'})).status,400,'a signer cannot fill another slot')
- assert.equal((await decision(h,paths.ceo,verified.ceo,'one','accept',{'field:ceo-detail':'synthetic-platter-2001'})).status,200)
- assert.equal((await decision(h,paths.cfo,verified.cfo)).status,400)
- assert.equal((await decision(h,paths.cfo,verified.cfo,'one','accept',{'field:cfo-detail':'synthetic-platter-2002'})).status,200)
- assert.equal((await decision(h,paths.owner,verified.owner)).status,200)
- const agreement=(await h.send(paths.ceo+'/data.json',undefined,verified.ceo)).value
- assert.deepEqual(agreement.acceptance.fieldValues,{'ceo-detail':'synthetic-platter-2001','cfo-detail':'synthetic-platter-2002'})
+ assert.equal((await decision(h,paths.ceo,verified.ceo,'one','accept',{...clientFields,...cfoFields})).status,400,'a signer cannot fill another slot')
+ assert.equal((await decision(h,paths.ceo,verified.ceo,'one','accept',clientFields)).status,200)
+ assert.equal((await decision(h,paths.owner,verified.owner,'one','accept',ownerFields)).status,409,'the owner still waits for the CFO')
+ const cfoPage=await h.send(paths.cfo,undefined,verified.cfo)
+ assert.equal(cfoPage.status,200,cfoPage.text)
+ assert.match(cfoPage.text,/name="field:cfo-date" type="date"/)
+ assert.match(cfoPage.text,/id="platter-acceptance" method="post" action="[^"]+name=recipient\.approve/)
+ assert.equal((await decision(h,paths.cfo,verified.cfo,'one','recipient.approve')).status,400,'the CFO must fill the assigned field')
+ assert.equal((await decision(h,paths.cfo,verified.cfo,'one','recipient.approve',cfoFields)).status,200)
+ assert.equal((await readDraft()).status,'sent','CFO approval does not complete the agreement')
+ assert.equal((await decision(h,paths.owner,verified.owner,'one','accept',ownerFields)).status,200)
+ const agreement=await h.send(paths.ceo+'/data.json',undefined,verified.ceo)
+ assert.equal(agreement.status,200,agreement.text)
+ assert.equal(agreement.value.status,'accepted')
+ assert.deepEqual(agreement.value.acceptance.fieldValues,{'client-signature':'Synthetic signer','client-po':'synthetic-platter-2001','cfo-date':'2026-12-02','owner-signature':'Synthetic signer'})
+ const certificate=await h.send(paths.ceo+'/certificate.json',undefined,verified.ceo)
+ assert.equal(certificate.status,200,certificate.text)
+ assert.deepEqual(certificate.value.signers.map(r=>[r.slotId,r.role]),[['ceo','signer'],['cfo','approver'],['owner','countersigner']])
+
+ // Simulate a template saved before default Client fields were bound to named slots.
+ const legacy=await h.cmd('template.save',{id:source.id,version:edited.version,name:'Legacy locked signing role'})
+ await h.db.prepare("UPDATE p_personal_templates SET snapshot=json_set(snapshot,'$.document.blocks[0]',json(?)) WHERE id=?")
+  .bind(JSON.stringify(changedDocument.blocks[0]),legacy.id).run()
+ const locked=await h.cmd('template.locks',{id:legacy.id,version:legacy.version,sections:['block:client-signature']})
+ const legacyDraft=await h.cmd('template.start',{id:legacy.id,version:locked.version,clientId:client.id})
+ const readLegacy=await readDraft(legacyDraft.id)
+ assert.deepEqual(readLegacy.document.blocks[0],boundDocument.blocks[0])
+ const legacyInput={id:legacyDraft.id,version:readLegacy.version,templateId:legacy.id,templateVersion:locked.version,name:'Replaced legacy signing role'}
+ await h.cmd('template.save',legacyInput)
+ const reassigned=await h.cmd('proposal.document',{id:source.id,version:edited.version,document:{...changedDocument,blocks:changedDocument.blocks.map(b=>b.id==='client-signature'?{...b,recipientRole:'slot',recipientId:'cfo'}:b)}})
+ await h.cmd('template.save',{...legacyInput,id:source.id,version:reassigned.version,templateVersion:locked.version+1},h.owner,403)
 }
 export async function recipientWithdrawalHttp(h){
  const p=await recipientFixture(h,'Partly signed withdrawal',[...roles(h.auth.OWNER_EMAIL),

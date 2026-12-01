@@ -1,6 +1,6 @@
 import { clientLocale, clientText, clientLocales, recipientMailLocale, retireInvitations } from './locales'
 import { copyCosts } from './internal-pricing'
-import { documentOf, fieldSlot } from './documents/blocks'
+import { documentOf, fieldSlot, type ProposalDocument } from './documents/blocks'
 import type { Bindings } from '../auth.server'
 import { commit, email, exact, need, secret, snapshot, text, type Actor } from './model'
 import { permitted } from './permissions'
@@ -11,6 +11,23 @@ import { proposalMail } from './mail'
 export type Recipient = {id:string;name:string;email:string|null;role:'signer'|'approver'|'viewer'|'cc'|'countersigner';group:number}
 export function recipientPlan(row:any):Recipient[]{return typeof row.recipient_plan==='string'?JSON.parse(row.recipient_plan):row.recipient_plan??[]}
 export const requiredRecipient=(r:Recipient)=>['signer','approver','countersigner'].includes(r.role)
+function distinctMailboxes(plan:Recipient[]){
+ const mailboxes=plan.flatMap(r=>r.email?[r.email.trim().toLowerCase()]:[])
+ return new Set(mailboxes).size===mailboxes.length
+}
+export function checkRecipientFields(row:any,status:number){
+ const plan=recipientPlan(row)
+ for(const block of documentOf(row).blocks.filter(b=>b.recipientRole==='slot')){
+  need(plan.some(r=>r.id===block.recipientId&&requiredRecipient(r)),'Assign field '+block.title+' to a required recipient slot',status)
+ }
+}
+export function bindRecipientFields(document:ProposalDocument,plan:Recipient[]):ProposalDocument{
+ const signer=plan.find(r=>r.role==='signer')
+ if(!signer)return document
+ return {...document,blocks:document.blocks.map(block=>block.recipientRole==='client'
+  ?{...block,recipientRole:'slot',recipientId:signer.id}
+  :block)}
+}
 export async function recipientSignatures(db:D1Database,id:string,revision:number){
  return (await db.prepare('SELECT s.*,v.voided_at,v.reason AS void_reason FROM p_recipient_signatures s LEFT JOIN p_void_signatures v ON v.proposal_id=s.proposal_id AND v.revision=s.revision WHERE s.proposal_id=? AND s.revision=? ORDER BY s.signed_at,s.slot_id').bind(id,revision).all<any>()).results
 }
@@ -25,7 +42,7 @@ export function recipientInput(input:any,a:Actor):Recipient[]{
   return {id,name:text(r.name,'a recipient name',200),email:r.email?email(r.email):null,role:r.role,group}
  })
  need(new Set(next.map(r=>r.id)).size===next.length,'Recipient ids must be distinct')
- need(new Set(next.filter(r=>r.email).map(r=>r.email)).size===next.filter(r=>r.email).length,'Each recipient needs their own mailbox')
+ need(distinctMailboxes(next),'Each recipient needs their own mailbox')
  need(next.some(r=>r.role==='signer'),'Include a client signer')
  for(const r of next.filter(r=>r.role==='countersigner'&&r.email))need(r.email===a.email.toLowerCase(),'The countersigner must be the current owner',403)
  return next
@@ -80,7 +97,8 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
  // The form edits one role slot at a time; the command also accepts a complete plan.
  if(input===undefined){
   const id=p.recipientId?text(p.recipientId,'a recipient id',100):crypto.randomUUID()
-  input=[...plan.filter(r=>r.id!==id),{id,name:p.recipientName,email:p.recipientEmail,role:p.recipientRole,group:p.recipientGroup}]
+  const edited={id,name:p.recipientName,email:p.recipientEmail,role:p.recipientRole,group:p.recipientGroup}
+  input=plan.some(r=>r.id===id)?plan.map(r=>r.id===id?edited:r):[...plan,edited]
  }
  const next=recipientInput(input,a)
  const revision=row.revision+1,updated={...row,recipient_plan:JSON.stringify(next),revision}
@@ -95,10 +113,7 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
 
 export async function recipientInvitations(env:Bindings,a:Actor,input:Record<string,unknown>,row:any,at:number,mailOnlySlot?:string){
  const plan=recipientPlan(row)
- if(!plan.length){
-  need(!documentOf(row).blocks.some(b=>b.recipientRole==='slot'),'Assign fields to the client or configure the required recipient slots',409)
-  return null
- }
+ if(!plan.length){checkRecipientFields(row,409);return null}
  // Untouched composer text is a system default, resolved for each recipient.
  // Editing either field preserves both submitted fields as authored mail.
  const defaults=proposalMail(row.title,'',clientLocale(row))
@@ -106,7 +121,8 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  need(a.role==='owner','Only the current owner sends configured recipient invitations',403)
  need(plan.some(r=>r.role==='signer'),'Include a client signer before sending',409)
  need(plan.every(r=>!requiredRecipient(r)||r.email),'Fill every required recipient slot before sending: '+plan.filter(r=>requiredRecipient(r)&&!r.email).map(r=>r.name).join(', '),409)
- for(const b of documentOf(row).blocks.filter(b=>b.recipientRole==='slot'))need(plan.some(r=>r.id===b.recipientId&&requiredRecipient(r)),'Assign field '+b.title+' to a required recipient slot',409)
+ need(distinctMailboxes(plan),'Each recipient needs their own mailbox',409)
+ checkRecipientFields(row,409)
  for(const r of plan.filter(r=>r.role==='countersigner'))need(r.email===a.email.toLowerCase(),'Choose the current owner as countersigner',403)
  const signatures=await recipientSignatures(env.DB,row.id,row.revision)
  need(!signatures.some(s=>!s.voided_at),'Withdraw this partly signed revision before issuing fresh invitations',409)

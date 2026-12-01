@@ -4793,7 +4793,7 @@ test('HAND-001 sends the fully signed frozen scope to Vector once and shows the 
  const vector = await vectorFixture()
  let h
  try {
-  h = await harness({ outboundService: vector.outboundService })
+  h = await harness()
   const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
    method: 'POST', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' },
    body: 'confirm=yes', redirect: 'manual',
@@ -4891,7 +4891,7 @@ test('HAND-001 exposes a partial Vector failure on an uploaded agreement and doe
  const vector = await vectorFixture()
  let h
  try {
-  h = await harness({ outboundService: vector.outboundService })
+  h = await harness()
   const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
    method: 'POST', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' },
    body: 'confirm=yes', redirect: 'manual',

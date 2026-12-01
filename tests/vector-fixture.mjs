@@ -53,15 +53,6 @@ export async function vectorFixture() {
  return {
   origin, connection: { provider: 'vector', origin, teamId, token, devKey, version: 0, consent: true },
   state, projects, issues,
-  async outboundService(request) {
-   assert.equal(new URL(request.url).origin, origin)
-   const headers = new Headers(request.headers)
-   for (const name of ['host', 'connection', 'content-length', 'transfer-encoding']) headers.delete(name)
-   return fetch(request.url, {
-    method: request.method, headers, redirect: 'manual',
-    body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
-   })
-  },
   close: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())),
  }
 }

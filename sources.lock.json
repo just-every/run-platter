@@ -3886,7 +3886,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "6f8ffc3f7db64f5bbd59ad79b8aa55a4de0cad8877783ba93ff21bc62d596a00",
+      "sha256": "6f507d0a73c5f0b70537478e207f3b29f0e804ac7489c1b177dd739bb691a048",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -4014,7 +4014,7 @@
       "executable": false
     },
     "tests/vector-fixture.mjs": {
-      "sha256": "1e1520bdadf402f7a7932a89dca74e8ac577fe944a5b4a879b25f00d43c352e9",
+      "sha256": "3ccb8550ebaf319b54d58e51ada1cb5240b87d0224dadfa0f8ade8257c8b313d",
       "executable": false
     },
     "tests/worker.ts": {

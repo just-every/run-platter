@@ -185,6 +185,7 @@ export async function hostedSigningBrowser(){
    const agreement=(await pdfPages(attachments['agreement.pdf'])).join(' ')
    assert.match(agreement,/A-123/)
    assert.match(agreement,/J-456/)
+   assert.match(agreement,/Client signature: Jules Park/)
   }
 
   const clientPage=await remote.newPage()

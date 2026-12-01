@@ -123,8 +123,9 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
   const hostName=await env.DB.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(host.id).first<string>('display_name')
   const plan=recipientPlan(row),configured=plan.length?null:await signerMethod(env.DB,row.id,row.revision)
   const method=configured==='SMS code'?configured:session.require_mailbox||plan.some(r=>r.id===session.slot_id&&r.role==='countersigner')?'mailbox code':null
-  context=await clientContext(env,share.token,request,{session,host,hostName:hostName??host.email,method})
-  need(!context.progress||context.progress.ready&&!context.progress.signed,'This signing step changed. Sign in again to restart the handoff.',409)
+  const current=await clientContext(env,share.token,request,{session,host,hostName:hostName??host.email,method})
+  need(!current.progress||current.progress.ready&&!current.progress.signed,'This signing step changed. Sign in again to restart the handoff.',409)
+  context=current
   if(post){
    const command=url.searchParams.get('name')??''
    need(path===hostedPath+'/action'&&['accept','recipient.approve','code.request','code.verify','records.request'].includes(command),'Signing action not found',404)

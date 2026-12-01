@@ -129,7 +129,8 @@ export async function fixedPagePreview(env:Bindings,row:any,verified=false){
  const db=env.DB
  const fixed=documentOf(row).fixedPdf;need(fixed,'Fixed PDF not found',404)
  const accepted=row.status==='accepted'?await db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first<any>():null
- const view=accepted&&verified?{...row,fieldValues:JSON.parse(accepted.snapshot).fieldValues}:row
+ const {fieldValues,signatureMark,signatures}=accepted&&verified?JSON.parse(accepted.snapshot):{}
+ const view={...row,fieldValues,signatureMark,signatures}
  const empty=await PDFDocument.create(),bytes=await fixedPagesPdf(await mediaBytes(db,row,fixed.fileId),await empty.save({addDefaultPage:false}),view,Boolean(accepted),await pdfFonts(env,row))
  return new Response(bytes.buffer as ArrayBuffer,{headers:{'content-type':'application/pdf','content-disposition':'inline; filename="fixed-pages-revision-'+row.revision+'.pdf"','cache-control':'no-store','x-content-type-options':'nosniff'}})
 }

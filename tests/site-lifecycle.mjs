@@ -863,3 +863,4 @@ test('AUTO-004 compiled public API reference exposes scoped operations and signe
 
 
 test('SIGN-004 and SEND-003 owner recipient controls, own-field previews, ordered signing and viewer revocation', {timeout:180000},async()=>{const {recipientsBrowser}=await import('./recipients-browser.mjs');await recipientsBrowser(1440)})
+test('SIGN-003 two verified signers adopt drawn and uploaded marks, initial their own fields and download the same signed PDF', {timeout:120000},async()=>{const {signatureMarksBrowser}=await import('./signature-marks-browser.mjs');await signatureMarksBrowser()})

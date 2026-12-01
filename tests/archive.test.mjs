@@ -1490,6 +1490,62 @@ test('AUTO-002 public CLI retains exact document archive history and artifacts w
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
 
+test('PORT-002 / HAND-001 public CLI preserves Vector handoff history without execution authority', { timeout: 360_000 }, async () => {
+ const { vectorFixture } = await import('./vector-fixture.mjs')
+ const vector = await vectorFixture()
+ const directory = await mkdtemp(join(tmpdir(), 'platter-vector-archive-'))
+ const source = join(directory, 'source'), restored = join(directory, 'restored')
+ let h
+ try {
+  await checkout(source)
+  await checkout(restored)
+  h = await harness({ root: source })
+  await h.cmd('provider.connect', vector.connection)
+  const client = await h.cmd('client.save', { name: 'Delivery client', email: 'delivery@example.test' })
+  const accept = title => acceptRevenue(h, { clientId: client.id, title })
+  const tick = async () => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  const completed = await accept('Delivered project')
+  await tick()
+  const queued = await accept('Pending delivery')
+  const records = async () => (await h.db.prepare('SELECT * FROM p_vector_handoffs ORDER BY proposal_id').all()).results
+  const before = await records()
+  assert.deepEqual(before.map(row => row.status).sort(), ['complete', 'queued'])
+  assert.equal(before.find(row => row.proposal_id === completed.id).project_id, vector.projects[0].id)
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_vector_handoff_authority').first()).n, 2)
+  await h.close()
+  h = undefined
+
+  const archive = join(directory, 'vector.rer')
+  await command(source, ['export', '--output', archive])
+  const contents = await readFile(archive, 'utf8')
+  assert.ok(!contents.includes(vector.connection.token) && !contents.includes(vector.connection.devKey))
+  const rows = contents.trim().split('\n').map(JSON.parse).filter(record => record.kind === 'part')
+   .flatMap(part => part.items).filter(record => record.kind === 'row')
+  assert.deepEqual(rows.filter(record => record.table === 'p_vector_handoffs').map(record => record.row)
+   .sort((a, b) => a.proposal_id.localeCompare(b.proposal_id)), before)
+  assert.ok(!rows.some(record => ['p_vector_handoff_authority', 'p_connection_secrets'].includes(record.table)))
+
+  await command(restored, ['import', '--input', archive, '--yes'])
+  h = await harness({ root: restored, unclaimed: true })
+  assert.deepEqual(await records(), before)
+  const owner = await h.signIn(h.auth.OWNER_EMAIL)
+  const restoredState = await h.state(owner)
+  assert.equal(restoredState.connections.find(row => row.provider === 'vector').status, 'needs_reconnection')
+  assert.equal(restoredState.proposals.find(row => row.id === queued.id).vectorHandoff.status, 'restored')
+  assert.equal(restoredState.proposals.find(row => row.id === completed.id).vectorHandoff.project_url, vector.origin + '/app/projects/' + vector.projects[0].id)
+  const writes = vector.state.writes
+  await h.cmd('provider.connect', { ...vector.connection, version: 1 }, owner)
+  await tick()
+  assert.equal(vector.state.writes, writes)
+  assert.deepEqual(await records(), before)
+  assert.deepEqual(vector.state.errors, [])
+ } finally {
+  await h?.close()
+  await vector.close()
+  await rm(directory, { recursive: true, force: true })
+ }
+})
+
 test('PORT-002 / AUTO-002 populated product archive retains exact document archive history, content, money and mappings without execution authority', {timeout:240000},async()=>{
  const {driveFixture,driveAccount,driveRoot,driveToken,driveSettings,connectDrive,completeDriveAgreement}=await import('./drive-fixture.mjs')
  const temporary=await mkdtemp(join(tmpdir(),'platter-product-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored'),fake=driveFixture();let h

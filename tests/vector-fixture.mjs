@@ -8,7 +8,7 @@ const id = n => String(n).padStart(26, '0')
 export async function vectorFixture() {
  const token = randomBytes(32).toString('hex'), devKey = randomBytes(32).toString('hex')
  const teamId = id(1), leadOperatorId = id(2), projects = [], issues = []
- const state = { failIssue: null, writes: 0, checks: 0, errors: [] }
+ const state = { failIssue: null, failIssueStatus: 503, writes: 0, checks: 0, errors: [] }
  const server = createServer(async (request, response) => {
   const reply = (status, value) => {
    response.writeHead(status, { 'content-type': 'application/json' })
@@ -32,13 +32,14 @@ export async function vectorFixture() {
     assert.equal(body.leadOperatorId, leadOperatorId)
     const project = { ...body, id: id(100 + projects.length) }
     projects.push(project)
+    await state.beforeProjectReply?.()
     return reply(201, project)
    }
    assert.equal(request.url, '/api/v1/issues')
    assert.deepEqual(Object.keys(body).filter(key => !['dueDate', 'startDate'].includes(key)).sort(), ['description', 'projectId', 'teamId', 'title'])
    assert.equal(body.teamId, teamId)
    assert.ok(projects.some(project => project.id === body.projectId))
-   if (body.title === state.failIssue) return reply(503, { error: 'unavailable' })
+   if (body.title === state.failIssue) return reply(state.failIssueStatus, { error: 'unavailable' })
    const issue = { ...body, id: id(200 + issues.length), identifier: 'DEL-' + (issues.length + 1) }
    issues.push(issue)
    return reply(201, issue)

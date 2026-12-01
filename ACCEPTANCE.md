@@ -1624,8 +1624,10 @@ Core · target · **partial**
 **Acceptance.**
 1. Complete the required signatures on a proposal with four accepted line items and a local Vector API fixture connected. See one project with four tasks, dates from the agreed schedule where available, and the protected agreement link. Replay completion and see no additional project or tasks.
 2. If Vector fails after receiving part of the scope, the proposal shows the failure and any confirmed project link. Replaying the scheduled handoff leaves the partial project unchanged.
+3. Replace a Vector connection during project creation. Platter keeps the confirmed link to the original project and sends no work from the old agreements to the replacement. A broken connection gives newly signed proposals a visible failure.
+4. Export and restore queued and completed handoffs. Their history survives intact. Reconnecting Vector after restore cannot start the imported work.
 
-**Evidence.** `tests/platter.test.mjs` — “HAND-001 sends the fully signed frozen scope to Vector once and shows the linked project” and “HAND-001 exposes a partial Vector failure on an uploaded agreement and does not replay it.” Both use the proposal, signing and settings doors and a local Vector HTTP fixture.
+**Evidence.** `tests/platter.test.mjs`, `tests/archive.test.mjs` — HAND-001 journeys use the proposal, signing and settings doors, the archive CLI and a local Vector HTTP fixture to check signing, replay, failure, reconnection and restore.
 **Gap.** Vector handoff has local proof. Qualification against a self-hosted Vector installation and the other delivery-provider adapters remain open.
 
 #### HAND-002 — Handoff to Gauge with budget and rates

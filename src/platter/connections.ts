@@ -63,13 +63,15 @@ export async function rejectCredential(env:Bindings,credential:ProviderCredentia
  need(await env.DB.prepare("SELECT 1 FROM p_connections c JOIN p_connection_secrets s ON s.connection_id=c.id WHERE c.id=? AND c.version=? AND c.status='connected' AND (? IS NULL OR s.sealed=?)").bind(id,version,sealed??null,sealed??null).first(),'The provider connection changed. Review this operation before trying again.',409)
  throw new ProviderCredentialRejected('The provider rejected this credential or its access scope. Reconnect in Settings; affected work stays held for review.')
 }
-export async function providerFetch(env:Bindings,credential:ProviderCredential,url:string,init:RequestInit={}){
+export async function providerFetch(env:Bindings,credential:ProviderCredential,url:string,init:RequestInit={},recordResponse?:(response:Response)=>Promise<void>){
  await currentConnection(env,credential)
  const headers=new Headers(init.headers);headers.set('authorization','Bearer '+credential.secret.token)
  let response:Response
  try{response=await fetch(url,{...init,headers,redirect:'manual',signal:init.signal??AbortSignal.timeout(30000)})}
  catch{return fail('The provider request outcome is uncertain. Review the held operation before any further write.',409)}
  if(await credentialRefused(response,credential.connection.provider))await rejectCredential(env,credential)
+ // An in-flight write can succeed during disconnect. Its receipt still belongs to the original request.
+ await recordResponse?.(response)
  await currentConnection(env,credential)
  return response
 }

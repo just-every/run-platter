@@ -25,7 +25,7 @@ export type VectorHandoffView = {
 type Scope = {
  title: string
  options: { id: string; label: string; tables?: PriceTable[] }[]
- selection?: { items: { label: string; quantity: number }[] }
+ selection?: { items: { label: string; quantity: number; recurrence?: { startsOn: string } }[] }
  paymentSchedule?: { rows: { kind: string; label: string; date?: string }[] }
 }
 
@@ -35,7 +35,7 @@ export function vectorCompletion(db: D1Database, proposalId: string) {
  return [
   db.prepare(`INSERT INTO p_vector_handoffs(id,proposal_id,revision,connection_version)
    SELECT ?,a.proposal_id,a.revision,c.version FROM p_acceptances a
-   JOIN p_connections c ON c.id=? AND c.status='connected' AND c.broken_at IS NULL
+   JOIN p_connections c ON c.id=? AND c.status='connected'
    JOIN p_connection_secrets s ON s.connection_id=c.id
    WHERE a.proposal_id=? ON CONFLICT(proposal_id) DO NOTHING`).bind(id, vectorConnectionId, proposalId),
   db.prepare('INSERT INTO p_vector_handoff_authority SELECT id FROM p_vector_handoffs WHERE id=? ON CONFLICT DO NOTHING').bind(id),
@@ -60,9 +60,11 @@ function deliveryScope(frozen: Scope, optionId: string) {
   ...(lines.length ? lines.map(line => ({
    title: line.name,
    description: [line.description, `Agreed quantity: ${line.quantity} ${line.unit}`].filter(Boolean).join('\n\n'),
+   ...(line.recurrence ? { startDate: line.recurrence.startsOn } : {}),
   })) : [{ title: option.label, description: '' }]),
   ...(frozen.selection?.items ?? []).map(item => ({
    title: item.label, description: `Agreed quantity: ${item.quantity}`,
+   ...(item.recurrence ? { startDate: item.recurrence.startsOn } : {}),
   })),
  ]
  const milestones = (frozen.paymentSchedule?.rows ?? []).filter(row => row.kind === 'milestone')
@@ -93,37 +95,42 @@ async function dispatchHandoff(env: Bindings, job: Handoff) {
  const frozen = JSON.parse(accepted.snapshot) as Scope
  const { tasks, targetDate } = deliveryScope(frozen, accepted.option_id)
 
+ let projectId = job.project_id
  const create = async (kind: 'projects' | 'issues', body: Record<string, unknown>) => {
   need(await db.prepare(`SELECT 1 FROM p_vector_handoffs WHERE ${liveJob}`).bind(job.id, job.started_at).first(), expired)
-  const response = await providerFetch(env, credential, instanceOrigin + '/api/v1/' + kind, {
+  await providerFetch(env, credential, instanceOrigin + '/api/v1/' + kind, {
    method: 'POST',
    headers: { ...vectorHeaders(devKey), 'content-type': 'application/json' },
    body: JSON.stringify(body), signal: AbortSignal.timeout(vectorTimeout),
+  }, async response => {
+   const label = kind === 'projects' ? 'project' : 'task'
+   need(response.status === 201, `Vector did not confirm the ${label} (HTTP ${response.status}).`)
+   const result = await response.json().catch(() => null) as { id?: string } | null
+   need(result && typeof result.id === 'string' && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(result.id),
+    `Vector returned no usable ${label} ID.`)
+   if (kind === 'projects') {
+    projectId = result.id
+    await db.prepare(`UPDATE p_vector_handoffs SET project_id=?,project_url=? WHERE ${liveJob}`)
+     .bind(projectId, instanceOrigin + '/app/projects/' + projectId, job.id, job.started_at).run()
+   } else {
+    await db.prepare(`UPDATE p_vector_handoffs SET tasks_created=tasks_created+1 WHERE ${liveJob}`)
+     .bind(job.id, job.started_at).run()
+   }
   })
-  const label = kind === 'projects' ? 'project' : 'task'
-  need(response.status === 201, `Vector did not confirm the ${label} (HTTP ${response.status}).`)
-  const result = await response.json().catch(() => null) as { id?: string } | null
-  need(result && typeof result.id === 'string' && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(result.id),
-   `Vector returned no usable ${label} ID.`)
-  return result.id
  }
 
- let projectId = job.project_id
  if (!projectId) {
-  projectId = await create('projects', {
+  await create('projects', {
    name: frozen.title.slice(0, 120).trimEnd(),
    description: `[Signed agreement in Platter](${agreement.href})`,
    leadOperatorId, ...(targetDate ? { targetDate } : {}),
   })
-  await db.prepare(`UPDATE p_vector_handoffs SET project_id=?,project_url=? WHERE ${liveJob}`)
-   .bind(projectId, instanceOrigin + '/app/projects/' + projectId, job.id, job.started_at).run()
  }
+ need(projectId, 'The Vector project could not be confirmed.')
  // Checkpoint only confirmed writes. Release the claim between batches, never after an uncertain write.
  const end = Math.min(job.tasks_created + 10, tasks.length)
  for (const task of tasks.slice(job.tasks_created, end)) {
   await create('issues', { ...task, teamId, projectId })
-  await db.prepare(`UPDATE p_vector_handoffs SET tasks_created=tasks_created+1 WHERE ${liveJob}`)
-   .bind(job.id, job.started_at).run()
  }
  await db.prepare(`UPDATE p_vector_handoffs SET status=?,started_at=NULL WHERE ${liveJob}`)
   .bind(end === tasks.length ? 'complete' : 'queued', job.id, job.started_at).run()

@@ -4821,7 +4821,11 @@ test('HAND-001 sends the fully signed frozen scope to Vector once and shows the 
     { id: 'other', label: 'Unselected package', price: '200' },
    ],
    pricingTables: [
-    { optionId: 'main', name: 'Delivery', lines: ['Discovery', 'Build', 'Review'].map(line) },
+    { optionId: 'main', name: 'Delivery', lines: [
+     line('Discovery'),
+     { ...line('Build'), interval: 'monthly', term: 2, startsOn: '2030-04-04' },
+     line('Review'),
+    ] },
     { optionId: 'other', name: 'Other work', lines: [line('Unselected line')] },
    ],
    paymentTerms: { netDays: 30, milestones: [
@@ -4866,6 +4870,7 @@ test('HAND-001 sends the fully signed frozen scope to Vector once and shows the 
    ['Discovery', project.id, '2030-04-03'], ['Build', project.id, '2030-04-21'],
    ['Review', project.id, undefined], ['Handover', project.id, '2030-04-30'],
   ])
+  assert.deepEqual(vector.issues.map(issue => issue.startDate), [undefined, '2030-04-04', undefined, undefined])
   assert.equal(vector.issues[3].description, 'Agreed quantity: 3')
   const projectUrl = vector.origin + '/app/projects/' + project.id
   const completed = await open()
@@ -4933,6 +4938,84 @@ test('HAND-001 exposes a partial Vector failure on an uploaded agreement and doe
   vector.state.failIssue = null
   await tick()
   assert.equal(vector.state.writes, 3)
+  assert.deepEqual(vector.state.errors, [])
+ } finally {
+  await h?.close()
+  await vector.close()
+ }
+})
+
+test('HAND-001 retains an in-flight project receipt when the Vector destination is replaced', async () => {
+ const { vectorFixture } = await import('./vector-fixture.mjs')
+ const original = await vectorFixture()
+ const replacement = await vectorFixture()
+ let h
+ try {
+  h = await harness()
+  await h.cmd('provider.connect', original.connection)
+  const client = await h.cmd('client.save', { name: 'Delivery client', email: 'delivery@example.test' })
+  const accept = async () => {
+   const p = await h.cmd('proposal.prepare', { ...offer, clientId: client.id })
+   await h.cmd('proposal.approve', { id: p.id, version: 1, revision: 1 })
+   const path = new URL((await h.cmd('proposal.send', { id: p.id, version: 2 })).shareUrl).pathname
+   const cookie = await verified(h, path)
+   assert.equal((await h.send(path + '/action?name=accept', { name: 'Client signer', optionId: 'one', consent: true }, cookie)).status, 200)
+   return p.id
+  }
+  const inFlight = await accept()
+  const queued = await accept()
+  original.state.beforeProjectReply = async () => {
+   await h.cmd('provider.disconnect', { provider: 'vector', version: 1 })
+   await h.cmd('provider.connect', { ...replacement.connection, version: 2 })
+  }
+  const tick = async () => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  await tick()
+  const handoffs = new Map((await h.state()).proposals.map(p => [p.id, p.vectorHandoff]))
+  assert.equal(handoffs.get(inFlight).status, 'failed')
+  assert.equal(handoffs.get(inFlight).project_url, original.origin + '/app/projects/' + original.projects[0].id)
+  assert.equal(handoffs.get(inFlight).tasks_created, 0)
+  assert.equal(handoffs.get(queued).status, 'failed')
+  assert.equal(handoffs.get(queued).project_url, null)
+  assert.equal(original.state.writes, 1)
+  assert.equal(replacement.state.writes, 0)
+
+  const newAgreement = await accept()
+  await tick()
+  await tick()
+  assert.equal((await h.state()).proposals.find(p => p.id === newAgreement).vectorHandoff.status, 'complete')
+  assert.equal(original.state.writes, 1)
+  assert.equal(replacement.projects.length, 1)
+  assert.deepEqual(replacement.issues.map(issue => issue.title), [offer.optionOne])
+  assert.deepEqual(original.state.errors, [])
+  assert.deepEqual(replacement.state.errors, [])
+ } finally {
+  await h?.close()
+  await original.close()
+  await replacement.close()
+ }
+})
+
+test('HAND-001 shows a failure for new signatures while the Vector connection needs attention', async () => {
+ const { vectorFixture } = await import('./vector-fixture.mjs')
+ const vector = await vectorFixture()
+ let h
+ try {
+  h = await harness()
+  await h.cmd('provider.connect', vector.connection)
+  const client = await h.cmd('client.save', { name: 'Delivery client', email: 'delivery@example.test' })
+  const tick = async () => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+  vector.state.failIssue = 'Setup'
+  vector.state.failIssueStatus = 401
+  await acceptRevenue(h, { clientId: client.id })
+  await tick()
+  assert.equal((await h.state()).connections.find(connection => connection.provider === 'vector').status, 'broken')
+
+  const next = await acceptRevenue(h, { clientId: client.id, title: 'Next signed agreement' })
+  await tick()
+  const p = (await h.state()).proposals.find(proposal => proposal.id === next.id)
+  assert.equal(p.vectorHandoff.status, 'failed')
+  assert.match(p.vectorHandoff.failure, /Connect this provider again/)
+  assert.equal(vector.state.writes, 2, 'broken connection makes no further outbound writes')
   assert.deepEqual(vector.state.errors, [])
  } finally {
   await h?.close()

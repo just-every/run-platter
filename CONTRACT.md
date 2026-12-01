@@ -1338,6 +1338,8 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 **Acceptance.**
 1. Complete the required signatures on a proposal with four accepted line items and a local Vector API fixture connected. See one project with four tasks, dates from the agreed schedule where available, and the protected agreement link. Replay completion and see no additional project or tasks.
 2. If Vector fails after receiving part of the scope, the proposal shows the failure and any confirmed project link. Replaying the scheduled handoff leaves the partial project unchanged.
+3. Replace a Vector connection during project creation. Platter keeps the confirmed link to the original project and sends no work from the old agreements to the replacement. A broken connection gives newly signed proposals a visible failure.
+4. Export and restore queued and completed handoffs. Their history survives intact. Reconnecting Vector after restore cannot start the imported work.
 
 #### HAND-002 — Handoff to Gauge with budget and rates
 
@@ -2300,7 +2302,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `AUTO-003` | Team chat notifications | target | partial | `tests/mail.test.mjs` | Nook, broader proposal events, channel settings screens and chat-native approval interactions remain. Conservative default adopted  Restored routes require explicit reconnection and new consent. Future Nook and COLLAB-002 event sources inherit these obligations. |
 | `AUTO-004` | Public REST API and webhooks | target | partial | `src/platter/api/index.ts`, `src/platter/api/webhooks.ts`, `tests/platter.test.mjs`, `tests/site-lifecycle.mjs`, `tests/archive.test.mjs` | The ct demotion remains in force pending fresh acceptance of the corrected public status and analytics, negotiated revision events, all ten receiver deliveries and independently expected documented scopes. Exact-candidate Verify and guarded landing receipts remain pending; AUTO-004 must remain partial until ct accepts. |
 | `AUTO-005` | Zapier, Make and Crank apps | target | missing |  | No automation-platform apps. |
-| `HAND-001` | Accepted-scope handoff to delivery tools | target | partial | `tests/platter.test.mjs` — “HAND-001 sends the fully signed frozen scope to Vector once and shows the linked project” and “HAND-001 exposes a partial Vector failure on an uploaded agreement and does not replay it.” Both use the proposal, signing and settings doors and a local Vector HTTP fixture. | Vector handoff has local proof. Qualification against a self-hosted Vector installation and the other delivery-provider adapters remain open. |
+| `HAND-001` | Accepted-scope handoff to delivery tools | target | partial | `tests/platter.test.mjs`, `tests/archive.test.mjs` — HAND-001 journeys use the proposal, signing and settings doors, the archive CLI and a local Vector HTTP fixture to check signing, replay, failure, reconnection and restore. | Vector handoff has local proof. Qualification against a self-hosted Vector installation and the other delivery-provider adapters remain open. |
 | `HAND-002` | Handoff to Gauge with budget and rates | target | missing |  | No Gauge handoff. |
 | `RENEW-001` | Bulk proposal creation and sending | target | missing |  | No bulk sending. |
 | `RENEW-002` | Renewal proposals from accepted agreements | target | missing |  | No renewals. |

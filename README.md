@@ -43,7 +43,7 @@ An expired or lost client verification can be replaced with **Send fresh client 
 
 In **Settings → Workspace provider connections → Vector**, connect your self-hosted Vector origin and enter the delivery team's ID. Create a Vector token with `metadata:read`, `projects:write` and `issues:write`. The token issuer becomes project lead. If both installations are running locally and Vector issued the token in development mode, enter the Vector checkout's private development key in the local-only field.
 
-Newly signed agreements appear under **Vector delivery handoff** on the staff proposal. The scheduled job creates the project and its issues on the next run, which occurs every 15 minutes. A dated milestone whose label matches a line item sets that issue's due date. If a handoff fails, the proposal retains any confirmed project link for review.
+Newly signed agreements appear under **Vector delivery handoff** on the staff proposal. The scheduled job runs every 15 minutes and creates up to ten issues per agreement per run. A dated milestone whose label matches a line item sets that issue's due date. Recurring items carry their agreed start date. If a handoff fails, the proposal retains any confirmed project link for review.
 
 ## Prepare with an agent
 

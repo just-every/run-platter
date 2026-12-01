@@ -18,7 +18,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 10 | The agent drafts a priced proposal from a Zoom call, each line cited | `AGENT-001` partial; `AI-001` partial | partial |
 | 11 | Proposal agents use the company’s class policy for drafting and sending | `ACCESS-001` partial; `PROP-001` partial | partial |
 | 12 | Lines from the catalog; items not in it left out | `CAT-001` partial; `PRICE-001` partial | partial |
-| 13 | Checked against Gauge: margin against the floor | `AGENT-002` missing; `PRICE-006` done; `HAND-002` missing | partial |
+| 13 | Checked against Gauge: margin against the floor | `AGENT-002` partial; `PRICE-006` done; `HAND-002` missing | partial |
 | 14 | Template, content library, brand kit, fields, locked sections | `EDIT-001` partial; `EDIT-002` partial; `EDIT-003` partial; `EDIT-004` partial; `EDIT-015` partial | partial |
 | 15 | The client sets the guest count; options they can add | `PRICE-002` partial; `PRICE-001` partial | partial |
 | 16 | Delaware sales tax $0.00 | `PRICE-005` partial | partial |

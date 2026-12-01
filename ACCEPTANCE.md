@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 104 | 40 | 159 |
+| Core | 15 | 105 | 39 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 104 | 44 | 163 |
+| Full target | 15 | 105 | 43 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -2157,7 +2157,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-002 — Scope and price tested against delivery reality
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
 
 **Requirement.** The specialist compares a draft with similar projects’ hours/costs from Gauge, Harvest or QuickBooks job costing, Gauge/Forecast capacity, win rates and margins. Its assumptions table states hours, blended cost, utilization and contingency. Price/date edits carry standard; company policy decides application.
 
@@ -2165,8 +2165,8 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. With projects that overran by 30%, show the expected margin range below the firm’s floor, cite those projects and flag week-three capacity conflict.
 2. Under the held policy, standard-class price and date edits remain unchanged until the owner applies the suggestion.
 
-**Evidence.** None.
-**Gap.** No delivery cost, capacity or outcome data is read.
+**Evidence.** `src/platter/internal-pricing.ts`, `src/platter/ui/internal-pricing.ts`, `tests/platter.test.mjs` — “AGENT-002 owner reviews local delivery overruns and a week-three staffing conflict before applying draft changes”; `tests/site-lifecycle.mjs` — “AGENT-002 compiled owner forms record evidence, review staffing and apply an exact draft date”; `tests/archive.test.mjs` — the scoped roles and costs CLI journey restores every delivery evidence field and reproduces the review.
+**Gap.** The owner reviews local comparable job hours and costs, an expected margin range against the company floor, and weekly staffing conflicts. Price and date suggestions require the owner to apply each exact reviewed change to a new draft revision. Connected provider actuals and capacity, outcome-based comparisons, and company-policy execution beyond explicit owner application remain unproved.
 
 #### AGENT-003 — Client questions chased to resolution
 

@@ -4986,3 +4986,179 @@ test('AGENT-007 owner compares 200 distinct decided proposals at exact revisions
  console.log('PROBE AGENT-007 1: public comparison -> 100 decided per cohort; 30% and 70%; 200 exact sources; only revision three counted for revised sources')
  console.log('PROBE AGENT-007 2: capture and replay -> complete templates, prices, proposals, catalog and approvals unchanged; admin and agent refused; no apply door')
 }))
+
+test('AGENT-002 owner reviews local delivery overruns and a week-three staffing conflict before applying draft changes',()=>run(async h=>{
+ const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+ assert.equal(setup.status,303)
+ const client=await h.cmd('client.save',{name:'Synthetic delivery client',email:'delivery-client@example.com'})
+ const draft=await h.cmd('proposal.prepare',{
+  clientId:client.id,title:'Synthetic delivery offer',scope:'Install and hand over',depositPercent:'25',
+  packages:[{id:'main',label:'Full install',price:'12500',discountPercent:'20'},{id:'alternate',label:'Other install',price:'10000'}],
+  pricingTables:[{optionId:'main',name:'Installation',lines:[{name:'Equipment and installation',quantity:'1',unit:'project',unitPrice:'12500'}]}],
+  document:{version:1,blocks:[{id:'intro',type:'text',title:'Introduction',text:'Existing proposal content'}]},
+ })
+ const current=async()=>(await h.state()).proposals.find(p=>p.id===draft.id)
+ const original=await current(),input={id:draft.id,optionId:'main',jobType:'Server install',startDate:'2099-01-05',weeklyHours:'10, 10, 20',contingency:'5'}
+ const query=(values={})=>new URLSearchParams({...input,...values})
+ const page='/app/proposal?id='+draft.id,api='/api/platter/delivery-review?'
+ const getReview=async(values={})=>{
+  const response=await h.send(api+query(values),undefined,h.owner)
+  assert.equal(response.status,200,response.text)
+  return response.value
+ }
+ const submit=async(name,values,status=303)=>{
+  const response=await h.mf.dispatchFetch(h.origin+'/app/action?name='+name+'&returnTo='+encodeURIComponent(page),{
+   method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},
+   body:new URLSearchParams({id:draft.id,...values}),redirect:'manual',
+  })
+  const html=await response.text()
+  assert.equal(response.status,status,html)
+  if(status===303)assert.match(response.headers.get('location'),/#delivery-feasibility$/)
+  return html
+ }
+ const job=(reference,actualCost,extra={})=>({reference,actualCost,jobType:'server install',plannedHours:'40',actualHours:'52',currency:'USD',...extra})
+ const pricingBefore=await h.send(page,undefined,h.owner)
+ assert.equal(pricingBefore.status,200)
+ assert.match(pricingBefore.text,/Delivery feasibility/)
+ assert.match(pricingBefore.text,/Record delivery evidence/)
+ assert.equal((await getReview()).estimate,null)
+ await submit('pricing.delivery.floor',{marginFloor:'35'})
+ await submit('pricing.delivery.job',job('Synthetic work order A','6760'))
+ await h.cmd('pricing.delivery.job',job('Synthetic work order B','7020'))
+ await h.cmd('pricing.delivery.job',job('Unrelated job','1',{jobType:'training'}))
+ await h.cmd('pricing.delivery.job',job('Other currency','1',{currency:'AUD'}))
+ await submit('pricing.delivery.capacity',{weekOf:'2099-01-05',availableHours:'13'})
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-12',availableHours:'13'})
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-26',availableHours:'26'})
+ const withoutWeek=await getReview()
+ assert.deepEqual(withoutWeek.estimate.weeks.map(w=>w.status),['available','available','unknown'])
+ assert.equal(withoutWeek.estimate.suggestedDate,null)
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-19',availableHours:'20'})
+ const review=await getReview(),estimate=review.estimate
+ assert.equal(review.marginFloorBps,3500)
+ assert.deepEqual([estimate.marginLow,estimate.marginHigh,estimate.entireRangeBelowFloor],[2629,3240,true])
+ assert.deepEqual(estimate.expectedHours,[5200,5200])
+ assert.deepEqual(estimate.jobs.map(j=>j.reference).sort(),['Synthetic work order A','Synthetic work order B'])
+ assert.deepEqual(estimate.weeks.map(w=>[w.status,w.required,w.available]),[
+  ['available',1300,1300],['available',1300,1300],['conflict',2600,2000],
+ ])
+ assert.equal(estimate.suggestedDate,'2099-01-12')
+ assert.equal(estimate.price.netCents,1134000)
+ const resultPage=await h.send('/app/proposal?'+query({reviewDelivery:'1'}),undefined,h.owner)
+ assert.equal(resultPage.status,200)
+ assert.match(resultPage.text,/26\.29% to 32\.40%/)
+ assert.match(resultPage.text,/range is below your 35\.00% floor/)
+ assert.match(resultPage.text,/Week 3 · 2099-01-19 · staffing conflict/)
+ assert.match(resultPage.text,/Synthetic work order A/)
+ assert.match(resultPage.text,/Apply suggested price/)
+ assert.match(resultPage.text,/Apply suggested date/)
+ const apply=(result,change)=>({...input,optionId:result.optionId,version:result.version,reviewId:result.estimate.reviewId,change})
+
+ await h.send('/auth/invite',{email:'delivery-sales@example.com',displayName:'Synthetic salesperson',role:'member',returnTo:'/app'},h.owner)
+ const sales=await h.signIn('delivery-sales@example.com')
+ await h.cmd('proposal.share',{id:draft.id,operatorId:(await h.state(sales)).actor.id})
+ assert.equal((await h.send(api+query(),undefined,sales)).status,403)
+ assert.equal((await h.send(api+query())).status,401)
+ const salesPage=await h.send('/app/proposal?'+query({reviewDelivery:'1'}),undefined,sales)
+ assert.equal(salesPage.status,200)
+ assert.doesNotMatch(salesPage.text,/Delivery feasibility|Synthetic work order A/)
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-19',availableHours:'30'},sales,403)
+ await h.cmd('pricing.delivery.apply',apply(review,'price'),sales,403)
+
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-19',availableHours:'21'})
+ await h.cmd('pricing.delivery.apply',apply(review,'price'),h.owner,409)
+ const stalePage=await submit('pricing.delivery.apply',apply(review,'price'),409)
+ assert.match(stalePage,/Delivery evidence or the draft changed/)
+ assert.match(stalePage,/Review delivery feasibility/)
+ const fresh=await getReview(),unchanged=await current()
+ assert.deepEqual([unchanged.version,unchanged.revision,unchanged.options,unchanged.document],
+  [original.version,original.revision,original.options,original.document])
+ await submit('pricing.delivery.apply',apply(fresh,'date'))
+ let updated=await current()
+ assert.deepEqual([updated.revision,updated.options],[original.revision+1,original.options])
+ assert.deepEqual(updated.document.blocks.map(b=>[b.title,b.text]),[
+  ['Introduction','Existing proposal content'],['Delivery start date','2099-01-12'],
+ ])
+ assert.equal(updated.document.blocks[1].condition,'main')
+ await h.cmd('pricing.delivery.apply',apply(fresh,'price'),h.owner,409)
+
+ const priced=await getReview()
+ await submit('pricing.delivery.apply',apply(priced,'price'))
+ updated=await current()
+ assert.equal(updated.revision,original.revision+2)
+ assert.equal(updated.status,'draft')
+ assert.deepEqual(updated.options.map(o=>o.cents),[1134000,1000000])
+ assert.deepEqual(updated.options[0].tables[0].lines.map(line=>[line.name,line.unitPrice]),[
+  ['Equipment and installation','12500.00'],['Delivery adjustment','1675.00'],
+ ])
+ assert.equal(updated.options[0].discount.bps,2000)
+ assert.equal(updated.document.blocks[1].text,'2099-01-12')
+ assert.equal((await getReview()).estimate.minPriceCents,null)
+ const other=await getReview({optionId:'alternate'})
+ await h.cmd('pricing.delivery.apply',apply(other,'price'))
+ updated=await current()
+ assert.deepEqual(updated.options.map(o=>o.cents),[1134000,1134000])
+ assert.equal(updated.options[1].tables,undefined)
+
+ const upload=new FormData()
+ upload.set('id',draft.id);upload.set('version',updated.version)
+ upload.set('file',new File(['Delivery handoff for the live offer'],'handoff.txt',{type:'text/plain'}))
+ const uploadRequest=new Request(h.origin+'/app/attachment',{method:'POST',headers:{origin:h.origin,cookie:h.owner},body:upload})
+ const saved=await h.mf.dispatchFetch(uploadRequest.url,{method:'POST',headers:uploadRequest.headers,body:await uploadRequest.arrayBuffer()})
+ assert.equal(saved.status,200)
+ assert.match(await saved.text(),/Review delivery feasibility/)
+ updated=await current()
+ await h.cmd('proposal.approve',{id:draft.id,version:updated.version,revision:updated.revision})
+ updated=await current()
+ const share=new URL((await h.cmd('proposal.send',{id:draft.id,version:updated.version})).shareUrl).pathname
+ const publicPage=await h.send(share+'?optionId=main')
+ assert.equal(publicPage.status,200)
+ assert.match(publicPage.text,/2099-01-12/)
+ assert.doesNotMatch(publicPage.text,/Synthetic work order|37[,.]?10[,.]?0|Delivery feasibility|staffing conflict/)
+ assert.equal((await h.send(api+query(),undefined,h.owner)).status,409)
+
+ const live=await current()
+ await h.cmd('proposal.negotiate',{id:draft.id,version:live.version,clientId:client.id,title:live.title,scope:live.scope,depositPercent:25})
+ const pending=await current()
+ await h.cmd('proposal.restore',{id:draft.id,version:pending.version,revision:original.revision})
+ const restored=await current()
+ assert.deepEqual(restored.attachments,[],'the negotiated draft restores the earlier attachment set')
+ await h.cmd('pricing.delivery.apply',apply(await getReview(),'price'))
+ const negotiated=await current()
+ assert.equal(negotiated.revision,restored.revision+1)
+ assert.deepEqual(negotiated.attachments,restored.attachments)
+ assert.deepEqual(negotiated.document,restored.document)
+ assert.match((await h.send(share+'?optionId=main')).text,/handoff\.txt/,'the live offer retains its own attachments')
+}))
+
+test('AGENT-002 recommendations respect the tax-inclusive limit and existing document blocks',()=>run(async h=>{
+ const {configureTaxes,taxRequest}=await import('./taxes-fixture.mjs')
+ await configureTaxes(h.cmd)
+ const {client}=await draft(h)
+ const id='delivery-start-'+createHash('sha256').update('large').digest('hex').slice(0,24)
+ const document={version:1,blocks:[{id,type:'text',title:'Existing commercial term',text:'Retain this text',condition:'large'}]}
+ const p=await h.cmd('proposal.prepare',{clientId:client.id,title:'Taxed delivery',scope:'One-off delivery',depositPercent:25,document,
+  packages:[{id:'large',label:'Large package',price:'8000000',taxable:true,taxCode:'SERVICES'}],tax:taxRequest()})
+ await h.cmd('pricing.delivery.floor',{marginFloor:'35'})
+ await h.cmd('pricing.delivery.job',{currency:'USD',reference:'Large job',jobType:'Delivery',plannedHours:'10',actualHours:'10',actualCost:'6300000'})
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-05',availableHours:'10'})
+ const input={id:p.id,optionId:'large',jobType:'Delivery',weeklyHours:'10',startDate:'2099-01-05'}
+ const response=await h.send('/api/platter/delivery-review?'+new URLSearchParams(input),undefined,h.owner)
+ assert.equal(response.status,200,response.text)
+ assert.equal(response.value.estimate.minPriceCents,969230770)
+ assert.equal(response.value.estimate.price,null,'the proposed net price would exceed the limit once sales tax is included')
+ assert.equal(response.value.estimate.suggestedDate,null,'a date suggestion cannot replace an unrelated block')
+ await h.cmd('pricing.delivery.apply',{...input,version:p.version,reviewId:response.value.estimate.reviewId,change:'date'},h.owner,409)
+ assert.deepEqual((await h.state()).proposals.find(row=>row.id===p.id).document,document)
+
+ const otherCompany=await harness({auth:{OWNER_EMAIL:'owner@other-company.example'}})
+ try{
+  const reviewUrl=fields=>'/api/platter/delivery-review?'+new URLSearchParams(fields)
+  assert.equal((await otherCompany.send(reviewUrl(input),undefined,otherCompany.owner)).status,404)
+  const other=await draft(otherCompany)
+  const separate=await otherCompany.send(reviewUrl({...input,id:other.p.id,optionId:'one'}),undefined,otherCompany.owner)
+  assert.equal(separate.status,200,separate.text)
+  assert.equal(separate.value.marginFloorBps,null)
+  assert.equal(separate.value.estimate,null)
+ }finally{await otherCompany.close()}
+}))

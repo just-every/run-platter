@@ -14,10 +14,10 @@ export async function pendingNegotiation(db: D1Database, id: string) {
  return db.prepare('SELECT * FROM p_negotiations WHERE proposal_id=?').bind(id).first<any>()
 }
 export function negotiatedView(offer: any, pending: any) {
- return pending ? { ...offer,payment_terms:null, ...JSON.parse(pending.snapshot), recipient_plan:offer.recipient_plan, status: pending.approved_by ? 'approved' : 'draft', prepared_by: pending.prepared_by, approved_by: pending.approved_by, approved_at: pending.approved_at, negotiating: true, sentRevision: offer.revision } : offer
+ return pending ? { ...offer,payment_terms:null,attachments:[], ...JSON.parse(pending.snapshot), recipient_plan:offer.recipient_plan, status: pending.approved_by ? 'approved' : 'draft', prepared_by: pending.prepared_by, approved_by: pending.approved_by, approved_at: pending.approved_at, negotiating: true, sentRevision: offer.revision } : offer
 }
 
-export async function negotiationCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>, offer: any, fields?: any) {
+export async function negotiationCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>, offer: any, fields?: any, revisionGuard?: {sql:string;values:any[]}) {
  const db = env.DB, at = await currentTime(env.DB), pending = await pendingNegotiation(db, offer.id)
  exact(offer, input)
  need(['sent','withdrawn'].includes(offer.status), 'Only an unsigned sent offer can be negotiated', 409)
@@ -26,8 +26,9 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
   need(actor.role !== 'agent', 'A person starts or edits a negotiated revision', 403)
   need(name === 'proposal.negotiate' ? !pending : pending, 'Reload the negotiated revision before editing', 409)
   need(fields.client_id === offer.client_id, 'A negotiated revision keeps the same client')
+  if(revisionGuard){guard.sql+=' AND ('+revisionGuard.sql+')';guard.values.push(...revisionGuard.values)}
   const latest = await db.prepare('SELECT MAX(revision) AS revision FROM p_revisions WHERE proposal_id=?').bind(offer.id).first<any>()
-  const revision = latest.revision + 1, saved = JSON.stringify(snapshot({ ...offer, ...fields, revision }))
+  const revision = latest.revision + 1, saved = JSON.stringify(snapshot({ ...offer, attachments:negotiatedView(offer,pending).attachments, ...fields, revision }))
   await commit(db, actor, [
    db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(offer.id),
    db.prepare('INSERT INTO p_negotiations(proposal_id,revision,snapshot,prepared_by,prepared_at) VALUES(?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET revision=excluded.revision,snapshot=excluded.snapshot,prepared_by=excluded.prepared_by,prepared_at=excluded.prepared_at,approved_by=NULL,approved_at=NULL').bind(offer.id, revision, saved, actor.email, at),

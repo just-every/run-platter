@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "705ce681302f00e51d3043c7e33c941f459dc7dbcec705da7c4555573c135075",
+      "sha256": "be07322776b8f8b8ab27651cef041b7425b7a0b7431932a250fae6ce1f79391b",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a3cc1bb5b5320be8782339688f8b054cb513a4c6dafb493f720812198d720f73",
+      "sha256": "efbd87b458732af097c22918e0ce15f8e10e80bbca5a7893c6bd0b35f92d7d6e",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "9ac6c56b2484138bd79a44fb4dcc46a4e4ff363614cafab5bc2913fb94749e40",
+      "sha256": "9119923d83f75be6820ecf757377293f8d47ca8ff8753eb2a3853e2506ba43d4",
       "executable": false
     },
     "docs/contract-behavior.md": {
@@ -258,7 +258,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "4d708f7dbc4d155156871d78aa2692ee9c2508a205b2de71a75fc968b8b1cb0c",
+      "sha256": "6bd6158527c9704b454fd529fe6ab0a97e18aa77e022c4c8e39cb40986f632e9",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -739,6 +739,10 @@
     },
     "migrations/core/0120_pandadoc_folders.sql": {
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
+      "executable": false
+    },
+    "migrations/core/0121_delivery_feasibility.sql": {
+      "sha256": "0d2a87640b67d3361b64b69fd968a3059639751cae95c0ef0a30b3a95a72ff6f",
       "executable": false
     },
     "migrations/core/0121_hosted_signing.sql": {
@@ -2662,7 +2666,7 @@
       "executable": false
     },
     "src/platter/commands.ts": {
-      "sha256": "02307edf0318a3ca14c61d875f287c421f6f470dfbc4d91ec9c47071a23a6efa",
+      "sha256": "33f45a3870444436b274d03131d8a8308a1d5d9a2651f9fb537e305cf06ef279",
       "executable": false
     },
     "src/platter/completion-mail.ts": {
@@ -2858,11 +2862,11 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "56109d5a0dcd2a60a9165005998643e6d6b352c0985a9227d3031a62788be1b8",
+      "sha256": "e1745224cf7fb25da4086fa06175ce444c7e07a6f85bfd5ce1fe02e7bee2fed0",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
-      "sha256": "3c993e7685a5d2adb164b5e192fe40aba32edd823ff60d4e884a7d9c78bd23c8",
+      "sha256": "1437c915d4aec473a9f88f01759a83413b2dc8a0b447cb9c77f512bdd4aa4db1",
       "executable": false
     },
     "src/platter/invitation-mail.ts": {
@@ -3038,7 +3042,7 @@
       "executable": false
     },
     "src/platter/negotiation.ts": {
-      "sha256": "12843ee4fbf093e61464de929f296f416fe7a8cdcb7182701b6deadc8b6b4ee4",
+      "sha256": "7a148d6ebd8f07f83f1f29a4bb8b6da5d09c43233145171e3c03d12a3d5dae5c",
       "executable": false
     },
     "src/platter/notifications/commands.ts": {
@@ -3406,7 +3410,7 @@
       "executable": false
     },
     "src/platter/ui/internal-pricing.ts": {
-      "sha256": "b24c205939f11be3d274416338c2d9ca5560b2495f709f1d8f36bb1ac7710317",
+      "sha256": "0d144b1232a4b6bd15b5825e121594e24c21b230380388f9ddd0d06be919bed7",
       "executable": false
     },
     "src/platter/ui/invitation-mail.ts": {
@@ -3450,7 +3454,7 @@
       "executable": false
     },
     "src/platter/ui/proposals.ts": {
-      "sha256": "7faff632ff0d949f02cb224b79762815fb105de03f18299291d1cc56018c087e",
+      "sha256": "f82d2c2d328837dc3a51f3edc581245a816774a2a06c452214af2ad24004ed7d",
       "executable": false
     },
     "src/platter/ui/questions.ts": {
@@ -3674,7 +3678,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "9de59a436ccd0c9c0d3b5ad1a7d60d74da7768d33d479700182a5ca6c7cbf168",
+      "sha256": "bdca1ee1a876fe26644ffb3bb112e4a1078c85a3c8aaca9ddc5ab0cb7d83a0fc",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3922,7 +3926,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "dcb02675618ef6370fafbfc773f15883916747cc0de584127d94cfbfc37f2392",
+      "sha256": "babaab485802ee7dbcec92ab19d07987560bf5bddf2027892ef9cef68985790a",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3994,7 +3998,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "f68d5c00064bd9cc79a0ef6b99e38b31e6b7284efad85e6a1bf8578747f850c6",
+      "sha256": "ff07339cabb960cc638d62e077997356fb289371d1051f8b45879a7a98eb1d1a",
       "executable": false
     },
     "tests/site.test.mjs": {

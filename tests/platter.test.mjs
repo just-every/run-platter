@@ -263,14 +263,17 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  ]
  const catalog=[]
  for(const item of items)catalog.push(await h.cmd('catalog.save',item))
+ await h.cmd('catalog.save',{sku:'OTHER-105',name:'INS-102',unit:'each',unitPrice:'730.00'})
  const notes=[
-  '[04:12] Dr. Alvarez: We need a tower server to replace the old one.',
+  '[04:12] Dr. Alvarez: We need a tower server.',
   '11:48 12 x INS-102',
   '[19:05] Include the backup appliance.',
   '[21:00] Assumption: The office will be closed on Saturday.',
   '[23:15] Optional: Managed care; 12 installments from 2027-01-01',
   '[26:01] Exclusion: Cabling is handled by the building contractor.',
   '[27:30] Can you replace the front-desk phones too? <internal>',
+  '[28:41] Include the tower server and replace the front-desk phones.',
+  '[29:50] Do not include the backup appliance.',
  ].join('\n')
  const input={discoveryClientId:clientId,discoveryTitle:'Lakeside upgrade',discoveryDeposit:'30',discoveryNotes:notes}
  const app=await h.send('/app',undefined,seller)
@@ -279,7 +282,9 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  assert.match(app.text,/name="discoveryNotes"/)
  assert.match(app.text,/<a href="\/app\/catalog">priced catalog<\/a>/)
  const formPath='/app/action?name=proposal.prepare-discovery&returnTo=%2Fapp'
- const submit=fields=>h.mf.dispatchFetch(h.origin+formPath,{method:'POST',headers:{origin:h.origin,cookie:seller,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),redirect:'manual'})
+ const post=(fields,cookie)=>h.mf.dispatchFetch(h.origin+formPath,{method:'POST',headers:{origin:h.origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),redirect:'manual'})
+ const submit=fields=>post(fields,seller)
+ assert.equal((await post(input,'')).status,401)
  const invalid=await submit({...input,discoveryNotes:'04:12 Tower server\nUntimed note'})
  assert.equal(invalid.status,400)
  const invalidPage=await invalid.text()
@@ -317,7 +322,9 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  await audited(h,'proposal.prepare-discovery',sellerActor.id,'sales',id)
  const page=await h.send(path,undefined,seller)
  assert.match(page.text,/Unmatched requests<\/h3><ul><li><strong>\[27:30\]<\/strong> Can you replace the front-desk phones too\? &lt;internal&gt; · No matching catalog item/)
- assert.match(page.text,/Dr. Alvarez: We need a tower server to replace the old one\./)
+ assert.match(page.text,/Dr. Alvarez: We need a tower server\./)
+ assert.match(page.text,/\[28:41\]<\/strong> Include the tower server and replace the front-desk phones\./)
+ assert.match(page.text,/\[29:50\]<\/strong> Do not include the backup appliance\./)
  assert.match(page.text,/Lakeside review/)
  assert.match(page.text,/data-package-field="label" value="Core scope"/)
  assert.match(page.text,/data-package-field="label" value="Expanded scope"/)
@@ -325,6 +332,11 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
  assert.doesNotMatch(page.text,/aria-label="Send approved proposal"/)
  assert.equal((await h.send(path,undefined,outsider)).status,403)
  assert.equal((await h.state(outsider)).revisions.some(r=>r.proposal_id===id),false)
+ const {token:agentToken}=await h.cmd('agent.create',{label:'Prepare regular drafts'})
+ const agent=await h.send('/api/platter/agent/context',undefined,'',{authorization:'Bearer '+agentToken})
+ assert.equal(agent.status,200)
+ assert.ok(agent.value.revisions.some(r=>r.proposal_id===id))
+ assert.doesNotMatch(agent.text,/discoveryNotes|front-desk phones|Dr\. Alvarez/)
  assert.match((await h.cmd('proposal.send',{id,version:1},seller,409)).error,/Approve this revision/)
  assert.match((await h.cmd('proposal.approve',{id,version:1,revision:1},h.owner,403)).error,/No current approval step names you/)
  await h.cmd('proposal.approve',{id,version:1,revision:1},approver)
@@ -355,7 +367,9 @@ test('AGENT-001 sellers turn timestamped discovery notes into editable catalog p
 
  await h.cmd('approval.rule.delete',{id:rule.id,version:2})
  const fallback=await h.cmd('proposal.prepare-discovery',input,seller)
- assert.deepEqual(fallback.unmatchedRequests,[{timestamp:'27:30',kind:'requirement',text:'Can you replace the front-desk phones too? <internal>',unmatched:'No matching catalog item.'}])
+ assert.deepEqual(fallback.unmatchedRequests.map(note=>[note.timestamp,note.unmatched]),[
+  ['27:30','No matching catalog item.'],['28:41','No matching catalog item.'],['29:50','No matching catalog item.'],
+ ])
  assert.match((await h.cmd('proposal.send',{id:fallback.id,version:1},seller,409)).error,/Approve this revision/)
  await h.cmd('proposal.approve',{id:fallback.id,version:1,revision:1},approver)
  assert.ok((await h.cmd('proposal.send',{id:fallback.id,version:2},seller)).shareUrl)

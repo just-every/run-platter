@@ -2152,8 +2152,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. The call/email fixture yields two or three packages whose scope lines cite sources and whose prices are catalog items.
 2. An unmatched request is flagged; under the held policy, external and commitment sending waits for the named approver.
 
-**Evidence.** `src/platter/ui/composer.ts`, `src/platter/discovery.ts`, `src/platter/catalog.ts`, `src/platter/commands.ts`, `src/platter/approvals.ts`, `tests/platter.test.mjs` — “AGENT-001 sellers turn timestamped discovery notes into editable catalog packages held for approval”
-**Gap.** A pasted call fixture produces two editable catalog packages with timestamp citations for requirements, assumptions and exclusions. Unmatched requests stay on the internal proposal page. Sending waits for approval of the exact revision under the configured approval rules. Direct transcript and recording ingestion, email and CRM source retrieval, prior-proposal sourcing and seed-wide class policy remain open.
+**Evidence.** `src/platter/ui/composer.ts`, `src/platter/discovery.ts`, `src/platter/catalog.ts`, `src/platter/commands.ts`, `src/platter/approvals.ts`, `tests/platter.test.mjs` — “AGENT-001 sellers turn timestamped discovery notes into editable catalog packages held for approval”; `tests/site-lifecycle.mjs` — “AGENT-001 seller submits discovery notes and saves catalog packages in the compiled composer”; `tests/archive.test.mjs` — “AGENT-001 public CLI preserves private discovery notes and the draft approval requirement”
+**Gap.** Pasted timestamped notes produce two editable catalog packages with citations for requirements, assumptions and exclusions. Each priced request must identify one catalog item. Compound, negated and otherwise unmatched requests stay on the internal proposal page and survive archive restore. Sending waits for approval of the exact revision under the configured approval rules. Direct transcript and recording ingestion, email and CRM source retrieval, prior-proposal sourcing and seed-wide class policy remain open.
 
 #### AGENT-002 — Scope and price tested against delivery reality
 

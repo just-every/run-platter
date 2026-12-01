@@ -9,8 +9,8 @@ export interface DiscoveryNote {
  unmatched?:string
 }
 
-const normalized=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-const contains=(value:string,part:string)=>Boolean(part)&&(' '+value+' ').includes(' '+part+' ')
+const catalogKey=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim()
+const simpleRequest=/^(?:[\p{L}\p{M}][\p{L}\p{M} .'’-]{0,59}:\s*)?(?:we (?:need|want)|(?:please )?(?:add|include|quote))\s+(?:(?:a|an|the)\s+)?(.+)$/iu
 
 export async function discoveryDraft(db:D1Database,input:unknown){
  const notes=text(input,'timestamped discovery notes',10000).split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
@@ -24,14 +24,22 @@ export async function discoveryDraft(db:D1Database,input:unknown){
  })
  const catalog=await catalogPricingRows(db)
  need(catalog.length,'Add a priced item to the company catalog before drafting from notes')
- const entries=catalog.map(item=>({item,sku:normalized(item.sku),name:normalized(item.name)}))
+ const entries=catalog.map(item=>({item,sku:catalogKey(item.sku),name:catalogKey(item.name)}))
+ const lookup=(value:string)=>{
+  const key=catalogKey(value)
+  const bySku=entries.filter(entry=>entry.sku===key)
+  return bySku.length ? bySku : entries.filter(entry=>entry.name===key)
+ }
  const matches=sources.flatMap(note=>{
   if(note.kind==='assumption'||note.kind==='exclusion')return []
   const quantity=/^(\d+(?:\.\d{1,3})?)\s*[x×]\s+/i.exec(note.text)
   const schedule=/;\s*(\d+) installments? from (\d{4}-\d{2}-\d{2})\s*$/i.exec(note.text)
-  const requested=normalized(note.text.slice(quantity?.[0].length??0,schedule?.index))
-  const exact=entries.filter(entry=>requested&&(requested===entry.sku||requested===entry.name))
-  const candidates=exact.length?exact:entries.filter(entry=>contains(requested,entry.name))
+  const requested=note.text.slice(quantity?.[0].length??0,schedule?.index).trim()
+  const exact=lookup(requested)
+  // Price a single named item. A mention inside a longer request may carry
+  // qualifications or additional work that the catalog line would drop.
+  const itemName=(simpleRequest.exec(requested)?.[1]??requested).replace(/[.!?]+$/u,'')
+  const candidates=exact.length?exact:lookup(itemName)
   if(candidates.length!==1){
    note.unmatched=candidates.length?'Several catalog items match. Specify one SKU.':'No matching catalog item.'
    return []

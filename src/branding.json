@@ -1,4 +1,7 @@
 {
   "name": "Platter",
-  "primaryColor": "#1F2121"
+  "primaryColor": "#1F2121",
+  "clientIntro": "",
+  "invitationIntro": "",
+  "proposalReferenceLabel": ""
 }

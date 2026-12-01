@@ -99,13 +99,34 @@ in a separate agent command, before running `rer` again. Retry from the same
 checkout to retain dependency and setup progress. If a pin changes, use the
 version from the checkout's `package.json`.
 
+### Run in a Linux container without child reaping
+
+If setup claims the owner and then reports `Your application is running locally
+failed (Error)`, check whether the container's PID 1 reaps children. For
+example, Codex Cloud can run with `tail` as PID 1. In that environment, use
+Platter's Linux child reaper for the foreground launch:
+
+```sh
+python3 scripts/with-child-reaper.py rer dev --foreground
+```
+
+It reaps this command's orphaned helpers while RER finishes its usual cleanup.
+Keep the terminal running while you use the app. Stop with Ctrl-C or use
+`rer dev --stop` in another shell from the same checkout. The wrapper also
+works with `rer setup` and `rer verify` in the same environment.
+
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
 as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`
-uses the same automatic sign-in. Treat `RER_OPEN` as a credential; do not share it.
+uses the same automatic sign-in. RER may also print the same private link as
+**Open your app, already signed in**. Keep both forms out of shared logs.
 Until first-run completion is stored durably, app routes send the signed-in owner
 to `/setup`; signed-out visitors sign in and return there. Once complete,
 `/setup` opens the app or settings.
+
+For verification, keep `playwright-core` at the exact version of
+`@playwright/test` in `package.json`. This makes RER install the same headless
+browser the test suite launches, including on machines with global Playwright.
 
 The saved local port is used; a first setup saves the first free port from 8787. Explicit ports are decimal
 integers from 1 through 65535 and must be free; a busy requested port fails

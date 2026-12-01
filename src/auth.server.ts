@@ -7,7 +7,7 @@ import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
 import { createOperatorAuth, createSignInHandler, type AuthConfig } from '@runeditrun/rer/internal/modules/operator-auth/index.mjs'
 import { mailOff, operatorMail } from './mail.server.mjs'
-import branding from './branding.json'
+import branding from '#platter-branding'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }

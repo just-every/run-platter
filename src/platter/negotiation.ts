@@ -23,6 +23,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  need(['sent','withdrawn'].includes(offer.status), 'Only an unsigned sent offer can be negotiated', 409)
  const guard = { sql: "EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status='sent')", values: [offer.id, offer.version] }
  if (name === 'proposal.negotiate' || name === 'proposal.revise') {
+  need(input.proposalReference === undefined, 'The internal proposal reference is fixed after the first send', 409)
   need(actor.role !== 'agent', 'A person starts or edits a negotiated revision', 403)
   need(name === 'proposal.negotiate' ? !pending : pending, 'Reload the negotiated revision before editing', 409)
   need(fields.client_id === offer.client_id, 'A negotiated revision keeps the same client')

@@ -1077,6 +1077,62 @@ test('SIGN-008 / TEAM-004 owner records a client-signed copy as accepted by uplo
  assert.equal((await h.state(member)).proposals.find(x=>x.id===p.id).acceptance.signedCopy.id,a.signedCopy.id)
  const audit=(await h.send('/api/platter/audit',undefined,h.owner)).value.rows;assert.ok(audit.some(x=>x.action==='acceptance.upload'&&x.subject===p.id&&x.actor_id&&x.occurred_at),'TEAM-004 acceptance.upload')
 }))
+test('Northwind Freight profile brands customer pages and carries the internal lane through quote preparation, search and export', async () => {
+ const profilePath = './examples/northwind-freight/branding.json'
+ const profile = JSON.parse(await readFile(profilePath, 'utf8'))
+ const h = await harness({ alias: { '#platter-branding': profilePath } })
+ try {
+  const complete = await h.mf.dispatchFetch(h.origin + '/setup', {
+   method: 'POST', redirect: 'manual', body: 'confirm=yes',
+   headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' }
+  })
+  assert.equal(complete.status, 303)
+  const client = await h.cmd('client.save', { name: 'Lake Erie Components', email: 'shipping@example.test' })
+  const input = { clientId: client.id, title: 'Tuesday pallet shipment', scope: '16 dry-van pallets',
+   optionOne: 'Standard pickup', priceOne: '950', optionTwo: 'Guaranteed morning delivery', priceTwo: '1175', depositPercent: '25' }
+  const old = await h.cmd('proposal.prepare', { ...input, title: 'Earlier shipment' })
+  await h.cmd('workspace.defaults', { version: (await h.state()).workspaceDefaults.version, expiryDays: 7 })
+  const composer = await h.send('/app', undefined, h.owner)
+  assert.match(composer.text, /Freight lane<input name="proposalReference"/)
+  await h.cmd('proposal.prepare', { ...input, proposalReference: 'x'.repeat(121) }, h.owner, 400)
+  const lane = 'Columbus, OH → Cleveland, OH'
+  const draft = await h.cmd('proposal.prepare', { ...input, proposalReference: lane })
+  const revised = await h.cmd('proposal.revise', { ...input, id: draft.id, version: draft.version })
+  const proposals = (await h.state()).proposals
+  assert.equal(proposals.find(p => p.id === old.id).expiry.days, 60)
+  assert.equal(proposals.find(p => p.id === draft.id).expiry.days, 7)
+  assert.equal(proposals.find(p => p.id === draft.id).proposal_reference, lane)
+
+  const query = '?q=' + encodeURIComponent('cleveland, oh')
+  const pipeline = await h.send('/api/platter/pipeline' + query, undefined, h.owner)
+  assert.equal(pipeline.status, 200)
+  assert.deepEqual(pipeline.value.rows.map(({ id, proposalReference }) => [id, proposalReference]), [[draft.id, lane]])
+  const page = await h.send('/app' + query, undefined, h.owner)
+  assert.match(page.text, /<dt>Freight lane<\/dt><dd>Columbus, OH → Cleveland, OH<\/dd>/)
+  const csv = await h.send('/api/platter/pipeline.csv' + query, undefined, h.owner)
+  assert.equal(csv.status, 200)
+  const [header, row, total] = csv.text.split('\r\n')
+  assert.ok(header.endsWith(',Freight lane'))
+  assert.ok(row.endsWith(',"' + lane + '"'))
+  assert.ok(total.endsWith(','))
+
+  await h.cmd('proposal.approve', { id: draft.id, version: revised.version, revision: revised.revision })
+  const approved = (await h.state()).proposals.find(p => p.id === draft.id)
+  const sent = await h.cmd('proposal.send', { id: draft.id, version: approved.version })
+  const clientPage = await h.send(new URL(sent.shareUrl).pathname)
+  assert.equal(clientPage.status, 200)
+  assert.ok(clientPage.text.includes('· Northwind Freight</title>'))
+  assert.ok(clientPage.text.includes('--platter-brand-accent:#145A54'))
+  assert.ok(clientPage.text.includes(profile.clientIntro))
+  assert.ok(!clientPage.text.includes(lane))
+  const styles = clientPage.text.match(/<style>([^<]+)<\/style>/)[1]
+  assert.ok(clientPage.headers.get('content-security-policy').includes('sha256-' + createHash('sha256').update(styles).digest('base64')))
+  assert.ok((await h.state()).outbox.some(mail => mail.body.startsWith(profile.invitationIntro)))
+ } finally {
+  await h.close()
+ }
+})
+
 test('FOLLOW-005 / EDIT-016 / REPORT-005 / REPORT-006 / FOLLOW-002 / TEAM-004 pipeline exports to CSV as filtered and emails weekly to two named people with the screen figures',{timeout:60000},()=>run(async h=>{
  assert.equal((await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{host:new URL(h.origin).host,origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})).status,303)
  await h.send('/auth/invite',{email:'colleague@studio.example',displayName:'Colleague',role:'member',returnTo:'/app'},h.owner);const member=await h.signIn('colleague@studio.example')

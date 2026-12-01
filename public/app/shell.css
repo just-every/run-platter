@@ -8,6 +8,7 @@ a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}a:hover
 .topbar{display:flex;align-items:center;gap:32px;min-height:76px;padding:0 32px;border-bottom:1px solid var(--pl-rule);background:var(--pl-surface)}
 .brand{display:inline-flex;align-items:center;gap:10px;font:800 33px/1 var(--pl-serif);font-variation-settings:'opsz' 60;letter-spacing:-.04em;text-decoration:none;color:var(--pl-ink);flex:none}.brand img{display:block;width:44px;height:44px}
 .topbar nav{display:flex;align-self:stretch;align-items:stretch;gap:30px;min-width:0}
+.brand [data-rer-name]{color:var(--platter-brand-accent,var(--pl-ink));overflow-wrap:anywhere}
 .topbar nav a{position:relative;display:flex;align-items:center;padding:0 2px;font-size:17px;color:var(--pl-ink-soft);text-decoration:none;white-space:nowrap}
 .topbar nav a:hover{color:var(--pl-ink)}
 .topbar nav a[aria-current=page]{color:var(--pl-ink);font-weight:700}

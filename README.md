@@ -22,9 +22,9 @@ Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-platte
 
 To start it again later, run `cd run-platter && rer dev` from the folder where you first launched it. If installation or launch is interrupted, use that same command to resume; if you are already inside `run-platter`, run `rer dev`. Follow any repair command printed by the launcher before retrying.
 
-Already working in a Git checkout? Run `rer dev` from its root, with no repository argument. It will use that checkout, including your changes. If the pinned Node or pnpm download fails but npm works, use the [exact-version npm fallback](RUN-LOCALLY.md#recover-a-pinned-runtime-download) and repeat `rer dev` in the same checkout.
+Already working in a Git checkout? Run `rer dev` from its root, with no repository argument. It will use that checkout, including your changes. If the pinned Node or pnpm download fails but npm works, use the [exact-version npm fallback](RUN-LOCALLY.md#recover-a-pinned-runtime-download). If setup claims the owner and then fails in a Linux container, see the [child reaper launch command](RUN-LOCALLY.md#run-in-a-linux-container-without-child-reaping).
 
-RER installs the pinned dependencies, selects Node 22.20.0, creates local D1, and opens a local owner account. First-run time and disk use depend on what is already cached. Open the private `RER_OPEN` URL printed in your terminal. Keep that link private. Complete the short setup screen, then open **Proposals** at `/app`.
+RER installs the pinned dependencies, selects Node 22.20.0, creates local D1, and opens a local owner account. First-run time and disk use depend on what is already cached. Open the private owner link printed in your terminal, under **Open your app** and again as `RER_OPEN`. Keep both lines out of shared logs. Complete the short setup screen, then open **Proposals** at `/app`.
 
 For a real owner's local install, install rer as above, then run `rer setup just-every/run-platter --owner-email you@example.com` in place of the start command, then `cd run-platter && rer dev`. Review installs use a local owner automatically. To stop the managed server, run `rer dev --stop`.
 
@@ -92,6 +92,9 @@ Use your own Cloudflare account, D1 and verified mail sender. A push does not de
 The optional product domain is not needed to run or deploy this seed. Build the run site locally with `rer build --site` to review its homepage and `/run` page.
 
 ## Development
+
+To adapt this seed for a business, see [Adapt Platter](docs/ADAPT.md) and the
+[Northwind Freight example](examples/northwind-freight/README.md).
 
 The checkout uses its own pinned `@runeditrun/rer` package and Node 22.20.0. After stopping dev:
 

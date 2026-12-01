@@ -16,6 +16,8 @@ rer dev
   email, port, password or answers file.
 - If the runner reports a dependency or runtime download failure, follow its
   repair command or the [exact-version npm fallback](RUN-LOCALLY.md#recover-a-pinned-runtime-download), then retry `rer dev`.
+- If setup claims the owner and then fails during cleanup in a Linux
+  container, use the [child reaper launch command](RUN-LOCALLY.md#run-in-a-linux-container-without-child-reaping).
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
@@ -105,6 +107,10 @@ flags, private state, deployment inputs and remote limitations.
 Platter already has proposal preparation, client verification and acceptance,
 reports, and background delivery jobs. Read the [Platter docs](docs/README.md)
 and verify the existing workflow before changing it.
+
+For a business adaptation, start with [Adapt Platter](docs/ADAPT.md). It
+explains setup branding, client wording, proposal reference fields, workspace
+defaults and which public paths to verify.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

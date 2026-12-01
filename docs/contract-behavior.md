@@ -558,6 +558,8 @@ A dashboard shows proposals by status (draft, awaiting approval, sent, viewed, a
 
 Reports show win rate, time to sign, time to pay, average deal value and lost reasons by owner, template, service, client segment and period.
 
+The owner assigns client segments on the Clients page. Segment labels group case-insensitively after trimming. Historical proposals use the current segment of the client on the decision revision, so the owner can classify existing history. Unassigned clients have no segment for comparisons.
+
 ## REPORT-003
 
 Reports show which templates, library items, packages and optional items appear in won and lost proposals, how long clients read them (`TRACK-002`), and which packages clients choose.
@@ -682,6 +684,10 @@ In the editor a member asks to rewrite, shorten, adjust tone, summarize or trans
 ## AI-004
 
 For each line item, Platter suggests a price range from the firm's own accepted and lost proposals for the same catalog item and client segment, with the sample size and examples shown. The member decides; suggestions are never applied silently.
+
+The staff pricing editor compares catalog-linked lines with the same catalog ID, unit, client segment and currency. Each visible matching proposal counts once at its latest won or lost revision. A signed proposal contributes prices from the accepted package. A firm-recorded win or loss contributes prices from the offered packages. Drafts, unclassified clients and proposals outside the member's visibility are excluded.
+
+The displayed range spans the lowest and highest recorded unit prices before discounts and tax. Up to three examples link to the exact decision revisions, including the range endpoints and both outcomes when available. Confirming the midpoint saves through the normal revision command, which verifies the proposal version and applies the existing approval rules for the new revision.
 
 ## PRIV-001
 

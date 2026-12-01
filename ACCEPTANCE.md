@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -2088,7 +2088,7 @@ Core · target · **partial** · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGEN
 
 #### AI-004 — Explainable price suggestions
 
-Core · target · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
+Core · target · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
 
 **Requirement.** Price suggestions use the firm’s accepted/lost proposals for the same catalog item and client segment, with sample size and examples. Applying an agent’s price change carries standard and later binding the offer carries commitment; company policy decides. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#ai-004).
 
@@ -2096,8 +2096,8 @@ Core · target · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGEN
 1. From fixture history, the suggested range shows its sample size and three linked examples.
 2. Under the held policy, the standard-class price edit remains unchanged until its reviewer applies the suggestion.
 
-**Evidence.** None.
-**Gap.** No price suggestions.
+**Evidence.** `src/platter/price-suggestions.ts`, `src/platter/ui/pricing.ts`; `tests/site.test.mjs` — “AI-004 staff reviews scoped historical unit prices and confirms an exact draft revision” (registered through `tests/site-documents.mjs`)
+**Gap.** Staff see a range, proposal count and up to three linked decision revisions for comparable catalog lines. Explicit confirmation saves through the version-guarded revision command. The agent tool and held company-policy review remain open.
 
 ### Privacy, security and portability
 

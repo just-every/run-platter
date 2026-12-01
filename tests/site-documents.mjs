@@ -316,6 +316,10 @@ test('PRICE-001 / COLLAB-003 / EDIT-014 / EDIT-018 desktop and phone create grou
  const {pricingJourney}=await import('./pricing-journey.mjs');await pricingJourney()
 })
 
+test('AI-004 staff reviews scoped historical unit prices and confirms an exact draft revision', {timeout:180000}, async()=>{
+ const {priceSuggestionsBrowser}=await import('./price-suggestions-browser.mjs');await priceSuggestionsBrowser()
+})
+
 test('MOB-001 / PRICE-002 / SIGN-008 / EDIT-009 / EDIT-014 / EDIT-018 desktop and phone edit packages, review quantities, download, accept and record signed uploads', {timeout:180000}, async()=>{
  const {packagesJourney}=await import('./packages-journey.mjs');await packagesJourney()
 })

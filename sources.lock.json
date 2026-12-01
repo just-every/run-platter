@@ -50,7 +50,7 @@
   ],
   "files": {
     ".github/workflows/journey.yml": {
-      "sha256": "882915e7033a911a75bf7d358481539a2dfbb70070a55b5682760ebc2be1a4b2",
+      "sha256": "fef2bd27894559db5e5236203540446068707cecb4ba31eb27cf682a660fb921",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "2686b2d1570a6d820ed253c9fa8f0cefd5172b59b7edd8db171184b04903b4bf",
+      "sha256": "6ec28a6996602a811570382d2f21ec341ffee6970a650ccc3296868ad8b03357",
       "executable": false
     },
     "packaging.json": {
@@ -754,7 +754,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "8c1374f166cf2ec5960d4fbd46f7ad3ef28d8952b7f04dc78e9081d2a7a325d6",
+      "sha256": "9a424b36f92397be95e0bc3b26c2b353dd645be264202608db576a0dad430ff2",
       "executable": false
     },
     "public/app/composer.css": {

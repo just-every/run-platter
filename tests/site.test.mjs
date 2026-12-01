@@ -8,4 +8,6 @@ if (!shard || shard === 'documents') {
  const { test } = await import('node:test')
  const { learningBrowser } = await import('./template-learning-browser.mjs')
  test('AGENT-007 compiled cohort recommendation and source revision inspection', { timeout:180000 }, learningBrowser)
+  const { ignitionImportBrowser } = await import('./ignition-import-journey.mjs')
+  test('MIG-004 owner uploads, reviews and downloads Ignition proposals in the compiled app', { timeout:120000 }, ignitionImportBrowser)
 }

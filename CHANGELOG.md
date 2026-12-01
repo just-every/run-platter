@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.1 (2 Dec 2026)
+
+- A long business name no longer pushes the staff navigation off the page: it wraps below the installation brand.
+- RER 0.2.161: build and deploy no longer stop on a long temporary-directory path, and deploy reconciles Worker schedules.
+- No migrations.
+
 ## 0.1.0 (27 Nov 2026)
 
 First published release.

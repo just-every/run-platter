@@ -597,6 +597,68 @@ test('TEAM-004 current person, agent, invitation, signature, native, import and 
  assert.equal((await h.send('/api/platter/audit',undefined,'')).status,401)
 }))
 
+test('AI-002 MCP writing suggestions require editor review and preserve the selected revision and pricing',()=>run(async h=>{
+ const {client,p}=await draft(h)
+ const document={version:1,blocks:[
+  {id:'intro',type:'text',title:'Introduction',text:'We will run a discovery session and then deliver the agreed project plan.'},
+  {id:'delivery',type:'text',title:'Delivery',text:'A separate delivery block.'},
+  {id:'prices',type:'pricing',title:'Pricing',text:'',optionId:'one',tableIndex:0},
+ ]}
+ const saved=await h.cmd('proposal.revise',{...offer,id:p.id,version:1,clientId:client.id,document,
+  pricingTables:[{optionId:'one',name:'Services',lines:[{name:'Discovery',quantity:'2',unit:'session',unitPrice:'125.50'}]}]})
+ const before=(await h.state()).proposals.find(row=>row.id===p.id)
+ const key=await h.cmd('agent.create',{label:'Writing assistant'})
+ const mcp=async(name,args={})=>{
+  const response=await h.send('/api/platter/agent/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},'',
+   {authorization:'Bearer '+key.token,accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18'})
+  assert.equal(response.status,200,response.text)
+  return response.value
+ }
+ const call=async(name,args)=>{
+  const response=await mcp(name,args)
+  assert.ok(!response.error&&!response.result.isError,JSON.stringify(response))
+  return JSON.parse(response.result.content[0].text)
+ }
+ const selected={id:p.id,blockId:'intro'}
+ const request={...selected,version:saved.version,operation:'shorten'}
+ await h.cmd('writing.request',{...request,blockId:'prices'},h.owner,400)
+ await h.cmd('writing.request',{...request,priceOne:1},h.owner,400)
+ const queued=await h.cmd('writing.request',request)
+ assert.deepEqual(await h.cmd('writing.request',request),queued)
+ const {requests}=await call('list_writing_requests')
+ assert.deepEqual(requests.map(r=>[r.requestId,r.blockId,r.text,r.operation,r.riskClass]),[[queued.requestId,'intro',document.blocks[0].text,'shorten','standard']])
+ const review={...selected,requestId:queued.requestId},suggestion={requestId:queued.requestId,text:'We will deliver a project plan after discovery.'}
+ await h.cmd('writing.accept',review,h.owner,409)
+ assert.equal((await mcp('submit_writing_suggestion',{...suggestion,priceOne:1})).error.code,-32602)
+ await call('submit_writing_suggestion',suggestion)
+ await call('submit_writing_suggestion',suggestion)
+ assert.match((await mcp('submit_writing_suggestion',{...suggestion,text:'A different suggestion.'})).result.content[0].text,/already waiting/)
+ assert.equal((await h.send('/api/platter/agent/command',{name:'writing.accept',input:review},'',{authorization:'Bearer '+key.token})).status,403)
+ assert.deepEqual((await h.state()).proposals.find(row=>row.id===p.id),before)
+ const status=(await h.cmd('writing.status',selected)).request
+ assert.deepEqual([status.status,status.original,status.suggestion],['ready',document.blocks[0].text,suggestion.text])
+ await h.cmd('writing.accept',{...review,text:'Tampered suggestion'},h.owner,400)
+ const accepted=await h.cmd('writing.accept',review)
+ assert.equal(accepted.revision,saved.revision+1)
+ const after=(await h.state()).proposals.find(row=>row.id===p.id)
+ assert.deepEqual(after.options,before.options)
+ assert.deepEqual(after.document,{...before.document,blocks:before.document.blocks.map(block=>block.id==='intro'?{...block,text:suggestion.text}:block)})
+ await h.cmd('writing.accept',review,h.owner,409)
+ assert.deepEqual((await h.cmd('writing.status',selected)).request,null)
+ const second=await h.cmd('writing.request',{...request,version:accepted.version,operation:'translate',target:'French'})
+ const next={requestId:second.requestId,text:'Nous livrerons un plan après la découverte.'}
+ await call('submit_writing_suggestion',next)
+ await h.cmd('proposal.document',{id:p.id,version:accepted.version,document:{...after.document,blocks:after.document.blocks.map(block=>block.id==='delivery'?{...block,text:'Changed separately.'}:block)}})
+ assert.equal((await h.cmd('writing.status',selected)).request.status,'stale')
+ assert.match((await mcp('submit_writing_suggestion',next)).result.content[0].text,/stale/)
+ await h.cmd('writing.accept',{...selected,requestId:second.requestId},h.owner,409)
+ const latest=(await h.state()).proposals.find(row=>row.id===p.id)
+ assert.equal(latest.document.blocks[0].text,suggestion.text)
+ assert.deepEqual(latest.options,before.options)
+ await audited(h,'mcp.submit_writing_suggestion','agent:'+key.id,'agent',p.id)
+ await audited(h,'writing.accept',after.sales_owner_id,'owner',p.id)
+}))
+
 test('AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund',async()=>{
  const outbound=[],h=await harness({entry:'tests/mcp-discovery-worker.ts',outboundService:request=>{outbound.push(request.url);return new Response(null,{status:503})}})
  try{
@@ -609,7 +671,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Platter acceptance MCP client',version:'1'}})
  assert.equal(initialized.protocolVersion,'2025-06-18');assert.ok(initialized.capabilities.tools)
  const notified=await h.send(endpoint,{jsonrpc:'2.0',method:'notifications/initialized'},'',{authorization:'Bearer '+key.token});assert.equal(notified.status,202);assert.equal(notified.text,'')
- const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['prepare_from_template','prepare_proposal','read_engagement','read_proposal','request_send','revise_proposal','search_proposals','search_templates'])
+ const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['list_writing_requests','prepare_from_template','prepare_proposal','read_engagement','read_proposal','request_send','revise_proposal','search_proposals','search_templates','submit_writing_suggestion'])
  const expectedMappings={
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
@@ -619,6 +681,8 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   prepare_proposal:['platter.drafts.prepare',['AI-001'],'proposal.prepare','proposal.created'],
   revise_proposal:['platter.drafts.prepare',['AI-001'],'proposal.revise','proposal.revised'],
   request_send:['platter.proposals.send',['PROP-002'],'requestSend',null],
+  list_writing_requests:['platter.text.rewrite',['AI-002'],'writing.status',null],
+  submit_writing_suggestion:['platter.text.rewrite',['AI-002'],'writing.accept',null],
  }
  const resources=await rpc('resources/list');assert.deepEqual(resources.resources.map(r=>r.uri),['platter://registry'])
  assert.deepEqual(await rpc('resources/templates/list'),{resourceTemplates:[]})

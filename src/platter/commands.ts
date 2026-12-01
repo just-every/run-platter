@@ -64,6 +64,7 @@ import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,secret,type
 import { dispatchMail } from './mail'
 import { exportInvoice } from './invoices'
 import { suggestionCommand } from './suggestions'
+import { writingCommand } from './writing'
 import { restoreFields } from './history'
 import { negotiationCommand, pendingNegotiation, negotiatedView } from './negotiation'
 
@@ -80,6 +81,7 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
 }
 export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
  await authorizeCommand(db,a,name,p)
+ if(name.startsWith('writing.'))return writingCommand(db,a,name,p)
  if(name.startsWith('xero.'))return xeroCommand(env,a,name,p)
  if(name==='crm.card.configure')return configureHubspotCard(env,a,p)
  if(name.startsWith('crm.pipedrive.sync.'))return providerSyncCommand(env,a,name,p,'pipedrive')

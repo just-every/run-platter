@@ -6,6 +6,7 @@ import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
 import { draftClassification } from './agent-classification'
 import { agentRegistry, compatibilityTools, registryResource, registryUri } from './agent-registry'
+import { submitWritingSuggestion, writingRequests } from './writing'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const versions = ['2025-03-26', '2025-06-18']
@@ -31,6 +32,8 @@ const tools = [
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The owner must review, approve and send it.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
+ { name: 'list_writing_requests', description: 'Read pending editor requests with the saved text of their selected block. Use the operation and target to draft a text suggestion. Preserve pricing and commercial facts.', inputSchema: schema({ limit: { type: 'integer', minimum: 1, maximum: 100 } }) },
+ { name: 'submit_writing_suggestion', description: 'Return replacement text for a pending editor request. The editor reviews and applies this standard-class suggestion. Pricing and all other proposal fields are outside this tool.', inputSchema: schema({ requestId: string, text: { ...string, maxLength: 10000 } }, ['requestId','text']) },
 ]
 
 function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
@@ -48,6 +51,8 @@ function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
 }
 
 async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
+ if (name === 'list_writing_requests') return writingRequests(env.DB, actor, input.limit ?? 50)
+ if (name === 'submit_writing_suggestion') return submitWritingSuggestion(env.DB, actor, input)
  if (name === 'request_send') return requestSend(env.DB, actor, input)
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
  if (name === 'prepare_proposal' || name === 'revise_proposal') return command(env, actor, name === 'prepare_proposal' ? 'proposal.prepare' : 'proposal.revise', input)
@@ -103,7 +108,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  }
  if (message.method === 'initialize') {
   if (typeof params.protocolVersion !== 'string' || !object(params.capabilities) || !object(params.clientInfo) || typeof params.clientInfo.name !== 'string' || typeof params.clientInfo.version !== 'string') return rpcError(-32602, 'Provide protocolVersion, capabilities and clientInfo')
-  return result({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1], capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'platter', version: '1.0.0' }, instructions: 'Read platter://registry for canonical mappings, unavailable jobs and held authority. Tools use the current structured proposal model with built-in starters and the key owner’s personal templates. Reading analytics are unavailable. Only the owner approves and sends proposals.' })
+  return result({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1], capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'platter', version: '1.0.0' }, instructions: 'Read platter://registry for canonical mappings, unavailable jobs and held authority. Tools use the current structured proposal model with built-in starters and the key owner’s personal templates. Use list_writing_requests to find editor requests and submit_writing_suggestion to return text for human review. Reading analytics are unavailable. Only the owner approves and sends proposals.' })
  }
  if (message.method === 'ping') return result({})
  if (message.method === 'tools/list') {

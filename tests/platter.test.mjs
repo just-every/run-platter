@@ -3636,24 +3636,48 @@ test('AUTO-004 scoped REST drafting, immutable owner keys and human-only authori
  const h=await harness();try{
   const api=(path,input,token,cookie='')=>h.send('/api/platter/v1'+path,input,cookie,token?{authorization:'Bearer '+token}:{})
   const client=await h.cmd('client.save',{name:'Synthetic API client',email:'synthetic-platter-94@studio.example'}),p=await h.cmd('proposal.prepare',{...offer,title:'Plan for {{Client.Company}}',scope:'Contact {{Contact.Title}} at {{Client.Company}}.',clientId:client.id}),template=await h.cmd('template.save',{id:p.id,version:1,name:'Synthetic API template'})
+  const spec=await api('/openapi.json')
+  assert.equal(spec.status,200)
+  const scope=(method,path)=>spec.value.paths['/api/platter/v1'+path]?.[method]?.['x-scope']
+  const credentials=new Map()
+  const issue=async permission=>{
+   if(!credentials.has(permission)){
+    const response=await api('/keys',{label:permission,scopes:[permission]},null,h.owner)
+    assert.equal(response.status,200)
+    credentials.set(permission,response.value)
+   }
+   return credentials.get(permission)
+  }
   assert.equal((await api('/keys',{label:'No session',scopes:['proposals.write']})).status,401)
   await h.send('/auth/invite',{email:'synthetic-platter-91@studio.example',displayName:'API member',role:'member',returnTo:'/app'},h.owner)
   const member=await h.signIn('synthetic-platter-91@studio.example')
   assert.equal((await api('/keys',{label:'Member key',scopes:['proposals.write']},null,member)).status,403)
   assert.equal((await h.send('/api/platter/v1/keys',{label:'Unsafe origin',scopes:['proposals.write']},h.owner,{origin:'https://elsewhere.example'})).status,403)
-  const readonly=(await api('/keys',{label:'Read only',scopes:['proposals.read']},null,h.owner)).value
+  const readonly=await issue('proposals.read')
   assert.equal((await api('/proposals',{templateId:template.id,templateVersion:1,clientId:client.id},readonly.token)).status,403)
-  const key=(await api('/keys',{label:'Draft and selected reads',scopes:['proposals.write','templates.read','proposals.read','analytics.read','payments.read','agreements.read']},null,h.owner)).value
-  const templates=await api('/templates',undefined,key.token);assert.equal(templates.status,200);assert.deepEqual(templates.value,[{id:template.id,name:'Synthetic API template',version:1}])
+  const key=await issue('proposals.write')
+  assert.equal(scope('post','/proposals'),'proposals.write')
+  assert.equal(scope('post','/proposals/{id}/variables'),'proposals.write')
+  const read=async(path,permission)=>{
+   assert.equal(scope('get',path),permission,path)
+   const credential=await issue(permission)
+   assert.equal((await api(path,undefined,key.token)).status,403,path)
+   const response=await api(path,undefined,credential.token)
+   assert.equal(response.status,200,path)
+   return response
+  }
+  const templates=await read('/templates','templates.read');assert.deepEqual(templates.value,[{id:template.id,name:'Synthetic API template',version:1}])
   const made=await api('/proposals',{templateId:template.id,templateVersion:1,clientId:client.id},key.token);assert.equal(made.status,200,made.text)
-  const rows=await api('/proposals',undefined,key.token);assert.equal(rows.status,200);assert.deepEqual(rows.value.map(r=>[r.id,r.status]).sort(),[[p.id,'draft'],[made.value.id,'draft']].sort())
-  assert.deepEqual((await api('/analytics',undefined,key.token)).value,[{status:'draft',count:2}])
-  assert.deepEqual((await api('/payments',undefined,key.token)).value,[])
-  assert.deepEqual((await api('/agreements',undefined,key.token)).value,[])
+  const rows=await read('/proposals','proposals.read');assert.deepEqual(rows.value.map(r=>[r.id,r.status]).sort(),[[p.id,'draft'],[made.value.id,'draft']].sort())
+  assert.deepEqual((await read('/analytics','analytics.read')).value,[{status:'draft',count:2}])
+  assert.deepEqual((await read('/payments','payments.read')).value,[])
+  assert.deepEqual((await read('/agreements','agreements.read')).value,[])
   for(const verb of ['approve','send','sign','refund'])assert.equal((await api('/proposals/'+made.value.id+'/'+verb,{},key.token)).status,404)
   assert.equal((await h.send('/api/platter/agent/context',undefined,'',{authorization:'Bearer '+readonly.token})).status,403,'REST scopes cannot escape through the legacy agent door')
   assert.equal((await api('/keys/'+key.id,{scopes:['proposals.read']},null,h.owner)).status,404)
-  assert.doesNotMatch((await api('/keys',undefined,null,h.owner)).text,new RegExp(key.token+'|'+readonly.token))
+  const listed=await api('/keys',undefined,null,h.owner)
+  assert.equal(listed.status,200)
+  assert.ok([...credentials.values()].every(({token})=>!listed.text.includes(token)),'listing keys omits their credentials')
   await h.cmd('proposal.approve',{id:made.value.id,version:1,revision:1});const missing=await h.send('/api/platter/command',{name:'proposal.send',input:{id:made.value.id,version:2}},h.owner);assert.equal(missing.status,409);assert.match(missing.text,/Contact.Title/);assert.match(missing.text,/Client.Company/)
   assert.equal((await api('/proposals/'+made.value.id+'/variables',{version:2,values:{'Client.Company':'Synthetic client','Contact.Title':'Director'}},readonly.token)).status,403)
   const filled=await api('/proposals/'+made.value.id+'/variables',{version:2,values:{'Client.Company':'Synthetic client','Contact.Title':'Director'}},key.token);assert.equal(filled.status,200,filled.text)
@@ -3662,11 +3686,13 @@ test('AUTO-004 scoped REST drafting, immutable owner keys and human-only authori
   assert.equal((await api('/proposals/'+made.value.id+'/variables',{version:5,values:{'Client.Company':'Changed'}},key.token)).status,400)
   const path=new URL(sent.shareUrl).pathname,cookie=await verified(h,path);assert.equal((await h.send(path+'/action?name=accept',{name:'Synthetic API signer',optionId:'one',consent:true},cookie)).status,200)
   const payment=await h.cmd('payment.record',{requestId:crypto.randomUUID(),id:made.value.id,method:'wire',amount:'600',receivedOn:'2026-10-25',reference:'synthetic-platter-95',consent:true})
-  assert.deepEqual((await api('/payments',undefined,key.token)).value,[{id:payment.id,proposalId:made.value.id,amountCents:60000,currency:'USD',method:'wire',receivedOn:'2026-10-25'}])
-  const agreements=(await api('/agreements',undefined,key.token)).value;assert.equal(agreements.length,1);assert.equal(agreements[0].id,made.value.id);assert.equal(agreements[0].totalCents,240000);assert.equal(agreements[0].revision,2)
+  assert.deepEqual((await read('/payments','payments.read')).value,[{id:payment.id,proposalId:made.value.id,amountCents:60000,currency:'USD',method:'wire',receivedOn:'2026-10-25'}])
+  const agreements=(await read('/agreements','agreements.read')).value;assert.equal(agreements.length,1);assert.equal(agreements[0].id,made.value.id);assert.equal(agreements[0].totalCents,240000);assert.equal(agreements[0].revision,2)
   assert.equal((await api('/proposals',undefined,readonly.token)).value.find(r=>r.id===made.value.id).status,'accepted')
   for(const route of ['/templates','/analytics','/payments','/agreements'])assert.equal((await api(route,undefined,readonly.token)).status,403)
-  await api('/keys/'+key.id+'/revoke',{},null,h.owner);assert.equal((await api('/templates',undefined,key.token)).status,401)
+  const templateKey=credentials.get('templates.read')
+  assert.equal((await api('/keys/'+templateKey.id+'/revoke',{},null,h.owner)).status,200)
+  assert.equal((await api('/templates',undefined,templateKey.token)).status,401)
   await h.db.prepare('UPDATE p_agent_keys SET expires_at=0 WHERE id=?').bind(readonly.id).run();assert.equal((await api('/proposals',undefined,readonly.token)).status,401)
  }finally{await h.close()}
 })
@@ -3748,32 +3774,32 @@ test('AUTO-004 signed lifecycle webhooks retry, log, redact and stop on revocati
  }finally{await h.close()}
 })
 
-test('AUTO-004 published route reference matches live methods and webhook schemas both ways',async()=>{
+test('AUTO-004 published routes match live public and owner authority',async()=>{
  const h=await harness();try{
   const spec=await h.send('/api/platter/v1/openapi.json');assert.equal(spec.status,200)
-  const reference=await h.send('/api/platter/v1/reference');assert.equal(reference.status,200)
-  const documented=[]
-  for(const [path,methods] of Object.entries(spec.value.paths))for(const [method,operation] of Object.entries(methods)){
-   assert.ok(operation['x-scope']);documented.push(method.toUpperCase()+' '+path)
-   const response=await h.send(path.replace('{id}','synthetic-platter-93'),method==='post'?{}:undefined)
-   assert.notEqual(response.status,404,'documented route exists: '+method+' '+path)
+  const invite=await h.send('/auth/invite',{email:'reference-member@studio.example',displayName:'Reference member',role:'member',returnTo:'/app'},h.owner)
+  assert.equal(invite.status,202)
+  const member=await h.signIn('reference-member@studio.example')
+  const publicRoutes=['GET /api/platter/v1/openapi.json','GET /api/platter/v1/reference']
+  const ownerRoutes=[
+   'POST /api/platter/v1/keys','GET /api/platter/v1/keys','POST /api/platter/v1/keys/{id}/revoke',
+   'POST /api/platter/v1/webhooks','GET /api/platter/v1/webhooks','POST /api/platter/v1/webhooks/{id}/revoke',
+   'GET /api/platter/v1/deliveries',
+  ]
+  for(const route of publicRoutes)assert.equal(spec.value.paths[route.slice(4)]?.get?.['x-scope'],'public',route)
+  for(const route of ownerRoutes){
+   const [method,path]=route.split(' ')
+   assert.equal(spec.value.paths[path]?.[method.toLowerCase()]?.['x-scope'],'session:owner',route)
+   const response=await h.send(path.replace('{id}',crypto.randomUUID()),method==='POST'?{}:undefined,member)
+   assert.equal(response.status,403,route+' refuses a signed-in member')
   }
-  const rendered=[...reference.text.matchAll(/data-route="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(rendered.sort(),documented.sort())
+  for(const [path,methods] of Object.entries(spec.value.paths))for(const [method,operation] of Object.entries(methods)){
+   const route=method.toUpperCase()+' '+path
+   assert.ok(operation['x-scope'],route)
+   const response=await h.send(path.replace('{id}','synthetic-platter-93'),method==='post'?{}:undefined)
+   assert.equal(response.status,publicRoutes.includes(route)?200:401,route)
+  }
   assert.equal((await h.send('/api/platter/v1/not-registered')).status,404)
-  const validate=(schema,value)=>{assert.equal(Array.isArray(value)?'array':Number.isInteger(value)?'integer':typeof value,schema.type);if(schema.enum)assert.ok(schema.enum.includes(value));if(schema.type==='object'){for(const key of schema.required)assert.ok(Object.hasOwn(value,key));assert.deepEqual(Object.keys(value).sort(),Object.keys(schema.properties).sort());for(const [key,item] of Object.entries(value))validate(schema.properties[key],item)}}
-  const events=spec.value['x-webhook-events'];assert.ok(Object.keys(events).length>=2)
-  for(const [type,event] of Object.entries(events)){validate(spec.value.components.schemas.LifecycleEvent,event.example);assert.equal(event.example.type,type);assert.ok(reference.text.includes(type))}
-  const {p,client}=await draft(h);await h.cmd('proposal.revise',{...offer,clientId:client.id,id:p.id,version:1,scope:'Synthetic revised scope'});await h.cmd('proposal.approve',{id:p.id,version:2,revision:2});const share=await h.cmd('proposal.send',{id:p.id,version:3}),path=new URL(share.shareUrl).pathname,cookie=await verified(h,path)
-  assert.equal((await h.send(path+'/action?name=accept',{name:'Synthetic signer',optionId:'one',consent:true},cookie)).status,200)
-  const make=()=>h.cmd('proposal.prepare',{...offer,clientId:client.id})
-  const withdrawn=await make();await h.cmd('proposal.approve',{id:withdrawn.id,version:1,revision:1});await h.cmd('proposal.send',{id:withdrawn.id,version:2});await h.cmd('proposal.withdraw',{id:withdrawn.id,version:3,reason:'Synthetic withdrawn',notify:'no'})
-  const lost=await make();await h.cmd('proposal.approve',{id:lost.id,version:1,revision:1});await h.cmd('proposal.send',{id:lost.id,version:2});await h.cmd('proposal.lose',{id:lost.id,version:3,reason:'Synthetic lost',notify:'no'})
-  const declined=await make();await h.cmd('proposal.approve',{id:declined.id,version:1,revision:1});const declineShare=await h.cmd('proposal.send',{id:declined.id,version:2}),declinePath=new URL(declineShare.shareUrl).pathname,declineCookie=await verified(h,declinePath);assert.equal((await h.send(declinePath+'/action?name=decline',{revision:1,reason:'Synthetic declined'},declineCookie)).status,410)
-  const won=await make();await h.cmd('proposal.approve',{id:won.id,version:1,revision:1});await h.cmd('proposal.send',{id:won.id,version:2});await h.cmd('proposal.win',{id:won.id,version:3,reason:'Synthetic won',notify:'no'})
-  const expiring=await make();await h.cmd('expiry.set',{id:expiring.id,version:1,mode:'days',days:1});await h.cmd('proposal.approve',{id:expiring.id,version:2,revision:1});await h.cmd('proposal.send',{id:expiring.id,version:3})
-  const deadline=(await h.state()).proposals.find(r=>r.id===expiring.id).expiry.deadlineAt;await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(deadline+1),cron:'*/15 * * * *'})
-  const emitted=(await h.db.prepare('SELECT * FROM p_webhook_events').all()).results;assert.deepEqual([...new Set(emitted.map(e=>e.type))].sort(),['proposal.approved','proposal.created','proposal.declined','proposal.expired','proposal.lost','proposal.revised','proposal.sent','proposal.signed','proposal.withdrawn','proposal.won'])
-  for(const event of emitted){assert.ok(events[event.type]);validate(spec.value.components.schemas.LifecycleEvent,{id:event.id,type:event.type,occurredAt:event.occurred_at,data:{id:event.proposal_id,revision:event.revision,status:event.status}})}
  }finally{await h.close()}
 })
 
@@ -3874,6 +3900,25 @@ describe('AUTO-004 complete lifecycle receiver coverage',()=>{
    assert.ok(data('proposal.approved').some(d=>d.id===p.id&&d.revision===2&&d.status==='approved'))
    assert.ok(data('proposal.sent').some(d=>d.id===p.id&&d.revision===2&&d.status==='sent'))
    assert.deepEqual(data('proposal.signed'),[{id:p.id,revision:2,status:'accepted'}])
+   const spec=await h.send('/api/platter/v1/openapi.json')
+   assert.equal(spec.status,200)
+   const events=spec.value['x-webhook-events']
+   assert.deepEqual(Object.keys(events).sort(),[...new Set(received.map(event=>event.type))].sort())
+   const validate=(schema,value)=>{
+    assert.equal(Array.isArray(value)?'array':Number.isInteger(value)?'integer':typeof value,schema.type)
+    if(schema.enum)assert.ok(schema.enum.includes(value))
+    if(schema.type==='object'){
+     for(const key of schema.required)assert.ok(Object.hasOwn(value,key))
+     assert.deepEqual(Object.keys(value).sort(),Object.keys(schema.properties).sort())
+     for(const [key,item] of Object.entries(value))validate(schema.properties[key],item)
+    }
+   }
+   const schema=spec.value.components.schemas.LifecycleEvent
+   for(const [type,event] of Object.entries(events)){
+    assert.equal(event.example.type,type)
+    validate(schema,event.example)
+   }
+   for(const event of received)validate(schema,event)
    const log=await h.send('/api/platter/v1/deliveries',undefined,h.owner);assert.equal(log.status,200)
    assert.equal(log.value.length,received.length)
    assert.ok(log.value.every(d=>d.status==='delivered'&&d.attempts===1&&d.httpStatus===204))

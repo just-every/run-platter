@@ -47,6 +47,21 @@ test('SITE-001 built homepage opens run instructions, Markdown docs work without
         }
         await page.goto(site.origin + '/docs')
         await capture(page, 'docs', width)
+        assert.equal((await page.goto(app.origin + '/api/platter/v1/reference')).status(), 200)
+        const specLink = await page.getByRole('link', { name: 'OpenAPI description' }).getAttribute('href')
+        const specResponse = await context.request.get(new URL(specLink, app.origin).href)
+        assert.equal(specResponse.status(), 200)
+        const spec = await specResponse.json()
+        const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
+          Object.entries(methods).map(([method, operation]) => [method.toUpperCase() + ' ' + path, operation['x-scope']]))
+        const rendered = await page.locator('[data-route]').evaluateAll(articles =>
+          articles.map(article => [article.dataset.route, article.querySelector('p:last-child code')?.textContent]))
+        assert.deepEqual(rendered.sort(), operations.sort())
+        for (const [type, { example }] of Object.entries(spec['x-webhook-events'])) {
+          const payload = await page.getByRole('heading', { name: type, exact: true }).locator('..').locator('pre').innerText()
+          assert.deepEqual(JSON.parse(payload), example)
+        }
+        if (screenshots) await page.screenshot({ path: join(screenshots, `AUTO-004-reference-${width}.png`), fullPage: true })
         assert.equal((await page.goto(app.origin)).status(), 200)
         await page.locator('main a[href="/setup"]').click()
         assert.equal(new URL(page.url()).pathname, '/signin')

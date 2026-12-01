@@ -4904,7 +4904,8 @@ test('AGENT-002 owner reviews local delivery overruns and a week-three staffing 
  const upload=new FormData()
  upload.set('id',draft.id);upload.set('version',updated.version)
  upload.set('file',new File(['Delivery handoff for the live offer'],'handoff.txt',{type:'text/plain'}))
- const saved=await h.mf.dispatchFetch(h.origin+'/app/attachment',{method:'POST',headers:{origin:h.origin,cookie:h.owner},body:upload})
+ const uploadRequest=new Request(h.origin+'/app/attachment',{method:'POST',headers:{origin:h.origin,cookie:h.owner},body:upload})
+ const saved=await h.mf.dispatchFetch(uploadRequest.url,{method:'POST',headers:uploadRequest.headers,body:await uploadRequest.arrayBuffer()})
  assert.equal(saved.status,200)
  assert.match(await saved.text(),/Review delivery feasibility/)
  updated=await current()
@@ -4950,4 +4951,15 @@ test('AGENT-002 recommendations respect the tax-inclusive limit and existing doc
  assert.equal(response.value.estimate.suggestedDate,null,'a date suggestion cannot replace an unrelated block')
  await h.cmd('pricing.delivery.apply',{...input,version:p.version,reviewId:response.value.estimate.reviewId,change:'date'},h.owner,409)
  assert.deepEqual((await h.state()).proposals.find(row=>row.id===p.id).document,document)
+
+ const otherCompany=await harness({auth:{OWNER_EMAIL:'owner@other-company.example'}})
+ try{
+  const reviewUrl=fields=>'/api/platter/delivery-review?'+new URLSearchParams(fields)
+  assert.equal((await otherCompany.send(reviewUrl(input),undefined,otherCompany.owner)).status,404)
+  const other=await draft(otherCompany)
+  const separate=await otherCompany.send(reviewUrl({...input,id:other.p.id,optionId:'one'}),undefined,otherCompany.owner)
+  assert.equal(separate.status,200,separate.text)
+  assert.equal(separate.value.marginFloorBps,null)
+  assert.equal(separate.value.estimate,null)
+ }finally{await otherCompany.close()}
 }))

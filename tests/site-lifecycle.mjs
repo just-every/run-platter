@@ -62,6 +62,7 @@ test('AGENT-002 compiled owner forms record evidence, review staffing and apply 
   assert.match(await panel.innerText(),/New draft revision saved/)
   assert.equal(new URL(page.url()).hash,'#delivery-feasibility')
   assert.equal(await review.getByLabel('Planned hours per week').inputValue(),'10,10,20')
+  assert.equal(await review.getByLabel('Proposed start (Monday)').inputValue(),'2099-01-12')
   const revised=await state()
   assert.equal(revised.revision,draft.revision+1)
   assert.deepEqual(revised.document.blocks.map(b=>[b.title,b.text,b.condition]),[['Delivery start date','2099-01-12','one']])

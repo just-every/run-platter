@@ -196,6 +196,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(path==='/app/action'&&name.startsWith('pricing.delivery.')){
     const location=new URL(back,env.AUTH_ORIGIN)
     location.searchParams.set('deliverySaved',name==='pricing.delivery.apply'?'revision':'evidence')
+    if(name==='pricing.delivery.apply'&&input.change==='date')location.searchParams.delete('startDate')
     return new Response(null,{status:303,headers:{...headers,location:location.pathname+location.search+'#delivery-feasibility'}})
    }
    if(path==='/app/action'){if(['notification.route','notification.route.remove'].includes(name))return new Response(null,{status:303,headers:{...headers,location:back}});if(name==='document-import.create')return new Response(null,{status:303,headers:{...headers,location:'/app/import'}});if(name==='proposal.duplicate'||name==='template.start'||name==='crm.deal.apply'||name==='crm.pipedrive.apply'||name==='crm.zoho.apply'||name==='document-import.reissue')return new Response(null,{status:303,headers:{...headers,location:'/app/proposal?id='+encodeURIComponent(String((result as any).id))}});if(name.startsWith('document-import.'))result={...result as any,documentMovein:true};if(name.startsWith('business-import.'))result={...result as any,businessInput:input};if(['import.preview','import.apply'].includes(name))result={...result as any,csv:input.csv};const returnPath=back==='/app/proposal'?back+'?id='+encodeURIComponent(String(input.id??(result as any)?.id??'')):back;return await renderPrivateApp(env,actor,returnPath,{message:name==='dispute.submit'?String(result.message??'This submission is already recorded. Check its status below.'):name==='member.invite'?String(result.message??'Invitation sent. The selected role and teams apply only after verified acceptance.'):name==='payment.refund'?String(result.message??'Refund request already recorded. Check its status below.'):name==='proposal.test-mail'?'Test queued to your sign-in address. No client invitation was sent.':'Saved.',result})}
@@ -206,7 +207,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if(isClient&&path.endsWith('.json'))return json({error:context?clientText(message,clientLocale(context.row)):message},status)
   if(isClient&&context&&status!==403){const r=renderClient(await clientView(env,context),context.token,{error:message});return new Response(r.body,{status,headers:r.headers})}
   if((path==='/app/attachment'||path==='/app/document-media'||path==='/app/paper-acceptance')&&actor){return renderPrivateApp(env,actor,back,{error:message,status})}
-  if(path==='/app/action'&&actor)return await renderPrivateApp(env,actor,back,{error:message,status,field:(error as any)?.field,command:url.searchParams.get('name')??undefined,input:submitted})
+  if(path==='/app/action'&&actor)return renderPrivateApp(env,actor,back,{error:message,status,field:(error as any)?.field,command:url.searchParams.get('name')??undefined,input:submitted})
   if(pages.has(path)&&status===401)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(path+url.search)}})
   return json({error:message},status)
  }

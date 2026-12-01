@@ -2830,7 +2830,7 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "705485f2c350803413a7f8bae62b47990ae856f4e91d19af20ffb4e6c40eeb99",
+      "sha256": "31068f76b4dd90e867d63a7454728c0bd46422a236b2fd9548533313a9c1cf36",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
@@ -3874,7 +3874,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "3c6cbbc8c45dddb1384a2de3a8839dc04f6b57495963e4c51009848e4a6567f1",
+      "sha256": "31753a3b2ee52dc0876f90d4bd9cd11540ffddc87020175951e3dc4e7c2deccb",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3942,7 +3942,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "30dddccba82c7159581879b52b37eb45bfe095b56709ede95e01b1dde8bd2a5b",
+      "sha256": "4e75e1145d77032785862b5aff128fae21a91d496f66353a791f352ca7619c7e",
       "executable": false
     },
     "tests/site.test.mjs": {

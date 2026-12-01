@@ -31,7 +31,8 @@ export async function reminderCopy(db:D1Database,a:Actor,row:any,p:Record<string
   selected=id?(selected?.id===id&&p.loadTemplate!=='yes'?selected:await db.prepare('SELECT * FROM p_reminder_templates WHERE id=?').bind(id).first<any>()):null
   if(id)need(selected,'Reminder template not found',404)
  }else if(!old&&!Object.hasOwn(base,'reminderTemplateId'))selected=await db.prepare('SELECT * FROM p_reminder_templates WHERE is_default=1').first<any>()
- const raw=reminderText(p.loadTemplate==='yes'?selected?.subject??old?.subject??'Reminder: '+row.title:p.subject??selected?.subject??old?.subject??base.reminderSubject??'Reminder: '+row.title,p.loadTemplate==='yes'?selected?.message??old?.message??'Please review your proposal and verify your email before accepting.':p.message??selected?.message??old?.message??base.reminderMessage??'Please review your proposal and verify your email before accepting.')
+ const defaultSubject=('Reminder: '+row.title).slice(0,200)
+ const raw=reminderText(p.loadTemplate==='yes'?selected?.subject??old?.subject??defaultSubject:p.subject??selected?.subject??old?.subject??base.reminderSubject??defaultSubject,p.loadTemplate==='yes'?selected?.message??old?.message??'Please review your proposal and verify your email before accepting.':p.message??selected?.message??old?.message??base.reminderMessage??'Please review your proposal and verify your email before accepting.')
  if(!selected){const missing=(raw.subject+'\n'+raw.message).match(/\{([^{}]+)\}/);need(!missing,'Fill the variable before sending: '+(missing?.[1]??''));return {...raw,messageTemplate:null}}
  const current=await db.prepare('SELECT locked FROM p_reminder_templates WHERE id=?').bind(selected.id).first<any>()
  const sourceSubject=selected.sourceSubject??selected.subject,sourceMessage=selected.sourceMessage??selected.message

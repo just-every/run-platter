@@ -3,6 +3,8 @@ import { completionAuthority } from './completion-mail'
 import { mailboxMime, type MailAttachment } from '../mail.server.mjs'
 import { reminderPolicy, reminderQuiet } from './reminders'
 import { currentTime } from './expiry-time'
+import { expiryOpenSql } from './expiry'
+import { reminderOptedOut } from './reminder-optouts'
 import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
@@ -92,14 +94,14 @@ export async function sendingActor(env:Bindings,row:any){
  if(reminder){
   const at=await currentTime(env.DB)
   const current=await env.DB.prepare(`SELECT s.token FROM p_shares s
-   JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_expiry e ON e.proposal_id=p.id
+   JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id
    WHERE p.id=? AND p.revision=? AND p.status='sent' AND s.revision=p.revision
-   AND COALESCE(s.recipient,c.email)=? AND (e.deadline_at IS NULL OR e.deadline_at>?)
+   AND COALESCE(s.recipient,c.email)=? AND ${expiryOpenSql('p')}
    AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.slot_id=s.slot_id)
    AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)
    AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)`).bind(proposal.id,reminder.revision,reminder.recipient,at).first<{token:string}>()
   need(row.recipient===reminder.recipient&&current&&await hash(current.token)===reminder.share_hash,'This reminder invitation is no longer open',403)
-  need(!await env.DB.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(proposal.id,proposal.revision,reminder.recipient).first(),'The recipient opted out of reminders',403)
+  need(!await reminderOptedOut(env.DB,proposal.id,reminder.recipient),'The recipient opted out of reminders',403)
   if(reminder.kind==='scheduled')need(!reminderQuiet(at,reminder.time_zone,await reminderPolicy(env.DB)),'Scheduled reminders wait for quiet hours to end',403)
   if(reminder.kind==='scheduled')need(await env.DB.prepare('SELECT 1 FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version WHERE s.proposal_id=? AND s.revision=? AND s.version=? AND s.enabled=1 AND s.sender_id=?').bind(proposal.id,proposal.revision,reminder.settings_version,a.id).first(),'Scheduled reminder consent changed',403)
  }

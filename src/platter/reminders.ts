@@ -13,6 +13,7 @@ import { reminderSlots, reminderQuiet } from './reminder-schedule'
 export { reminderQuiet } from './reminder-schedule'
 import { dispatchMail, queueMail } from './mail'
 import { deliveryChange } from './delivery-settings'
+import { reminderOptedOut, reminderOptOutSql } from './reminder-optouts'
 
 export async function reminderPolicy(db:D1Database){return await db.prepare('SELECT * FROM p_reminder_policy WHERE singleton=1').first<any>()??{quiet_start:20,quiet_end:8,version:0}}
 const audit=(db:D1Database,a:Actor,action:string,id:string,at:number)=>db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),a.id,a.role,action,id,at)
@@ -81,7 +82,7 @@ async function queueReminder(env:Bindings,a:Actor,row:any,input:{subject:string;
  }
  if(kind==='manual'){const previous=await replay();if(previous)return previous}
  need(!await db.prepare('SELECT 1 FROM p_recipient_signatures WHERE proposal_id=? AND revision=? AND slot_id=?').bind(row.id,row.revision,slotId).first(),'This recipient has already signed',409)
- need(!await db.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(row.id,row.revision,recipient).first(),'The recipient opted out of reminders',409)
+ need(!await reminderOptedOut(db,row.id,recipient),'The recipient opted out of reminders',409)
  const recentWhere="proposal_id=? AND recipient=? AND kind='manual' AND queued_at>=?",recentValues=[row.id,recipient,at-2*86400000]
  const recentRuns=async()=>(await db.prepare('SELECT queued_at,local_date,time_zone FROM p_reminder_runs WHERE '+recentWhere).bind(...recentValues).all<{queued_at:number;local_date:string;time_zone:string}>()).results
  // An edited zone must clear the daily limit in both the prior and new zones.
@@ -91,8 +92,14 @@ async function queueReminder(env:Bindings,a:Actor,row:any,input:{subject:string;
  if(kind==='manual')need(!recent.some(sameDay),dailyLimit,429)
  else need(!await db.prepare('SELECT 1 FROM p_reminder_runs WHERE proposal_id=? AND revision=? AND recipient=? AND kind=? AND slot=?').bind(row.id,row.revision,recipient,kind,slot).first(),'This reminder slot was already claimed',409)
  const id=crypto.randomUUID(),mailId=crypto.randomUUID(),shareHash=await hash(share.token)
- let sql="EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id JOIN p_clients c ON c.id=p.client_id WHERE p.id=? AND p.revision=? AND p.status='sent' AND s.revision=p.revision AND s.slot_id=? AND s.token=? AND COALESCE(s.recipient,c.email)=? AND "+expiryOpenSql('p')+" AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id) AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.slot_id=s.slot_id)) AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?)"
- const values:any[]=[row.id,row.revision,slotId,share.token,recipient,at,row.id,row.revision,recipient]
+ let sql=`EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id JOIN p_clients c ON c.id=p.client_id
+  WHERE p.id=? AND p.revision=? AND p.status='sent' AND s.revision=p.revision AND s.slot_id=? AND s.token=?
+  AND COALESCE(s.recipient,c.email)=? AND ${expiryOpenSql('p')}
+  AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)
+  AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)
+  AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.slot_id=s.slot_id))
+  AND NOT EXISTS(${reminderOptOutSql})`
+ const values:any[]=[row.id,row.revision,slotId,share.token,recipient,at,row.id,recipient]
  if(target){
   sql+=' AND EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?)'
   values.push(row.id,row.version)

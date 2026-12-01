@@ -1010,11 +1010,12 @@ for(const mode of ['local outbox','hosted mail edge']){
     assert.ok(entry?.includes(r.recipient)&&entry.includes(r.message))
     assert.ok(!Object.values(links).some(link=>entry.includes(link)),'Timeline contains text without invitation links')
    }
-   const verify=async slot=>{
-    const path=new URL(links[slot]).pathname
+   const verify=async(slot,link=links[slot])=>{
+    const path=new URL(link).pathname
     assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
     const address=recipients.find(r=>r.id===slot).email
-    const code=(await mailbox()).findLast(m=>m.to.includes(address)&&m.subject==='Your Platter verification code').text.match(/\b\d{6}\b/)[0]
+    const codes=(await mailbox()).filter(m=>m.to.includes(address)&&m.subject==='Your Platter verification code')
+    const code=codes.at(hosted?-1:0).text.match(/\b\d{6}\b/)[0]
     const response=await h.send(path+'/action?name=code.verify',{code})
     assert.equal(response.status,200)
     return {path,cookie:response.cookie}
@@ -1030,6 +1031,31 @@ for(const mode of ['local outbox','hosted mail edge']){
    const closed=(await h.send(pagePath,undefined,h.owner)).text
    assert.equal(formFor(closed,'West signer'),undefined)
    assert.equal(formFor(closed,'East signer'),undefined)
+
+   const draft=await h.cmd('proposal.negotiate',{...offer,id,clientId:client.id,version:(await current()).version,scope:'A revised scope for both signers.'})
+   await h.cmd('proposal.approve',{id,version:draft.version,revision:draft.revision})
+   const revised=await h.cmd('proposal.send',{id,version:draft.version+1})
+   const revisedWest=revised.recipients.find(r=>r.id==='west').shareUrl
+   const revisedEast=revised.recipients.find(r=>r.id==='east').shareUrl
+   assert.notEqual(revisedWest,links.west)
+   assert.notEqual(revisedEast,links.east)
+   const revisedPage=(await h.send(pagePath,undefined,h.owner)).text
+   assert.ok(formFor(revisedPage,'West signer'))
+   assert.equal(formFor(revisedPage,'East signer'),undefined)
+   assert.match((await h.cmd('reminder.send',{...east,requestId:'still-opted-out'},h.owner,409)).error,/opted out/)
+   const clientView=await verify('east',revisedEast)
+   const restoredChoice=await h.send(clientView.path,undefined,clientView.cookie)
+   assert.equal(restoredChoice.status,200)
+   assert.match(restoredChoice.text,/Email reminders are stopped for this proposal/)
+   const revisedReminder={...west,subject:'West reminder for the revised proposal'}
+   await postForm(formFor(revisedPage,'West signer'),revisedReminder)
+   const revisedMail=(await mailbox()).filter(m=>m.subject.includes('reminder'))
+   assert.equal(revisedMail.length,4)
+   const revisedDelivery=revisedMail.find(m=>m.subject===revisedReminder.subject)
+   assert.deepEqual(revisedDelivery.to,[recipients[0].email])
+   assert.deepEqual(revisedDelivery.text.match(/https?:\/\/[^\s]+/g),[revisedWest])
+   assert.equal((await current()).reminderOptouts.length,1)
+   assert.equal((await current()).reminderRuns.find(r=>r.subject===revisedReminder.subject).revision,draft.revision)
   }finally{await h.close()}
  })
 }

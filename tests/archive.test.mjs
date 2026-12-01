@@ -939,6 +939,15 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   let reminderOffer=(await h.state(people.sales.cookie)).proposals.find(r=>r.id===mailboxDraft.id)
   await h.cmd('reminder.configure',{id:mailboxDraft.id,version:reminderOffer.version,enabled:false,timeZone:'America/Los_Angeles'},people.sales.cookie)
   await h.cmd('reminder.send',{id:mailboxDraft.id,requestId:'synthetic-platter-6500',subject:'Archived manual reminder',message:'Keep this exact reminder text.'},people.sales.cookie)
+  const individual=await h.cmd('proposal.prepare',{...nativeOffer,title:'Archived reminders to individual signers'})
+  const signers=[
+   {id:'west',name:'West signer',email:'west@synthetic-platter.example',role:'signer',group:1},
+   {id:'east',name:'East signer',email:'east@synthetic-platter.example',role:'signer',group:1},
+  ]
+  const individualDraft=await h.cmd('recipient.save',{id:individual.id,version:1,recipients:signers})
+  const individualInvitation=await h.cmd('proposal.send',{id:individual.id,version:individualDraft.version})
+  const individualInputs=signers.map(({id,name})=>({id:individual.id,recipientId:id,timeZone:id==='west'?'America/Los_Angeles':'Asia/Tokyo',requestId:'archived-reminder-'+id,subject:'Reminder for '+name,message:'Retain the exact reminder copy for '+name+'.'}))
+  for(const input of individualInputs)await h.cmd('reminder.send',input)
   const futureReminder=await h.cmd('proposal.prepare',{clientId:client.id,title:'Archived future reminder',scope:'Public scope',optionOne:'First',priceOne:'100',optionTwo:'Second',priceTwo:'200',depositPercent:'25'},people.sales.cookie)
   const reminderMessage=await h.cmd('reminder-template.save',{name:'Archived reminder message',subject:'Review {client.company}',message:'Keep this exact shared message.',locked:true,isDefault:false})
   await h.cmd('reminder.configure',{id:futureReminder.id,version:1,enabled:true,consent:true,timeZone:'America/Los_Angeles',afterDays:[2],beforeDays:[],cap:1,messageTemplateId:reminderMessage.id},people.sales.cookie)
@@ -998,6 +1007,11 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   await h.cmd('outcome.crm.sync',{id:outcomeDraft.id},owner);assert.deepEqual(restoredCalls,[],'restored CRM business metadata carries no outbound authority')
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_reminder_authority').first()).n,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_reminder_transport').first()).n,0)
   const archivedReminder=after.proposals.find(r=>r.id===mailboxDraft.id).reminderRuns[0];assert.equal(archivedReminder.message,'Keep this exact reminder text.');assert.equal(archivedReminder.transport_status,null)
+  const individualHistory=before.proposals.find(r=>r.id===individual.id).reminderRuns
+  assert.equal(individualHistory.length,2)
+  assert.deepEqual(after.proposals.find(r=>r.id===individual.id).reminderRuns,individualHistory.map(r=>({...r,transport_status:null})))
+  for(const target of individualInvitation.recipients)assert.equal((await h.send(new URL(target.shareUrl).pathname)).status,404)
+  await h.cmd('reminder.send',individualInputs[0],owner,409)
   assert.equal(after.proposals.find(r=>r.id===futureReminder.id).reminderSettings.authorized,0,'restored schedule needs explicit consent again')
   assert.deepEqual(after.proposals.find(r=>r.id===futureReminder.id).deliveryChanges,before.proposals.find(r=>r.id===futureReminder.id).deliveryChanges);assert.equal(after.proposals.find(r=>r.id===futureReminder.id).deliveryChanges.length,1)
   assert.deepEqual(after.templates.find(t=>t.id===deliveryTemplate.id).deliverySources,{reminders:'inherit',expiry:'override',warning:'inherit'});assert.equal(after.templates.find(t=>t.id===deliveryTemplate.id).reminderTemplateId,reminderMessage.id);assert.equal(after.reminderTemplates.find(t=>t.id===reminderMessage.id).locked,1)

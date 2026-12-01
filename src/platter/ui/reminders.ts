@@ -8,10 +8,10 @@ function recipientReminders(p:any,plan:Recipient[]){
  const recipients=plan.filter(r=>r.email&&requiredRecipient(r)
   &&p.recipientLinks?.some((link:any)=>link.slot_id===r.id)
   &&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.id&&!s.voided_at)
-  &&!p.reminderOptouts?.some((o:any)=>o.revision===p.revision&&o.recipient===r.email))
+  &&!p.reminderOptouts?.some((o:any)=>o.recipient===r.email))
  if(!recipients.length)return panel('Email reminders',note+'<p>No unsigned recipients are available to remind.</p>')
  const base=p.deliveryDefaults,template=base?.reminderMessageTemplate
- const subject=template?.subject??base?.reminderSubject??'Reminder: '+p.title
+ const subject=template?.subject??base?.reminderSubject??('Reminder: '+p.title).slice(0,200)
  const message=template?.message??base?.reminderMessage??'Please review your proposal and verify your email before accepting.'
  const forms=recipients.map(r=>{
   const zone=p.reminderRuns?.findLast((run:any)=>run.kind==='manual'&&run.recipient===r.email)?.time_zone??''
@@ -31,10 +31,11 @@ export function reminderPanel(state:any,p:any){
  if(plan.length)return recipientReminders(p,plan)
  const old=p.reminderSettings?.revision===p.revision?p.reminderSettings:null,base=p.deliveryDefaults??{remindersEnabled:true,reminderDays:[2,5,9],beforeExpiryDays:[3],reminderCap:3}
  const settings=old?JSON.parse(old.settings):{afterDays:base.reminderDays,beforeDays:base.beforeExpiryDays,cap:base.reminderCap},enabled=old?Boolean(old.enabled):base.remindersEnabled
- const optedOut=p.reminderOptouts?.some((o:any)=>o.revision===p.revision),active=Boolean(old?.authorized&&old.enabled)&&!optedOut&&['draft','approved','sent'].includes(p.status)
- let html='<p>'+escape(active?'Scheduled email reminders authorized.':optedOut?'The recipient has stopped reminders for this revision.':'Scheduled email reminders are inactive until a sender supplies the recipient’s IANA time zone and explicitly authorizes them.')+'</p>'
+ const mailbox=old?.recipient??state.clients?.find((client:any)=>client.id===p.client_id)?.email
+ const optedOut=p.reminderOptouts?.some((o:any)=>o.recipient===mailbox),active=Boolean(old?.authorized&&old.enabled)&&!optedOut&&['draft','approved','sent'].includes(p.status)
+ let html='<p>'+escape(active?'Scheduled email reminders authorized.':optedOut?'The recipient has stopped reminders for this proposal.':'Scheduled email reminders are inactive until a sender supplies the recipient’s IANA time zone and explicitly authorizes them.')+'</p>'
  html+='<p>Schedule: '+escape(enabled?'On':'Off')+' · after sending: '+escape(settings.afterDays.join(', ')||'none')+' days · before expiry: '+escape(settings.beforeDays.join(', ')||'none')+' days · scheduled cap: '+escape(settings.cap)+'. Manual email reminders are separate from this cap.</p>'
- if(p.deliveryPreview){const preview=p.deliveryPreview;html+='<p>Expiry: '+escape(preview.expiryDate??'No expiry')+' ('+escape(preview.timeZone??p.expiry.timeZone)+').'+(preview.provisional?' Dates assume sending today; sending on another day moves the relative dates.':'')+'</p>';if(preview.reminders.length)html+='<p>Planned reminder dates in '+escape(old.time_zone)+' (after quiet hours; at most '+escape(settings.cap)+' scheduled reminders): '+escape(preview.reminders.map((r:any)=>r.date).join(', '))+'.</p>'}
+ if(p.deliveryPreview){const preview=p.deliveryPreview;html+='<p>Expiry: '+escape(preview.expiryDate??'No expiry')+' ('+escape(preview.timeZone??p.expiry.timeZone)+').'+(preview.provisional?' Dates assume sending today; sending on another day moves the relative dates.':'')+'</p>';if(!optedOut&&preview.reminders.length)html+='<p>Planned reminder dates in '+escape(old.time_zone)+' (after quiet hours; at most '+escape(settings.cap)+' scheduled reminders): '+escape(preview.reminders.map((r:any)=>r.date).join(', '))+'.</p>'}
  if(p.canSend&&!p.negotiating&&['draft','approved','sent'].includes(p.status)){
   const identity=hidden('id',p.id)+hidden('version',p.version),selected=settings.messageTemplate,subject=selected?.subject??old?.subject??base.reminderSubject??'Reminder: '+p.title,message=selected?.message??old?.message??base.reminderMessage??'Please review your proposal and verify your email before accepting.'
   html+='<p>Changes are delivery settings: the offer revision and its approval stay the same. Existing and restored schedules require fresh authorization. Client links are added only when sending.</p>'+form('reminder.configure',proposalPath(p.id),identity

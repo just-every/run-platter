@@ -50,7 +50,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(!view.hiddenSections?.includes('terms')) html += panel(ui('Terms'),`<p class="preserve">${escape(view.terms||ui('No additional terms.'))}</p>`)
   html += panel(view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),attachmentList(view.attachments??[],view.preview?'/app/preview/client/attachments/':`/p/${encodeURIComponent(token)}/attachments/`,view.preview?'?id='+encodeURIComponent(view.id)+'&revision='+encodeURIComponent(view.revision):''))
   html += clientExpiryPanel(view,publicForm)
-  if(view.verified&&!view.preview&&view.status==='sent')html+=panel(ui('Email reminders'),view.reminderOptedOut?ui('<p>Email reminders are stopped for this revision. Your proposal decision is unchanged.</p>'):ui('<p>You can stop reminder email for this revision without accepting or declining the proposal.</p>')+publicForm('reminder.opt-out',ui('<button class="secondary">Stop email reminders</button>')))
+  if(view.verified&&!view.preview&&view.status==='sent')html+=panel(ui('Email reminders'),view.reminderOptedOut?ui('<p>Email reminders are stopped for this proposal.</p>'):ui('<p>You can stop email reminders for this proposal, including future revisions.</p>')+publicForm('reminder.opt-out',ui('<button class="secondary">Stop email reminders</button>')))
   html += clientQuestions(view,publicForm)
   if(!view.expiry?.expired) html += clientSuggestions(view,publicForm)
   if(view.previous) html += panel(ui('Changes since your previous offer'), ui`<p>Revision ${escape(view.previous.revision)} compared with revision ${escape(view.revision)}</p>${changes(view.previous,view)}`)

@@ -5,7 +5,8 @@ import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { currentTime, localDate } from './expiry-time'
 import { expiryFor, expiryOpenSql } from './expiry'
-import { commit, exact, hash, need, text, type Actor } from './model'
+import { authority, commit, exact, hash, need, text, type Actor } from './model'
+import { hostedStepGuard, type HostedSigning } from './hosted-session'
 import { permitted, senders } from './permissions'
 import { reminderPolicy } from './reminders'
 import { afterQuietHours, reminderSlots } from './reminder-schedule'
@@ -212,11 +213,11 @@ export async function smsCodeContext(env:Bindings,id:string,quiet=true){
  if(quiet)need(afterQuietHours(ctx.at,ctx.c.time_zone,await reminderPolicy(env.DB))===ctx.at,'Text verification waits until recipient quiet hours end',429)
  return ctx
 }
-export async function reserveSmsCode(env:Bindings,id:string,token:string,codeHash:string,generation:number){
+export async function reserveSmsCode(env:Bindings,id:string,token:string,codeHash:string,generation:number,hosted?:HostedSigning){
  const ctx=await smsCodeContext(env,id),db=env.DB,guard=smsGuard(ctx),at=ctx.at
  need(ctx.share.token===token,'SMS invitation changed',409)
- const runId=crypto.randomUUID()
- await commit(db,ctx.a,[db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=? WHERE token=?').bind(codeHash,at+600000,generation,at,'SMS code',token),db.prepare("INSERT INTO p_sms_code_runs(id,proposal_id,revision,invitation_hash,assent_id,generation,queued_at,status) VALUES(?,?,?,?,?,?,?,'queued')").bind(runId,id,ctx.row.revision,ctx.c.share_hash,ctx.c.assent_id,generation,at)],false,{sql:guard.sql+" AND EXISTS(SELECT 1 FROM p_shares WHERE token=? AND code_generation=? AND code_generation<10 AND (code_sent_at IS NULL OR code_sent_at<=?)) AND NOT EXISTS(SELECT 1 FROM p_sms_code_runs WHERE proposal_id=? AND invitation_hash=? AND status IN ('queued','sending','held'))",values:[...guard.values,token,generation-1,at-60000,id,ctx.c.share_hash]})
+ const runId=crypto.randomUUID(),handoff=hosted?hostedStepGuard(hosted,token):null
+ await commit(db,ctx.a,[...(hosted?[authority(db,hosted.host)]:[]),db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=?,code_scope=? WHERE token=?').bind(codeHash,at+600000,generation,at,'SMS code',hosted?.session.step??null,token),db.prepare("INSERT INTO p_sms_code_runs(id,proposal_id,revision,invitation_hash,assent_id,generation,queued_at,status) VALUES(?,?,?,?,?,?,?,'queued')").bind(runId,id,ctx.row.revision,ctx.c.share_hash,ctx.c.assent_id,generation,at)],false,{sql:guard.sql+" AND EXISTS(SELECT 1 FROM p_shares WHERE token=? AND code_generation=? AND code_generation<10 AND (code_sent_at IS NULL OR code_sent_at<=?)) AND NOT EXISTS(SELECT 1 FROM p_sms_code_runs WHERE proposal_id=? AND invitation_hash=? AND status IN ('queued','sending','held'))"+(handoff?' AND '+handoff.sql:''),values:[...guard.values,token,generation-1,at-60000,id,ctx.c.share_hash,...(handoff?.values??[])]})
  return runId
 }
 export async function deliverSmsCode(env:Bindings,id:string,code:string,runId:string,locale:ClientLocale='en'){

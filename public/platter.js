@@ -223,3 +223,18 @@ for(const button of document.querySelectorAll('[data-embed-url]'))button.addEven
  document.addEventListener('change',flush);document.addEventListener('scroll',tick,{passive:true});
  document.addEventListener('visibilitychange',()=>{tick();visible=document.visibilityState==='visible';flush();});window.addEventListener('pagehide',flush);
 })();
+
+// Refresh history restores against the current device session, and remove
+// workspace documents from other Platter tabs when this device is handed over.
+(() => {
+  const workspace = Boolean(document.body.dataset.draftScope);
+  const handoff = Boolean(document.body.dataset.handoff);
+  if (!workspace && !handoff) return;
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  if (typeof BroadcastChannel === 'undefined') return;
+  const channel = new BroadcastChannel('platter-device-handoff');
+  if (handoff) { channel.postMessage('locked'); channel.close(); }
+  else channel.addEventListener('message', event => {
+    if (event.data === 'locked') location.replace('/hosted-signing');
+  });
+})();

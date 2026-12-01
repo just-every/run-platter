@@ -106,7 +106,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  }
  if(signer)for(const signed of view.signatures??[signer]){
   pdf.heading(signed.role==='approver'?'Client approval':'Signature')
-  pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text('Verification method: '+signed.method)
+  pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text(signed.method==='in person'?'Signing method: In person':'Verification method: '+signed.method)
   pdf.text('Accepted at: '+new Date(signed.signedAt??signed.acceptedAt).toISOString());pdf.text('Consent: '+signed.consent)
  }
  const generated=await pdf.document.save();if(doc.fixedPdf){need(media,'Fixed PDF is unavailable',503);return fixedPagesPdf(await media(doc.fixedPdf.fileId),generated,view,Boolean(signer),fontBytes)}

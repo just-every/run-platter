@@ -726,6 +726,12 @@
       "name": "0120_pandadoc_folders.sql",
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
       "sql": "-- Exported folder trees retain private owner custody and participate in import undo.\nALTER TABLE p_proposal_folders ADD COLUMN parent_id TEXT REFERENCES p_proposal_folders(id);\nALTER TABLE p_proposal_folders ADD COLUMN owner_id TEXT;\nALTER TABLE p_proposal_folders ADD COLUMN movein_id TEXT REFERENCES p_document_moveins(id);\nCREATE TABLE p_pandadoc_folder_trees (\n id TEXT PRIMARY KEY REFERENCES p_document_moveins(id),\n value_json TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n-- Explicit new drafts keep their original and never inherit invitation authority.\nCREATE TABLE p_document_reissues (\n document_id TEXT PRIMARY KEY REFERENCES p_imported_documents(id),\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n fingerprint TEXT NOT NULL,\n created_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0121_hosted_signing.sql",
+      "sha256": "11f3e89b8bb73d7ca4bc7e0164121830ef93d61fdf8447ed43fea0055a47ba8f",
+      "sql": "-- Local device authority. Agreement facts live in the existing immutable\n-- signature records, and this table is excluded from business backups.\nCREATE TABLE p_hosted_signing (\n device_hash TEXT PRIMARY KEY,\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id), revision INTEGER NOT NULL,\n host_id TEXT NOT NULL, started_at INTEGER NOT NULL,\n require_mailbox INTEGER NOT NULL CHECK(require_mailbox IN (0,1)),\n step TEXT, slot_id TEXT, invitation_hash TEXT,\n verification_method TEXT, verified_at INTEGER, code_generation INTEGER\n);\nALTER TABLE p_shares ADD COLUMN code_scope TEXT;\n\nDROP TRIGGER p_frozen_signature_facts;\nCREATE TABLE p_signature_facts_next (\n proposal_id TEXT PRIMARY KEY REFERENCES p_acceptances(proposal_id), revision INTEGER NOT NULL,\n method TEXT NOT NULL CHECK(method IN ('mailbox code','SMS code','in person')),\n verified_at INTEGER, language TEXT CHECK(language IN ('en','es','fr','de','pt')), context TEXT\n);\nINSERT INTO p_signature_facts_next(proposal_id,revision,method,verified_at,language,context)\n SELECT proposal_id,revision,method,verified_at,language,context FROM p_signature_facts;\nDROP TABLE p_signature_facts;\nALTER TABLE p_signature_facts_next RENAME TO p_signature_facts;\nCREATE TRIGGER p_frozen_signature_facts BEFORE UPDATE ON p_signature_facts\n BEGIN SELECT RAISE(ABORT,'Signature facts are immutable'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

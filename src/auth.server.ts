@@ -8,6 +8,7 @@ import { fontDocumentResponse } from './base/font-response'
 import { createOperatorAuth, createSignInHandler, type AuthConfig } from '@runeditrun/rer/internal/modules/operator-auth/index.mjs'
 import { mailOff, operatorMail } from './mail.server.mjs'
 import branding from './branding.json'
+import { deviceHandoff, lockedWorkspace } from './platter/hosted-session'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -91,6 +92,9 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
 }
 
 export async function authResponse(request: Request, original: Bindings): Promise<Response | null> {
+ const env=runtimeBindings(original), path=new URL(request.url).pathname
+ if((path==='/setup'||(path.startsWith('/auth/')&&!['/auth/magic-link','/auth/confirm','/auth/owner-signin','/auth/signout'].includes(path)&&!/^\/auth\/oidc\/[a-z][a-z0-9-]{0,31}\/(start|callback|logout)$/.test(path)))
+  &&await deviceHandoff(env,request))return rejectedResponse(request,lockedWorkspace(request))
  const response = await withAuthAudit(request, original, () => handleAuthResponse(request, original))
  return response ? rejectedResponse(request, response) : null
 }

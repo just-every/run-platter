@@ -1,0 +1,160 @@
+import { operatorAuth, type Bindings } from '../auth.server'
+import { actorById, principal } from './credentials'
+import { downloadAttachment, copyAttachments } from './attachments'
+import { selectedContent } from './conditional'
+import { fixedPagePreview } from './documents/import-export'
+import { documentMedia } from './documents/media'
+import { currentTime, expiryFor, expiryOpenSql } from './expiry'
+import { clearHostedStep, deviceHandoff, handoffRedirect, hostedCookie, hostedLifetime, hostedPath, type HostedSession } from './hosted-session'
+import { commit, exact, hash, need, secret, snapshot, type Actor } from './model'
+import { permitted, senders } from './permissions'
+import { nextHostedRecipient, recipientPlan } from './recipients'
+import { signerMethod } from './signer-methods'
+import { clientCommand, clientContext, hostedClientView } from './signing'
+import { renderClient } from './ui/client'
+import { document } from './ui/shell'
+import { escape, panel, type Feedback } from './ui/shared'
+
+const audit=(db:D1Database,actor:Actor,action:string,id:string,at:number)=>db.prepare(
+ 'INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)'
+).bind(crypto.randomUUID(),actor.id,actor.role,action,id,at)
+
+const signIn='/signin?returnTo='+encodeURIComponent(hostedPath)
+const handoffForm=(action:string,label:string)=>`<form method="post" action="${hostedPath}/${action}"><button>${escape(label)}</button></form>`
+
+function handBackPage(contents:string,feedback?:Feedback){
+ return document('Hand the device back',panel('Workspace locked',contents),{client:true,handoff:true,feedback,status:feedback?.status})
+}
+const signInLink= '<p><a class="button-link secondary" href="'+signIn+'">Sign in to return to the workspace</a></p>'
+
+async function start(env:Bindings,request:Request,input:Record<string,unknown>){
+ const db=env.DB,host=await principal(request,env)
+ need(senders.includes(host.role),'Only a proposal sender can host signing',403)
+ const row=await permitted(db,host,input.id,'send'),native=await operatorAuth(env).getSession(request)
+ exact(row,input)
+ need(native&&native.operator.id===host.id,'Sign in to host signing',401)
+ need(row.status==='sent'&&!(await expiryFor(db,row)).expired,'Send the current proposal before hosting signing',409)
+ const device=secret(),at=Date.now(),logical=await currentTime(db)
+ await commit(db,host,[
+  db.prepare('DELETE FROM p_hosted_signing WHERE started_at<=?').bind(at-86400000),
+  db.prepare('INSERT INTO p_hosted_signing(device_hash,proposal_id,revision,host_id,started_at,require_mailbox) VALUES(?,?,?,?,?,?)')
+   .bind(await hash(device),row.id,row.revision,host.id,at,input.requireMailbox==='yes'?1:0),
+  db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE id=?').bind(at,native.id),
+  audit(db,host,'hosted-signing.start',row.id,at),
+ ],false,{sql:`EXISTS(SELECT 1 FROM p_proposals p WHERE p.id=? AND p.version=? AND p.status='sent' AND ${expiryOpenSql('p')})
+  AND EXISTS(SELECT 1 FROM oa_sessions WHERE id=? AND operator_id=? AND revoked_at IS NULL AND expires_at>?)`,
+  values:[row.id,row.version,logical,native.id,host.id,at]})
+ return handoffRedirect(hostedPath,hostedCookie(env,device))
+}
+
+async function openHostedOffer(env:Bindings,session:HostedSession){
+ const host=await actorById(env.DB,session.host_id)
+ need(host&&senders.includes(host.role),'This signing session is no longer available',409)
+ const row=await permitted(env.DB,host,session.proposal_id,'send')
+ need(session.started_at>Date.now()-hostedLifetime,'This signing session expired',409)
+ need(row.revision===session.revision&&['sent','accepted'].includes(row.status)&&!(await expiryFor(env.DB,row)).expired,
+  'This proposal revision is no longer open for signing',409)
+ return {host,row}
+}
+
+async function advance(env:Bindings,session:HostedSession,host:Actor,row:any,slotId:string){
+ const db=env.DB,at=await currentTime(db)
+ const invitation=await db.prepare('SELECT token FROM p_shares WHERE proposal_id=? AND revision=? AND slot_id=?')
+  .bind(row.id,row.revision,slotId).first<{token:string}>()
+ need(invitation,'This invitation is no longer available',409)
+ await commit(db,host,[
+  db.prepare('UPDATE p_hosted_signing SET step=?,slot_id=?,invitation_hash=? WHERE device_hash=?')
+   .bind(crypto.randomUUID(),slotId,await hash(invitation.token),session.device_hash),
+ ],false,{sql:`EXISTS(SELECT 1 FROM p_proposals p WHERE p.id=? AND p.version=? AND p.status='sent' AND ${expiryOpenSql('p')})
+  AND EXISTS(SELECT 1 FROM p_shares WHERE token=?) AND EXISTS(SELECT 1 FROM p_hosted_signing WHERE device_hash=? AND step IS NULL AND started_at>?)`,
+  values:[row.id,row.version,at,invitation.token,session.device_hash,Date.now()-hostedLifetime]})
+ return handoffRedirect()
+}
+
+async function returnToWorkspace(env:Bindings,session:HostedSession,request:Request){
+ const native=await operatorAuth(env).getSession(request)
+ if(!native||native.operator.id!==session.host_id||native.createdAt<session.started_at)return null
+ if(new URL(request.url).pathname!==hostedPath+'/finish')
+  return handBackPage('<p>You’re signed in again. Return to the proposal to end this handoff.</p>'+handoffForm('finish','Return to proposal'))
+ const db=env.DB
+ await db.prepare('DELETE FROM p_hosted_signing WHERE device_hash=?').bind(session.device_hash).run()
+ return handoffRedirect('/app/proposal?id='+encodeURIComponent(session.proposal_id),hostedCookie(env,''))
+}
+
+export async function hostedSigningResponse(env:Bindings,request:Request,readBody:()=>Promise<Record<string,unknown>>){
+ const url=new URL(request.url),path=url.pathname,post=request.method==='POST'
+ const session=await deviceHandoff(env,request)
+ if(!session){
+  if(path===hostedPath+'/start'&&post){
+   try{return await start(env,request,await readBody())}
+   catch(error){const feedback=hostedFeedback(error);return document('Could not start in-person signing','<p><a href="/app">Return to proposals</a></p>',{feedback,status:feedback.status})}
+  }
+  return handoffRedirect('/signin?returnTo=%2Fapp')
+ }
+ let context:Awaited<ReturnType<typeof clientContext>>|undefined
+ try{
+  if(path===hostedPath+'/finish')need(post,'Use the return-to-proposal form',405)
+  const returned=await returnToWorkspace(env,session,request)
+  if(returned)return returned
+  need(path!==hostedPath+'/finish','The host must sign in again to unlock the workspace',403)
+  const {host,row}=await openHostedOffer(env,session)
+  if(row.status==='accepted'){
+   need(!post,'The agreement is already signed',409)
+   return handBackPage('<p>All required signatures are retained.</p>'+signInLink)
+  }
+  if(!session.step){
+   const next=await nextHostedRecipient(env.DB,row,host)
+   if(post){
+    need(path===hostedPath+'/next'&&next,'No signer is ready for handoff',409)
+    return await advance(env,session,host,row,next.id)
+   }
+   return handBackPage((next?'<p>When '+escape(next.name??'the next signer')+' has the device, open their signing step.</p>'
+    +handoffForm('next','Continue to signer'):'<p>The remaining recipients can sign from their invitations.</p>')+signInLink)
+  }
+  const share=await env.DB.prepare('SELECT token FROM p_shares WHERE proposal_id=? AND revision=? AND slot_id=?')
+   .bind(row.id,row.revision,session.slot_id).first<{token:string}>()
+  need(share&&await hash(share.token)===session.invitation_hash,'This invitation changed. Sign in again to restart the handoff.',409)
+  const hostName=await env.DB.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(host.id).first<string>('display_name')
+  const plan=recipientPlan(row),configured=plan.length?null:await signerMethod(env.DB,row.id,row.revision)
+  const method=configured==='SMS code'?configured:session.require_mailbox||plan.some(r=>r.id===session.slot_id&&r.role==='countersigner')?'mailbox code':null
+  context=await clientContext(env,share.token,request,{session,host,hostName:hostName??host.email,method})
+  need(!context.progress||context.progress.ready&&!context.progress.signed,'This signing step changed. Sign in again to restart the handoff.',409)
+  if(post){
+   const command=url.searchParams.get('name')??''
+   need(path===hostedPath+'/action'&&['accept','recipient.approve','code.request','code.verify','records.request'].includes(command),'Signing action not found',404)
+   const input=await readBody()
+   need(input.step===session.step,'This signing step changed. Use the current handoff screen.',409)
+   const result=await clientCommand(env,context,command,input)
+   if(command==='accept'||command==='recipient.approve')return handoffRedirect()
+   // Re-read proof after code verification and consent state after records requests.
+   const updated=await deviceHandoff(env,request)
+   need(updated?.step===session.step,'This signing step changed',409)
+   const fresh=await clientContext(env,share.token,request,{session:updated,host,hostName:hostName??host.email,method})
+   return renderClient(await hostedClientView(env,fresh),'',{message:result?.message})
+  }
+  const file=path.match(/^\/hosted-signing\/(media|attachments)\/([\w-]+)$/)
+  if(file){
+   need(context.verified,'Verify the signing step before opening attachments or media',401)
+   const selected=selectedContent(snapshot(row),context.optionId,context.selection.items)
+   if(file[1]==='media'){
+    if(selected.document?.fixedPdf?.fileId===file[2])return await fixedPagePreview(env,{...row,...selected},true)
+    return await documentMedia(env.DB,selected,file[2])
+   }
+   const attachment=copyAttachments(selected.attachments).find(f=>f.id===file[2])
+   need(attachment,'Attachment not found',404)
+   return await downloadAttachment(env.DB,attachment)
+  }
+  need(path===hostedPath,'Signing page not found',404)
+  return renderClient(await hostedClientView(env,context),'')
+ }catch(error){
+  const feedback=hostedFeedback(error)
+  if(context&&post)return renderClient(await hostedClientView(env,context),'',feedback)
+  return handBackPage(signInLink,feedback)
+ }
+}
+
+function hostedFeedback(error:unknown):Feedback{
+ const status=(error as {status?:number})?.status??500
+ if(status>=500)throw error
+ return {error:(error as Error).message,status}
+}

@@ -9,6 +9,12 @@ import { offerPdf } from './offer-pdf'
 import { pdfFonts } from './pdf-fonts'
 import { PdfText } from './pdf-text'
 
+function signingMethod(pdf:PdfText,signer:{method:string;hostedBy?:{name:string;email:string};verificationMethod?:string|null}){
+ if(signer.method==='in person'&&signer.hostedBy){
+  pdf.text('Signing method: In person, hosted by '+signer.hostedBy.name+' ('+signer.hostedBy.email+')')
+  pdf.text('Verification method: '+(signer.verificationMethod??'hosted name confirmation'))
+ }else pdf.text('Verification method: '+signer.method)
+}
 /** Only facts retained at signing are certified; historical missing facts are never inferred. */
 export async function agreementArtifact(env:Bindings,id:string,kind:string,authority:{actor:Actor}|{client:any}){
  const db=env.DB
@@ -29,10 +35,10 @@ export async function agreementArtifact(env:Bindings,id:string,kind:string,autho
   const signers=frozen.signatures?.map((s:any)=>({...s,acceptedAt:s.signedAt}))??[signer]
   const facts={...(a.language?{language:a.language}:{}),replacements,schemaVersion:1,proposalId:id,revision:a.revision,documentSha256:digest,signers,location:signer.location??'not recorded',userAgent:signer.userAgent??'not recorded',attachments:frozen.attachments??[]}
   const pdf=await PdfText.create(a.revision,fonts,'Certificate of completion')
-  pdf.heading('Certificate of completion');pdf.text('Proposal: '+frozen.title);pdf.text('Revision: '+a.revision);pdf.text('Document SHA-256: '+digest);pdf.text('Signer: '+a.name);pdf.text('Recipient: '+a.email);pdf.text('Verification method: '+a.method);pdf.text('Verified at: '+(a.verified_at?new Date(a.verified_at).toISOString():'not recorded'));pdf.text('Accepted at: '+new Date(a.accepted_at).toISOString());pdf.text('Consent: '+a.consent);pdf.text('IP-derived location: '+facts.location);pdf.text('User agent: '+facts.userAgent)
+  pdf.heading('Certificate of completion');pdf.text('Proposal: '+frozen.title);pdf.text('Revision: '+a.revision);pdf.text('Document SHA-256: '+digest);pdf.text('Signer: '+a.name);pdf.text('Recipient: '+a.email);signingMethod(pdf,signer);pdf.text('Verified at: '+(a.verified_at?new Date(a.verified_at).toISOString():'not recorded'));pdf.text('Accepted at: '+new Date(a.accepted_at).toISOString());pdf.text('Consent: '+a.consent);pdf.text('IP-derived location: '+facts.location);pdf.text('User agent: '+facts.userAgent)
   if(signer.disclosure)for(const paragraph of signer.disclosure)pdf.text(paragraph)
   if(a.language)pdf.text('Language shown: '+(localeNames[a.language as ClientLocale]+' ('+a.language+')'))
-  if(frozen.signatures)for(const s of signers){pdf.heading(s.role==='approver'?'Client approval':'Required signature');pdf.text('Signer: '+s.name);pdf.text('Recipient: '+s.email);pdf.text('Role: '+s.role);pdf.text('Verification method: '+s.method);pdf.text('Verified at: '+(s.verifiedAt?new Date(s.verifiedAt).toISOString():'not recorded'));pdf.text('Signed at: '+new Date(s.acceptedAt).toISOString());pdf.text('Consent: '+s.consent);pdf.text('IP-derived location: '+(s.location??'not recorded'));pdf.text('User agent: '+(s.userAgent??'not recorded'));if(s.disclosure)for(const paragraph of s.disclosure)pdf.text(paragraph);if(s.language)pdf.text('Language shown: '+localeNames[s.language as ClientLocale]+' ('+s.language+')')}
+  if(frozen.signatures)for(const s of signers){pdf.heading(s.role==='approver'?'Client approval':'Required signature');pdf.text('Signer: '+s.name);pdf.text('Recipient: '+s.email);pdf.text('Role: '+s.role);signingMethod(pdf,s);pdf.text('Verified at: '+(s.verifiedAt?new Date(s.verifiedAt).toISOString():'not recorded'));pdf.text('Signed at: '+new Date(s.acceptedAt).toISOString());pdf.text('Consent: '+s.consent);pdf.text('IP-derived location: '+(s.location??'not recorded'));pdf.text('User agent: '+(s.userAgent??'not recorded'));if(s.disclosure)for(const paragraph of s.disclosure)pdf.text(paragraph);if(s.language)pdf.text('Language shown: '+localeNames[s.language as ClientLocale]+' ('+s.language+')')}
   for(const r of replacements){pdf.heading('Signer replacement');pdf.text('Previous recipient: '+r.old_recipient);pdf.text('Replacement recipient: '+r.new_recipient);pdf.text('Replaced by: '+r.actor_email);pdf.text('Replaced at: '+new Date(r.replaced_at).toISOString());pdf.text('Reason: '+r.reason);pdf.text('Signing position: '+r.signing_position);pdf.text('Required verification: '+r.required_method)}
   const certificate=await pdf.document.save()
   await authorize()

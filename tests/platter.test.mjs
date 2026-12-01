@@ -1511,6 +1511,121 @@ async function combinedPreviewHttp(h){
 
 test('FOLLOW-002 / FOLLOW-009 / FOLLOW-010 sales queue orders current reasons and separates notification, logged completion, correction and withdrawal',()=>run(h=>followupJourney(h,{offer,verified})))
 
+test('AGENT-004 owner queue drafts editable emails from each client’s current unsigned reading without queuing mail', () => run(async h => {
+ const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
+  method: 'POST', headers: {origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded'},
+  body: 'confirm=yes', redirect: 'manual',
+ })
+ assert.equal(setup.status, 303)
+ const queue = async (cookie = h.owner) => {
+  const response = await h.send('/api/platter/followups', undefined, cookie)
+  assert.equal(response.status, 200, response.text)
+  return response.value.rows
+ }
+ const drafts = async id => (await queue()).find(row => row.id === id)?.drafts ?? []
+ const outbox = async () => (await h.db.prepare('SELECT * FROM p_mail ORDER BY id').all()).results
+ const sendOffer = async (name, email) => {
+  const client = await h.cmd('client.save', {name, email})
+  const proposal = await h.cmd('proposal.prepare', {...offer, title: name + ' proposal', terms: 'Delivery in 14 days.', clientId: client.id})
+  await h.cmd('proposal.approve', {id: proposal.id, version: 1, revision: 1})
+  const link = await h.cmd('proposal.send', {id: proposal.id, version: 2})
+  return {id: proposal.id, clientId: client.id, path: new URL(link.shareUrl).pathname}
+ }
+ const track = async (path, readings) => {
+  const page = await h.send(path)
+  assert.equal(page.status, 200)
+  const viewId = page.text.match(/data-engagement-view="([^"]+)"/)?.[1]
+  assert.ok(viewId)
+  if (readings) {
+   const activity = await h.send(path + '/engagement', {viewId, readings})
+   assert.equal(activity.status, 200, activity.text)
+  }
+ }
+ const draftInput = (id, draft, subject, body) => ({
+  id, recipient: draft.recipient, revision: draft.revision, draftVersion: draft.version, viewId: draft.viewId, subject, body,
+ })
+
+ await h.cmd('tracking.settings', {enabled: 'yes', alerts: 'no', retentionDays: 90, quietMinutes: 30, consent: 'yes'})
+ const first = await sendOffer('Northpoint', 'buyer@northpoint.example')
+ const second = await sendOffer('Honeysuckle', 'buyer@honeysuckle.example')
+ const adminEmail = 'followup-draft-admin@studio.example'
+ await h.send('/auth/invite', {email: adminEmail, displayName: 'Other admin', role: 'member', returnTo: '/app'}, h.owner)
+ const admin = await h.signIn(adminEmail)
+ await h.cmd('member.set', {operatorId: (await h.state(admin)).actor.id, version: 0, role: 'admin', teams: []})
+ const mailBeforeDrafting = await outbox()
+
+ await track(first.path)
+ assert.deepEqual(await drafts(first.id), [], 'a visit without section reading provides no source')
+ await track(first.path, {scope: 1500, terms: 0})
+ await track(second.path, {pricing: 1700, scope: 500})
+ const [northpoint] = await drafts(first.id)
+ const [honeysuckle] = await drafts(second.id)
+ assert.deepEqual([northpoint.recipient, northpoint.revision, northpoint.sectionLabel], ['buyer@northpoint.example', 1, 'Scope of work'])
+ assert.deepEqual([honeysuckle.recipient, honeysuckle.revision, honeysuckle.sectionLabel], ['buyer@honeysuckle.example', 1, 'Pricing'])
+ assert.match(northpoint.body, /“Scope of work”/)
+ assert.match(honeysuckle.body, /“Pricing”/)
+ assert.doesNotMatch(northpoint.body, /Pricing/)
+ assert.doesNotMatch(honeysuckle.body, /Scope of work/)
+
+ const page = await h.send('/app', undefined, h.owner)
+ assert.equal(page.status, 200)
+ assert.match(page.text, /Review email draft for buyer@northpoint\.example/)
+ assert.match(page.text, /Review email draft for buyer@honeysuckle\.example/)
+ assert.match(page.text, /Based on recorded reading of Scope of work on revision 1/)
+ assert.match(page.text, /Based on recorded reading of Pricing on revision 1/)
+ assert.ok((await queue(admin)).every(row => !row.drafts), 'detailed reading and draft bodies stay private to the owner')
+ const adminPage = await h.send('/app', undefined, admin)
+ assert.equal(adminPage.status, 200)
+ assert.doesNotMatch(adminPage.text, /Save email draft/)
+ assert.equal((await h.send('/api/platter/followups')).status, 401)
+
+ const subject = 'A question about the Northpoint scope'
+ const body = 'Hello,\n\nCan we talk through the Scope of work together?'
+ const edited = draftInput(first.id, northpoint, subject, body)
+ await h.cmd('followup.draft.save', edited, admin, 403)
+ await h.cmd('followup.draft.save', {...edited, recipient: honeysuckle.recipient}, h.owner, 409)
+ const saved = await h.mf.dispatchFetch(h.origin + '/app/action?name=followup.draft.save&returnTo=%2Fapp', {
+  method: 'POST', headers: {origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded'},
+  body: new URLSearchParams(edited),
+ })
+ assert.equal(saved.status, 200)
+ const savedPage = await saved.text()
+ assert.match(savedPage, /Edit email draft for buyer@northpoint\.example/)
+ assert.ok(savedPage.includes(subject) && savedPage.includes(body), 'the queue renders the saved subject and body')
+ assert.deepEqual(await drafts(first.id), [{...northpoint, subject, body, version: 1}])
+ assert.deepEqual(await drafts(second.id), [honeysuckle])
+ await h.cmd('followup.draft.save', edited, h.owner, 409)
+ assert.deepEqual(await outbox(), mailBeforeDrafting, 'drafting, reviewing and saving queue no mail')
+
+ const before = (await queue()).find(row => row.id === first.id)
+ const next = await h.cmd('proposal.negotiate', {...offer, clientId: first.clientId, id: first.id, version: before.version, scope: 'Revised scope.'})
+ assert.deepEqual(await drafts(first.id), [], 'the previous revision’s saved draft leaves the active queue')
+ await h.cmd('proposal.approve', {id: first.id, version: next.version, revision: next.revision})
+ const replacement = await h.cmd('proposal.send', {id: first.id, version: next.version + 1})
+ const path = new URL(replacement.shareUrl).pathname
+ const mailAfterResend = await outbox()
+ await track(path)
+ assert.deepEqual(await drafts(first.id), [], 'reading from revision 1 cannot seed a draft for revision 2')
+ await h.cmd('followup.draft.save', draftInput(first.id, {...northpoint, version: 1}, subject, body), h.owner, 409)
+ await track(path, {terms: 1800})
+ const [fresh] = await drafts(first.id)
+ assert.equal(fresh.revision, 2)
+ assert.match(fresh.body, /“Terms”/)
+ assert.doesNotMatch(fresh.body, /Scope of work/)
+ assert.equal(fresh.version, 0)
+ assert.deepEqual(await outbox(), mailAfterResend)
+
+ const session = await verified(h, path)
+ const accepted = await h.send(path + '/action?name=accept', {name: 'Northpoint Buyer', optionId: 'one', consent: true}, session)
+ assert.equal(accepted.status, 200, accepted.text)
+ assert.deepEqual(await drafts(first.id), [])
+ await h.cmd('followup.draft.save', draftInput(first.id, fresh, subject, body), h.owner, 409)
+ await h.cmd('followup.draft.save', draftInput(second.id, honeysuckle, 'Pricing questions', honeysuckle.body))
+ await h.cmd('tracking.erase', {id: second.id, confirm: 'erase'})
+ assert.deepEqual(await drafts(second.id), [])
+ assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_followup_drafts WHERE proposal_id=?').bind(second.id).first()).n, 0)
+}))
+
 test('EDIT-009 conditional sections match selected preview, client, PDF and immutable agreement; revisions, copies and negotiations retain rules',async()=>{
  const h=await harness({assetsDirectory:'public'});try{
  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'});assert.equal(setup.status,303)

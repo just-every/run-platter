@@ -39,6 +39,7 @@ import { libraryState } from './library'
 import { scope, senders, editors, reporters, teamState } from './permissions'
 import { approvalSettings, approvalPlan } from './approvals'
 import { followupQueue } from './followup/queue'
+import { followupDrafts } from './followup/drafts'
 import { starterTemplates } from './starter-templates'
 import { templateState } from './templates'
 import { installationZone } from './reports/report-state'
@@ -98,7 +99,8 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){const d
  const renewalFollowups=canReport||canWork?(await db.prepare('SELECT * FROM p_renewal_followups').all<any>()).results:[]
  const followupRecords=canReport||canWork?(await db.prepare('SELECT * FROM p_followups').all<any>()).results:[]
  const notices=canReport||canWork?(await db.prepare('SELECT proposal_id,closed_at FROM p_bounce_notices').all<any>()).results:[]
- return {...result,crmProviderSyncHistory:await providerSyncHistory(env,a),...noticeState,xero:await xeroState(env,a),crmSyncHistory:await syncHistory(env,a),crmDraftSources:['owner','admin'].includes(a.role)?(await db.prepare('SELECT * FROM p_crm_draft_sources').all<any>()).results:[],starterTemplates:starterTemplates(),templates:await templateState(db,a),...(canReport||canWork?{followups:followupQueue(result.proposals,followupRecords,notices,personalTimeZone,logicalNow,undefined,renewalFollowups),followupActions:(await db.prepare('SELECT * FROM p_followup_actions ORDER BY occurred_at,id').all<any>()).results.filter(r=>visible.has(r.proposal_id))}:{})}
+ const drafts=a.role==='owner'&&trackingPolicy.enabled?await followupDrafts(db,result.proposals):undefined
+ return {...result,crmProviderSyncHistory:await providerSyncHistory(env,a),...noticeState,xero:await xeroState(env,a),crmSyncHistory:await syncHistory(env,a),crmDraftSources:['owner','admin'].includes(a.role)?(await db.prepare('SELECT * FROM p_crm_draft_sources').all<any>()).results:[],starterTemplates:starterTemplates(),templates:await templateState(db,a),...(canReport||canWork?{followups:followupQueue(result.proposals,followupRecords,notices,personalTimeZone,logicalNow,undefined,renewalFollowups,drafts),followupActions:(await db.prepare('SELECT * FROM p_followup_actions ORDER BY occurred_at,id').all<any>()).results.filter(r=>visible.has(r.proposal_id))}:{})}
 }
 
 function copyAttachmentSearch(value:any,rows:any[]){const files=typeof value==='string'?JSON.parse(value):value??[];return files.map((file:any)=>rows.find(row=>row.file_id===file.id)?.content??'').join('\n')}

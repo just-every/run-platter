@@ -29,7 +29,7 @@ const verbs: Record<string, string> = {
  'attachment.upload': 'attached a file to', 'attachment.download': 'downloaded an attachment', 'attachments.refresh': 'refreshed the attachments of',
  'vendor-document.save': 'saved a vendor document', 'pdf.downloads': 'changed PDF downloads for',
  'delivery.correct': 'corrected the client email for',
- 'followup.schedule': 'scheduled a sales follow-up for', 'followup.complete': 'completed a sales follow-up for', 'followup.dismiss': 'dismissed a sales follow-up for', 'followup.notify': 'notified the sales owner of',
+ 'followup.schedule': 'scheduled a sales follow-up for', 'followup.complete': 'completed a sales follow-up for', 'followup.dismiss': 'dismissed a sales follow-up for', 'followup.notify': 'notified the sales owner of', 'followup.draft.save': 'saved a follow-up email draft for',
  'agent.create': 'created the agent key', 'agent.revoke': 'revoked the agent key', 'send-request.resolve': 'resolved an agent send request',
  'import.preview': 'previewed a client import', 'import.apply': 'applied a client import', 'import.journal': 'opened an import journal', 'import.undo': 'undid a client import',
  'business-import.promote-preview':'reviewed imported prices','business-import.promote':'promoted reviewed catalog items',

@@ -1,5 +1,4 @@
 import type { Bindings } from '../auth.server'
-// @ts-expect-error The pinned Base mail entry point exports runtime JS without declarations.
 import { normalizeInbound, verifyWebhook } from '@runeditrun/rer/internal/modules/mail/index.mjs'
 import { hash, need } from './model'
 import { recordAnswer } from './questions'

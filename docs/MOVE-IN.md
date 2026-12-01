@@ -140,6 +140,33 @@ provider calls or image requests. API import and enrichment, template and librar
 conversion, priced catalog adoption, open-document reissue, recipient roles and
 full incumbent qualification remain unfinished.
 
+## Qwilr Pages CSV
+
+As a Qwilr account admin, open **Analytics → Export data → Pages**, choose a
+folder or the whole account and a creation-date range, then save the emailed CSV.
+In Platter, open **Import → Move in exported documents**, select **Qwilr Pages CSV**
+as the export source and start a move-in. Upload the CSV (up to 2 MB and 1,000
+rows), preview the pages and skipped rows, then **Apply reviewed Qwilr pages**.
+Use **Continue document move-in** until it finishes. For larger exports, choose
+smaller date ranges or folders in Qwilr.
+
+**Retained Qwilr pages** shows the read-only history with original statuses,
+dates and amounts. Open **Source CSV fields** on a page to see the other
+retained columns, including owners, recipients, CRM references and analytics.
+The preview and journal list omitted data. Platter removes Qwilr sharing,
+collaborator, download and audit links and any other detected credentials.
+When a value is omitted for this reason, the original CSV is unavailable in
+the journal. Otherwise the journal preserves the exact file.
+
+Repeated Page IDs already in your history are skipped, so overlapping exports
+can add new pages. Finish each reviewed batch before applying the next. Use
+**Undo document move-in** to remove an imported batch. Pages CSV carries
+metadata. Proposal bodies, signed PDFs and payment schedules require separate
+source files or workflows.
+
+[Qwilr export instructions](https://help.qwilr.com/article/882-exporting-your-qwilr-data) ·
+[Example Pages CSV](../fixtures/business/qwilr-pages.csv)
+
 ## Companies, contacts and catalog (`MIG-006`)
 
 Use **Move in companies, contacts and catalog** on Import. Choose the record

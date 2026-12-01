@@ -6,10 +6,10 @@ import { commit, dollars, need, snapshot, text, type Actor } from '../model'
 /** A new owner-reviewed draft has no imported approval, payment or recipient authority. */
 export async function documentReissue(db:D1Database,actor:Actor,name:string,input:Record<string,unknown>,move:any,originals:()=>Promise<any[]>){
  need(actor.role==='owner','Only the current owner reissues imported documents',403)
- const documentId=text(input.documentId,'an imported document'),source=await db.prepare('SELECT * FROM p_imported_documents WHERE id=?').bind(documentId).first<any>()
+ const documentId=text(input.documentId,'an imported document'),source=await db.prepare("SELECT * FROM p_imported_documents WHERE id=? AND json_extract(data_json,'$.moveinId')=?").bind(documentId,move.id).first<any>()
  need(source,'Imported document not found',404)
  const document=JSON.parse(source.data_json)
- need(document.moveinId===move.id&&document.disposition==='held-open-document'&&!document.signatureEvidence.length,'Only an open document in this move-in can become a new draft',409)
+ need(document.disposition==='held-open-document'&&!document.signatureEvidence.length,'Only an open document in this move-in can become a new draft',409)
  const prior=await db.prepare('SELECT * FROM p_document_reissues WHERE document_id=?').bind(documentId).first<any>()
  if(prior){need(name==='document-import.reissue'&&input.fingerprint===prior.fingerprint,'This original already has a new draft',409);return {id:prior.proposal_id,documentId}}
  const client=await db.prepare('SELECT id,name,email,version FROM p_clients WHERE id=?').bind(text(input.clientId,'the new draft client')).first<any>()

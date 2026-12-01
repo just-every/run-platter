@@ -1052,6 +1052,56 @@ test('AUTO-002 Settings authorizes Drive archiving and shows completed and held 
 })
 async function documentFonts(page){await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))})}
 
+test('MIG-004 owner uploads Qwilr Pages, reviews omitted links and undoes read-only history from the browser', {timeout:120000},async()=>{
+ const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')
+ const edge=await browserEdge()
+ let browser,h
+ try{
+  h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin})
+  edge.attach(h)
+  browser=await chromium.launch({headless:true,executablePath:process.env.PLATTER_CHROMIUM,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
+  const context=await browser.newContext({viewport:{width:390,height:900},ignoreHTTPSErrors:true})
+  await context.addCookies([{url:edge.origin,name:h.owner.split('=')[0],value:h.owner.slice(h.owner.indexOf('=')+1)}])
+  const page=await context.newPage()
+  await page.goto(edge.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  await page.goto(edge.origin+'/app/import')
+  await page.getByLabel('Export source',{exact:true}).selectOption('qwilr')
+  await page.getByLabel('Move-in name',{exact:true}).fill('Qwilr browser review')
+  await page.getByRole('button',{name:'Start document move-in'}).click()
+  const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Qwilr browser review',exact:true})})
+  const bytes=await readFile(new URL('../fixtures/business/qwilr-pages.csv',import.meta.url))
+  await section.getByLabel('Qwilr Pages CSV').setInputFiles({name:'Qwilr Pages.csv',mimeType:'text/csv',buffer:bytes})
+  await section.getByRole('button',{name:'Upload or resume files'}).click()
+  await section.getByText('Ready',{exact:false}).waitFor()
+  await section.getByRole('button',{name:'Preview document move-in'}).click()
+  assert.match(await section.innerText(),/12 of 17 CSV rows selected.*Access-bearing values omitted/s)
+  await section.getByRole('button',{name:'Apply reviewed Qwilr pages'}).click()
+  for(let i=0;await section.getByRole('button',{name:'Continue document move-in'}).count();i++){
+   assert.ok(i<12,'Qwilr import makes bounded progress')
+   await section.getByRole('button',{name:'Continue document move-in'}).click()
+  }
+  const retained=page.locator('section').filter({has:page.getByRole('heading',{name:'Retained Qwilr pages',exact:true})})
+  const accepted=retained.getByRole('article').filter({has:page.getByRole('heading',{name:'Café Lumière, "Autumn Campaign"',exact:true})})
+  await accepted.getByText('Source CSV fields',{exact:true}).click()
+  assert.match(await accepted.innerText(),/Accepter name\/email\s+Édith Dubois/)
+  for(const width of [390,1440]){
+   await page.setViewportSize({width,height:900})
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  }
+  await section.getByRole('button',{name:'Open document journal'}).click()
+  assert.match(await section.innerText(),/Original unavailable.*12 import changes recorded/s)
+  assert.equal(await section.getByRole('link',{name:/Download/}).count(),0)
+  await section.getByRole('button',{name:'Undo document move-in'}).click()
+  for(let i=0;await section.getByRole('button',{name:'Continue document undo'}).count();i++){
+   assert.ok(i<12,'Qwilr undo makes bounded progress')
+   await section.getByRole('button',{name:'Continue document undo'}).click()
+  }
+  assert.equal(await retained.count(),0)
+ }finally{await browser?.close();await h?.close();await edge.close()}
+})
+
 test('MIG-003 and MIG-007 owner uploads exported ZIPs, reviews report ambiguity, downloads read-only originals and undoes the move-in', {timeout:300000},async()=>{
  const {moveinFixture,hash}=await import('./document-movein-fixture.mjs'),fixture=await moveinFixture()
  let app,browser

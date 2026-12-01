@@ -1,16 +1,23 @@
 import { createServer } from 'node:http'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { harness } from './harness.mjs'
+import { d1Template } from './d1-template.mjs'
 import { randomBytes } from 'node:crypto'
-import { getPlatformProxy, unstable_dev, unstable_splitSqlQuery } from 'wrangler'
+import { getPlatformProxy, unstable_dev } from 'wrangler'
 
 const listen = server => new Promise((resolve, reject) => {
   server.once('error', reject)
   server.listen(0, '127.0.0.1', () => resolve(server.address().port))
 })
 const close = server => new Promise(resolve => server.close(resolve))
+const config = resolve('dist/server/wrangler.json')
+const openD1 = path => getPlatformProxy({ configPath: config, envFiles: [], persist: { path }, remoteBindings: false })
+const migratedD1 = d1Template(async root => {
+  const proxy = await openD1(root)
+  return { db: proxy.env.DB, close: () => proxy.dispose() }
+})
 
 // Serve the real rer build --site output; no application handler is substituted.
 export async function builtSite() {
@@ -35,14 +42,12 @@ export async function builtSite() {
 export async function installedApp(options = {}) {
   if(options.scheduled){const h=await harness({entry:'dist/server/index.js',assetsDirectory:'./dist/client',outboundService:options.outboundService,https:options.https,unclaimed:true,auth:{OWNER_EMAIL:'owner@northstar.example',...options.auth}});return {origin:h.origin,token:h.auth.SETUP_TOKEN,db:h.db,fireCron:async at=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'}),close:h.close}}
   const temporary = await mkdtemp(join(tmpdir(), 'platter-site-'))
-  const persist = join(temporary, 'state'), config = resolve('dist/server/wrangler.json')
+  const persist = join(temporary, 'state'), state = join(persist, 'v3')
   let proxy, worker
   try {
-    proxy = await getPlatformProxy({ configPath: config, envFiles: [], persist: { path: join(persist, 'v3') }, remoteBindings: false })
-    for (const file of (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort()) {
-      await proxy.env.DB.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => proxy.env.DB.prepare(sql)))
-    }
+    await migratedD1(state)
     if (options.businessFixture) {
+      proxy = await openD1(state)
       const records = (await readFile(options.businessFixture, 'utf8')).split('\n').filter(Boolean).map(JSON.parse).filter(item => item.kind === 'part').flatMap(part => part.items).filter(item => item.kind === 'row' && item.table.startsWith('p_'))
       // Populate genuine historical business records; the owner still claims
       // this test installation through the normal HTTP bootstrap and setup.
@@ -52,8 +57,8 @@ export async function installedApp(options = {}) {
           await proxy.env.DB.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`).bind(...Object.values(row)).run()
         }
       }
+      await proxy.dispose(); proxy = undefined
     }
-    await proxy.dispose(); proxy = undefined
     const reservation = createServer(), port = await listen(reservation)
     await close(reservation)
     const origin = `http://127.0.0.1:${port}`, token = randomBytes(32).toString('hex')

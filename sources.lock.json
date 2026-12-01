@@ -3849,6 +3849,10 @@
       "sha256": "089b25043d9b67748c36ddc8befce45a4afeb95798f662c5af444ab02a285102",
       "executable": false
     },
+    "tests/d1-template.mjs": {
+      "sha256": "8a9ab006974193bb4c2a55bc7eabbafc3d9a525315b28c829d039f6e6637ed6f",
+      "executable": false
+    },
     "tests/delivery-provider.mjs": {
       "sha256": "7d559f4dcd51749d44d08b3149c7f50d623c74be58ebdf66cdd49d805cfb556e",
       "executable": false
@@ -3910,7 +3914,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "63f30b7a7fafbc2005a0bc878ca7d3712eb9f286b6bf8ab7783c4cfc5246b51d",
+      "sha256": "5c1faa0c6e26acf7e82c6131d54fba7bcb31a8cc21fe1f7c1ed14456df62b125",
       "executable": false
     },
     "tests/hosted-signing-browser.mjs": {
@@ -4082,7 +4086,7 @@
       "executable": false
     },
     "tests/site-harness.mjs": {
-      "sha256": "986f6edbaa42b9b9efc0b121d83f0cf680cf214f811d32ba1c7e48ee1d589f87",
+      "sha256": "0220f1dfc24f7dafa32b6eccaaa0d47f9cd6caf31cedf299a5c0b9922d46904e",
       "executable": false
     },
     "tests/site-lifecycle.mjs": {

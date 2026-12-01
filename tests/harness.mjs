@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, extname, sep } from 'node:path'
 import { build } from 'esbuild'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
-import { unstable_splitSqlQuery } from 'wrangler'
+import { applyMigrations, d1Template } from './d1-template.mjs'
 
 const bundles = {}
+const d1Databases = { DB: 'local-foundation-only' }
+const migratedD1 = d1Template(async root => {
+ const mf = new Miniflare({
+  ...convertV4MiniflareOptions({ modules: true, script: 'export default {}', d1Databases }),
+  resourcePersistencePath: root,
+  cf: false,
+ })
+ try {
+  return { db: await mf.getD1Database('DB'), close: () => mf.dispose() }
+ } catch (error) {
+  await mf.dispose()
+  throw error
+ }
+})
+
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
   const bundleKey=entry+JSON.stringify(options.alias??{})
@@ -16,15 +31,17 @@ export async function harness(options = {}) {
   const socket = createServer(); await new Promise(r => socket.listen(0, '127.0.0.1', r)); const port = socket.address().port; await new Promise(r => socket.close(r))
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'platter-test-')), origin = options.origin ?? `${options.https?'https':'http'}://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
   const auth = { AUTH_LOCAL: 'true', OWNER_EMAIL: 'owner@studio.example', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development', MAIL_FROM: 'auth@studio.example', ...options.auth, AUTH_ORIGIN: origin }
-  const runtimeOptions = () => ({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: 'local-foundation-only' }, bindings: auth, ...(options.origin ? { upstream: options.origin } : {}), ...(options.outboundService ? { outboundService: options.outboundService } : {}), ...(options.assetsDirectory ? { serviceBindings: { ASSETS: async request => {
+  const runtimeOptions = () => ({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases, bindings: auth, ...(options.origin ? { upstream: options.origin } : {}), ...(options.outboundService ? { outboundService: options.outboundService } : {}), ...(options.assetsDirectory ? { serviceBindings: { ASSETS: async request => {
     const root=resolve(options.assetsDirectory), file=resolve(root,'.'+new URL(request.url).pathname)
     if(!file.startsWith(root+sep))return new Response(null,{status:404})
     try{return new Response(await readFile(file),{headers:{'content-type':({'.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(file)]??'application/octet-stream'}})}catch{return new Response(null,{status:404})}
   } } } : {}) }), resourcePersistencePath: dir })
-  const mf = new Miniflare({...runtimeOptions(),...(options.https?{https:true}:{}),...(options.cf===false?{cf:{}}:{})})
+  let mf
   try {
+    if (!options.root && !options.migrateThrough) await migratedD1(dir)
+    mf = new Miniflare({...runtimeOptions(),...(options.https?{https:true}:{}),...(options.cf===false?{cf:{}}:{})})
     const db = await mf.getD1Database('DB')
-    if (!options.root) for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql') && (!options.migrateThrough || f <= options.migrateThrough)).sort()) await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
+    if (!options.root && options.migrateThrough) await applyMigrations(db, options.migrateThrough)
     const send = async (path, body, cookie = '', headers = {}) => {
       const response = await mf.dispatchFetch(origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { host: new URL(origin).host, origin, 'content-type': 'application/json', cookie, ...(options.cf===false?{'user-agent':''}:{}), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' })
       const text = await response.text(); let value
@@ -50,7 +67,7 @@ export async function harness(options = {}) {
     }
     const signIn = async email => { const response = await send('/auth/magic-link', {email}); assert.equal(response.status,202,response.text); return confirmMail(email) }
     return { db, mf, origin, owner, auth, send, cmd, state, signIn, close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }
-  } catch (error) { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }); throw error }
+  } catch (error) { await mf?.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }); throw error }
 }
 
 export async function run(fn) { const h = await harness(); try { await fn(h) } finally { await h.close() } }

@@ -126,11 +126,18 @@ Use **Continue document move-in** until it finishes. For larger exports, choose
 smaller date ranges or folders in Qwilr.
 
 **Retained Qwilr pages** shows the read-only history with original statuses,
-dates and amounts. The journal holds the CSV with its other columns when it
-contains no detectable access credentials. Repeated Page IDs already in your
-history are skipped, so overlapping exports can add new pages. The CSV supplies
-page metadata. Rebuilding editable offers or moving signed PDFs requires the
-original proposal files.
+dates and amounts. Open **Source CSV fields** on a page to see the other
+retained columns, including owners, recipients, CRM references and analytics.
+The preview and journal list omitted data. Platter removes Qwilr sharing,
+collaborator, download and audit links and any other detected credentials.
+When a value is omitted for this reason, the original CSV is unavailable in
+the journal. Otherwise the journal preserves the exact file.
+
+Repeated Page IDs already in your history are skipped, so overlapping exports
+can add new pages. Finish each reviewed batch before applying the next. Use
+**Undo document move-in** to remove an imported batch. Pages CSV carries
+metadata. Proposal bodies, signed PDFs and payment schedules require separate
+source files or workflows.
 
 [Qwilr export instructions](https://help.qwilr.com/article/882-exporting-your-qwilr-data) ·
 [Example Pages CSV](../fixtures/business/qwilr-pages.csv)

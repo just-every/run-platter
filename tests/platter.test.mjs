@@ -4188,6 +4188,7 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  const preview=await h.cmd('document-import.preview',{id})
  assert.equal(preview.canApply,true)
  assert.deepEqual([preview.report.totalRows,preview.report.retainedPages],[17,12])
+ assert.deepEqual(preview.report.omittedColumns,['Public/shareable URL','PDF download URL'])
  assert.deepEqual(preview.report.issues.map(({code,location})=>[code,location.row]),[
   ['qwilr_invalid_page',15],['qwilr_invalid_page',16],['qwilr_conflicting_page',17],
   ['qwilr_conflicting_page',18],['qwilr_repeated_page',19],
@@ -4199,10 +4200,20 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  assert.match(reviewHtml,/Apply reviewed Qwilr pages/)
  assert.match(reviewHtml,/Line 16 · Skipped this row/)
  assert.match(reviewHtml,/京都デザイン — 展示会/)
+ assert.match(reviewHtml,/Access-bearing values omitted from Public\/shareable URL, PDF download URL/)
  await h.cmd('document-import.apply',{id,fingerprint:'stale'},h.owner,409)
+
+ const [header,previousRow]=bytes.toString('utf8').split('\n')
+ const newRow=previousRow.replaceAll('68b501754ca972f60f000001','68b501754ca972f60f000104')
+  .replace('Café Lumière, ""Autumn Campaign""','Oakwell workshop renewal')
+ const overlapFile={filename:'Qwilr September pages.csv',bytes:Buffer.from('\uFEFF'+[header,previousRow,newRow,''].join('\r\n'))}
+ const pendingOverlap=await moveIn(overlapFile)
  await h.cmd('document-import.apply',{id,fingerprint:preview.fingerprint})
+ const blocked=await h.cmd('document-import.apply',{id:pendingOverlap.id,fingerprint:pendingOverlap.fingerprint},h.owner,409)
+ assert.match(blocked.error,/Finish the other Qwilr move-in/)
  await finishMovein(h,id)
  await h.cmd('document-import.apply',{id,fingerprint:preview.fingerprint})
+ await h.cmd('document-import.apply',{id:pendingOverlap.id,fingerprint:pendingOverlap.fingerprint},h.owner,409)
 
  const state=await h.state(),recognized=state.importedDocuments
  const accepted=recognized.find(page=>page.pageId==='68b501754ca972f60f000001')
@@ -4213,6 +4224,11 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  )
  assert.equal(recognized.find(page=>page.title==='Northstar Discovery').pageValue,'')
  assert.equal(recognized.find(page=>page.title==='Fernline workshop').acceptedTotal,'0')
+ assert.deepEqual(
+  [accepted.sourceFields.Owner,accepted.sourceFields['Accepter name/email'],accepted.sourceFields['Total views'],accepted.sourceFields['Last edited date']],
+  ['Maya Ortiz (maya@fernline.example)','Édith Dubois (edith@lumiere.example), Ana Silva (ana@lumiere.example)','3','2026-09-01T04:30:00Z'],
+ )
+ assert.equal(accepted.sourceFields['Public/shareable URL'],undefined)
  assert.ok(recognized.some(page=>page.title==='Orchard studio\nPhase 2'))
  assert.equal(recognized.filter(page=>page.title==='Harbor site audit').length,2,'distinct Page IDs can share one title')
  assert.equal(recognized.length,12)
@@ -4222,14 +4238,13 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  }
  const retainedHtml=(await h.send('/app/import',undefined,h.owner)).text
  assert.match(retainedHtml,/Retained Qwilr pages/)
+ assert.match(retainedHtml,/Source CSV fields/)
+ assert.match(retainedHtml,/Édith Dubois/)
  assert.doesNotMatch(retainedHtml,/Prepare a new draft|Download original PDF/)
  const journal=await h.cmd('document-import.journal',{id}),[original]=journal.originals
  assert.equal(journal.provenance.length,12)
- assert.deepEqual(Buffer.from(original.original.base64,'base64'),bytes)
- const originalUrl='/api/platter/imported-original?'+new URLSearchParams({id,name:original.name})
- const downloaded=await h.mf.dispatchFetch(h.origin+originalUrl,{headers:{cookie:h.owner}})
- assert.equal(downloaded.status,200)
- assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),bytes)
+ assert.deepEqual(original.original,{status:'unavailable',reason:'credentials-removed'})
+ assert.equal((await h.db.prepare('SELECT count(*) AS count FROM p_document_upload_chunks WHERE movein_id=?').bind(id).first()).count,0)
 
  async function moveIn(file,cookie=h.owner) {
   const {id}=await h.cmd('document-import.create',{provider:'qwilr',label:'Qwilr Pages'},cookie)
@@ -4241,14 +4256,21 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  assert.equal(repeat.report.issues.filter(issue=>issue.code==='qwilr_existing_page').length,13)
  await h.cmd('document-import.apply',{id:repeat.id,fingerprint:repeat.fingerprint},h.owner,409)
 
- const [header,previousRow]=bytes.toString('utf8').split('\n')
- const newRow=previousRow.replaceAll(accepted.pageId,'68b501754ca972f60f000104')
-  .replace('Café Lumière, ""Autumn Campaign""','Oakwell workshop renewal')
- const overlap=await moveIn({filename:'Qwilr September pages.csv',bytes:Buffer.from('\uFEFF'+[header,previousRow,newRow,''].join('\r\n'))})
+ const overlap=await h.cmd('document-import.preview',{id:pendingOverlap.id})
  assert.deepEqual([overlap.report.totalRows,overlap.report.retainedPages],[2,1])
  await h.cmd('document-import.apply',{id:overlap.id,fingerprint:overlap.fingerprint})
  assert.equal((await h.state()).importedDocuments.length,13)
  assert.match((await h.cmd('document-import.reissue-preview',{id,documentId:accepted.id},h.owner,409)).error,/Only an open document/)
+
+ const safeCsv=Buffer.from('Page name,Page ID,Status,Created date,Custom column\r\nStudio draft,draft-1,Draft,2026-09-01T04:30:00Z, preserved text \r\n')
+ const safe=await moveIn({filename:'Qwilr drafts.csv',bytes:safeCsv})
+ await h.cmd('document-import.apply',{id:safe.id,fingerprint:safe.fingerprint})
+ const {originals:[safeOriginal]}=await h.cmd('document-import.journal',{id:safe.id})
+ const originalUrl='/api/platter/imported-original?'+new URLSearchParams({id:safe.id,name:safeOriginal.name})
+ const downloaded=await h.mf.dispatchFetch(h.origin+originalUrl,{headers:{cookie:h.owner}})
+ assert.equal(downloaded.status,200)
+ assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()),safeCsv)
+ assert.equal((await h.state()).importedDocuments.find(p=>p.pageId==='draft-1').sourceFields['Custom column'],' preserved text ')
 
  const memberEmail='separate-studio@tenant.example'
  const invited=await h.send('/auth/invite',{email:memberEmail,displayName:'Separate studio',role:'member',returnTo:'/app'},h.owner)
@@ -4272,7 +4294,7 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  assert.equal((await h.state(secondOwner)).importedDocuments.length,12)
  await finishMovein(h,second.id,secondOwner,true)
  assert.deepEqual((await h.state(secondOwner)).importedDocuments,[])
- assert.equal((await h.db.prepare('SELECT count(*) AS count FROM p_imported_documents').first()).count,13)
+ assert.equal((await h.db.prepare('SELECT count(*) AS count FROM p_imported_documents').first()).count,14)
 }))
 
 test('MIG-004 Qwilr Pages refuses other reports and withholds credential-bearing CSV originals', {timeout:120000},()=>run(async h=>{
@@ -4283,16 +4305,18 @@ test('MIG-004 Qwilr Pages refuses other reports and withholds credential-bearing
  assert.match(refusal.error,/Choose Pages in Qwilr/)
 
  const {id}=await h.cmd('document-import.create',{provider:'qwilr'})
- const file={filename:'Pages.csv',bytes:Buffer.from('Page name,Page ID,Status,Created date,Audit PDF URL\nStudio review,review-1,Accepted,2026-09-01T04:30:00Z,https://studio.example/audit?signature=removed\n')}
+ const file={filename:'Pages.csv',bytes:Buffer.from('Page name,Page ID,Status,Created date,Audit PDF URL,Collaborator URL,Extra\nStudio review,review-1,Accepted,2026-09-01T04:30:00Z,https://studio.example/audit,https://studio.example/collaborate/opaque,https://studio.example/extra?signature=removed\n')}
  await uploadMovein(h,id,file)
  const preview=await h.cmd('document-import.preview',{id})
  assert.equal(preview.canApply,true)
  assert.equal(preview.report.issues[0].code,'qwilr_credentials')
+ assert.deepEqual(preview.report.omittedColumns,['Audit PDF URL','Collaborator URL','Column 7'])
+ assert.doesNotMatch(JSON.stringify(preview),/studio\.example/)
  await h.cmd('document-import.apply',{id,fingerprint:preview.fingerprint})
  const {originals:[original]}=await h.cmd('document-import.journal',{id})
  assert.deepEqual(original.original,{status:'unavailable',reason:'credentials-removed'})
  assert.equal((await h.send('/api/platter/imported-original?'+new URLSearchParams({id,name:original.name}),undefined,h.owner)).status,404)
- assert.ok(!(await h.state()).importedDocuments.some(page=>JSON.stringify(page).includes('https://studio.example/audit')))
+ assert.doesNotMatch(JSON.stringify(await h.state()),/https:\/\/studio\.example/)
 }))
 
 test('MIG-003 and MIG-007 exported document move-in resumes across sessions, holds ambiguous report matches and guards originals and undo', {timeout:240000},()=>run(async h=>{

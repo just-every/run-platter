@@ -34,6 +34,7 @@ async function session(db:D1Database,actor:Actor,id:unknown) {
  return row
 }
 const assertion=(db:D1Database,actor:Actor,id:string)=>db.prepare("INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN "+ownerSql+" AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND owner_id=? AND fingerprint IS NULL) THEN 1 ELSE 0 END").bind(actor.id,id,actor.id)
+const otherActiveQwilr = "FROM p_document_moveins m LEFT JOIN ik_jobs j ON j.id=m.job_id WHERE m.owner_id=? AND m.id<>? AND m.provider='qwilr' AND m.fingerprint IS NOT NULL AND (j.state IS NULL OR j.state NOT IN ('completed','undone'))"
 async function uploaded(db:D1Database,id:string):Promise<UploadedDocument[]> {
  const uploads=(await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? ORDER BY sha256').bind(id).all<any>()).results
  if (!uploads.length || uploads.some(u=>!u.complete)) fail('incomplete_upload',409,'Finish or resume every upload before previewing')
@@ -75,7 +76,9 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    const total=await db.prepare('SELECT COALESCE(SUM(size),0) AS bytes,COUNT(*) AS count FROM p_document_uploads WHERE movein_id=?').bind(id).first<any>()
    if(total.bytes+size>20*1024*1024||total.count>=32)fail('upload_limit',413,'Use up to 32 files and 20 MiB per move-in')
    if(movein.provider==='qwilr'&&total.count>0)fail('invalid_qwilr_export',400,'Use a separate move-in for each Qwilr Pages CSV.')
-   await db.batch([assertion(db,actor,id),db.prepare('INSERT INTO p_document_uploads(movein_id,sha256,filename,size) VALUES(?,?,?,?)').bind(id,hash,filename,size)])
+   const insert=db.prepare('INSERT INTO p_document_uploads(movein_id,sha256,filename,size) VALUES(?,?,?,?)').bind(id,hash,filename,size)
+   const singleFile=db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT NOT EXISTS(SELECT 1 FROM p_document_uploads WHERE movein_id=?)').bind(id)
+   await db.batch([assertion(db,actor,id),...(movein.provider==='qwilr'?[singleFile]:[]),insert])
    return {sha256:hash,received:0,complete:false}
   }
   if (name==='document-import.upload-chunk') {
@@ -118,6 +121,9 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    const files=await uploaded(db,id)
    const qwilr=movein.provider==='qwilr'
    if(qwilr&&Object.keys(selected).length)fail('invalid_report_choice',400,'Qwilr Pages do not require PDF matching.')
+   if(qwilr&&name==='document-import.apply'&&await db.prepare('SELECT 1 '+otherActiveQwilr).bind(actor.id,id).first()){
+    fail('import_conflict',409,'Finish the other Qwilr move-in, then preview this export again.')
+   }
    const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,async ids=>{
     const {results}=await db.prepare("SELECT d.id FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? AND d.id IN (SELECT value FROM json_each(?))").bind(actor.id,id,JSON.stringify(ids)).all<{id:string}>()
     return new Set(results.map(row=>row.id))
@@ -141,10 +147,16 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if(input.fingerprint!==plan.fingerprint)fail('review_fingerprint_mismatch',409,'Preview the exact uploaded bytes and report choices again')
    if(qwilr&&!canApply)fail('document_import_needs_review',409,'This CSV has no new Qwilr pages to retain. Review the skipped rows in the preview.')
    if(!canApply)fail('document_import_needs_review',409,'Resolve ambiguous report matches and existing-document conflicts before applying')
+   const qwilrGuard = qwilr ? [db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT NOT EXISTS(SELECT 1 '+otherActiveQwilr+') AND NOT EXISTS(SELECT 1 FROM p_imported_documents WHERE id IN (SELECT value FROM json_each(?)))')
+    .bind(actor.id,id,JSON.stringify(prepared.documents.map(document=>document.id)))] : []
    await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND (fingerprint IS NULL OR fingerprint=?)) THEN 1 ELSE 0 END').bind(actor.id,id,plan.fingerprint),
+    ...qwilrGuard,
     db.prepare('UPDATE p_document_moveins SET fingerprint=?,choices_json=?,report_json=?,review_json=?,configuration_json=? WHERE id=?').bind(plan.fingerprint,canonicalJson(selected),canonicalJson(prepared.report),canonicalJson(review??{}),canonicalJson(movein.provider==='proposify'?review??{}:{}),id)])
    const job=await createD1ImportJob(plan,{...kit,reviewedFingerprint:plan.fingerprint,operationKey:id})
-   await db.prepare('UPDATE p_document_moveins SET job_id=? WHERE id=? AND fingerprint=?').bind(job.id,id,plan.fingerprint).run()
+   const attachJob=db.prepare('UPDATE p_document_moveins SET job_id=? WHERE id=? AND fingerprint=?').bind(job.id,id,plan.fingerprint)
+   if(qwilr) {
+    await db.batch([attachJob,db.prepare('DELETE FROM p_document_upload_chunks WHERE movein_id=?').bind(id)])
+   } else await attachJob.run()
    return {id,job:await applyD1ImportBatches(job.id,kit),report:prepared.report}
   }
   if(!movein.job_id)fail('import_job_not_found',404)

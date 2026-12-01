@@ -7,6 +7,8 @@ import { fail } from './errors.ts'
 
 export const qwilrPageDisposition = 'retained-qwilr-page'
 const statuses = new Set(['Draft', 'Configure', 'Live', 'Disabled', 'Accepted', 'Declined'])
+// Qwilr sharing and download links can grant access through their path alone.
+const accessColumns = new Set(['public/shareable url', 'collaborator url', 'pdf download url', 'audit pdf url'])
 
 function isUtcDate(value: string) {
   const date = new Date(value)
@@ -33,34 +35,40 @@ export async function qwilrPagesExport(files: UploadedDocument[], moveinId: stri
   const issues: Diagnostic[] = []
   const warn = (row: number, code: string, message: string) =>
     issues.push({ severity: 'warning', code, message, location: { artifact, row } })
-  let withholdOriginal = false
+  const omittedColumns = new Set<string>()
   const pages = rows.flatMap(({ cells, line }) => {
-    const fields = Object.fromEntries(columns.map((column, index) => [column, cells[index]]))
-    try { assertNoCredentials(fields) }
-    catch (error) {
-      if (!(error instanceof CredentialError)) throw error
-      withholdOriginal = true
-      warn(line, 'qwilr_credentials', 'This row contains access credentials. The original CSV is unavailable in the journal.')
-    }
-    const pageId = fields['page id'].trim(), title = fields['page name'], date = fields['created date'], status = fields.status
-    if (!pageId || pageId.length > 200 || /[\u0000-\u001f\u007f]/.test(pageId) || !title.trim() || !isUtcDate(date) || !statuses.has(status)) {
+    const sourceFields: Record<string, string> = Object.create(null)
+    const fields: Record<string, string> = Object.create(null)
+    headers.forEach((header, index) => {
+      const column = columns[index], value = cells[index]
+      if (accessColumns.has(column) && value.trim()) {
+        omittedColumns.add(header)
+        return
+      }
+      try {
+        assertNoCredentials(header)
+        assertNoCredentials({ [header]: value })
+      } catch (error) {
+        if (!(error instanceof CredentialError || error instanceof TypeError)) throw error
+        omittedColumns.add('Column ' + (index + 1))
+        warn(line, 'qwilr_credentials', 'Omitted a value in column ' + (index + 1) + ' that could carry access credentials.')
+        return
+      }
+      sourceFields[header] = fields[column] = value
+    })
+    const pageId = fields['page id']?.trim(), title = fields['page name'], date = fields['created date'], status = fields.status
+    if (!pageId || pageId.length > 200 || /[\u0000-\u001f\u007f]/.test(pageId) || !title?.trim() || !date || !isUtcDate(date) || !statuses.has(status)) {
       warn(line, 'qwilr_invalid_page', 'Skipped this row. It needs a valid Page ID, Page name, Status and UTC Created date.')
       return []
     }
     const id = 'qwilr_' + sha256(canonicalJson([ownerId, pageId]))
-    const relevant = {
+    return [{
+      id, line, rowHash: sha256(canonicalJson(cells)),
       pageId, title, date, status,
       folder: fields.folder ?? '', currency: fields.currency ?? '', pageValue: fields['page value'] ?? '',
       manualPageValue: fields['manual page value'] ?? '', acceptanceStatus: fields['acceptance status'] ?? '',
-      acceptedTotal: fields['accepted total'] ?? '',
-    }
-    try { assertNoCredentials(relevant) }
-    catch (error) {
-      if (!(error instanceof CredentialError)) throw error
-      warn(line, 'qwilr_credential_page', 'Skipped this row because a page field contains access credentials.')
-      return []
-    }
-    return [{ id, line, rowHash: sha256(canonicalJson(cells)), ...relevant }]
+      acceptedTotal: fields['accepted total'] ?? '', sourceFields,
+    }]
   })
 
   const firstById = new Map<string, typeof pages[number]>()
@@ -82,7 +90,7 @@ export async function qwilrPagesExport(files: UploadedDocument[], moveinId: stri
   const source: SourceBundle = {
     artifacts: [{
       name: artifact, sha256: file.sha256, size: file.bytes.length,
-      original: withholdOriginal ? { status: 'unavailable', reason: 'credentials-removed' }
+      original: omittedColumns.size ? { status: 'unavailable', reason: 'credentials-removed' }
         : { status: 'available', base64: Buffer.from(file.bytes).toString('base64') },
     }],
     diagnostics: issues,
@@ -95,6 +103,6 @@ export async function qwilrPagesExport(files: UploadedDocument[], moveinId: stri
       }
     }),
   }
-  const report = { provider: 'qwilr' as const, totalRows: rows.length, retainedPages: documents.length, issues }
+  const report = { provider: 'qwilr' as const, totalRows: rows.length, retainedPages: documents.length, omittedColumns: [...omittedColumns], issues }
   return { source, documents, report, canApply: documents.length > 0 }
 }

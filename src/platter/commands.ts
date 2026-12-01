@@ -10,6 +10,7 @@ import { archiveCommand } from './archiving/jobs'
 import { clientLocale, saveClientLocale } from './locales'
 import { hasTaxable, taxRequest, optionTax, resolveTax, saveTaxRate, validateTaxOptions, type TaxSnapshot } from './taxes'
 import { resolveVariables, editableVariableFields, missingMerge, clientVariableFields } from './variables'
+import { clientSegmentInput, saveClientSegment } from './reports/client-segments'
 import { recipientCommand, recipientInvitations, recipientInput } from './recipients'
 import { unfilledVariables } from './api/variables'
 import { stakeholderRecipient } from './tracking/index'
@@ -168,8 +169,14 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='attachments.refresh')return refreshVendorDocuments(db,a,p)
  if(name==='suggestions.allow'||name==='suggestion.resolve')return suggestionCommand(env,a,name,p)
  if(name==='proposal.restore'){const fields=await restoreFields(db,a,p);return command(env,a,'proposal.revise',fields,fields.restoredAttachments,undefined,Number(p.revision),fields.restoredTax)}
+ if(name==='client.segment')return saveClientSegment(db,a,p)
  if(name==='client.save'){
-  need(a.role!=='agent','A person adds clients',403);const id=crypto.randomUUID();await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),email(p.email),JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
+  need(a.role!=='agent','A person adds clients',403)
+  const id=crypto.randomUUID(),segment=clientSegmentInput(p.segment)
+  const profile=clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))
+  if(segment)profile.segment=segment
+  await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),email(p.email),JSON.stringify(profile))])
+  return{id}
  }
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');

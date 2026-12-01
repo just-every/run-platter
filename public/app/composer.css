@@ -126,6 +126,7 @@ summary.shelf-title{list-style:none;cursor:default;min-height:28px;display:flex;
 .itemised [data-pricing-line]{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));align-items:end;background:var(--pl-surface)}
 .itemised [data-pricing-line]>legend,.itemised [data-pricing-line]>label:has(textarea){grid-column:1/-1}
 .itemised [data-pricing-line]>button{justify-self:start}
+.itemised [data-price-suggestion]{grid-column:1/-1}
 [data-pricing-display]{margin:12px 0}[data-pricing-display] .records>li{display:block}
 /* Packages: each column carries its optional items and quiet package actions; the add sits under the columns. */
 button.quiet{min-height:32px;padding:4px 10px;border-color:transparent;background:none;box-shadow:none;color:var(--pl-ink-soft);font:600 13px/1.3 var(--pl-sans);text-decoration:underline;text-underline-offset:.2em;text-decoration-color:var(--pl-field)}

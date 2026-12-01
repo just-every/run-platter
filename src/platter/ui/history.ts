@@ -2,6 +2,7 @@ import { ui, renderingLocale } from '../locales'
 import { paymentTerms } from '../payment-terms'
 import { documentOf } from '../documents/blocks'
 import { sectionConditions } from '../conditional'
+import { pricingTables } from './pricing'
 import { date, escape, form, hidden, money, panel, proposalPath } from './shared'
 
 function documentSummary(row:any){const doc=documentOf(row);return [doc.brand?`Brand: ${doc.brand.name} · ${doc.brand.font} · accent ${doc.brand.accent} · text ${doc.brand.ink} · paper ${doc.brand.paper} · default cover ${doc.brand.cover}`:'Default document style',...doc.blocks.map((b,i)=>[`${i+1}. ${b.title||b.type.replaceAll('_',' ')}`,b.text,b.second,b.alt,b.type==='field'?`${b.required?'Required':'Optional'} ${b.fieldKind} field · Client recipient`:b.type==='signature'?'Typed signature · Client recipient':'',b.type==='pricing'?`${(row.options??[]).find((o:any)=>o.id===b.optionId)?.label??'Package'} pricing table ${(b.tableIndex??0)+1}`:'',b.condition?'Visible only for '+(b.condition.startsWith('item:')?(row.options??[]).flatMap((o:any)=>o.optionalItems??[]).find((i:any)=>'item:'+i.id===b.condition)?.label??'the selected optional item':(row.options??[]).find((o:any)=>o.id===b.condition)?.label??'the selected package'):''].filter(Boolean).join('\n'))].join('\n\n')}
@@ -33,5 +34,7 @@ export function historyPanel(state: any, proposal: any, selection: URLSearchPara
  const options = (selected: number) => revisions.map((row: any) => `<option value="${escape(row.revision)}"${row.revision === selected ? ' selected' : ''}>Revision ${escape(row.revision)}</option>`).join('')
  const compare = `<form method="get" action="/app/proposal">${hidden('id', proposal.id)}<label>Compare from<select name="from">${options(from)}</select></label><label>Compare to<select name="to">${options(to)}</select></label><button>Compare revisions</button></form>`
  const before = revisions.find((row: any) => row.revision === from), after = revisions.find((row: any) => row.revision === to)
- return panel('Revision history', list + compare + (before && after ? `<h3>Revision ${escape(from)} compared with revision ${escape(to)}</h3>${changes(before.snapshot, after.snapshot)}` : '<p>Choose two saved revisions.</p>'))
+ const pricing = revisions.find((row: any) => row.revision === Number(selection.get('pricingRevision')))
+ const inspected = pricing ? `<section id="revision-pricing"><h3>Revision ${escape(pricing.revision)} pricing</h3>${pricingTables(pricing.snapshot.options, pricing.currency)}</section>` : ''
+ return panel('Revision history', inspected + list + compare + (before && after ? `<h3>Revision ${escape(from)} compared with revision ${escape(to)}</h3>${changes(before.snapshot, after.snapshot)}` : '<p>Choose two saved revisions.</p>'))
 }

@@ -36,6 +36,25 @@
     };
 
     editor.addEventListener('click', event => {
+      const button = event.target.closest('[data-confirm-unit-price]');
+      if (!button) return;
+      const line = button.closest('[data-pricing-line]');
+      const notice = button.parentElement.querySelector('[data-price-suggestion-status]');
+      if (form.elements.version.value !== editor.dataset.suggestionVersion ||
+          form.elements.clientId.value !== editor.dataset.suggestionClient ||
+          value(line, 'unit').trim() !== button.dataset.suggestedUnit) {
+        notice.hidden = false;
+        notice.textContent = 'Save any edits and reload this revision for an updated price suggestion.';
+        return;
+      }
+      const price = line.querySelector('[data-pricing-field="unitPrice"]');
+      const previous = price.value;
+      price.value = button.dataset.confirmUnitPrice;
+      if (form.reportValidity()) form.requestSubmit();
+      else price.value = previous;
+    });
+
+    editor.addEventListener('click', event => {
       const button = event.target.closest('button[data-pricing-action]');
       if (!button || !editor.contains(button)) return;
       quantityStructureDirty=true;form.dataset.pricingStructureDirty='yes';

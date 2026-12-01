@@ -2192,8 +2192,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. Two clients reading different sections produce different sourced follow-ups.
 2. Under the company policy with a two-recipient external-nudge cap, the third nudge is refused.
 
-**Evidence.** `src/platter/followup/drafts.ts`; `src/platter/ui/followup.ts`; `tests/platter.test.mjs` — “AGENT-004 owner queue drafts editable emails from each client’s current unsigned reading without queuing mail”
-**Gap.** The owner can edit and save a draft citing each recipient’s most-read section on the current unsigned revision. The owner handles sending. Next actions sourced from questions and CRM activity and company-policy caps on external nudges remain open.
+**Evidence.** `src/platter/followup/drafts.ts`, `src/platter/ui/followup.ts`, `tests/platter.test.mjs` — two recipients, stale section and revision checks, owner-only editing, and an unchanged mail queue. `tests/archive.test.mjs` covers exact draft and reading custody through CLI export and restore.
+**Gap.** The owner can edit and save a draft citing recorded reading on the current unsigned revision. Saved edits retain the section reviewed by the owner, who handles sending. Next actions sourced from questions and CRM activity and company-policy caps on external nudges remain open.
 
 #### AGENT-005 — Payment exceptions closed without duplicate invoices
 

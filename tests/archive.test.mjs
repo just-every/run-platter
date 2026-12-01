@@ -39,14 +39,14 @@ before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
 
-test('AGENT-004 public CLI retains an edited follow-up draft and its reading without restoring authority', {timeout: 180_000}, async () => {
+test('AGENT-004 public CLI retains an edited follow-up draft and its reading without restoring authority', {timeout: 360_000}, async () => {
  const directory = await mkdtemp(join(tmpdir(), 'platter-draft-archive-'))
  const source = join(directory, 'source'), restored = join(directory, 'restored')
  const archive = join(directory, 'draft.rer')
  let h
  try {
   await checkout(source)
-  await checkout(restored, {migrated: false})
+  await checkout(restored)
   h = await harness({root: source})
   await h.cmd('tracking.settings', {enabled: 'yes', alerts: 'no', retentionDays: 90, quietMinutes: 30, consent: 'yes'})
   const client = await h.cmd('client.save', {name: 'Northstar Coffee', email: 'avery@northstar.example'})

@@ -4,7 +4,7 @@ import { currentTime } from '../expiry-time'
 import { offerSelection, selectionItems } from '../selection'
 import { trackingSettings, purgeTracking } from '../tracking'
 import { documentOf } from '../documents/blocks'
-import { addOnReading, packageReading, proposalReading } from './sections'
+import { addOnReading, packageReading, proposalReading, proposalSectionLabels } from './sections'
 
 export async function stakeholderRecipient(env:Bindings,a:Actor,p:Record<string,unknown>){
  need(a.role==='owner','Only the owner manages engagement data',403)
@@ -18,7 +18,10 @@ export async function stakeholderRecipient(env:Bindings,a:Actor,p:Record<string,
 
 /** Section identities come from the frozen revision, never a caller supplied title. */
 function sections(content:any){
- const labels = new Map<string,string>([['scope','Scope of work'],['pricing','Pricing'],['terms','Terms'],['attachments','Attachments'],...documentOf(content).blocks.filter(b=>b.type!=='page_break').map(b=>['block:'+b.id,b.title||b.type.replaceAll('_',' ')] as [string,string])])
+ const labels = new Map<string,string>(Object.entries(proposalSectionLabels))
+ for (const block of documentOf(content).blocks) {
+  if (block.type !== 'page_break') labels.set('block:' + block.id, block.title || block.type.replaceAll('_', ' '))
+ }
  labels.set(proposalReading, 'Proposal')
  for (const option of content.options) {
   labels.set(packageReading(option.id), option.label)

@@ -397,7 +397,7 @@ Core · target · **done** · Rules D-1
 **Acceptance.**
 1. Upload a two-page NDA PDF, place signature and date fields for two signers, approve and send, and sign as both: the agreement completes with its signed PDF and certificate, no payment step is shown, no invoice exists and the accounting fake receives no call.
 
-**Evidence.** `tests/platter.test.mjs` — “EDIT-013 two verified signers complete a fixed-page NDA with no agreed amount or financial activity” and “EDIT-013 write and sign an NDA through the signing document composer”; `tests/site-documents.mjs` — “EDIT-013 mobile composer uploads a signing PDF and assigns fields to two recipients”; `tests/archive.test.mjs` — “EDIT-013 public CLI restores an unpriced agreement and PDF artifacts without invitation authority”
+**Evidence.** `tests/platter.test.mjs` — “EDIT-013 two verified signers complete a fixed-page NDA with no agreed amount or financial activity” and “EDIT-013 write and sign an NDA through the signing document composer”; `tests/site-documents.mjs` — “EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it”; `tests/archive.test.mjs` — “EDIT-013 public CLI restores an unpriced agreement and PDF artifacts without invitation authority”
 **Gap.** None.
 
 #### EDIT-014 — Client PDF download before signing

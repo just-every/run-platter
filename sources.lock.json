@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "5df62ba651f6512e1a5f24364955766e7ee1602ed1cdc07f9ed6b5e44eee341b",
+      "sha256": "5728c8aeadad8668f4534a5c53d642462b04a4ffb98401a559955027687e0dab",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0f16e8101f2a7cc5f948fd8d02ae7070b8a5183fe1c3a90db1aac8fa31e9f21c",
+      "sha256": "42bca9f5002642da5ca8d4b586d10037baf0dfc2c5864f367503bbd294244095",
       "executable": false
     },
     "deploy-demo.json": {
@@ -2570,7 +2570,7 @@
       "executable": false
     },
     "src/platter/approvals.ts": {
-      "sha256": "a8c01f62f64052bad4bc001e4694af68d11367772902cd73968272720d05105b",
+      "sha256": "b7b872605dd0ced40293a16a9e6f94b737882819d5af6c1cf22de7e46801276e",
       "executable": false
     },
     "src/platter/archive-policy.d.mts": {
@@ -2826,7 +2826,7 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "1704d0a88da55f6027f165fe2af4c049ce8c71c374f4e2015e99c93eec470e29",
+      "sha256": "1ae75a69a5d559d86389b0d6f20ea7020f8ca1de41b3bc1a203b2b87ba9c20fb",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
@@ -3078,7 +3078,7 @@
       "executable": false
     },
     "src/platter/preview.ts": {
-      "sha256": "ef373fe88b85ee5e10ab86d74ca8bebcb31da1cf792c9ea865ba15b31ce9cc26",
+      "sha256": "f30c18aabf5453a436bc62cae9e54a16148521b6c34787d421daf6e35403530d",
       "executable": false
     },
     "src/platter/pricing.ts": {
@@ -3870,7 +3870,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "96b9e06d109da5770935185aa3c56ef900b2a05272b6caf0cdba8e77f6e641e9",
+      "sha256": "941ee88bef981ce4e88d2ee54fdb1d1ca456db9b229b7d504b70c723f529e2f2",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3930,7 +3930,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "8e3f115997bf726238c95a7dbbd2076a379e11a96157bec82c34d6d1bef86834",
+      "sha256": "bba73a7227a1dce11cbac9cf48fc794365512c85c76ebc141b99dde999f22900",
       "executable": false
     },
     "tests/site-harness.mjs": {

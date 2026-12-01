@@ -4800,6 +4800,7 @@ test('EDIT-013 two verified signers complete a fixed-page NDA with no agreed amo
   const second={id:'second',name:'Morgan Lee',email:'morgan@example.test',role:'signer',group:2}
   const client=await h.cmd('client.save',{name:'Northstar Coffee',email:first.email})
   const {id}=await h.cmd('proposal.prepare',{documentType:'unpriced',clientId:client.id,title:'Mutual NDA',recipientPlan:[first,second]})
+  await h.cmd('approval.rule',{version:(await h.state()).approvalSettings.policy.version,name:'Deposit minimum',position:0,condition:{kind:'paymentTerms',minimumDepositBps:2500,standardTerms:null},approvers:['role:manager']})
   await h.cmd('proposal.send',{id,version:1},h.owner,409)
   await h.cmd('proposal.revise',{id,version:1,clientId:client.id,title:'Mutual NDA',packages:[{id:'one',label:'Package',price:'50'}]},h.owner,400)
   await h.cmd('payment.collection',{id,version:1,completion:'required',paymentMethods:['card']},h.owner,409)
@@ -4823,10 +4824,18 @@ test('EDIT-013 two verified signers complete a fixed-page NDA with no agreed amo
   ])
   await h.cmd('proposal.document',{id,version:2,document:{...uploaded.document,blocks:fields}})
   const ready=await state(),revision=ready.revision
+  assert.deepEqual(ready.approval.steps.map(step=>step.id),['default'])
   const preview=await h.send('/app/preview/client?id='+id+'&revision='+revision+'&recipientId=first',undefined,h.owner)
   assert.equal(preview.status,200,preview.text)
   assert.match(preview.text,/Sign this document/)
   assert.doesNotMatch(preview.text,/Choose one option|Deposit due/)
+  const fetchBytes=async (route,cookie)=>{
+   const response=await h.mf.dispatchFetch(h.origin+route,{headers:{cookie}})
+   assert.equal(response.status,200)
+   return new Uint8Array(await response.arrayBuffer())
+  }
+  const media='/media/'+uploaded.document.fixedPdf.fileId
+  const previewPages=await pdfPages(await fetchBytes('/app/preview/client'+media+'?id='+id+'&revision='+revision+'&recipientId=first',h.owner))
   await h.cmd('proposal.send',{id,version:ready.version},h.owner,409)
   await h.cmd('proposal.approve',{id,version:ready.version,revision})
   const {recipients}=await h.cmd('proposal.send',{id,version:ready.version+1})
@@ -4852,11 +4861,15 @@ test('EDIT-013 two verified signers complete a fixed-page NDA with no agreed amo
   assert.equal((await sign(firstPath,firstCookie,first,{'field:date-second':'2026-11-30'})).status,400)
   assert.equal((await sign(firstPath,firstCookie,first,{'field:date-first':''})).status,400)
 
-  const fetchBytes=async (route,cookie)=>{
-   const response=await h.mf.dispatchFetch(h.origin+route,{headers:{cookie}})
-   assert.equal(response.status,200,route)
-   return new Uint8Array(await response.arrayBuffer())
-  }
+  const firstPages=await pdfPages(await fetchBytes(firstPath+media,firstCookie))
+  const secondPages=await pdfPages(await fetchBytes(secondPath+media,secondCookie))
+  assert.deepEqual(previewPages,firstPages)
+  assert.match(firstPages[0],/Avery Chen signature/)
+  assert.ok(firstPages.every(page=>page.includes('Not signed, revision '+revision)))
+  assert.doesNotMatch(firstPages.join(' '),/Morgan Lee signature|Morgan Lee date/)
+  assert.match(secondPages.join(' '),/Morgan Lee signature/)
+  assert.doesNotMatch(secondPages.join(' '),/Avery Chen signature|Avery Chen date/)
+  assert.equal((await h.send(secondPath+media,undefined,firstCookie)).status,401)
   const unsigned=await pdfPages(await fetchBytes(firstPath+'/download.pdf',firstCookie))
   assert.match(unsigned[0],/Mutual NDA - first party.*Avery Chen signature/)
   assert.match(unsigned[1],/Mutual NDA - second party.*Morgan Lee signature/)

@@ -960,6 +960,72 @@ test('CAT-001 reviewed CSV promotion and explicit recurring insertion preserve i
  }finally{await owner?.close();await sales?.close();await browser?.close();await edge.close();await h.close()}
 })
 
+test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its reviewed USD price', {timeout:120000},async()=>{
+ const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')
+ const csv=[
+  'Name,SKU,Type,SKUs_in_bundle,Category,Price,Cost,Currency,Description,Images,Billing_frequency',
+  'Strategy session,STRATEGY,Product,,Services,100.00,40.00,USD,,,One-time',
+  'Design delivery,DESIGN,Product,,Services,200.00,80.00,USD,,,One-time',
+  'Studio launch,LAUNCH,Bundle,"STRATEGY:2,DESIGN:1.5",Services,250.12345,84.25,USD,Launch services,,One-time',
+ ].join('\n')
+ const edge=await browserEdge(),h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin});edge.attach(h)
+ let browser
+ try{
+  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+  const owner=await browser.newContext({viewport:{width:390,height:900},ignoreHTTPSErrors:true})
+  const [name,value]=h.owner.split('=');await owner.addCookies([{name,value,url:h.origin}])
+  const page=await owner.newPage();await page.goto(h.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
+  await page.goto(h.origin+'/app/import')
+  await page.locator('select[name=kind]').selectOption('catalog');await page.locator('select[name=format]').selectOption('pandadoc')
+  await page.getByLabel('Business CSV',{exact:true}).fill(csv)
+  await page.getByRole('button',{name:'Preview business CSV',exact:true}).click()
+  await page.getByRole('button',{name:'Apply reviewed business import',exact:true}).click()
+  const imported=await h.state(),bundle=imported.businessRecords.catalog.find(item=>item.sku==='LAUNCH')
+  assert.equal(bundle.price,'250.12345');assert.ok(!imported.catalogItems.some(item=>item.sku==='LAUNCH'))
+
+  const priceField='bundlePrice:'+bundle.id
+  await h.cmd('business-import.promote-preview',{itemIds:[bundle.id]},h.owner,400)
+  await page.getByRole('checkbox',{name:/Studio launch.*LAUNCH/}).check()
+  await page.getByLabel('Reviewed USD price for Studio launch',{exact:true}).fill('249.95')
+  await page.getByRole('button',{name:'Review selected priced items',exact:true}).click()
+  const review=page.getByRole('heading',{name:'Review priced catalog promotion',exact:true}).locator('..')
+  const components=['2 × Strategy session (SKU: STRATEGY)','1.5 × Design delivery (SKU: DESIGN)']
+  assert.ok((await review.innerText()).includes('$249.95 USD per package'))
+  for(const component of components)assert.ok(await review.getByText(component,{exact:true}).isVisible())
+  const fingerprint=await review.locator('input[name=fingerprint]').inputValue()
+  await h.cmd('business-import.promote',{itemIds:[bundle.id],[priceField]:'249.96',fingerprint},h.owner,409)
+  await review.getByRole('button',{name:'Promote reviewed priced items',exact:true}).click()
+  const promoted=await h.state(),item=promoted.catalogItems.find(item=>item.sku==='LAUNCH')
+  assert.equal(item.unit_cents,24995);assert.equal(item.unitCostCents,8425)
+  assert.ok(!promoted.catalogItems.some(item=>['STRATEGY','DESIGN'].includes(item.sku)))
+  await h.cmd('business-import.undo',{id:promoted.businessImportJobs[0].id},h.owner,409)
+  assert.equal((await h.state()).businessRecords.catalog.length,3)
+
+  const client=await h.cmd('client.save',{name:'Synthetic bundle client',email:h.auth.OWNER_EMAIL})
+  const draft=await h.cmd('proposal.prepare',{clientId:client.id,title:'Launch proposal',scope:'Synthetic launch scope',optionOne:'Original option',priceOne:'100',optionTwo:'Other option',priceTwo:'200',depositPercent:'25'})
+  await page.goto(h.origin+'/app/proposal?id='+draft.id)
+  await page.getByRole('button',{name:'Add Studio launch as a package',exact:true}).click()
+  assert.equal(await page.getByRole('alert').count(),0)
+  await page.getByRole('button',{name:'Save revision',exact:true}).click()
+  const options=(await h.state()).proposals.find(proposal=>proposal.id===draft.id).options
+  assert.deepEqual(options.map(option=>[option.label,option.cents]),[['Original option',10000],['Other option',20000],['Studio launch',24995]])
+
+  await page.getByRole('link',{name:'Preview client page',exact:true}).click()
+  await page.getByLabel('Preview width',{exact:true}).selectOption('390')
+  await page.getByRole('button',{name:'Change preview width',exact:true}).click()
+  const frame=page.frameLocator('iframe[title="Client-page preview"]')
+  await frame.getByLabel('Choose one option',{exact:true}).selectOption(options[2].id)
+  await frame.getByRole('button',{name:'Update preview selection',exact:true}).click()
+  const pricing=frame.locator('[data-pricing-display]').filter({has:frame.getByRole('heading',{name:'Studio launch pricing',exact:true})})
+  const content=await pricing.innerText()
+  for(const component of components)assert.ok(content.includes(component))
+  assert.ok(content.includes('Package grand total: $249.95 USD'))
+  assert.equal(await frame.getByLabel('Selected total',{exact:true}).textContent(),'$249.95 USD')
+  assert.doesNotMatch(content,/84\.25|Internal cost/)
+  assert.ok(await frame.locator('html').evaluate(html=>html.scrollWidth<=innerWidth))
+ }finally{await browser?.close();await edge.close();await h.close()}
+})
+
 test('AUTO-002 Settings authorizes Drive archiving and shows completed and held jobs with safe reconciliation', {timeout:120000},async()=>{
  const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs'),{driveFixture,driveToken,driveRoot,completeDriveAgreement}=await import('./drive-fixture.mjs')
  const fake=driveFixture(),edge=await browserEdge(),h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin,auth:{GOOGLE_DRIVE_CLIENT_ID:'synthetic-platter-site-drive-client',GOOGLE_DRIVE_CLIENT_SECRET:'synthetic-platter-site-drive-secret'},outboundService:request=>new URL(request.url).hostname==='slack.com'?(new URL(request.url).pathname.endsWith('/auth.test')?Response.json({ok:true,team_id:'synthetic-platter-site-chat'}):Response.json({ok:false,error:'token_revoked'})):fake.outboundService(request)});edge.attach(h)

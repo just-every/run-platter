@@ -12,14 +12,18 @@ import type { Actor } from './index.ts'
 export { businessImageUrls } from './business-source.ts'
 export type { BusinessImage, BusinessImageInput } from './business-model.ts'
 const ownerSql = "EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')"
+const unusedBundleSql = `NOT EXISTS(SELECT 1 FROM ik_provenance p JOIN p_priced_catalog c ON c.source_id=p.target_id
+  WHERE p.job_id=? AND p.target_kind='catalog' AND p.reversed=0 AND json_array_length(c.bundle_components)>0)`
 async function owner(db: D1Database, who: Actor) {
   if (who.role !== 'owner') fail('owner_required', 403, 'Only an owner can import business records')
   if (!await db.prepare(`SELECT 1 WHERE ${ownerSql}`).bind(who.id).first()) fail('owner_required', 403)
 }
-function context(db: D1Database, who: Actor): D1ImportContext {
+function context(db: D1Database, who: Actor, undoJob?: string): D1ImportContext {
   return d1RequestContext({ destination: businessDestination, namespace: businessNamespace, mappingVersion: businessMappingVersion,
     storage: { database: db, targets: businessTargets }, batchSize: 10, maxBatches: 1,
-    authorization: { principalId: who.id, predicate: () => ({ sql: ownerSql, params: [who.id] }) } })
+    authorization: { principalId: who.id, predicate: action => undoJob && action === 'undo'
+      ? { sql: `${ownerSql} AND ${unusedBundleSql}`, params: [who.id, undoJob] }
+      : { sql: ownerSql, params: [who.id] } } })
 }
 const mapping: ImportMapping = {
   version: businessMappingVersion,
@@ -93,7 +97,10 @@ export async function businessImportCommand(db: D1Database, who: Actor, name: st
     }
     if (name !== 'business-import.undo' && name !== 'business-import.journal') fail('unknown_import_command', 400)
     const id = requiredText(input.id, 'id')
-    if (name === 'business-import.undo') return { job: await undoD1Import(id, kit) }
+    if (name === 'business-import.undo') {
+      if (!await db.prepare(`SELECT 1 WHERE ${unusedBundleSql}`).bind(id).first()) fail('import_conflict', 409, 'This import supplies a priced catalog package and cannot be undone.')
+      return { job: await undoD1Import(id, context(db, who, id)) }
+    }
     const job = await readD1ImportJob(id, kit), originals = await readD1ImportOriginals(id, kit)
     const batches = (await kit.storage.database.prepare('SELECT action,position,end_position AS endPosition,fence FROM ik_batches WHERE job_id=? ORDER BY rowid').bind(id).all()).results
     const provenance = (await kit.storage.database.prepare('SELECT record_json FROM ik_provenance WHERE job_id=? ORDER BY ordinal,effect_ordinal').bind(id).all<{ record_json: string }>()).results.map(row => JSON.parse(row.record_json))

@@ -7,24 +7,35 @@ import { editablePackages, pricingInput } from './pricing'
 import { commit, dollars, exact, hash, need, snapshot, text, type Actor } from './model'
 export const catalogEditors=['owner','admin','manager']
 export const catalogReaders=[...catalogEditors,'sales','content_editor','billing']
+export type BundleComponent={sku:string;name:string;quantity:string}
+
+export function bundleDescription(description:string,components:BundleComponent[]){
+ return [description,...components.map(({sku,name,quantity})=>`${quantity} × ${name} (SKU: ${sku})`)].filter(Boolean).join('\n')
+}
+
 export async function catalogState(db:D1Database,a:Actor){
  if(!catalogReaders.includes(a.role))return []
  const rows=(await db.prepare('SELECT * FROM p_priced_catalog ORDER BY name,id').all<any>()).results
- return rows.map(({unit_cost_cents,source_id,source_version,...row})=>({...row,...(a.role==='owner'?{source_id,source_version}:{}),...(costReaders.includes(a.role)?{unitCostCents:unit_cost_cents}:{})}))
+ return rows.map(({unit_cost_cents,source_id,source_version,bundle_components,...row})=>({...row,...(bundle_components!=='[]'?{components:JSON.parse(bundle_components) as BundleComponent[]}:{}),...(a.role==='owner'?{source_id,source_version}:{}),...(costReaders.includes(a.role)?{unitCostCents:unit_cost_cents}:{})}))
 }
-export function catalogValues(p:Record<string,any>,old?:any){
+export function catalogValues(p:Record<string,any>,old?:any,components:BundleComponent[]=[]){
  const sku=text(p.sku,'a SKU',100),name=text(p.name,'an item name'),unit=String(p.unit),description=String(p.description??''),unitCents=dollars(p.unitPrice,'a USD unit price')
  need(['hour','day','month','project','each'].includes(unit),'Choose a catalog unit');need(description.length<=2000,'Use at most 2000 description characters')
  const unitCostCents=p.unitCost===undefined?old?.unit_cost_cents??null:p.unitCost===''?null:/^0(?:\.0{1,2})?$/.test(String(p.unitCost).trim())?0:dollars(p.unitCost,'an internal unit cost')
  const flags=taxFlags({taxable:p.taxable??Boolean(old?.taxable),taxCode:p.taxCode??old?.tax_code??''})
  const incomeAccount=p.incomeAccount===undefined?old?.income_account??'':p.incomeAccount===''?'':text(p.incomeAccount,'an income account',100)
- return {sku,name,description,unit,unitCents,unitCostCents,defaultRecurrence:catalogInterval(p.defaultRecurrence??old?.default_recurrence??'one-off'),taxable:flags.taxable??false,taxCode:flags.taxCode??'',incomeAccount}
+ const defaultRecurrence=catalogInterval(p.defaultRecurrence??old?.default_recurrence??'one-off')
+ if(components.length){
+  need(unit==='each'&&defaultRecurrence==='one-off','Catalog packages have one fixed, one-time charge')
+  need(bundleDescription(description,components).length<=2000,'Use at most 2000 characters for the package description and its components')
+ }
+ return {sku,name,description,unit,unitCents,unitCostCents,defaultRecurrence,taxable:flags.taxable??false,taxCode:flags.taxCode??'',incomeAccount}
 }
 export async function saveCatalog(db:D1Database,a:Actor,p:Record<string,unknown>){
  need(catalogEditors.includes(a.role),'Only owner, admins and managers edit catalog items and prices',403)
  const id=p.id?text(p.id,'a catalog item'):crypto.randomUUID(),old=p.id?await db.prepare('SELECT * FROM p_priced_catalog WHERE id=?').bind(id).first<any>():null
  if(p.id)need(old,'Catalog item not found',404);if(old)exact(old,p)
- const item=catalogValues(p,old),at=Date.now()
+ const item=catalogValues(p,old,old?JSON.parse(old.bundle_components):[]),at=Date.now()
  const values=[item.sku,item.name,item.description,item.unit,item.unitCents,item.unitCostCents,item.defaultRecurrence,item.taxable?1:0,item.taxCode,item.incomeAccount,a.id,at]
  await commit(db,a,[old?db.prepare('UPDATE p_priced_catalog SET sku=?,name=?,description=?,unit=?,unit_cents=?,unit_cost_cents=?,default_recurrence=?,taxable=?,tax_code=?,income_account=?,updated_by=?,updated_at=?,version=version+1 WHERE id=?').bind(...values,id):db.prepare('INSERT INTO p_priced_catalog(sku,name,description,unit,unit_cents,unit_cost_cents,default_recurrence,taxable,tax_code,income_account,updated_by,updated_at,id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(...values,id)],false,old?{sql:'EXISTS(SELECT 1 FROM p_priced_catalog WHERE id=? AND version=?)',values:[id,old.version]}:undefined)
  return{id,version:(old?.version??0)+1}
@@ -33,11 +44,22 @@ export async function catalogInsertion(db:D1Database,a:Actor,p:Record<string,unk
  const original=await permitted(db,a,p.id,'edit');exact(original,p)
  const row=negotiatedView(original,await pendingNegotiation(db,original.id));need(['draft','approved'].includes(row.status),'Add catalog items to an unsent draft',409);need(row.currency==='USD','USD catalog prices do not convert historical agreements',409)
  const item=await db.prepare('SELECT * FROM p_priced_catalog WHERE id=?').bind(text(p.catalogId,'a catalog item')).first<any>();need(item,'Catalog item not found',404);need(item.version===Number(p.catalogVersion),'Catalog item changed. Reload before choosing its price.',409)
+ const publicOffer=snapshot(row),options=publicOffer.options,tables=pricingInput(options)
+ const fields={id:row.id,version:original.version,clientId:row.client_id,title:row.title,scope:row.scope,terms:row.terms??'',sectionConditions:publicOffer.section_conditions??{},depositPercent:row.deposit_bps/100,packages:editablePackages(options),pricingTables:tables}
+ const components=JSON.parse(item.bundle_components) as BundleComponent[]
+ const charge={catalogId:item.id,incomeAccount:item.income_account,...taxFlags({taxable:Boolean(item.taxable),taxCode:item.tax_code}),name:item.name,unit:item.unit,unitPrice:(item.unit_cents/100).toFixed(2)}
+ if(components.length){
+  need(p.optionId===undefined&&(p.quantity===undefined||String(p.quantity)==='1')&&!p.term&&!p.startsOn,'Add this bundle as a separate package with its reviewed quantities')
+  const optionId=crypto.randomUUID(),tableName='Package contents',line={...charge,description:bundleDescription(item.description,components),quantity:'1'}
+  tables.push({optionId,name:tableName,lines:[line]})
+  const key=await hash(JSON.stringify([optionId,0,0,tableName,line.name,line.description,line.unit]))
+  return {fields:{...fields,packages:editablePackages([...options,{id:optionId,label:item.name,cents:item.unit_cents}])},costs:item.unit_cost_cents===null?[]:[{key,cents:item.unit_cost_cents}]}
+ }
  const recurring=recurrenceInput({interval:item.default_recurrence,term:p.term,startsOn:p.startsOn})
- const publicOffer=snapshot(row),options=publicOffer.options,option=options.find((o:any)=>o.id===p.optionId);need(option,'Choose a package')
- const tables=pricingInput(options),existing=option.tables??[],line={catalogId:item.id,incomeAccount:item.income_account,...taxFlags({taxable:Boolean(item.taxable),taxCode:item.tax_code}),...recurring,name:item.name,description:item.description,unit:item.unit,quantity:String(p.quantity??'1'),unitPrice:(item.unit_cents/100).toFixed(2)},baseline=existing.length?[]:[{name:'Original package amount',description:'',unit:'project',quantity:'1',unitPrice:((option.discount?.grossCents??option.cents)/100).toFixed(2)}],tableName='Catalog items'
+ const option=options.find((o:any)=>o.id===p.optionId);need(option,'Choose a package')
+ const existing=option.tables??[],line={...charge,...recurring,description:item.description,quantity:String(p.quantity??'1')},baseline=existing.length?[]:[{name:'Original package amount',description:'',unit:'project',quantity:'1',unitPrice:((option.discount?.grossCents??option.cents)/100).toFixed(2)}],tableName='Catalog items'
  tables.push({optionId:option.id,name:tableName,lines:[...baseline,line]})
  const key=await hash(JSON.stringify([option.id,existing.length,baseline.length,tableName,line.name,line.description,line.unit])),costs:CostPatch[]=item.unit_cost_cents===null?[]:[{key,cents:item.unit_cost_cents}]
  if(baseline.length){const oldCost=await db.prepare('SELECT unit_cost_cents FROM p_internal_costs WHERE proposal_id=? AND revision=? AND line_key=?').bind(row.id,row.revision,await flatCostKey(option.id)).first<any>();if(oldCost)costs.push({key:await hash(JSON.stringify([option.id,0,0,tableName,baseline[0].name,baseline[0].description,baseline[0].unit])),cents:oldCost.unit_cost_cents})}
- return {fields:{id:row.id,version:original.version,clientId:row.client_id,title:row.title,scope:row.scope,terms:row.terms??'',sectionConditions:publicOffer.section_conditions??{},depositPercent:row.deposit_bps/100,packages:editablePackages(options),pricingTables:tables},costs}
+ return {fields,costs}
 }

@@ -39,7 +39,7 @@ import { historyPanel } from './history'
 import { acceptanceMethod, paperAcceptanceForm } from './paper'
 import { pipelinePanel } from './pipeline'
 import { reportSchedulesPanel } from './report-schedules'
-import { composerForm, composerShelf, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
+import { composerForm, composerShelf, discoveryComposer, discoveryReview, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
 import { date, empty, escape, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
 
 export function proposalsPage(state: any, selection = new URLSearchParams(), feedback?: Feedback): string {
@@ -50,7 +50,7 @@ export function proposalsPage(state: any, selection = new URLSearchParams(), fee
   // Exceptions appear only when there is one, above the line they interrupt (owner pick A).
   const exceptions = (state.openQuestions?.length ? openQuestionsPanel(state) : '') + ((state.bounceNotices?.length || state.replyCapNotices?.length) ? bounceInbox(state) : '')
   const prepare = canPrepare ? `<section class="prepare" aria-labelledby="prepare-title"><h2 id="prepare-title">Prepare a proposal</h2>` + (state.clients?.length
-    ? composerShelf(state) + composerForm(state, undefined, 'prepare', 'composer-new') + (exceptionBand(state, undefined, feedback, 'composer-new') ?? '') + receipt('<p class="receipt-sum muted">The client chooses one of the two options and pays the deposit percentage of it.</p>', '<button form="composer-new">Prepare proposal</button>')
+    ? discoveryComposer(state, feedback) + composerShelf(state) + composerForm(state, undefined, 'prepare', 'composer-new') + (exceptionBand(state, undefined, feedback, 'composer-new') ?? '') + receipt('<p class="receipt-sum muted">The client chooses one of the two options and pays the deposit percentage of it.</p>', '<button form="composer-new">Prepare proposal</button>')
     : '<p>Add a client before preparing a proposal.</p>' + (owner ? '<a href="/app/clients">Manage clients</a>' : '<p>Ask the owner to add a client.</p>')) + '</section>' : ''
   return (exceptions ? `<div class="exceptions">${exceptions}</div>` : '') + (['owner','admin','manager','sales','viewer','billing'].includes(state.actor?.role)?panel('Report views','<a href="/app?view=recorded-revenue">Recorded revenue</a>'+(state.actor?.role==='owner'?' · <a href="/app/template-learning">Template learning</a>':'')+ (state.actor?.role!=='billing'?' · <a href="/app">Proposal pipeline</a>':'')):'') + followupQueuePanel(state, selection.get('owner')) + (owner ? pipelinePanel(proposals, selection, state.followups) + reportSchedulesPanel(state, selection) : panel('Your proposals', list)) + personalTemplates(state,selection.get('q')??'',selection) + starterTemplatesPanel(state) + prepare
 }
@@ -89,7 +89,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const withdrawn = p.withdrawals?.some((w: any) => w.revision === p.sentRevision)
   const clientView = owner && p.shareToken && !withdrawn ? `<div class="band-actions"><a class="button-link secondary" href="/p/${encodeURIComponent(p.shareToken)}">Open revision ${escape(p.sentRevision)} as ${escape(p.clientName)} sees it</a></div>` : ''
   const negotiated = p.negotiating ? `<div class="band caution" role="note"><p><strong>Negotiated draft · revision ${escape(p.sentRevision)} is still with ${escape(p.clientName)}.</strong> ${withdrawn ? 'The previous offer remains withdrawn.' : 'Revision ' + escape(p.sentRevision) + ' remains available to the client until'} this revision is approved and sent. If the client accepts it first, this draft cannot be sent.</p>${clientView}</div>` : ''
-  let html = preparedLine(state, p)
+  let html = preparedLine(state, p) + discoveryReview(state, p.id)
   if (!frozen && person) {
     const actions = `<a class="button-link secondary" aria-label="Preview client page" href="/app/preview?id=${encodeURIComponent(p.id)}&amp;revision=${encodeURIComponent(p.revision)}">Preview</a><button form="composer-${escape(p.id)}" class="secondary">Save revision</button>`
       + (p.canApprove && ['draft','approved'].includes(p.status) ? form('proposal.approve', path, hidden('id', p.id) + hidden('version', p.version) + hidden('revision', p.revision) + '<button aria-label="Approve this revision"><span>Approve<span class="wide-only"> this revision</span></span></button>') : '')

@@ -1,0 +1,73 @@
+import { catalogPriceLine, catalogPricingRows } from './catalog'
+import { tableCostKey } from './internal-pricing'
+import { need, text } from './model'
+
+export interface DiscoveryNote {
+ timestamp:string
+ kind:'requirement'|'optional'|'assumption'|'exclusion'
+ text:string
+ unmatched?:string
+}
+
+const normalized=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+const contains=(value:string,part:string)=>Boolean(part)&&(' '+value+' ').includes(' '+part+' ')
+
+export async function discoveryDraft(db:D1Database,input:unknown){
+ const notes=text(input,'timestamped discovery notes',10000).split(/\r?\n/).map(line=>line.trim()).filter(Boolean)
+ const sources:DiscoveryNote[]=notes.map((line,index)=>{
+  const timestamp=/^(?:\[([0-9]{1,3}:[0-5][0-9](?::[0-5][0-9])?)\]|([0-9]{1,3}:[0-5][0-9](?::[0-5][0-9])?))\s+(.+)$/u.exec(line)
+  need(timestamp,'Start note '+(index+1)+' with a timestamp such as [04:12], followed by its text')
+  const content=timestamp[3].trim(),tag=/^(requirement|optional|assumption|exclusion):\s*/i.exec(content)
+  const body=content.slice(tag?.[0].length??0).trim()
+  need(body,'Write the text for note '+(index+1))
+  return {timestamp:timestamp[1]??timestamp[2],kind:(tag?.[1].toLowerCase()??'requirement') as DiscoveryNote['kind'],text:body}
+ })
+ const catalog=await catalogPricingRows(db)
+ const entries=catalog.map(item=>({item,sku:normalized(item.sku),name:normalized(item.name)}))
+ const matches=sources.flatMap(note=>{
+  if(note.kind==='assumption'||note.kind==='exclusion')return []
+  const quantity=/^(\d+(?:\.\d{1,3})?)\s*[x×]\s+/i.exec(note.text)
+  const schedule=/;\s*(\d+) installments? from (\d{4}-\d{2}-\d{2})\s*$/i.exec(note.text)
+  const requested=normalized(note.text.slice(quantity?.[0].length??0,schedule?.index))
+  const exact=entries.filter(entry=>requested&&(requested===entry.sku||requested===entry.name))
+  const sku=entries.filter(entry=>contains(requested,entry.sku))
+  const candidates=exact.length?exact:sku.length?sku:entries.filter(entry=>contains(requested,entry.name))
+  if(candidates.length!==1){
+   note.unmatched=candidates.length?'Several catalog items match. Specify one SKU.':'No matching catalog item.'
+   return []
+  }
+  const {item}=candidates[0]
+  if(item.default_recurrence!=='one-off'&&!schedule){
+   note.unmatched='Recurring catalog item needs an installment count and start date.'
+   return []
+  }
+  if(item.default_recurrence==='one-off'&&schedule){
+   note.unmatched='Catalog item has a one-off price.'
+   return []
+  }
+  const line=catalogPriceLine(item,quantity?.[1],schedule?.[1],schedule?.[2])
+  const citation='Discovery notes ['+note.timestamp+']'
+  line.description=line.description ? citation+'\n'+line.description.slice(0,2000-citation.length-1) : citation
+  return [{note,item,line}]
+ })
+ const required=matches.filter(match=>match.note.kind==='requirement')
+ need(required.length,'Include at least one required line that matches an item name or SKU in your catalog')
+ const packages=[{id:'one',label:'Core scope'},{id:'two',label:'Expanded scope'}]
+ const tableName='Catalog items'
+ const selections=[required,matches]
+ const pricingTables=packages.map(({id},index)=>({optionId:id,name:tableName,lines:selections[index].map(match=>match.line)}))
+ const labels={requirement:'Requirement',optional:'Expanded package only',assumption:'Assumption',exclusion:'Exclusion'}
+ const matchedNames=new Map(matches.map(({note,item})=>[note,item.name]))
+ const scope=sources.filter(note=>!note.unmatched).map(note=>
+  '['+note.timestamp+'] '+labels[note.kind]+': '+(matchedNames.get(note)??note.text)
+ ).join('\n')
+ const costs=await Promise.all(packages.flatMap(({id},index)=>selections[index].flatMap(({item,line},lineIndex)=>
+  item.unit_cost_cents===null?[]:[tableCostKey(id,0,lineIndex,tableName,line).then(key=>({key,cents:item.unit_cost_cents!}))]
+ )))
+ const versions=Object.fromEntries(matches.map(({item})=>[item.id,item.version]))
+ const catalogGuard={
+  sql:'NOT EXISTS(SELECT 1 FROM json_each(?) chosen LEFT JOIN p_priced_catalog c ON c.id=chosen.key WHERE c.version IS NOT chosen.value)',
+  values:[JSON.stringify(versions)],
+ }
+ return {sources,fields:{scope,packages,pricingTables},costs,catalogGuard}
+}

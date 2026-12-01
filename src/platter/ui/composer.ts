@@ -7,7 +7,8 @@ import { editablePackages } from '../pricing'
 import { optionalEditor } from './packages'
 import { pricingEditor } from './pricing'
 import { sectionConditions } from '../conditional'
-import { area, date, escape, field, form, hidden, money, proposalPath, type Feedback } from './shared'
+import type { DiscoveryNote } from '../discovery'
+import { area, date, escape, field, form, hidden, money, panel, proposalPath, type Feedback } from './shared'
 
 // The tier composer (owner pick A): the offer's priced packages as live columns beside the scope they share,
 // the proposal's details under them, and a receipt that sums what the client will choose between.
@@ -18,6 +19,33 @@ const depositOf = (option: any, bps: number, currency?: string,terms?:any) => op
 // The tier figure is set as text over its field ("$4,200.00"); focusing the field shows the editable value.
 const figure = (option: any) => option?.cents ? money(option.cents) : ''
 const ordinal = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
+
+function clientOptions(list: any[], selected: unknown): string {
+  const shared = (name: string) => list.filter(client => client.name === name).length > 1
+  return '<option value="">Choose a client</option>' + list.map(client => `<option value="${escape(client.id)}" data-email="${escape(client.email)}"${client.id === selected ? ' selected' : ''}>${escape(client.name)}${shared(client.name) ? ` — ${escape(client.email)}` : ''}</option>`).join('')
+}
+
+export function discoveryComposer(state: any, feedback?: Feedback): string {
+  const input = feedback?.command === 'proposal.prepare-discovery' ? feedback.input ?? {} : undefined
+  const fields = `<label>Discovery client<select name="discoveryClientId" required>${clientOptions(state.clients, input?.discoveryClientId)}</select></label>`
+    + field('Discovery proposal title', 'discoveryTitle', input?.discoveryTitle, 'required maxlength="200"')
+    + field('Discovery deposit percentage', 'discoveryDeposit', input?.discoveryDeposit ?? '25', 'required inputmode="decimal"')
+  const notes = area('Timestamped discovery notes', 'discoveryNotes', input?.discoveryNotes, 'required rows="6" maxlength="10000" aria-describedby="discovery-note-format"')
+  const instructions = '<p id="discovery-note-format">Paste one note per line, starting with a timestamp such as <code>[04:12]</code>. Use the catalog name or SKU in each request. Both packages include required items. Prefix extras with <code>Optional:</code> to include them in the expanded package only. Use <code>Assumption:</code> or <code>Exclusion:</code> for scope notes.</p>'
+    + '<p>Each priced line starts at one unit. To specify a quantity, write <code>2 x SKU</code>. For a recurring item, end the line with <code>; 12 installments from 2027-01-01</code>.</p>'
+  return `<details class="panel"${input ? ' open' : ''}><summary>Draft from discovery notes</summary>${form('proposal.prepare-discovery', '/app', fields + instructions + notes + '<button>Create priced draft</button>')}</details>`
+}
+
+export function discoveryReview(state: any, proposalId: string): string {
+  const sources: DiscoveryNote[] | undefined = state.revisions?.find((revision: any) => revision.proposal_id === proposalId && revision.revision === 1)?.discoveryNotes
+  if (!sources) return ''
+  const row = (note: DiscoveryNote) => `<li><strong>[${escape(note.timestamp)}]</strong> ${escape(note.text)}${note.unmatched ? ' · ' + escape(note.unmatched) : ''}</li>`
+  const unmatched = sources.filter(note => note.unmatched)
+  return panel('Discovery notes review', '<h3>Unmatched requests</h3>'
+    + (unmatched.length ? '<ul>' + unmatched.map(row).join('') + '</ul>' : '<p>None.</p>')
+    + '<details><summary>Source notes used for the first revision</summary><ul>'
+    + sources.filter(note => !note.unmatched).map(row).join('') + '</ul></details>')
+}
 
 /** One priced column. With packages (USD) it is also a package: its own optional items and package actions. */
 function tier(option: any, index: number, currency: string, bps: number | undefined, raised: boolean, formId: string, packages: boolean, terms?:any): string {
@@ -41,8 +69,8 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
   const currency = proposal?.currency ?? 'USD'
   const bps = proposal ? Number(proposal.deposit_bps) : undefined
   // The option names the client; its email shows under the field so nothing is cut at the chevron.
-  const list = state.clients ?? [], shared = (name: string) => list.filter((c: any) => c.name === name).length > 1
-  const clients = list.map((client: any) => `<option value="${escape(client.id)}" data-email="${escape(client.email)}"${client.id === proposal?.client_id ? ' selected' : ''}>${escape(client.name)}${shared(client.name) ? ` — ${escape(client.email)}` : ''}</option>`).join('')
+  const list = state.clients ?? []
+  const clients = clientOptions(list, proposal?.client_id)
   const chosen = list.find((c: any) => c.id === proposal?.client_id)
   const conditions = sectionConditions(proposal?.section_conditions)
   const packages = currency === 'USD'
@@ -57,7 +85,7 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
     + `<div class="packages-foot"><button type="button" class="quiet" data-package-action="add-package">Add package</button><p class="muted">Offer one or more packages. Optional items start unselected; the client can add them and review the server total before accepting.</p><p class="muted" role="status" data-packages-status></p></div>`
     + `<template data-package-template>${tier(undefined, -1, currency, bps, false, id, true)}</template><template data-optional-template>${optionalEditor()}</template><script src="/packages.js" defer></script></div>`
     : `<div class="tiers">${columns}</div>`
-  const details = `<div class="details-row"><label>Client<select name="clientId" required><option value="">Choose a client</option>${clients}</select><span class="field-note" data-client-email>${escape(chosen?.email ?? '')}</span></label>`
+  const details = `<div class="details-row"><label>Client<select name="clientId" required>${clients}</select><span class="field-note" data-client-email>${escape(chosen?.email ?? '')}</span></label>`
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
     + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '', 'inputmode="decimal" placeholder="25"') + '</div>'
   const command = mode === 'negotiate' ? 'proposal.negotiate' : mode === 'revise' ? 'proposal.revise' : 'proposal.prepare'

@@ -21,6 +21,7 @@ export const startTemplateCosts=(db:D1Database,template:string,id:string)=>db.pr
 /** Private amounts never enter the public offer snapshot or its option objects. */
 export const flatCostKey=(optionId:string)=>hash(JSON.stringify(['package',optionId]))
 export const optionalCostKey=(optionId:string,itemId:string,label:string)=>hash(JSON.stringify(['optional',optionId,itemId,label]))
+export const tableCostKey=(optionId:string,tableIndex:number,lineIndex:number,tableName:string,line:{name:string;description:string;unit:string})=>hash(JSON.stringify([optionId,tableIndex,lineIndex,tableName,line.name,line.description,line.unit]))
 export async function internalPricing(db:D1Database,row:any,a:Actor){
  if(!costReaders.includes(a.role))return undefined
  const options=typeof row.options==='string'?JSON.parse(row.options):row.options
@@ -34,7 +35,7 @@ export async function internalPricing(db:D1Database,row:any,a:Actor){
  }
  for(const option of options){
   if(!option.tables?.length)add(await flatCostKey(option.id),option,'Package amount',option.label,'1','package',option.discount?.grossCents??option.cents)
-  for(const [ti,table] of (option.tables??[]).entries())for(const [li,line] of table.lines.entries())add(await hash(JSON.stringify([option.id,ti,li,table.name,line.name,line.description,line.unit])),option,table.name,line.name,String(line.quantity),line.unit,line.lineTotalCents,{tableIndex:ti,lineIndex:li,installments:line.recurrence?.term??1})
+  for(const [ti,table] of (option.tables??[]).entries())for(const [li,line] of table.lines.entries())add(await tableCostKey(option.id,ti,li,table.name,line),option,table.name,line.name,String(line.quantity),line.unit,line.lineTotalCents,{tableIndex:ti,lineIndex:li,installments:line.recurrence?.term??1})
   for(const item of option.optionalItems??[]){const selected=accepted?.option_id===option.id?acceptedItems.find((i:any)=>i.id===item.id):null,quantity=selected?.quantity??item.quantity;add(await optionalCostKey(option.id,item.id,item.label),option,selected?'Selected optional items':'Optional items (not selected)',item.label,String(quantity),'each',item.unitCents*quantity*(item.recurrence?.term??1),{installments:item.recurrence?.term??1,kind:'optional',selected:Boolean(selected),itemId:item.id})}
   if(option.discount){const rows=lines.filter(l=>l.optionId===option.id),active=rows.filter(l=>l.selected),gross=active.map(l=>l.revenueCents),net=discountedCents(gross.reduce((n,v)=>n+v,0),option.discount.bps)-(option.discount.fixedCents??0),allocated=allocateNet(gross,net);for(const [i,line] of active.entries())line.revenueCents=allocated[i];for(const line of rows){if(!line.selected)line.revenueCents=discountedCents(line.revenueCents,option.discount.bps);line.marginCents=line.costCents===null?null:line.revenueCents-line.costCents;line.marginBps=line.marginCents===null?null:marginRate(BigInt(line.marginCents),line.revenueCents)}}
  }

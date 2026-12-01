@@ -17,7 +17,7 @@ const verbs: Record<string, string> = {
  'proposal.data':'read structured proposal data for',
  'sms.invitation.prepare':'prepared a text-only invitation for', 'sms.reenable':'SMS number explicitly re-enabled', 'sms.consent': 'recorded recipient SMS assent for', 'sms.revoke': 'revoked SMS authorization for',
  'client.save': 'saved the client', 'client.erase': 'erased an unused client',
- 'proposal.prepare': 'prepared', 'proposal.revise': 'saved a new revision of', 'proposal.restore': 'restored an earlier revision of',
+ 'proposal.prepare': 'prepared', 'proposal.prepare-discovery': 'drafted from discovery notes:', 'proposal.revise': 'saved a new revision of', 'proposal.restore': 'restored an earlier revision of',
  'proposal.approve': 'approved', 'proposal.send': 'sent', 'proposal.negotiate': 'prepared a negotiated revision of',
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
  'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'acceptance.upload': 'recorded the signed paper copy of',

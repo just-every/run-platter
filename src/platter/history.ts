@@ -5,9 +5,12 @@ import type { Actor } from './model'
 import { need, proposal } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 
-export async function revisionHistory(db: D1Database) {
+export async function revisionHistory(db: D1Database, includeDiscovery: boolean) {
  const rows = (await db.prepare('SELECT * FROM p_revisions ORDER BY proposal_id,revision DESC').all<any>()).results
- return rows.map(row => ({ ...row, snapshot: JSON.parse(row.snapshot) }))
+ return rows.map(({discovery_notes,...row}) => ({
+  ...row,snapshot:JSON.parse(row.snapshot),
+  ...(includeDiscovery&&discovery_notes?{discoveryNotes:JSON.parse(discovery_notes)}:{})
+ }))
 }
 
 export async function restoreFields(db: D1Database, actor: Actor, input: Record<string, unknown>) {

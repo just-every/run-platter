@@ -1,14 +1,18 @@
 import { ui } from '../locales'
 import { recipientPlan } from '../recipients'
-import { fieldSlot } from '../documents/blocks'
+import { fieldSlot, maxInitialsLength } from '../documents/blocks'
 import { displayOptions } from '../discounts'
 import { documentOf } from '../documents/blocks'
+import { blockSignatureMark, signatureImageSource, type SignatureMark } from '../documents/signature-marks'
 import { embedProvider } from '../documents/embeds'
 import { escape, form, hidden, proposalPath } from './shared'
 import { pricingTables } from './pricing'
 export const blockNames:Record<string,string>={table:'Text table',cover:'Cover page',heading:'Heading',text:'Text',image:'Image',video:'Video',gallery:'Image gallery',embed:'External embed',columns:'Columns',pricing:'Pricing table',quote:'Quote or testimonial',bio:'Team bio',case_study:'Case study',terms:'Terms',field:'Form field',signature:'Signature block',page_break:'Page break'}
 /** Escaped text with a small, explicit formatting vocabulary; never accepts HTML. */
 export function richText(value:string){return value.split('\n').map(line=>{const escaped=escape(line);return '<p>'+escaped.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/_([^_]+)_/g,'<em>$1</em>').replace(/^- /,'• ')+'</p>'}).join('')}
+export function signatureMarkImage(mark:SignatureMark){
+ return `<img class="signature-mark" src="${escape(signatureImageSource(mark))}" alt="${escape(ui(mark.method==='drawn'?'Adopted drawn signature':'Adopted uploaded signature'))}">`
+}
 export function documentBlocks(view:any,mediaBase='',suffix=''){
  const doc=documentOf(view)
  if(!doc.blocks.length&&!doc.fixedPdf)return ''
@@ -18,10 +22,21 @@ export function documentBlocks(view:any,mediaBase='',suffix=''){
   if(b.type==='page_break')return ui('<hr class="document-page-break" aria-label="Page break" data-document-block="')+escape(b.id)+'">'
   if(b.type==='field'||b.type==='signature'){
    if(view.recipientProgress&&view.status!=='accepted'&&fieldSlot(b,view.recipientProgress.clientSlot)!==view.recipientProgress.recipient.id)return ''
-   const value=view.acceptance?.fieldValues?.[b.id]??view.recipientProgress?.ownFields?.[b.id],disabled=view.preview||!view.verified||view.status==='accepted'||view.recipientProgress?.signed||view.recipientProgress&&!view.recipientProgress.ready,name=(b.type==='signature'?'signature:':'field:')+b.id
+   const value=view.acceptance?.fieldValues?.[b.id]??view.recipientProgress?.ownFields?.[b.id],disabled=view.preview||!view.verified||view.status==='accepted'||view.expiry?.expired||view.electronic?.blocked||view.recipientProgress?.signed||view.recipientProgress&&!view.recipientProgress.ready,name=(b.type==='signature'?'signature:':'field:')+b.id
    body+='<p class="muted">'+(b.recipientRole==='slot'?ui('Assigned to ')+escape(recipientPlan(view).find(r=>r.id===b.recipientId)?.name??'this recipient')+ui(' recipient role.'):ui('Assigned to the Client recipient')+(b.recipientId?'':ui(' role'))+'.')+'</p>'
-   if(view.status==='accepted'||view.recipientProgress?.signed)body+='<p>'+escape(value===undefined?ui('Not collected'):value===true?ui('Yes'):value===false?ui('No'):value)+'</p>'
-   else {const kind=b.type==='signature'?'text':b.fieldKind,required=b.type==='signature'||b.required;body+='<label>'+escape(b.type==='signature'?ui('Type your full name for ')+b.title:b.title)+'<input form="platter-acceptance" name="'+escape(name)+'" type="'+escape(kind)+'"'+(kind==='checkbox'?' value="yes"':' maxlength="1000"')+(required?' required':'')+(disabled?' disabled':'')+'></label>'+(b.type==='signature'?ui('<p>By accepting below, you adopt this typed name as your signature for this block. It must match your acceptance name.</p>'):'')}
+   if(view.status==='accepted'||view.recipientProgress?.signed){
+    body+='<p>'+escape(value===undefined?ui('Not collected'):value===true?ui('Yes'):value===false?ui('No'):value)+'</p>'
+    const mark=view.status==='accepted'?blockSignatureMark(view,b):b.type==='signature'?view.recipientProgress.ownMark:undefined
+    if(mark)body+=signatureMarkImage(mark)
+   }else if(b.type==='signature'){
+    body+=`<div data-typed-signature><label>${escape(ui('Type your full name for ')+b.title)}<input form="platter-acceptance" name="${escape(name)}" type="text" maxlength="200" required${disabled?' disabled':''}></label>`
+     +ui('<p>By accepting below, you adopt this typed name as your signature for this block. It must match your acceptance name.</p></div><p data-image-signature-field hidden>Your adopted signature image will be placed here.</p>')
+   }else{
+    const kind=b.fieldKind==='initials'?'text':b.fieldKind
+    body+=`<label>${escape(b.title)}<input form="platter-acceptance" name="${escape(name)}" type="${escape(kind)}"`
+     +(kind==='checkbox'?' value="yes"':b.fieldKind==='initials'?` maxlength="${maxInitialsLength}" autocomplete="off" autocapitalize="characters"`:' maxlength="1000"')
+     +(b.required?' required':'')+(disabled?' disabled':'')+'></label>'
+   }
    if(b.text)body+=richText(b.text)
   }
   else if(b.type==='table')body+='<div class="pricing-table-wrap"><table>'+b.text.split('\n').map(row=>'<tr>'+row.split('\t').map(cell=>'<td>'+escape(cell)+'</td>').join('')+'</tr>').join('')+'</table></div>'

@@ -12,6 +12,7 @@ import { prepareAttachment } from '../attachments'
 import { documentOf } from './blocks'
 import { mediaBytes } from './media'
 import { offerPdf } from './offer-pdf'
+import { blockSignatureMark, signatureBytes } from './signature-marks'
 import { pdfFonts } from './pdf-fonts'
 import { readWord, writeWord } from './word'
 
@@ -108,7 +109,18 @@ export async function fixedPagesPdf(bytes:Uint8Array,generated:Uint8Array,view:a
  for(const page of original.getPages())page.pushOperators()
  const embedded=await out.embedPages(original.getPages())
  for(const source of embedded){const page=out.addPage(size),scale=Math.min(size[0]/source.width,(size[1]-32)/source.height),x=(size[0]-source.width*scale)/2,y=32+(size[1]-32-source.height*scale)/2;geometry.push({scale,x,y});page.drawPage(source,{x,y,xScale:scale,yScale:scale});draw(page,(signed?'Signed agreement':'Not signed')+', revision '+view.revision,24,16,9)}
- for(const block of documentOf(view).blocks.filter(b=>b.page))if(block.type==='signature'||block.type==='field'){const page=out.getPage(block.page!-1),source=original.getPage(block.page!-1),position=geometry[block.page!-1];need((block.x??48)<source.getWidth()-20&&(block.y??100)<source.getHeight()-20,'Place fields inside their fixed page');const value=view.fieldValues?.[block.id];draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed?' (not signed)':''),position.x+(block.x??48)*position.scale,position.y+(block.y??100)*position.scale,12*position.scale)}
+ for(const block of documentOf(view).blocks.filter(b=>b.page)){
+  const page=out.getPage(block.page!-1),source=original.getPage(block.page!-1),position=geometry[block.page!-1]
+  const x=block.x??48,y=block.y??100
+  need(x<source.getWidth()-20&&y<source.getHeight()-20,'Place fields inside their fixed page')
+  const value=view.fieldValues?.[block.id],mark=signed?blockSignatureMark(view,block):undefined
+  draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed?' (not signed)':''),position.x+x*position.scale,position.y+y*position.scale,12*position.scale)
+  if(mark){
+   const image=await out.embedPng(signatureBytes(mark.png))
+   const scale=position.scale*Math.min(1,180/image.width,(source.getWidth()-x)/image.width,60/image.height,(source.getHeight()-y-14)/image.height)
+   page.drawImage(image,{x:position.x+x*position.scale,y:position.y+(y+14)*position.scale,width:image.width*scale,height:image.height*scale})
+  }
+ }
  const appended=await PDFDocument.load(generated);for(const page of await out.copyPages(appended,appended.getPageIndices()))out.addPage(page)
  return out.save()
 }

@@ -762,7 +762,7 @@
       "executable": false
     },
     "public/app/document.css": {
-      "sha256": "513c5367910b4a0acafcba32206c7789c86664f19d47019736481fe48beb7a1d",
+      "sha256": "5c488ef880c13a4e6f7d9af0c4579961459133989fd49cc156ed1b890b040e50",
       "executable": false
     },
     "public/app/forms.css": {
@@ -834,7 +834,7 @@
       "executable": false
     },
     "public/document-editor.js": {
-      "sha256": "a360184c805125584fad55de52c2dbb5c34219a3b26e1b4bf9f722d1860c4060",
+      "sha256": "5972bb04d13001235ed41317414f3da8f522192da05c86bf4e5a5b58580e5118",
       "executable": false
     },
     "public/document-movein.js": {
@@ -1383,6 +1383,10 @@
     },
     "public/rer-theme.css": {
       "sha256": "56d4847ea80505eecd1ba9f17b5268b198e7c458bd7900aefdf9f40d809ad48c",
+      "executable": false
+    },
+    "public/signature-capture.js": {
+      "sha256": "8999dd5ae9dd0b9bcdfd28ccd0e30b57994b4b96d1c4d949f55bd23dd9fb3b4e",
       "executable": false
     },
     "public/site.css": {
@@ -2742,11 +2746,11 @@
       "executable": false
     },
     "src/platter/documents/agreement.ts": {
-      "sha256": "674f5e4d7ed03b284eed64be3f6466561e97a7df05b79edfd979df99c7558b75",
+      "sha256": "278fb27492ad9acad954c87d6639f9c74b083e5f02855c46687b08d40d76d40d",
       "executable": false
     },
     "src/platter/documents/blocks.ts": {
-      "sha256": "bfc19ccfd0705e26e045b939ab22e7aca43be89919c124488781185b6cd7238d",
+      "sha256": "c7920b9420a8ea6856fd9ebc014c9b973fe57e766c9a503cfa97a6d19991badf",
       "executable": false
     },
     "src/platter/documents/client-pdf.ts": {
@@ -2758,7 +2762,7 @@
       "executable": false
     },
     "src/platter/documents/import-export.ts": {
-      "sha256": "61b638ecf9799babd8c3636ad8aacb88df221aefef17b8db4ef925650b593f7f",
+      "sha256": "27dd76879742f41d158655c769863e2bc881aea01b0d4c72a667fabb9e5780ab",
       "executable": false
     },
     "src/platter/documents/media.ts": {
@@ -2766,7 +2770,7 @@
       "executable": false
     },
     "src/platter/documents/offer-pdf.ts": {
-      "sha256": "b48d80709ba43d660eac885078abc4545e2e66e27c9c768d4ddf1b06ac3ae85d",
+      "sha256": "cae3f03d8aa861cf79fa18cac252cef0c7819a0ec96b637e4cb934adca21e9ba",
       "executable": false
     },
     "src/platter/documents/pdf-fonts.ts": {
@@ -2779,6 +2783,10 @@
     },
     "src/platter/documents/pdf-text.ts": {
       "sha256": "e85c04ca5bdfeec93a8d8f27e8ab17885f928df319b5bb8c741189ea5dc232d9",
+      "executable": false
+    },
+    "src/platter/documents/signature-marks.ts": {
+      "sha256": "b29f0063a408edc77c60fa8316165b94fca7809efd85b3bb06b248529df3f833",
       "executable": false
     },
     "src/platter/documents/word.ts": {
@@ -3098,7 +3106,7 @@
       "executable": false
     },
     "src/platter/recipients.ts": {
-      "sha256": "ab5fe942272bbb9076d581c453f3c10bed274169eb192cd2b2a9826904f24751",
+      "sha256": "897e5978e5532ebe358f6e9d44d97d6eecff72e6f447dabea96fb50f0fc1cd52",
       "executable": false
     },
     "src/platter/recurring.ts": {
@@ -3174,7 +3182,7 @@
       "executable": false
     },
     "src/platter/signing.ts": {
-      "sha256": "c007aa80aa329d4ac6d00a7b2c2f0e2eb2952293c32161b6fc844166de325841",
+      "sha256": "6d0c878e0893c5162e4e8330fd60917f95c7fcf0b806d7be4cb339a5d01d2be4",
       "executable": false
     },
     "src/platter/sms-completion.ts": {
@@ -3246,7 +3254,7 @@
       "executable": false
     },
     "src/platter/ui/blocks.ts": {
-      "sha256": "a97bb777c2094b5a12aa604b0941053f444c25c57cc4920bc5bfdfdeb93310bd",
+      "sha256": "09cb48e2c78c9dc52f2c9d977f05399c1a6f077d93cf6c9f766bcea70c57dae9",
       "executable": false
     },
     "src/platter/ui/business-import.ts": {
@@ -3270,7 +3278,7 @@
       "executable": false
     },
     "src/platter/ui/client.ts": {
-      "sha256": "db92d7eb0aa317aa13f71ed60a5566a8bdb8b4e05781bb556f1ef15e120ac296",
+      "sha256": "9c19f18fa922bb1734a9775d1952bf8747b291a8fb0a56b51aa693ffd1b3cc2f",
       "executable": false
     },
     "src/platter/ui/clients.ts": {

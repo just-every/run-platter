@@ -123,7 +123,8 @@ export async function recipientProgress(db:D1Database,row:any,slotId:string){
  if(!recipient)return null
  const signatures=await recipientSignatures(db,row.id,row.revision)
  const earlier=plan.filter(r=>requiredRecipient(r)&&r.group<recipient.group)
- return {ownFields:JSON.parse(signatures.find(s=>s.slot_id===slotId)?.snapshot??'{}').content?.fieldValues,clientSlot:plan.find(r=>r.role==='signer')?.id,choice:signatures.length?JSON.parse(signatures[0].snapshot).choice:null,recipient,signatures:signatures.map(s=>({slotId:s.slot_id,name:s.name,role:s.role,signedAt:s.signed_at,voidedAt:s.voided_at})),signed:signatures.some(s=>s.slot_id===slotId&&!s.voided_at),ready:!earlier.some(r=>!signatures.some(s=>s.slot_id===r.id&&!s.voided_at))}
+ const own=JSON.parse(signatures.find(s=>s.slot_id===slotId)?.snapshot??'{}')
+ return {ownFields:own.content?.fieldValues,ownMark:own.signatureMark,clientSlot:plan.find(r=>r.role==='signer')?.id,choice:signatures.length?JSON.parse(signatures[0].snapshot).choice:null,recipient,signatures:signatures.map(s=>({slotId:s.slot_id,name:s.name,role:s.role,signedAt:s.signed_at,voidedAt:s.voided_at})),signed:signatures.some(s=>s.slot_id===slotId&&!s.voided_at),ready:!earlier.some(r=>!signatures.some(s=>s.slot_id===r.id&&!s.voided_at))}
 }
 export function voidSignatureStatement(db:D1Database,id:string,revision:number,at:number,reason:string){
  return db.prepare('INSERT INTO p_void_signatures(proposal_id,revision,voided_at,reason) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM p_recipient_signatures WHERE proposal_id=? AND revision=?) ON CONFLICT DO NOTHING').bind(id,revision,at,reason,id,revision)

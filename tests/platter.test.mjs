@@ -4807,13 +4807,15 @@ test('AGENT-002 owner reviews local delivery overruns and a week-three staffing 
   assert.equal(response.status,200,response.text)
   return response.value
  }
- const submit=async(name,values)=>{
+ const submit=async(name,values,status=303)=>{
   const response=await h.mf.dispatchFetch(h.origin+'/app/action?name='+name+'&returnTo='+encodeURIComponent(page),{
    method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},
    body:new URLSearchParams({id:draft.id,...values}),redirect:'manual',
   })
-  assert.equal(response.status,303,await response.text())
-  assert.match(response.headers.get('location'),/#delivery-feasibility$/)
+  const html=await response.text()
+  assert.equal(response.status,status,html)
+  if(status===303)assert.match(response.headers.get('location'),/#delivery-feasibility$/)
+  return html
  }
  const job=(reference,actualCost,extra={})=>({reference,actualCost,jobType:'server install',plannedHours:'40',actualHours:'52',currency:'USD',...extra})
  const pricingBefore=await h.send(page,undefined,h.owner)
@@ -4866,6 +4868,9 @@ test('AGENT-002 owner reviews local delivery overruns and a week-three staffing 
 
  await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-19',availableHours:'21'})
  await h.cmd('pricing.delivery.apply',apply(review,'price'),h.owner,409)
+ const stalePage=await submit('pricing.delivery.apply',apply(review,'price'),409)
+ assert.match(stalePage,/Delivery evidence or the draft changed/)
+ assert.match(stalePage,/Review delivery feasibility/)
  const fresh=await getReview(),unchanged=await current()
  assert.deepEqual([unchanged.version,unchanged.revision,unchanged.options,unchanged.document],
   [original.version,original.revision,original.options,original.document])
@@ -4896,6 +4901,13 @@ test('AGENT-002 owner reviews local delivery overruns and a week-three staffing 
  assert.deepEqual(updated.options.map(o=>o.cents),[1134000,1134000])
  assert.equal(updated.options[1].tables,undefined)
 
+ const upload=new FormData()
+ upload.set('id',draft.id);upload.set('version',updated.version)
+ upload.set('file',new File(['Delivery handoff for the live offer'],'handoff.txt',{type:'text/plain'}))
+ const saved=await h.mf.dispatchFetch(h.origin+'/app/attachment',{method:'POST',headers:{origin:h.origin,cookie:h.owner},body:upload})
+ assert.equal(saved.status,200)
+ assert.match(await saved.text(),/Review delivery feasibility/)
+ updated=await current()
  await h.cmd('proposal.approve',{id:draft.id,version:updated.version,revision:updated.revision})
  updated=await current()
  const share=new URL((await h.cmd('proposal.send',{id:draft.id,version:updated.version})).shareUrl).pathname
@@ -4904,4 +4916,38 @@ test('AGENT-002 owner reviews local delivery overruns and a week-three staffing 
  assert.match(publicPage.text,/2099-01-12/)
  assert.doesNotMatch(publicPage.text,/Synthetic work order|37[,.]?10[,.]?0|Delivery feasibility|staffing conflict/)
  assert.equal((await h.send(api+query(),undefined,h.owner)).status,409)
+
+ const live=await current()
+ await h.cmd('proposal.negotiate',{id:draft.id,version:live.version,clientId:client.id,title:live.title,scope:live.scope,depositPercent:25})
+ const pending=await current()
+ await h.cmd('proposal.restore',{id:draft.id,version:pending.version,revision:original.revision})
+ const restored=await current()
+ assert.deepEqual(restored.attachments,[],'the negotiated draft restores the earlier attachment set')
+ await h.cmd('pricing.delivery.apply',apply(await getReview(),'price'))
+ const negotiated=await current()
+ assert.equal(negotiated.revision,restored.revision+1)
+ assert.deepEqual(negotiated.attachments,restored.attachments)
+ assert.deepEqual(negotiated.document,restored.document)
+ assert.match((await h.send(share+'?optionId=main')).text,/handoff\.txt/,'the live offer retains its own attachments')
+}))
+
+test('AGENT-002 recommendations respect the tax-inclusive limit and existing document blocks',()=>run(async h=>{
+ const {configureTaxes,taxRequest}=await import('./taxes-fixture.mjs')
+ await configureTaxes(h.cmd)
+ const {client}=await draft(h)
+ const id='delivery-start-'+createHash('sha256').update('large').digest('hex').slice(0,24)
+ const document={version:1,blocks:[{id,type:'text',title:'Existing commercial term',text:'Retain this text',condition:'large'}]}
+ const p=await h.cmd('proposal.prepare',{clientId:client.id,title:'Taxed delivery',scope:'One-off delivery',depositPercent:25,document,
+  packages:[{id:'large',label:'Large package',price:'8000000',taxable:true,taxCode:'SERVICES'}],tax:taxRequest()})
+ await h.cmd('pricing.delivery.floor',{marginFloor:'35'})
+ await h.cmd('pricing.delivery.job',{currency:'USD',reference:'Large job',jobType:'Delivery',plannedHours:'10',actualHours:'10',actualCost:'6300000'})
+ await h.cmd('pricing.delivery.capacity',{weekOf:'2099-01-05',availableHours:'10'})
+ const input={id:p.id,optionId:'large',jobType:'Delivery',weeklyHours:'10',startDate:'2099-01-05'}
+ const response=await h.send('/api/platter/delivery-review?'+new URLSearchParams(input),undefined,h.owner)
+ assert.equal(response.status,200,response.text)
+ assert.equal(response.value.estimate.minPriceCents,969230770)
+ assert.equal(response.value.estimate.price,null,'the proposed net price would exceed the limit once sales tax is included')
+ assert.equal(response.value.estimate.suggestedDate,null,'a date suggestion cannot replace an unrelated block')
+ await h.cmd('pricing.delivery.apply',{...input,version:p.version,reviewId:response.value.estimate.reviewId,change:'date'},h.owner,409)
+ assert.deepEqual((await h.state()).proposals.find(row=>row.id===p.id).document,document)
 }))

@@ -21,18 +21,19 @@ function deliveryResults(p:{id:string;currency:string},review:DeliveryReview){
   :estimate.entireRangeBelowFloor?'The projected margin range is below your '+costPercent(review.marginFloorBps)+' floor.'
   :estimate.minPriceCents!==null?'The low end of the range is below your '+costPercent(review.marginFloorBps)+' floor.'
   :'The projected margin meets your '+costPercent(review.marginFloorBps)+' floor.'
- const apply=(change:string,label:string)=>form('pricing.delivery.apply',proposalPath(p.id),
-  hidden('id',p.id)+hidden('version',review.version)+hidden('optionId',review.optionId)+hidden('reviewId',estimate.reviewId)+
-  hidden('jobType',review.jobType)+hidden('startDate',review.startDate)+
-  hidden('weeklyHours',review.plannedHours.map(hours).join(','))+hidden('contingency',percentValue(review.contingencyBps))+
-  hidden('change',change)+'<button>'+escape(label)+'</button>')
+ const inputs={optionId:review.optionId,jobType:review.jobType,startDate:review.startDate,
+  weeklyHours:review.plannedHours.map(hours).join(','),contingency:percentValue(review.contingencyBps)}
+ const returnTo=proposalPath(p.id)+'&'+new URLSearchParams(inputs)
+ const apply=(change:string,label:string)=>form('pricing.delivery.apply',returnTo,
+  hidden('id',p.id)+hidden('version',review.version)+hidden('reviewId',estimate.reviewId)+
+  Object.entries(inputs).map(([name,value])=>hidden(name,value)).join('')+hidden('change',change)+'<button>'+escape(label)+'</button>')
  const price=estimate.price
   ?'<p>Suggested package price '+dollars(estimate.price.netCents)+' before tax.</p>'+apply('price','Apply suggested price')
   :estimate.minPriceCents!==null?'<p>Reaching the floor requires a package price of at least '+dollars(estimate.minPriceCents)+
    '. Adjust this package manually in the editor.</p>':''
  const date=estimate.suggestedDate
   ?'<p>Suggested delivery start '+escape(estimate.suggestedDate)+'.</p>'+apply('date','Apply suggested date')
-  :estimate.weeks.some(w=>w.status!=='available')?'<p>No alternate start can be applied from this review. Check the recorded staffing weeks and the proposal document.</p>':''
+  :estimate.currentStart!==review.startDate?'<p>No date change is available from this review. Check the recorded staffing weeks and the proposal document.</p>':''
  const margin=estimate.marginLow===null||estimate.marginHigh===null?'Margin unavailable at zero revenue.'
   :costPercent(estimate.marginLow)+' to '+costPercent(estimate.marginHigh)
  return `<h3>Projected margin for ${escape(review.label)}</h3>
@@ -57,7 +58,7 @@ function deliveryResults(p:{id:string;currency:string},review:DeliveryReview){
 
 export function deliveryFeasibilityPanel(p:{id:string;currency:string;options:{id:string;label:string}[]},context:DeliveryContext|undefined,query:URLSearchParams){
  if(!context)return ''
- const selected=query.get('optionId')??p.options[0]?.id
+ const selected=p.options.find(option=>option.id===query.get('optionId'))?.id??p.options[0]?.id
  const path=proposalPath(p.id),identity=hidden('id',p.id)
  const saved=query.get('deliverySaved')
  const notice=saved==='revision'?'<p role="status">New draft revision saved. Review it before sending.</p>'
@@ -71,7 +72,7 @@ export function deliveryFeasibilityPanel(p:{id:string;currency:string;options:{i
   ${identity}<input type="hidden" name="reviewDelivery" value="1">
   <label>Package<select name="optionId">${p.options.map(option=>`<option value="${escape(option.id)}"${option.id===selected?' selected':''}>${escape(option.label)}</option>`).join('')}</select></label>
   ${projectType('jobType',query.get('jobType')??'')}
-  ${field('Proposed start (Monday)','startDate',query.get('startDate')??context.draftStarts[selected]??'','type="date" required')}
+  ${field('Proposed start (Monday)','startDate',query.get('startDate')??(selected&&Object.hasOwn(context.draftStarts,selected)?context.draftStarts[selected]:''),'type="date" required')}
   ${field('Planned hours per week','weeklyHours',query.get('weeklyHours')??'','required placeholder="10, 10, 20"')}
   <p>Enter up to 12 weekly totals, separated by commas.</p>
   ${field('Cost contingency (%)','contingency',query.get('contingency')??'0','type="number" min="0" max="100" step="0.01" required')}

@@ -2165,7 +2165,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. With projects that overran by 30%, show the expected margin range below the firm’s floor, cite those projects and flag week-three capacity conflict.
 2. Under the held policy, standard-class price and date edits remain unchanged until the owner applies the suggestion.
 
-**Evidence.** `src/platter/internal-pricing.ts`, `src/platter/ui/internal-pricing.ts`, `tests/platter.test.mjs` — “AGENT-002 owner reviews local delivery overruns and a week-three staffing conflict before applying draft changes”
+**Evidence.** `src/platter/internal-pricing.ts`, `src/platter/ui/internal-pricing.ts`, `tests/platter.test.mjs` — “AGENT-002 owner reviews local delivery overruns and a week-three staffing conflict before applying draft changes”; `tests/site-lifecycle.mjs` — “AGENT-002 compiled owner forms record evidence, review staffing and apply an exact draft date”; `tests/archive.test.mjs` — the scoped roles and costs CLI journey restores every delivery evidence field and reproduces the review.
 **Gap.** The owner reviews local comparable job hours and costs, an expected margin range against the company floor, and weekly staffing conflicts. Price and date suggestions require the owner to apply each exact reviewed change to a new draft revision. Connected provider actuals and capacity, outcome-based comparisons, and company-policy execution beyond explicit owner application remain unproved.
 
 #### AGENT-003 — Client questions chased to resolution

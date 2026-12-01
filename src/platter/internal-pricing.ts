@@ -5,8 +5,8 @@ import { permitted } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { editablePackages, pricingInput, type PriceLine, type PriceTable } from './pricing'
 import { addDays } from './expiry-time'
-import { documentOf, type ProposalBlock, type ProposalDocument } from './documents/blocks'
-import { taxFlags } from './taxes'
+import { documentOf, proposalDocument, type ProposalBlock, type ProposalDocument } from './documents/blocks'
+import { selectionTax, taxFlags, type TaxSnapshot } from './taxes'
 import { editableVariableFields } from './variables'
 import { PdfText } from './documents/pdf-text'
 import { pdfFonts } from './documents/pdf-fonts'
@@ -96,6 +96,9 @@ interface DeliveryOption {
  cents:number
  discount?:{grossCents:number;bps:number;fixedCents?:number}
  tables?:PriceTable[]
+ tax?:TaxSnapshot
+ taxable?:boolean
+ taxCode?:string
 }
 
 const maximumPriceCents=1000000000
@@ -151,6 +154,19 @@ async function deliveryDraft(db:D1Database,a:Actor,id:unknown){
 }
 
 const deliveryBlockId=async(optionId:string)=>'delivery-start-'+(await hash(optionId)).slice(0,24)
+const deliveryBlockTitle='Delivery start date'
+const isDeliveryDateBlock=(block:ProposalBlock,optionId:string)=>
+ block.type==='text'&&block.condition===optionId&&block.title===deliveryBlockTitle&&/^\d{4}-\d{2}-\d{2}$/.test(block.text)
+function withDeliveryDate(document:ProposalDocument,optionId:string,id:string,date:string){
+ const existing=document.blocks.find(block=>block.id===id)
+ if(existing&&!isDeliveryDateBlock(existing,optionId))return null
+ const block:ProposalBlock={id,type:'text',title:deliveryBlockTitle,text:date,condition:optionId}
+ const blocks=existing?document.blocks.map(current=>current===existing?block:current):[...document.blocks,block]
+ try{return proposalDocument({...document,blocks})}catch(error){
+  if((error as {status?:number}).status===400)return null
+  throw error
+ }
+}
 const settingsQuery=(db:D1Database)=>db.prepare('SELECT margin_floor_bps,version FROM p_delivery_review_settings WHERE singleton=1')
 export async function deliveryReviewContext(db:D1Database,currency:string,options:{id:string}[],document:ProposalDocument){
  const [settings,types,starts]=await Promise.all([
@@ -158,7 +174,7 @@ export async function deliveryReviewContext(db:D1Database,currency:string,option
   db.prepare('SELECT DISTINCT job_type FROM p_delivery_review_jobs WHERE currency=? ORDER BY job_type LIMIT 100').bind(currency).all<{job_type:string}>(),
   Promise.all(options.map(async ({id})=>{
    const key=await deliveryBlockId(id)
-   return [id,document.blocks.find(b=>b.id===key&&b.condition===id&&b.type==='text')?.text??''] as const
+   return [id,document.blocks.find(b=>b.id===key&&isDeliveryDateBlock(b,id))?.text??''] as const
   })),
  ])
  return {marginFloorBps:settings?.margin_floor_bps??null,jobTypes:types.results.map(r=>r.job_type),draftStarts:Object.fromEntries(starts)}
@@ -179,7 +195,13 @@ function proposedPrice(option:DeliveryOption,minimumCents:number){
   if(net(middle)>=minimumCents)high=middle
   else low=middle+1
  }
- return {grossCents:low,netCents:net(low),increaseCents:low-originalGross}
+ const netCents=net(low)
+ // The mixed-tax case is left for an explicit line edit above. For uniform
+ // treatment, the taxable base is either the full adjusted package or zero.
+ const taxable=first?first.taxable:option.taxable
+ const taxCents=taxable?(selectionTax({tax:option.tax,cents:netCents,taxable:true},[],netCents)?.taxCents??0):0
+ if(netCents+taxCents>maximumPriceCents)return null
+ return {grossCents:low,netCents,increaseCents:low-originalGross}
 }
 
 export async function reviewDelivery(db:D1Database,a:Actor,p:Record<string,unknown>){
@@ -226,16 +248,16 @@ async function calculateDeliveryReview(db:D1Database,original:any,row:any,p:Reco
  })
  const weeks=staffing(startDate)
  const blockId=await deliveryBlockId(option.id)
- const currentStart=document.blocks.find(b=>b.id===blockId&&b.condition===option.id&&b.type==='text')?.text
+ const currentStart=document.blocks.find(b=>b.id===blockId&&isDeliveryDateBlock(b,option.id))?.text
  const fits=(weeks:ReturnType<typeof staffing>)=>weeks.every(week=>week.status==='available')
  let suggestedDate=fits(weeks)&&currentStart!==startDate?startDate:null
- if(weeks.some(week=>week.status==='conflict')){
+ if(!fits(weeks)){
   for(let offset=1;offset<=forecastWeeks;offset++){
    const candidate=addDays(startDate,offset*7)
    if(fits(staffing(candidate))){if(candidate!==currentStart)suggestedDate=candidate;break}
   }
  }
- if(!currentStart&&document.blocks.length>=400)suggestedDate=null
+ if(suggestedDate&&!withDeliveryDate(document,option.id,blockId,suggestedDate))suggestedDate=null
 
  const marginLow=marginRate(BigInt(option.cents)-highCost,option.cents),marginHigh=marginRate(BigInt(option.cents)-lowCost,option.cents)
  const minimum=floor===null?null:ceilDivide(highCost*10000n,BigInt(10000-floor))
@@ -269,11 +291,8 @@ export async function applyDeliverySuggestion(db:D1Database,a:Actor,p:Record<str
   }else selected.price=(estimate.price.grossCents/100).toFixed(2)
  }else{
   need(p.change==='date'&&estimate.suggestedDate,'Choose an available delivery date suggestion',409)
-  const document=documentOf(row),id=await deliveryBlockId(review.optionId)
-  const block:ProposalBlock={id,type:'text',title:'Delivery start date',text:estimate.suggestedDate,condition:review.optionId}
-  const index=document.blocks.findIndex(b=>b.id===id)
-  if(index===-1)document.blocks.push(block)
-  else document.blocks[index]=block
+  const document=withDeliveryDate(documentOf(row),review.optionId,await deliveryBlockId(review.optionId),estimate.suggestedDate)
+  need(document,'The delivery date needs to be edited in the proposal document',409)
   fields.document=document
  }
  return revise({...fields,id:row.id,version:original.version},patch,{

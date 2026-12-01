@@ -13,6 +13,61 @@ import { chromium } from '@playwright/test'
 import { pdfPages } from './pdf-document.mjs'
 import { builtSite, installedApp } from './site-harness.mjs'
 
+test('AGENT-002 compiled owner forms record evidence, review staffing and apply an exact draft date', {timeout:120000}, async()=>{
+ let app,browser
+ try{
+  app=await installedApp()
+  browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+  const context=await browser.newContext({viewport:{width:390,height:850},javaScriptEnabled:false})
+  const page=await context.newPage()
+  const claimed=await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})
+  assert.equal(claimed.status(),303)
+  await page.goto(app.origin+'/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button',{name:'Finish setup'}).click()
+  const command=async(name,input)=>{
+   const res=await context.request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}})
+   assert.equal(res.status(),200,await res.text())
+   return res.json()
+  }
+  const client=await command('client.save',{name:'Browser delivery client',email:'delivery-browser@example.com'})
+  const draft=await command('proposal.prepare',{clientId:client.id,title:'Browser delivery draft',scope:'Install and hand over',depositPercent:25,
+   optionOne:'Standard installation',priceOne:'10000',optionTwo:'Extended installation',priceTwo:'12000'})
+  const path='/app/proposal?id='+draft.id
+  await page.goto(app.origin+path)
+  const panel=page.locator('#delivery-feasibility'),evidence=panel.locator('details'),review=panel.locator('form[method=get]')
+  await evidence.locator('summary').click()
+  await evidence.getByLabel('Margin floor (%)').fill('35')
+  await evidence.getByRole('button',{name:'Save margin floor'}).click()
+  assert.match(await panel.innerText(),/Delivery evidence saved/)
+  await evidence.locator('summary').click()
+  await evidence.getByLabel('Job reference').fill('Browser work order')
+  await evidence.getByLabel('Job type').fill('Installation')
+  await evidence.getByLabel('Planned hours',{exact:true}).fill('40')
+  await evidence.getByLabel('Actual hours').fill('52')
+  await evidence.getByLabel('Actual delivery cost (USD)').fill('7020')
+  await evidence.getByRole('button',{name:'Save completed job'}).click()
+  for(const [weekOf,availableHours] of [['2099-01-05','13'],['2099-01-12','13'],['2099-01-19','20'],['2099-01-26','26']]){
+   await command('pricing.delivery.capacity',{weekOf,availableHours})
+  }
+  await review.getByLabel('Job type').fill('Installation')
+  await review.getByLabel('Proposed start (Monday)').fill('2099-01-05')
+  await review.getByLabel('Planned hours per week').fill('10, 10, 20')
+  await review.getByRole('button',{name:'Review delivery feasibility'}).click()
+  assert.match(await panel.innerText(),/Week 3 · 2099-01-19 · staffing conflict/)
+  assert.match(await panel.innerText(),/29\.80% to 29\.80%/)
+  const state=async()=>((await (await context.request.get(app.origin+'/api/platter/state')).json()).proposals).find(p=>p.id===draft.id)
+  assert.equal((await state()).revision,draft.revision)
+  await panel.getByRole('button',{name:'Apply suggested date'}).click()
+  assert.match(await panel.innerText(),/New draft revision saved/)
+  assert.equal(new URL(page.url()).hash,'#delivery-feasibility')
+  assert.equal(await review.getByLabel('Planned hours per week').inputValue(),'10,10,20')
+  const revised=await state()
+  assert.equal(revised.revision,draft.revision+1)
+  assert.deepEqual(revised.document.blocks.map(b=>[b.title,b.text,b.condition]),[['Delivery start date','2099-01-12','one']])
+ }finally{await browser?.close();await app?.close()}
+})
+
 test('SITE-001 built homepage opens run instructions, Markdown docs work without JavaScript, installed root remains the Lobby', { timeout: 120000 }, async () => {
   let site, app, browser
   const screenshots = process.env.PLATTER_SCREENSHOTS

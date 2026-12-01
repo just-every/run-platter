@@ -2027,6 +2027,7 @@ test('AGENT-005 owner reviews and sends a failed deposit recovery draft, settlem
   const approved=approvals.find(result=>result.status===200)
   assert.match(await approved.text(),/Accepted by the mail provider/)
   assert.equal((await h.db.prepare("SELECT count(*) AS n FROM p_audit WHERE action='payment.recovery-send' AND subject=?").bind(p.id).first()).n,1)
+  assert.equal((await h.db.prepare('SELECT delivery_status FROM p_deposit_recovery WHERE intent_id=?').bind(p.saved.id).first()).delivery_status,'accepted')
   assert.equal(deliveries().length,1)
   assert.deepEqual(deliveries()[0].to,[draft.recipient])
   assert.equal(deliveries()[0].text,draft.body)

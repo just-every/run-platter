@@ -737,6 +737,10 @@
       "sha256": "19729f2fc5d9b8d3c61951492995402988ee54ef5064c26d8dd4a0abc3f4ea81",
       "executable": false
     },
+    "migrations/core/0122_deposit_recovery_delivery.sql": {
+      "sha256": "2b5b9555530242c4184b88d85da6a1c9f167556f54fe890006d83fb085df035e",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "8c4d952c03ae738703fe6d612110f94defd1e0244918e89edb794d8fe67e1eb3",
       "executable": false
@@ -3638,7 +3642,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "da2eda4fd5b8e1b1859ca04d8b992c0747b3abbe878ff4cdc70fa12cf53cc66e",
+      "sha256": "57b860de981f400d66281c51385d293edf81f2f41ed2511d8eb219c2a30e3014",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3830,7 +3834,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "7979b18dbb37f576dc3a54d12d4ec4c7b7ab4a60bb714fa2767958734687b299",
+      "sha256": "d28cec27b80cc1bd23176838850e85a9225b0744af14622b8bbcdace9ea4314b",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

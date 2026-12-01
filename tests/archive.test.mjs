@@ -1158,10 +1158,10 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   const recoveryInvoice=await h.cmd('invoice.export',{id:failedDeposit.id})
   const recoveryDraft=(await h.state()).proposals.find(p=>p.id===failedDeposit.id).collection.recovery.draft
   const recoveryApproval={id:failedDeposit.id,review:recoveryDraft.review,consent:true}
-  assert.equal((await h.cmd('payment.recovery-send',recoveryApproval)).status,'local')
+  assert.equal((await h.cmd('payment.recovery-send',recoveryApproval)).status,'pending','The hosted fixture has no mail transport')
   tables.push('p_deposit_recovery','p_invoices')
   for(const table of tables)before[table]=(await h.db.prepare('SELECT * FROM '+table+' ORDER BY 1').all()).results
-  assert.deepEqual(before.p_deposit_recovery.map(row=>row.delivery_status),['local'])
+  assert.deepEqual(before.p_deposit_recovery.map(row=>row.delivery_status),['pending'])
   assert.equal(before.p_sender_notice_runs.filter(r=>r.kind==='renewal').length,1)
   const archivePolicy=(await h.state()).approvalSettings.policy
   await h.cmd('approval.policy',{version:archivePolicy.version,required:true,defaultRole:'manager'})
@@ -1187,7 +1187,7 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   assert.equal(restoredFailure.collection.failures.length,1)
   assert.equal(restoredFailure.collection.failures[0].reason,'The payment method has insufficient funds.')
   assert.equal(restoredFailure.collection.recovery.invoiceId,recoveryInvoice.id)
-  assert.equal(restoredFailure.collection.recovery.status,'local')
+  assert.equal(restoredFailure.collection.recovery.status,'recorded','The restored approval has no queued delivery')
   assert.equal(restoredFailure.collection.recovery.draft,null)
   await h.cmd('payment.recovery-send',recoveryApproval,restoredOwner,409)
   assert.equal((await h.state(restoredOwner)).paymentFailureNotices.find(p=>p.id===failedDeposit.id).authorized,0)

@@ -36,7 +36,7 @@ import { folderCommand, fileProposal } from './folders'
 import { paymentCommand } from './payments'
 import { connectionCommand } from './connections'
 import { defaultStatements, workspaceCommand } from './workspace'
-import { saveCost, copyCosts, patchCosts, type CostPatch } from './internal-pricing'
+import { applyDeliverySuggestion, recordDeliveryEvidence, saveCost, copyCosts, patchCosts, type CostPatch } from './internal-pricing'
 import { libraryCommand } from './library'
 import { approvalCommand, approvalPlan } from './approvals'
 import { authorizeCommand, teamCommand } from './permissions'
@@ -78,7 +78,7 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
  const priced=rawPriced.map(o=>tax?{...o,tax}:o);validateTaxOptions(priced,schedule)
  return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:Math.round(deposit*100),options:priced}
 }
-export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
+export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null,revisionGuard?:{sql:string;values:any[]}):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
  await authorizeCommand(db,a,name,p)
  if(name.startsWith('xero.'))return xeroCommand(env,a,name,p)
  if(name==='crm.card.configure')return configureHubspotCard(env,a,p)
@@ -149,6 +149,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name.startsWith('provider.'))return connectionCommand(env,a,name,p)
  if(name==='workspace.defaults')return workspaceCommand(db,a,p)
  if(name==='pricing.cost')return saveCost(env,a,p,(fields,patch)=>command(env,a,'proposal.revise',fields,undefined,patch))
+ if(['pricing.delivery.floor','pricing.delivery.job','pricing.delivery.capacity'].includes(name))return recordDeliveryEvidence(db,a,name,p,at)
+ if(name==='pricing.delivery.apply')return applyDeliverySuggestion(db,a,p,(fields,patch,guard)=>
+  command(env,a,'proposal.revise',fields,undefined,patch,undefined,undefined,guard))
  if(name.startsWith('library.'))return libraryCommand(db,a,name,p)
  if(name==='proposal.test-mail')return sendTestMail(env,a,p)
  if(name.startsWith('template.'))return templateCommand(env,a,name,p)
@@ -195,7 +198,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   for(const block of documentOf(oldContent).blocks.filter(b=>b.type==='pricing')){const retained=nextFields.document.blocks.find(b=>b.id===block.id&&b.type==='pricing'&&b.optionId===block.optionId&&b.tableIndex===block.tableIndex);if(retained)need((oldOptions.find((o:any)=>o.id===block.optionId)?.tables?.length??0)===(nextFields.options.find((o:any)=>o.id===block.optionId)?.tables?.length??0),'Remove or reassign placed document pricing blocks before changing the number of tables')}
   await validateDocumentMedia(db,proposalFields(p,tax).document,current.id)
   await assertSectionLocks(db,negotiatedView(current,await pendingNegotiation(db,current.id)),proposalFields(p,tax))
-  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...proposalFields(p,tax),...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision})
+  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...proposalFields(p,tax),...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard)
  }
  if(name==='proposal.prepare'||name==='proposal.revise'){
   p=(await resolveVariables(env,a,p)).fields
@@ -211,7 +214,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   if(!old)writes.push(...await defaultStatements(db,id))
   if(old)writes.push(copyCosts(db,id,costSourceRevision??old.revision,id,revision),...await detachChangedLibraryCopies(db,id,f.document,f.options))
   if(internalCosts)writes.push(...patchCosts(db,id,revision,internalCosts))
-  await commit(db,a,writes,false,old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:undefined);return{id,revision,version:(old?.version??0)+1}
+  const guard=old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:undefined
+  if(guard&&revisionGuard){guard.sql+=' AND ('+revisionGuard.sql+')';guard.values.push(...revisionGuard.values)}
+  await commit(db,a,writes,false,guard);return{id,revision,version:(old?.version??0)+1}
  }
  if(name==='invoice.export')return exportInvoice(db,a,p)
  if(name==='proposal.approve'||name==='proposal.send'){

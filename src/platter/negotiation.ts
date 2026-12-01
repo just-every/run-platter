@@ -17,7 +17,7 @@ export function negotiatedView(offer: any, pending: any) {
  return pending ? { ...offer,payment_terms:null, ...JSON.parse(pending.snapshot), recipient_plan:offer.recipient_plan, status: pending.approved_by ? 'approved' : 'draft', prepared_by: pending.prepared_by, approved_by: pending.approved_by, approved_at: pending.approved_at, negotiating: true, sentRevision: offer.revision } : offer
 }
 
-export async function negotiationCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>, offer: any, fields?: any) {
+export async function negotiationCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>, offer: any, fields?: any, revisionGuard?: {sql:string;values:any[]}) {
  const db = env.DB, at = await currentTime(env.DB), pending = await pendingNegotiation(db, offer.id)
  exact(offer, input)
  need(['sent','withdrawn'].includes(offer.status), 'Only an unsigned sent offer can be negotiated', 409)
@@ -26,6 +26,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
   need(actor.role !== 'agent', 'A person starts or edits a negotiated revision', 403)
   need(name === 'proposal.negotiate' ? !pending : pending, 'Reload the negotiated revision before editing', 409)
   need(fields.client_id === offer.client_id, 'A negotiated revision keeps the same client')
+  if(revisionGuard){guard.sql+=' AND ('+revisionGuard.sql+')';guard.values.push(...revisionGuard.values)}
   const latest = await db.prepare('SELECT MAX(revision) AS revision FROM p_revisions WHERE proposal_id=?').bind(offer.id).first<any>()
   const revision = latest.revision + 1, saved = JSON.stringify(snapshot({ ...offer, ...fields, revision }))
   await commit(db, actor, [

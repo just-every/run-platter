@@ -42,7 +42,10 @@ test('AGENT-006 a fourth edit becomes a separately approved and signed $450 chan
 
  await h.cmd('proposal.revise',{...original,id:p.id,version:1})
  await h.cmd('proposal.approve',{id:p.id,version:2,revision:2})
- const originalPath=new URL((await h.cmd('proposal.send',{id:p.id,version:3})).shareUrl).pathname
+ const previousPath=new URL((await h.cmd('proposal.send',{id:p.id,version:3})).shareUrl).pathname
+ const signerEmail='maya@signed-client.example'
+ const originalPath=new URL((await h.cmd('signer.replace',{id:p.id,version:4,recipient:signerEmail,reason:'Use the authorized client signer'})).shareUrl).pathname
+ assert.equal((await h.send(previousPath)).status,410)
  const originalCookie=await verified(h,originalPath)
  const sign={name:'Maya Delgado',optionId:'one',consent:true}
  assert.equal((await h.send(originalPath+'/action?name=accept',sign,originalCookie)).status,200)
@@ -98,14 +101,22 @@ test('AGENT-006 a fourth edit becomes a separately approved and signed $450 chan
  assert.ok(orderHtml.includes('Signed revision 2'))
  assert.ok(orderHtml.includes(excerpt))
  assert.ok(orderHtml.includes(request))
+ assert.ok(!orderHtml.includes('Copy for client'))
+ assert.ok(!orderHtml.includes('Save personal template'))
+ assert.ok(!orderHtml.includes('<select name="clientId"'))
  assert.deepEqual((await h.state(member)).changeOrders,[])
  const otherClient=await h.cmd('client.save',{name:'Other client',email:'other@example.test'})
  await h.cmd('proposal.revise',{id:orderId,version:order.version,clientId:otherClient.id},h.owner,409)
+ await h.cmd('proposal.duplicate',{id:orderId,version:order.version,clientId:otherClient.id},h.owner,409)
+ await h.cmd('template.save',{id:orderId,version:order.version,name:'Reused private change request'},h.owner,409)
 
  await h.cmd('catalog.save',{...item,...catalog,unitPrice:'500.00'})
  await h.cmd('proposal.send',{id:orderId,version:order.version},h.owner,409)
  await h.cmd('proposal.approve',{id:orderId,version:order.version,revision:order.revision})
+ const approvedHtml=(await h.send(orderPage,undefined,h.owner)).text
+ assert.ok(approvedHtml.includes(`Recipient <strong>${signerEmail}</strong>`))
  const orderPath=new URL((await h.cmd('proposal.send',{id:orderId,version:order.version+1})).shareUrl).pathname
+ assert.deepEqual((await h.state()).outbox.filter(mail=>mail.proposal_id===orderId).map(mail=>mail.recipient),[signerEmail])
  assert.notEqual(orderPath,originalPath)
  const clientPage=await h.send(orderPath)
  assert.equal(clientPage.status,200)
@@ -114,6 +125,7 @@ test('AGENT-006 a fourth edit becomes a separately approved and signed $450 chan
  assert.ok(clientPage.text.includes('$450.00'))
  assert.equal((await h.send(orderPath+'/action?name=accept',sign,originalCookie)).status,401)
  const orderCookie=await verified(h,orderPath)
+ assert.ok((await h.state()).outbox.filter(mail=>mail.proposal_id===orderId).every(mail=>mail.recipient===signerEmail))
  assert.equal((await h.send(orderPath+'/action?name=accept',sign,orderCookie)).status,200)
  const signedOrder=await agreementBytes(orderPath,orderCookie)
  const orderPdf=(await pdfPages(signedOrder)).join(' ').replace(/\s+/g,' ')
@@ -121,6 +133,8 @@ test('AGENT-006 a fourth edit becomes a separately approved and signed $450 chan
  assert.ok(orderPdf.includes('Selected option total: USD 450.00'))
  const final=await h.state()
  assert.equal(final.proposals.find(row=>row.id===orderId).acceptance.totalCents,45000)
+ assert.equal(final.proposals.find(row=>row.id===orderId).acceptance.email,signerEmail)
+ assert.ok(final.outbox.filter(mail=>mail.proposal_id===orderId).every(mail=>mail.recipient===signerEmail||mail.recipient===h.auth.OWNER_EMAIL))
  assert.deepEqual(final.proposals.find(row=>row.id===p.id).acceptance,signed.acceptance)
  const originalHistory=state=>state.revisions.filter(row=>row.proposal_id===p.id)
  assert.deepEqual(originalHistory(final),originalHistory(before))

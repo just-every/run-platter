@@ -1537,6 +1537,9 @@ test('PORT-002 / AUTO-002 populated product archive retains exact document archi
   const reportCsv=(await h.send('/api/platter/pipeline.csv?'+filters,undefined,h.owner)).text
   await h.cmd('archive.dispatch',{})
   const queued=await completeDriveAgreement(h,'Queued archive history',client.id)
+  const signedProposal=(await h.state()).proposals.find(row=>row.id===proposal.id)
+  const changeOrder=await h.cmd('proposal.change-order',{id:proposal.id,version:signedProposal.version,catalogItem:catalog.id+':'+catalog.version,request:'Please run an additional workshop.'})
+  const changeOrderLink={proposal_id:changeOrder.id,agreement_id:proposal.id}
   const tables=['p_archive_settings','p_archive_jobs','p_archive_files','p_archive_folders','p_agreement_artifacts'],before=Object.fromEntries(await Promise.all(tables.map(async table=>[table,(await h.db.prepare('SELECT * FROM '+table+' ORDER BY 1,2').all()).results])))
   assert.deepEqual(before.p_archive_jobs.map(j=>j.status).sort(),['complete','queued'])
   const artifacts={}
@@ -1577,6 +1580,7 @@ test('PORT-002 / AUTO-002 populated product archive retains exact document archi
   assert.equal(one('p_personal_templates',r=>r.id===template.id).name,'Populated archive template')
   assert.equal(one('p_library_items',r=>r.id===library.id).content,'A retained studio outcome.')
   const priced=one('p_priced_catalog',r=>r.id===catalog.id);assert.equal(priced.sku,'synthetic-platter-139');assert.equal(priced.unit_cents,12500);assert.equal(priced.unit_cost_cents,4000)
+  assert.deepEqual(one('p_change_orders',r=>r.proposal_id===changeOrder.id),changeOrderLink)
   const accepted=one('p_acceptances',r=>r.proposal_id===proposal.id);assert.equal(accepted.total_cents,35000);assert.equal(accepted.deposit_cents,8750);assert.equal(accepted.currency,'USD')
   const snapshot=JSON.parse(accepted.snapshot);assert.equal(snapshot.title,'Populated archive agreement');assert.equal(snapshot.options.find(o=>o.id==='one').cents,35000)
   const receipt=one('p_payment_records',r=>r.id===payment.id);assert.equal(receipt.proposal_id,proposal.id);assert.equal(receipt.method,'wire');assert.equal(receipt.cents,8750);assert.equal(receipt.received_on,'2099-01-15');assert.equal(receipt.reference,'synthetic-platter-offline-139')
@@ -1612,6 +1616,13 @@ test('PORT-002 / AUTO-002 populated product archive retains exact document archi
   for(const suffix of ['', '/agreement.pdf','/certificate.json'])assert.equal((await h.send(path+suffix,undefined,verified.cookie)).status,404)
   for(const [action,input]of [['code.verify',{code}],['accept',acceptance]])assert.equal((await h.send(path+'/action?name='+action,input,verified.cookie)).status,404)
   const owner=await h.signIn(h.auth.OWNER_EMAIL),after=await h.state(owner)
+  assert.deepEqual(await h.db.prepare('SELECT * FROM p_change_orders WHERE proposal_id=?').bind(changeOrder.id).first(),changeOrderLink)
+  assert.deepEqual(after.changeOrders,[{proposalId:changeOrder.id,agreementId:proposal.id}])
+  const changeOrderPage=await h.send('/app/proposal?id='+changeOrder.id,undefined,owner)
+  assert.equal(changeOrderPage.status,200)
+  assert.ok(changeOrderPage.text.includes(`href="/app/proposal?id=${proposal.id}"`))
+  assert.ok(changeOrderPage.text.includes('Please run an additional workshop.'))
+  assert.ok(changeOrderPage.text.includes('Reviewed archive scope'))
   assert.deepEqual(after.templates,beforeState.templates);assert.deepEqual(after.libraryItems,beforeState.libraryItems);assert.deepEqual(after.catalogItems,beforeState.catalogItems);assert.deepEqual(after.paymentRecords,beforeState.paymentRecords)
   for(const kind of ['agreement','certificate']){
    const response=await h.mf.dispatchFetch(h.origin+'/api/platter/'+kind+'.pdf?id='+proposal.id,{headers:{cookie:owner}});assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),artifacts[kind])

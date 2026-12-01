@@ -12,6 +12,17 @@ export function signedScope(acceptance: { snapshot: string }): string {
  return typeof scope === 'string' ? scope.replace(/\r\n/g, '\n') : ''
 }
 
+export async function isChangeOrder(db: D1Database, id: string) {
+ return Boolean(await db.prepare('SELECT 1 FROM p_change_orders WHERE proposal_id=?').bind(id).first())
+}
+
+export async function changeOrderRecipient(db: D1Database, id: string) {
+ return (await db.prepare(`SELECT COALESCE(s.recipient,a.email) AS email
+ FROM p_change_orders o JOIN p_acceptances a ON a.proposal_id=o.agreement_id
+ LEFT JOIN p_shares s ON s.proposal_id=o.proposal_id AND s.slot_id='client'
+ WHERE o.proposal_id=?`).bind(id).first<{email:string}>())?.email ?? null
+}
+
 export async function changeOrderDraft(db: D1Database, actor: Actor, input: Record<string, unknown>) {
  need(changeOrderEditors.includes(actor.role), 'A proposal editor drafts change orders', 403)
  const source = await permitted(db, actor, input.id, 'edit')

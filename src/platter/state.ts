@@ -29,7 +29,7 @@ import { resendReplyAvailable } from './question-reply-mail'
 import { recordedRevenue, revenueReaders } from './reports/recorded-revenue'
 import { disputeState } from './disputes'
 import { catalogState } from './catalog'
-import { changeOrderEditors, signedScope } from './change-orders'
+import { changeOrderEditors, changeOrderRecipient, signedScope } from './change-orders'
 import { resourceFolders, proposalFolders } from './folders'
 import { allocationState } from './payment-allocations'
 import { paymentState } from './payments'
@@ -86,8 +86,13 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){const d
  const [accepted,invoices,shares]=await Promise.all([db.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id').all<any>(),db.prepare('SELECT id,proposal_id,number,exported_at FROM p_invoices').all<any>(),canWork?db.prepare('SELECT proposal_id,token,slot_id,embed_origin FROM p_shares').all<any>():Promise.resolve({results:[]})])
  const approvalRequests=await requestStates(env,a,proposals.map(p=>p.id))
  const visible=new Set(proposals.map(p=>p.id)),personalTimeZone=(await db.prepare('SELECT time_zone FROM p_members WHERE operator_id=?').bind(a.id).first<any>())?.time_zone??await installationZone(db)
- const changeOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
-  .filter(link=>visible.has(link.proposalId)&&visible.has(link.agreementId))
+ const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
+  .filter(link=>visible.has(link.proposalId))
+ const changeOrders=visibleOrders.filter(link=>visible.has(link.agreementId))
+ const changeOrderDetails=new Map(await Promise.all(visibleOrders.map(async ({proposalId})=>[proposalId,{
+  changeOrder:true,
+  ...(sendIds.has(proposalId)?{changeOrderRecipient:await changeOrderRecipient(db,proposalId)}:{}),
+ }] as const)))
  const changeOrderScopes=changeOrderEditors.includes(a.role)?Object.fromEntries(accepted.results
   .filter(row=>visible.has(row.proposal_id)&&row.currency==='USD')
   .map(row=>[row.proposal_id,signedScope(row)])):{}
@@ -104,6 +109,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){const d
  const renewalFollowups=canReport||canWork?(await db.prepare('SELECT * FROM p_renewal_followups').all<any>()).results:[]
  const followupRecords=canReport||canWork?(await db.prepare('SELECT * FROM p_followups').all<any>()).results:[]
  const notices=canReport||canWork?(await db.prepare('SELECT proposal_id,closed_at FROM p_bounce_notices').all<any>()).results:[]
+ for(const row of result.proposals)Object.assign(row,changeOrderDetails.get(row.id))
  return {...result,changeOrders,changeOrderScopes,crmProviderSyncHistory:await providerSyncHistory(env,a),...noticeState,xero:await xeroState(env,a),crmSyncHistory:await syncHistory(env,a),crmDraftSources:['owner','admin'].includes(a.role)?(await db.prepare('SELECT * FROM p_crm_draft_sources').all<any>()).results:[],starterTemplates:starterTemplates(),templates:await templateState(db,a),...(canReport||canWork?{followups:followupQueue(result.proposals,followupRecords,notices,personalTimeZone,logicalNow,undefined,renewalFollowups),followupActions:(await db.prepare('SELECT * FROM p_followup_actions ORDER BY occurred_at,id').all<any>()).results.filter(r=>visible.has(r.proposal_id))}:{})}
 }
 

@@ -87,7 +87,8 @@ function changeOrderPanel(state: any, p: any, feedback?: Feedback): string {
   const linkedOrders = state.proposals.filter((proposal: any) => children.some((order: any) => order.proposalId === proposal.id))
   const orderList = linkedOrders.length ? '<ul class="records">' + linkedOrders.map((order: any) => `<li><a href="${escape(proposalPath(order.id))}">${escape(order.title)}</a>${statusPill(order.status)}</li>`).join('') + '</ul>' : ''
   const scope = state.changeOrderScopes?.[p.id]
-  if (p.status !== 'accepted' || !scope) return linkedAgreement + (orderList ? panel('Change orders', orderList) : '')
+  if (p.status !== 'accepted' || scope === undefined) return linkedAgreement + (orderList ? panel('Change orders', orderList) : '')
+  if (!scope) return linkedAgreement + panel('Change orders', orderList + '<p>This agreement has no signed scope text to quote.</p>')
 
   const items = (state.catalogItems ?? []).filter((item: any) => item.default_recurrence === 'one-off')
   const input = feedback?.command === 'proposal.change-order' ? feedback.input : undefined
@@ -143,6 +144,6 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   if(p.acceptance?.paymentSchedule)dossier.push(schedulePanel(p.acceptance.paymentSchedule,p.currency))
   if (p.acceptance?.selection) dossier.push(selectedSummary(p.acceptance.selection, p.currency))
   if (owner && p.acceptance) dossier.push(panel('Invoice export', form('invoice.export', path, hidden('id', p.id) + '<button>Export invoice CSV</button>') + (p.invoice ? `<p>Invoice ${escape(p.invoice.number)} · Exported ${date(p.invoice.exported_at)}</p><a href="/api/platter/invoices/${encodeURIComponent(p.invoice.id)}.csv">Download deposit invoice CSV</a>` : '')))
-  dossier.push(documentImportPanel(p),variablesPanel(p),recipientsPanel(state,p),signerReplacementPanel(p), invitationComposer(state, p, feedback), invitationTimeline(p), testMailPanel(state, p, feedback), duplicatePanel(state, p), savePersonalTemplate(state, p), ownerQuestions(state, p), deliveryPanel(state, p), p.status === 'withdrawn' ? '' : suggestionsPanel(state, p), historyPanel(state, p, selection))
+  dossier.push(documentImportPanel(p),variablesPanel(p),recipientsPanel(state,p),signerReplacementPanel(p), invitationComposer(state, p, feedback), invitationTimeline(p), testMailPanel(state, p, feedback), p.changeOrder?'':duplicatePanel(state, p), p.changeOrder?'':savePersonalTemplate(state, p), ownerQuestions(state, p), deliveryPanel(state, p), p.status === 'withdrawn' ? '' : suggestionsPanel(state, p), historyPanel(state, p, selection))
   return html + `<div class="dossier">${dossier.join('')}</div>`
 }

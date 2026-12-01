@@ -2219,8 +2219,8 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 2. Under the held policy, the delivery lead confirms the commitment-class scope and the named approver decides the external and commitment offer; the client accepts and pays it.
 3. The original agreement and history stay byte-identical.
 
-**Evidence.** `src/platter/commands.ts`, `src/platter/ui/proposals.ts`, `tests/platter.test.mjs` — “AGENT-006 a fourth edit becomes a separately approved and signed $450 change order”
-**Gap.** A scoped editor can paste a request against a signed USD agreement, quote its accepted scope and select a one-off catalog item. The linked draft goes through its own approval, invitation and verified signature. The local journey proves the original revision history and signed PDF SHA-256 are preserved. Automated delivery signals, the Gauge fixture, held-policy agent execution and the payment journey remain unproved.
+**Evidence.** `src/platter/commands.ts`, `src/platter/ui/proposals.ts`, `tests/platter.test.mjs` — “AGENT-006 a fourth edit becomes a separately approved and signed $450 change order”; `tests/archive.test.mjs` — “PORT-002 / AUTO-002 populated product archive retains exact document archive history, content, money and mappings without execution authority”
+**Gap.** A scoped editor can paste a request against a signed USD agreement, quote its accepted scope and select a one-off catalog item. The linked draft goes through its own approval, invitation and verified signature. Its default invitation goes to the original agreement’s recorded signer. The local journeys cover client custody, unchanged original history and signed PDF SHA-256, and restoring the agreement link through the product archive. Automated delivery signals, the Gauge fixture, held-policy agent execution and the payment journey remain unproved.
 
 #### AGENT-007 — Win and loss learning for templates and pricing
 

@@ -1,6 +1,7 @@
 import { duplicatePackagesJourney } from './packages-journey.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
 import { localeBrowser } from './locale-browser.mjs'
+import { localeProviderBrowser } from './locale-providers.mjs'
 import { collectionBrowser } from './collection-browser.mjs'
 import { documentJourney } from './document-journey.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
@@ -14,6 +15,7 @@ import { pdfPages } from './pdf-document.mjs'
 import { builtSite, installedApp } from './site-harness.mjs'
 
 test('EDIT-017 owner-selected mailbox languages and ordered recipients preserve authored content through the compiled client', {timeout:120000},()=>localeBrowser())
+test('EDIT-017 payment collection and SMS verification preserve the client language in the browser and certificate', {timeout:120000},()=>localeProviderBrowser())
 
 test('COLLAB-003 desktop and phone compare revisions and restore an earlier draft requiring fresh approval', { timeout: 120000 }, async () => {
  let app, browser

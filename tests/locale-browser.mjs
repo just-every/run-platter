@@ -1,4 +1,3 @@
-import { localeProviderBrowser } from './locale-providers.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,7 +7,7 @@ import { installedApp } from './site-harness.mjs'
 import { recurringFixture } from './recurring-journey.mjs'
 import { configureTaxes, taxPackages, taxRequest, taxTables } from './taxes-fixture.mjs'
 
-async function englishClientCopy() {
+export async function englishClientCopy() {
  const words=new Set()
  for(const file of ['client','shell','shared','expiry','questions','attachments','paper','suggestions','packages','pricing','payment-terms','blocks','collection','recipients','electronic-records','../electronic-records-text','../tracking/stakeholders']) {
   const source=ts.createSourceFile(file,await readFile('./src/platter/ui/'+file+'.ts','utf8'),ts.ScriptTarget.Latest,true)
@@ -305,6 +304,5 @@ export async function localeBrowser(width=1440) {
   await page.getByLabel('Código de verificación de participante').fill(stakeholderMail.body.match(/\b\d{6}\b/)[0]);await page.getByRole('button',{name:'Verificar correo de participante',exact:true}).click()
   assert.equal(await page.getByRole('heading',{name:'Participante identificado',exact:true}).count(),1);await capture('stakeholder-verified')
   assert.equal((await request.post(forwardedLink+'/action?name=accept',{headers,data:{name:'Synthetic stakeholder',optionId:'one',consent:true}})).status(),401)
-  await localeProviderBrowser(width,browser,screenshots,catalog)
  } finally {await context?.close();await browser?.close();await app?.close()}
 }

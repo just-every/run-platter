@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { chromium } from '@playwright/test'
 import { harness } from './harness.mjs'
 import { browserEdge } from './browser-edge.mjs'
+import { englishClientCopy } from './locale-browser.mjs'
 
 const locales=['es','fr','de','pt','en']
 const paidHeadings={es:'Anticipo pagado',fr:'Acompte payé',de:'Anzahlung bezahlt',pt:'Sinal pago',en:'Deposit paid'}
@@ -33,10 +35,12 @@ async function acceptPage(page){
  await page.locator('form#platter-acceptance input[name="consent"]').check()
  await page.locator('form#platter-acceptance button[type=submit]').click()
 }
-export async function localeProviderBrowser(width,browser,directory,catalog){
- let h,context,edge
+export async function localeProviderBrowser(width=1440){
+ let h,browser,context,edge
+ const directory=process.env.PLATTER_SCREENSHOTS,catalog=await englishClientCopy()
  const intents=new Map()
  try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.PLATTER_CHROMIUM,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
   h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',outboundService:async request=>{
    const url=new URL(request.url)
    if(url.pathname==='/v1/account')return Response.json({id:'synthetic-platter-locale-account'})
@@ -125,5 +129,5 @@ export async function localeProviderBrowser(width,browser,directory,catalog){
    checkCopy(await smsPage.locator('body').innerText(),locale,catalog)
    await screenshot(smsPage,directory,'sms-complete-'+locale,width)
   }
- }finally{await context?.close();await h?.close();await edge?.close()}
+ }finally{await context?.close();await browser?.close();await h?.close();await edge?.close()}
 }

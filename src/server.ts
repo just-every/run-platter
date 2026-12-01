@@ -1,3 +1,4 @@
+import { purgeSignerUploadStaging } from './platter/attachments'
 import { runCompletionMail } from './platter/mail'
 import { runArchives } from './platter/archiving/jobs'
 import { runWebhooks } from './platter/api/webhooks'
@@ -51,6 +52,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   },
   // REPORT-006 scheduled report email, built as of the trigger's own time.
   async scheduled(controller, env) {
+    await purgeSignerUploadStaging(env.DB,controller.scheduledTime)
     await purgeTracking(env.DB,controller.scheduledTime)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
     await runReminders(runtimeBindings(env), controller.scheduledTime)

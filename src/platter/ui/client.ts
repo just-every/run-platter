@@ -34,7 +34,10 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   const endpoint = view.preview ? '/app/preview/client/action?name=' : `/p/${encodeURIComponent(token)}/action?name=`
   const items=selectionChoices(view.selection),embedQuery=view.embedded?'&amp;embed=1':'',itemsQuery=items.length?'&amp;items='+encodeURIComponent(JSON.stringify(items)):''
   const acceptsFiles = !view.preview && documentOf(view).blocks.some(block => block.type==='field' && block.fieldKind==='file')
-  const publicForm = (name: string, body: string): string => `<form${['accept','recipient.approve'].includes(name)?' id="platter-acceptance"'+(acceptsFiles?' enctype="multipart/form-data"':''):''} method="post" action="${endpoint}${name}${embedQuery}&amp;optionId=${encodeURIComponent(selectedId)}${itemsQuery}">${hidden('items',JSON.stringify(items))}${view.preview ? `<fieldset disabled>${body}</fieldset>` : body}</form>`
+  const publicForm = (name: string, body: string): string => {
+    const signing=['accept','recipient.approve'].includes(name),uploads=signing&&acceptsFiles
+    return `<form${signing?' id="platter-acceptance"':''}${uploads?' enctype="multipart/form-data"':''} method="post" action="${endpoint}${name}${embedQuery}&amp;optionId=${encodeURIComponent(selectedId)}${itemsQuery}">${hidden('items',JSON.stringify(items))}${uploads?ui('<p>Files must fit within the 32 MB signing submission limit.</p>'):''}${view.preview ? `<fieldset disabled>${body}</fieldset>` : body}</form>`
+  }
   const options = view.options ?? []
   const currency = view.currency ?? 'AUD'
   const acceptanceLabel=ui('I accept the scope of work, chosen option, total price, and deposit')+(paymentTerms(view)?ui(' and payment schedule'):'')+ui(' shown above.')

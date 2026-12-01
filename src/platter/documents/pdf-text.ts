@@ -119,6 +119,17 @@ export class PdfText {
   this.gap(3)
  }
 
+ // Client filenames can contain characters outside the installed font coverage.
+ textWithCodePointFallback(text: string) {
+  let printable = ''
+  for (const { segment } of this.segmenter.segment(text)) {
+   const points = Array.from(segment, character => character.codePointAt(0)!)
+   printable += this.coverage.some(set => points.every(point => set.has(point)))
+    ? segment : points.map(point => '[U+' + point.toString(16).toUpperCase() + ']').join('')
+  }
+  this.text(printable)
+ }
+
  text(value: string, size = 10.5, color = this.ink) {
   // Tabs and line endings keep their document meaning; other unsupported
   // characters are rejected by the coverage check rather than substituted.

@@ -402,6 +402,8 @@ Per proposal, the firm chooses the identity check for each signer: mailbox code 
 
 The firm places fields the client fills at acceptance, each assigned to one recipient or template role (`SIGN-011`) so only that person fills it: PO number, billing contact, billing and service address, project start date, checkboxes, custom text and file uploads, such as a purchase order PDF or a certificate of insurance (PDF, PNG or JPEG up to 25 MB each). Required fields block signing; values freeze into the agreement and flow to invoices and the CRM, and uploaded files are kept byte-identical in the agreement package (`SIGN-005`) and listed on the certificate of completion.
 
+A signing submission, including its multipart form, is limited to 32 MB. The guarded signing decision retains each accepted upload and its SHA-256 with the exact revision. The completion certificate lists the files, and the agreement package provides scoped, download-only access to the original bytes. The installation archive carries the field assignments, committed upload references and bytes, and any generated certificate. Word exports carry field titles and instructions as document text. Interactive fields and their assignments must be recreated when importing a Word document.
+
 ## SIGN-008
 
 When a client signs through their own procurement or signing system, the owner uploads the signed copy, records who signed and when, and attests to it. The agreement is marked accepted by upload, distinct from Platter e-signature, and payments and handoff proceed as for any acceptance.

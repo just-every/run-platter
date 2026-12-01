@@ -45,7 +45,7 @@ export async function agreementArtifact(env:Bindings,id:string,kind:string,autho
   for(const r of replacements){pdf.heading('Signer replacement');pdf.text('Previous recipient: '+r.old_recipient);pdf.text('Replacement recipient: '+r.new_recipient);pdf.text('Replaced by: '+r.actor_email);pdf.text('Replaced at: '+new Date(r.replaced_at).toISOString());pdf.text('Reason: '+r.reason);pdf.text('Signing position: '+r.signing_position);pdf.text('Required verification: '+r.required_method)}
   if(signerUploads.length){
    pdf.heading('Signer uploads')
-   for(const file of signerUploads){pdf.text(file.fieldTitle+': '+file.filename);pdf.text('SHA-256: '+file.sha256)}
+   for(const file of signerUploads){pdf.textWithCodePointFallback(file.fieldTitle+': '+file.filename);pdf.text('SHA-256: '+file.sha256)}
   }
   const certificate=await pdf.document.save()
   await authorize()

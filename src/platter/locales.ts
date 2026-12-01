@@ -1167,6 +1167,7 @@ export function clientText(text: string, locale: ClientLocale): string {
  const prefixes:Record<string,string[]>={
   'Complete required field: ':['Complete el campo obligatorio: ','Remplissez le champ obligatoire : ','Füllen Sie das Pflichtfeld aus: ','Preencha o campo obrigatório: '],
   'Enter text for ':['Introduzca texto para ','Saisissez le texte pour ','Geben Sie Text ein für ','Digite o texto para '],
+  'Choose a file for ':['Elija un archivo para ','Choisissez un fichier pour ','Wählen Sie eine Datei für ','Escolha um ficheiro para '],
   'Use up to 1000 characters for ':['Utilice hasta 1000 caracteres para ','Utilisez au plus 1 000 caractères pour ','Verwenden Sie bis zu 1000 Zeichen für ','Use até 1.000 caracteres para '],
   'Enter a valid calendar date for ':['Introduzca una fecha válida para ','Saisissez une date valide pour ','Geben Sie ein gültiges Datum ein für ','Digite uma data válida para '],
  }

@@ -45,7 +45,7 @@ import { deliveryWebhook } from './delivery'
 import { attachmentUpload } from './attachment-commands'
 import { paperAcceptance } from './paper-acceptance'
 import { paperFile,paperRow } from './paper-record'
-import { agreementUploads, copyAttachments, downloadAttachment, vendorDocuments } from './attachments'
+import { agreementUploads, copyAttachments, downloadAttachment, signingFormLimit, vendorDocuments } from './attachments'
 import { proposal, snapshot } from './model'
 import { handleMcp } from './mcp'
 import { sendRequests, resolveSendRequest } from './send-requests'
@@ -73,17 +73,17 @@ async function clientActionBody(request:Request,name:string,verified:boolean){
  if(!type.toLowerCase().startsWith('multipart/form-data'))return body(request)
  need(name==='accept'||name==='recipient.approve','Use JSON or a form',415)
  need(verified,'Verify your email before accepting',401)
- const limit=32*1024*1024,tooLarge='Signing form exceeds the 32 MB submission limit'
- need(Number(request.headers.get('content-length'))<=limit,tooLarge,413)
+ const tooLarge='Signing form exceeds the 32 MB submission limit'
+ need(Number(request.headers.get('content-length'))<=signingFormLimit,tooLarge,413)
  need(request.body,'Provide a signing form')
  let size=0
  const bounded=request.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){
   size+=chunk.byteLength
-  need(size<=limit,tooLarge,413)
+  need(size<=signingFormLimit,tooLarge,413)
   controller.enqueue(chunk)
  }}))
  const form=await new Response(bounded,{headers:{'content-type':type}}).formData().catch(()=>{
-  need(size<=limit,tooLarge,413)
+  need(size<=signingFormLimit,tooLarge,413)
   return fail('Invalid signing form')
  })
  const input:Record<string,unknown>=Object.create(null),encoder=new TextEncoder()
@@ -114,7 +114,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(match[5]){
     need(request.method==='GET','Use an agreement download',405)
     const response=await agreementArtifact(env,context.row.id,'signed-attachments/'+match[5],{client:context})
-    await recordAudit(env.DB,{id:context.row.client_id,role:'client'},'attachment.download',context.row.id)
+    await recordAudit(env.DB,{id:context.row.client_id,role:'client'},'attachment.download',match[5])
     return response
    }
    if(match[2]==='/payment.json'||match[2]==='/payment-status.json'||match[2]==='/payment-consent.json'){need(request.method==='POST','Use a payment submission',405);if(context.progress)need(['signer','countersigner'].includes(context.progress.recipient.role),'This recipient cannot pay',403);const result=match[2]==='/payment-consent.json'?await authorizeCollection(env,context,await body(request)):await clientCollection(env,context,await body(request),match[2]==='/payment-status.json');await recordAudit(env.DB,{id:context.row.client_id,role:'client'},match[2]==='/payment-consent.json'?'payment.authorize':match[2]==='/payment.json'?'payment.prepare':'payment.refresh',context.row.id);return json(result)}

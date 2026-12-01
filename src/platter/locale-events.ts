@@ -1,4 +1,11 @@
 export default {
+ "Signer uploads": ["Archivos aportados por los firmantes","Fichiers fournis par les signataires","Dateien der Unterzeichnenden","Ficheiros enviados pelos signatários"],
+ "PDF, PNG or JPEG, up to 25 MB per file.": ["PDF, PNG o JPEG, hasta 25 MB por archivo.","PDF, PNG ou JPEG, jusqu’à 25 Mo par fichier.","PDF, PNG oder JPEG, bis zu 25 MB pro Datei.","PDF, PNG ou JPEG, até 25 MB por ficheiro."],
+ "Files must fit within the 32 MB signing submission limit.": ["El envío para firmar tiene un límite total de 32 MB.","L’envoi pour signature est limité à 32 Mo au total.","Beim Unterzeichnen sind insgesamt höchstens 32 MB pro Übermittlung zulässig.","O envio para assinatura tem um limite total de 32 MB."],
+ "Each signer upload is limited to 25 MB": ["Cada archivo puede tener hasta 25 MB","Chaque fichier est limité à 25 Mo","Jede Datei ist auf 25 MB begrenzt","Cada ficheiro está limitado a 25 MB"],
+ "Signing form exceeds the 32 MB submission limit": ["El formulario de firma supera el límite de 32 MB","Le formulaire de signature dépasse la limite de 32 Mo","Das Unterschriftsformular überschreitet die Grenze von 32 MB","O formulário de assinatura excede o limite de 32 MB"],
+ "Choose a non-empty file": ["Elija un archivo que no esté vacío","Choisissez un fichier non vide","Wählen Sie eine nicht leere Datei","Escolha um ficheiro que não esteja vazio"],
+ "Upload a PDF, PNG or JPEG file": ["Suba un archivo PDF, PNG o JPEG","Téléversez un fichier PDF, PNG ou JPEG","Laden Sie eine PDF-, PNG- oder JPEG-Datei hoch","Carregue um ficheiro PDF, PNG ou JPEG"],
  "Payment status refreshed from Stripe.": [
   "Estado del pago actualizado desde Stripe.",
   "Statut du paiement actualisé depuis Stripe.",

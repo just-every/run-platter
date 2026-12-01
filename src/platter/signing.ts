@@ -16,7 +16,7 @@ import { synchronizeOutcome } from './outcomes'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { workspaceDefaults } from './workspace'
 import { acceptanceFields } from './documents/blocks'
-import { prepareSignerUpload, type SignerUploadRef } from './attachments'
+import { prepareSignerUpload, retainSignerUploads } from './attachments'
 import { withdrawalStatements, outcomeStatement } from './withdrawal'
 import { selectedContent, agreementContent } from './conditional'
 import { offerSelection, reviewItems, selectionItems } from './selection'
@@ -50,17 +50,16 @@ export function acceptanceView(a:any){
  return {...(language?{language}:{}),...(a.verification_method?{verificationMethod:a.verification_method}:{}),name:a.name,email:a.email,optionId:a.option_id,totalCents:a.total_cents,depositCents:a.deposit_cents,acceptedAt:a.accepted_at,revision:a.revision,currency:a.currency??'AUD',...(paymentSchedule?{paymentSchedule}:{}),...(fieldValues?{fieldValues}:{}),...(selection?{selection}:{}),...(signerUploads?.length?{signerUploads}:{})}
 }
 
-async function signingFields(db:D1Database,frozen:any,input:Record<string,unknown>,signer:string,slotId?:string,clientSlot?:string){
+async function signingFields(frozen:any,input:Record<string,unknown>,signer:string,slotId?:string,clientSlot?:string){
  const {values,uploads}=acceptanceFields(frozen.document,input,signer,slotId,clientSlot)
- const signerUploads:SignerUploadRef[]=[],writes:D1PreparedStatement[]=[]
+ const prepared=[]
  for(const {block,file} of uploads){
-  const {attachment,writes:parts}=await prepareSignerUpload(db,file)
-  signerUploads.push({...attachment,fieldId:block.id,fieldTitle:block.title})
-  values[block.id]=attachment.filename
-  for(const part of parts)writes.push(part)
+  const upload=await prepareSignerUpload(file,block.id,block.title)
+  values[block.id]=upload.attachment.filename
+  prepared.push(upload)
  }
  const fieldValues=Object.keys(values).length?values:undefined
- return {fieldValues,signerUploads,writes}
+ return {fieldValues,signerUploads:prepared.map(upload=>upload.attachment),prepared}
 }
 async function atomic(env:Bindings,c:any,writes:D1PreparedStatement[],condition:string,values:any[],completed=false,sms=false){
  if(sms){
@@ -128,10 +127,10 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   need(!c.expiry.expired,'This proposal has expired. Ask the firm to reopen it.',409)
   need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
   need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm that you accept this proposal');const signer=text(p.name,'your full name',200),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
-  const {fieldValues,signerUploads,writes}=await signingFields(db,frozen,p,signer)
+  const {fieldValues,signerUploads,prepared}=await signingFields(frozen,p,signer)
   const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language);const policy=await collectionPolicy(db,row.id);if(policy.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
   if(signerUploads.length)Object.assign(frozen,{signerUploads})
-  await atomic(env,c,[...writes,db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option.id,option.cents,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,share.session_method,share.session_verified_at??null,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`s.session_hash=? AND s.session_expires>? AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[share.session_hash,at,at,discountDeadline([option]),at],false,share.session_method==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':'Proposal accepted. Your agreed version is frozen.'}
+  await retainSignerUploads(db,prepared,files=>atomic(env,c,[...files,db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option.id,option.cents,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,share.session_method,share.session_verified_at??null,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`s.session_hash=? AND s.session_expires>? AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[share.session_hash,at,at,discountDeadline([option]),at],false,share.session_method==='SMS code'));await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':'Proposal accepted. Your agreed version is frozen.'}
  }
  fail('Unknown client action',404)
 }
@@ -154,17 +153,17 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm your decision')
  const signer=text(p.name,'your full name',200),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
  const language=clientLocale(row),consent=electronicConsent(language)+(recipient.role==='approver'?clientText('I approve this exact proposal revision and selected package.',language):clientText('I accept the scope of work, chosen option, total price, and deposit',language)+(paymentTerms(row)?clientText(' and payment schedule',language):'')+clientText(' shown above.',language))
- const {fieldValues,signerUploads,writes}=await signingFields(db,frozen,p,signer,recipient.id,progress.clientSlot)
  const choice={optionId:option.id,totalCents:option.cents,depositCents:deposit,items:(frozen as any).selection?.items??[]}
  const previous=prior.length?JSON.parse(prior[0].snapshot):null
  need(!previous||JSON.stringify(previous.choice)===JSON.stringify(choice),'All recipients must sign the same package and quantities',409)
+ const {fieldValues,signerUploads,prepared}=await signingFields(frozen,p,signer,recipient.id,progress.clientSlot)
  const content=previous?.content??frozen,plan=recipientPlan(row)
  const complete=plan.filter(requiredRecipient).every(r=>r.id===recipient.id||prior.some(s=>s.slot_id===r.id))
  const evidence={context:c.signingContext,language,disclosure:electronicDisclosure(language),content:{...content,fieldValues:fieldValues??{}},choice,...(signerUploads.length?{signerUploads}:{})}
- writes.push(
+ const writes=[
   db.prepare('INSERT INTO p_recipient_signatures(proposal_id,revision,slot_id,role,name,email,signed_at,method,verified_at,consent,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,recipient.id,recipient.role,signer,row.clientEmail,at,share.session_method,share.session_verified_at,consent,JSON.stringify(evidence)),
   db.prepare("UPDATE p_proposals SET version=version+1"+(complete?",status='accepted'":"")+" WHERE id=?").bind(row.id),
- )
+ ]
  if(complete){
   const first=prior.find(s=>s.role==='signer')??{name:signer,email:row.clientEmail,method:share.session_method,verified_at:share.session_verified_at,consent,snapshot:JSON.stringify(evidence)}
   const signatures=[...prior.map(s=>({...JSON.parse(s.snapshot).context,...JSON.parse(s.snapshot).language?{language:JSON.parse(s.snapshot).language}:{},...(JSON.parse(s.snapshot).disclosure?{disclosure:JSON.parse(s.snapshot).disclosure}:{}),name:s.name,email:s.email,role:s.role,slotId:s.slot_id,signedAt:s.signed_at,method:s.method,verifiedAt:s.verified_at,consent:s.consent})),{...c.signingContext,language,disclosure:electronicDisclosure(language),name:signer,email:row.clientEmail,role:recipient.role,slotId:recipient.id,signedAt:at,method:share.session_method,verifiedAt:share.session_verified_at,consent}]
@@ -178,7 +177,7 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
    db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...completionMailStatements(env,row.id))
  }
  const ownerGuard=recipient.role==='countersigner'?" AND EXISTS(SELECT 1 FROM oa_operators WHERE lower(email)=? AND role='owner' AND status='active')":''
- await atomic(env,c,writes,'p.version=? AND s.slot_id=? AND s.session_hash=? AND s.session_expires>? AND '+electronicOpenSql+' AND '+expiryOpenSql('p')+' AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))'+ownerGuard,[row.version,recipient.id,share.session_hash,at,at,discountDeadline([option]),at,...(ownerGuard?[row.clientEmail.toLowerCase()]:[])])
+ await retainSignerUploads(db,prepared,files=>atomic(env,c,[...files,...writes],'p.version=? AND s.slot_id=? AND s.session_hash=? AND s.session_expires>? AND '+electronicOpenSql+' AND '+expiryOpenSql('p')+' AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))'+ownerGuard,[row.version,recipient.id,share.session_hash,at,at,discountDeadline([option]),at,...(ownerGuard?[row.clientEmail.toLowerCase()]:[])]))
  if(complete)await dispatchMail(env,row.id)
  return {message:complete?'Proposal accepted. Every required signature is retained.':recipient.role==='approver'?'Your approval is retained. Waiting for the remaining recipients.':'Your signature is retained. Waiting for the remaining recipients.'}
 }

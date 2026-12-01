@@ -687,7 +687,8 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
   const p=await h.cmd('proposal.prepare',{clientId:client.id,title:'Email rehearsal',scope:'A photography session',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'})
   await h.cmd('proposal.test-mail',{id:p.id,version:1,subject:'Archive rehearsal only',message:'Test-only message never in the agreement package'})
-  const real=await h.cmd('proposal.prepare',{clientId:client.id,title:'Retained invitation',scope:'A second photography session',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'})
+  const document={version:1,blocks:[{id:'po',type:'field',title:'Purchase order',text:'',recipientRole:'client',fieldKind:'file',required:true}]}
+  const real=await h.cmd('proposal.prepare',{clientId:client.id,title:'Retained invitation',scope:'A second photography session',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25',document})
   await h.cmd('proposal.locale',{id:real.id,version:1,locale:'es'})
   await h.cmd('proposal.approve',{id:real.id,version:2,revision:1})
   const invitation=await h.cmd('proposal.send',{id:real.id,version:3,mailSubject:'Your photography agreement',mailMessage:'Hi Avery, please review the agreed session.'})
@@ -705,9 +706,23 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   const verified=await h.send(replacementPath+'/action?name=code.verify',{code});assert.equal(verified.status,200)
   for(const kind of ['withdraw','paper','resume'])assert.equal((await h.send(replacementPath+'/action?name=records.request',{kind},verified.cookie)).status,200)
   const electronicRequests=(await h.db.prepare('SELECT * FROM p_electronic_requests ORDER BY sequence').all()).results;assert.equal(electronicRequests.length,3)
-  assert.equal((await h.send(replacementPath+'/action?name=accept',{name:'Northstar COO',optionId:'two',consent:true},verified.cookie)).status,200)
+  const originalPdf=await PDFDocument.create()
+  const font=await originalPdf.embedFont(StandardFonts.Helvetica)
+  const purchaseOrder=originalPdf.addPage()
+  for(let line=0;line<20;line++)purchaseOrder.drawText('Purchase order line '+line,{font,x:48,y:720-20*line})
+  const originalBytes=Buffer.from(await originalPdf.save())
+  const form=new FormData()
+  for(const [key,value] of Object.entries({name:'Northstar COO',optionId:'two',consent:'yes'}))form.set(key,value)
+  form.set('field:po',new File([originalBytes],'pedido-ñ.pdf',{type:'application/pdf'}))
+  const signingRequest=new Request(h.origin+replacementPath+'/action?name=accept',{method:'POST',headers:{origin:h.origin,cookie:verified.cookie},body:form})
+  const signed=await h.mf.dispatchFetch(signingRequest.url,{method:'POST',headers:signingRequest.headers,body:await signingRequest.arrayBuffer()})
+  assert.equal(signed.status,200)
+  assert.match(await signed.text(),/Propuesta aceptada/)
   const certificate=await h.send(replacementPath+'/certificate.json',undefined,verified.cookie);assert.equal(certificate.status,200,certificate.text)
   assert.equal(certificate.value.language,'es');assert.equal(certificate.value.signers[0].language,'es')
+  const [signedUpload]=certificate.value.attachments
+  assert.deepEqual(signedUpload,{id:signedUpload.id,fieldId:'po',fieldTitle:'Purchase order',filename:'pedido-ñ.pdf',mediaType:'application/pdf',size:originalBytes.length,sha256:createHash('sha256').update(originalBytes).digest('hex')})
+  const originalDownload='/api/platter/attachments/'+real.id+'/'+signedUpload.id
   const languageFacts=await h.db.prepare('SELECT language FROM p_signature_facts WHERE proposal_id=?').bind(real.id).first()
   const acceptedLanguage=(await h.state()).proposals.find(row=>row.id===real.id).acceptance
   const artifacts=(await h.db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(real.id).all()).results
@@ -752,6 +767,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   }
   const allInvitationHistory=[...otherLanguages.flatMap(r=>r.invitationMessages),...retained,...(await h.state()).proposals.find(r=>r.id===multi.id).invitationMessages,...(await h.state()).proposals.find(r=>r.id===voided.id).invitationMessages];assert.equal(allInvitationHistory.length,12)
 
+  await h.db.prepare('INSERT INTO p_signer_upload_staging VALUES(?,0,?,?)').bind('uncommitted-signer-upload','dW5jb21taXR0ZWQ=',Date.now()+60_000).run()
   await h.close();h=null
   const archive=join(temporary,'source.rer')
   await command(source,['export','--output',archive])
@@ -763,6 +779,9 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   for(const path of [...Object.values(multi.links),...Object.values(voided.links),new URL(shared.shareUrl).pathname])assert.ok(!bytes.includes(path),'archive contains no recipient capability')
   assert.deepEqual(records.filter(item=>item.table==='p_electronic_requests').map(item=>item.row).sort((a,b)=>a.sequence-b.sequence),electronicRequests)
   assert.equal(records.filter(item=>item.table==='p_shares').length,0)
+  assert.equal(records.filter(item=>item.table==='p_signer_upload_staging').length,0)
+  const archivedChunks=records.filter(item=>item.table==='p_attachment_chunks'&&item.row.file_id===signedUpload.id).sort((a,b)=>a.row.part-b.row.part)
+  assert.deepEqual(Buffer.concat(archivedChunks.map(item=>Buffer.from(item.row.bytes_base64,'base64'))),originalBytes)
   assert.equal(records.filter(item=>item.table==='p_invitation_languages').length,0)
   assert.deepEqual(records.filter(item=>item.table==='p_recipient_signatures').map(item=>item.row).sort((a,b)=>a.proposal_id.localeCompare(b.proposal_id)||a.revision-b.revision||a.slot_id.localeCompare(b.slot_id)),signatures)
   assert.deepEqual(records.filter(item=>item.table==='p_void_signatures').map(item=>item.row),voids)
@@ -788,6 +807,11 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   assert.equal((await h.db.prepare('SELECT count(*) n FROM p_invitation_languages').first()).n,0)
   assert.equal(after.proposals.find(row=>row.id===real.id).client_locale,'es')
   assert.deepEqual(after.proposals.find(row=>row.id===real.id).acceptance,acceptedLanguage)
+  assert.deepEqual(after.proposals.find(row=>row.id===real.id).document.blocks.map(({recipientId,...block})=>block),document.blocks)
+  const restoredUpload=await h.mf.dispatchFetch(h.origin+originalDownload,{headers:{cookie:owner}})
+  assert.equal(restoredUpload.status,200)
+  assert.deepEqual(Buffer.from(await restoredUpload.arrayBuffer()),originalBytes)
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM p_signer_upload_staging').first()).n,0)
   assert.deepEqual(await h.db.prepare('SELECT language FROM p_signature_facts WHERE proposal_id=?').bind(real.id).first(),languageFacts)
   assert.equal((await h.send(new URL(invitation.shareUrl).pathname)).status,404)
   assert.equal((await h.send(replacementPath)).status,404)

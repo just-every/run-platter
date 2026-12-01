@@ -47,6 +47,21 @@ test('SITE-001 built homepage opens run instructions, Markdown docs work without
         }
         await page.goto(site.origin + '/docs')
         await capture(page, 'docs', width)
+        assert.equal((await page.goto(app.origin + '/api/platter/v1/reference')).status(), 200)
+        const specLink = await page.getByRole('link', { name: 'OpenAPI description' }).getAttribute('href')
+        const specResponse = await context.request.get(new URL(specLink, app.origin).href)
+        assert.equal(specResponse.status(), 200)
+        const spec = await specResponse.json()
+        const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
+          Object.entries(methods).map(([method, operation]) => [method.toUpperCase() + ' ' + path, operation['x-scope']]))
+        const rendered = await page.locator('[data-route]').evaluateAll(articles =>
+          articles.map(article => [article.dataset.route, article.querySelector('p:last-child code')?.textContent]))
+        assert.deepEqual(rendered.sort(), operations.sort())
+        for (const [type, { example }] of Object.entries(spec['x-webhook-events'])) {
+          const payload = await page.getByRole('heading', { name: type, exact: true }).locator('..').locator('pre').innerText()
+          assert.deepEqual(JSON.parse(payload), example)
+        }
+        if (screenshots) await page.screenshot({ path: join(screenshots, `AUTO-004-reference-${width}.png`), fullPage: true })
         assert.equal((await page.goto(app.origin)).status(), 200)
         await page.locator('main a[href="/setup"]').click()
         assert.equal(new URL(page.url()).pathname, '/signin')
@@ -840,26 +855,5 @@ test('SEND-007 desktop and phone replace the unsigned signer, refuse the old lin
 test('TRACK-001 / TRACK-004 owner consent, private alerts, client disclosure and erasure at desktop and phone widths',{timeout:180000},async()=>{const {trackingBrowser}=await import('./tracking-browser.mjs');await trackingBrowser()})
 
 await import('./tracking-details-browser.mjs')
-
-test('AUTO-004 compiled public API reference exposes scoped operations and signed event examples', {timeout:120000},async()=>{
- let app,browser
- try{
-  app=await installedApp({scheduled:true})
-  browser=await chromium.launch({headless:true,...(process.env.PLATTER_CHROMIUM?{executablePath:process.env.PLATTER_CHROMIUM}:{}),args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
-  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage()
-  try{
-   assert.equal((await page.goto(app.origin+'/api/platter/v1/reference')).status(),200)
-   const spec=await (await context.request.get(app.origin+'/api/platter/v1/openapi.json')).json()
-   assert.equal(await page.locator('[data-route]').count(),Object.values(spec.paths).reduce((n,methods)=>n+Object.keys(methods).length,0))
-   for(const event of Object.keys(spec['x-webhook-events']))assert.equal(await page.getByRole('heading',{name:event,exact:true}).count(),1)
-   for(const route of ['POST /api/platter/v1/proposals','POST /api/platter/v1/proposals/{id}/variables'])assert.match(await page.locator('[data-route="'+route+'"]').innerText(),/Scope: proposals\.write/,'reference preserves drafting authority for '+route)
-   for(const width of [1440,390]){
-    await page.setViewportSize({width,height:900});await page.evaluate(async()=>{await document.fonts.ready})
-    if(process.env.PLATTER_SCREENSHOTS){await mkdir(process.env.PLATTER_SCREENSHOTS,{recursive:true});await page.screenshot({path:join(process.env.PLATTER_SCREENSHOTS,'AUTO-004-reference-'+width+'.png'),fullPage:true})}
-   }
-  }finally{await context.close()}
- }finally{await browser?.close();await app?.close()}
-})
-
 
 test('SIGN-004 and SEND-003 owner recipient controls, own-field previews, ordered signing and viewer revocation', {timeout:180000},async()=>{const {recipientsBrowser}=await import('./recipients-browser.mjs');await recipientsBrowser(1440)})

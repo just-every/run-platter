@@ -1600,7 +1600,7 @@ Core · target · **partial** · Cites BASE-ROLE-001, BASE-OPS-003
 1. Create a proposal from a template through the API with a scoped key, send it, receive signed webhooks for sent and signed, verify their signatures, and see a key without write scope refused.
 2. Fetch the published OpenAPI description and reference page: the route table the server registers and the documented routes match both ways (no undocumented public route, no documented route the server lacks), each documented route names its scope, and every webhook event type Platter emits is documented with an example that validates against its schema.
 
-**Evidence.** `src/platter/api/index.ts`, `src/platter/api/webhooks.ts`, `tests/platter.test.mjs`, `tests/site-lifecycle.mjs`, `tests/archive.test.mjs`
+**Evidence.** `src/platter/api/index.ts`, `src/platter/api/webhooks.ts`, `tests/platter.test.mjs`, `tests/site-lifecycle.mjs`, `tests/archive.test.mjs`. HTTP journeys check published scopes with single-scope keys and owner and member sessions, then validate documented examples and received webhook payloads against the published schema. The compiled browser journey compares the public reference with OpenAPI at desktop and phone widths.
 **Gap.** The ct demotion remains in force pending fresh acceptance of the corrected public status and analytics, negotiated revision events, all ten receiver deliveries and independently expected documented scopes. Exact-candidate Verify and guarded landing receipts remain pending; AUTO-004 must remain partial until ct accepts.
 
 #### AUTO-005 — Zapier, Make and Crank apps

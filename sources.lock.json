@@ -66,7 +66,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "74edb6544bef656d810957792de8c7a7026fa3a9cc9b6e5709df1cc7aa09ba3c",
+      "sha256": "e33a522790c7524458fc2711dbb219fa7528b633b650c287348f9d96e2ac2be0",
       "executable": false
     },
     ".gitignore": {
@@ -1642,7 +1642,7 @@
       "executable": false
     },
     "scripts/verification/run.mjs": {
-      "sha256": "02e2c99cb89f5fc2bcde83371f9362c68c26ea7bf403d5721432c7b362678f1e",
+      "sha256": "9b5d1e7108c0916d2b9c9ac8d72388331f617e5ab61ad46e911552a8e7d9d7f7",
       "executable": false
     },
     "scripts/with-child-reaper.py": {
@@ -3746,7 +3746,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "2d45915607c8af111962370911fa5b3ec6b7c20bd19198b8bfeac09044d56a9a",
+      "sha256": "e829e460e0eabef6ad7da6316c5b65fa0f926f830883e54b709ffab8b77119d2",
       "executable": false
     },
     "tests/approval-preview-fixture.mjs": {
@@ -4082,7 +4082,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "0253d9c11fa42fd6b1dac667261a82c2a9717932225946aea9fd2dbe5ee2b00c",
+      "sha256": "a7e4428c51136911a904b9b43ac855accf3448aec92a61d1ae7e151e09911c6f",
       "executable": false
     },
     "tests/site-harness.mjs": {

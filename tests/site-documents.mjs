@@ -7,7 +7,7 @@ import { documentJourney } from './document-journey.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
 import { templatesJourney, variableTemplatesJourney } from './templates-journey.mjs'
 import { regionalBrowser } from './conditional-browser.mjs'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -332,14 +332,18 @@ test('MOB-001 / EDIT-002 desktop and phone start all five starters, save, replac
 test('EDIT-002 desktop and phone personalize variables in independent drafts and retain the approved agreement', {timeout:180000}, variableTemplatesJourney)
 
 
-test('MOB-001 / TEAM-001 / APPROVE-003 sales templates, sends, answers and queues with manager approval at desktop and phone widths', {timeout:180000}, async()=>{
+describe('MOB-001 / TEAM-001 / APPROVE-003 sales templates, sends, answers and queues with manager approval at desktop and phone widths',()=>{
+ test('Sales workflow at desktop width',{timeout:180000},()=>salesApprovalJourney(1440))
+ test('Sales workflow at phone width',{timeout:180000},()=>salesApprovalJourney(390))
+})
+
+async function salesApprovalJourney(width) {
  const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')
  let app,browser
  const screenshots=process.env.PLATTER_SCREENSHOTS
  try{
   browser=await chromium.launch({headless:true,...(process.env.PLATTER_CHROMIUM?{executablePath:process.env.PLATTER_CHROMIUM}:{}),args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
   if(screenshots)await mkdir(screenshots,{recursive:true})
-  for(const width of [1440,390]){
    const inbound=inboundMailFixture(),edge=await browserEdge(),mailCalls=[],disputeStatuses=new Map(),disputeUploads=[],disputeDeadline=Math.floor(Date.now()/1000)+86400
    let h,mailboxRefused=false;const mailboxSends=[]
    try{h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin,unclaimed:true,auth:{...inbound.settings,AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-1',GOOGLE_MAIL_CLIENT_ID:'synthetic-platter-5501',GOOGLE_MAIL_CLIENT_SECRET:'synthetic-platter-5502',MICROSOFT_MAIL_CLIENT_ID:'synthetic-platter-5503',MICROSOFT_MAIL_CLIENT_SECRET:'synthetic-platter-5504'},outboundService:async request=>{const host=new URL(request.url).hostname;if(['oauth2.googleapis.com','login.microsoftonline.com'].includes(host)){if(mailboxRefused)return Response.json({error:'invalid_grant'},{status:400});return Response.json({access_token:'synthetic-platter-5506',refresh_token:'synthetic-platter-5507',scope:host==='oauth2.googleapis.com'?'openid email https://www.googleapis.com/auth/gmail.send':'User.Read Mail.Send'})}if(host==='gmail.googleapis.com'){if(new URL(request.url).pathname.endsWith('/settings/sendAs'))return Response.json({sendAs:[{sendAsEmail:'connected@synthetic-platter.example',verificationStatus:'accepted'}]});mailboxSends.push({provider:'gmail',body:await request.json()});return Response.json({id:'synthetic-platter-'+(8100+mailboxSends.length)})}if(host==='graph.microsoft.com'){if(request.method==='GET')return Response.json({id:'synthetic-platter-5509',mail:'connected@synthetic-platter.example'});mailboxSends.push({provider:'microsoft',body:await request.json()});return new Response(null,{status:202})}if(host==='files.stripe.com'){const upload=await request.formData();assert.equal(upload.get('purpose'),'dispute_evidence');disputeUploads.push(Buffer.from(await upload.get('file').arrayBuffer()));assert.ok(disputeUploads.at(-1).byteLength>100);return Response.json({id:'synthetic-platter-3601'})}if(host==='api.stripe.com'){if(new URL(request.url).pathname==='/v1/account')return Response.json({id:'synthetic-platter-2700'});const accepted=await h.db.prepare('SELECT * FROM p_acceptances LIMIT 1').first();if(new URL(request.url).pathname.includes('/disputes/')){const id=new URL(request.url).pathname.split('/').at(-1);if(request.method==='GET')return Response.json({id,charge:'synthetic-platter-2701',amount:accepted.deposit_cents,currency:accepted.currency.toLowerCase(),status:disputeStatuses.get(id)??'needs_response',evidence_details:{due_by:disputeDeadline}});assert.equal(new URLSearchParams(await request.text()).get('submit'),'true');disputeStatuses.set(id,'under_review');return Response.json({id,status:'under_review'})}if(request.method==='GET')return Response.json({id:'synthetic-platter-2701',paid:true,status:'succeeded',amount:accepted.deposit_cents,amount_refunded:0,currency:accepted.currency.toLowerCase(),metadata:{platter_proposal_id:accepted.proposal_id,platter_revision:String(accepted.revision)}});const body=new URLSearchParams(await request.text());return Response.json({id:'synthetic-platter-2702',charge:'synthetic-platter-2701',amount:Number(body.get('amount')),status:'succeeded'})}if(host==='api.hubapi.com')return Response.json({portalId:'synthetic-platter-4100'});if(host==='login.salesforce.com')return Response.json({organization_id:'synthetic-platter-4101',user_id:'synthetic-platter-4102'});if(host==='www.googleapis.com')return Response.json({user:{permissionId:'synthetic-platter-4103',emailAddress:'admin@synthetic-platter.example'}});if(host==='slack.com')return Response.json({ok:true,team_id:'synthetic-platter-4104'});if(host==='quickbooks.api.intuit.com')return Response.json({CompanyInfo:{CompanyName:'Synthetic company'}});if(host==='openidconnect.googleapis.com')return Response.json({sub:'synthetic-platter-2200',email:request.headers.get('authorization')==='Bearer synthetic-platter-5506'?'provider@synthetic-platter.example':'sales@synthetic-platter.example',email_verified:true});if(host==='api.resend.com'&&request.method==='GET'){const message=inbound.messages.get(new URL(request.url).pathname.split('/').at(-1));assert.ok(message);return Response.json(message)}assert.equal(host,'api.resend.com');mailCalls.push(await request.json());return Response.json({id:'synthetic-platter-'+mailCalls.length})}});edge.attach(h)}catch(error){await edge.close();throw error}
@@ -553,9 +557,8 @@ test('MOB-001 / TEAM-001 / APPROVE-003 sales templates, sends, answers and queue
     assert.match(await page.locator('main').innerText(),/Mailbox unavailable; sent through the installation sender/);assert.equal(mailboxSends.length,4);await capture(page,'mailbox-fallback')
     await mailboxPage.goto(app.origin+'/app/team');assert.match(await mailboxPage.locator('main').innerText(),/broken/);await capture(mailboxPage,'mailbox-broken')
    }finally{await owner.close();await sales.close();await manager.close();await admin.close();await editor.close();await clientContext.close();await newMember.close();await billing.close();await app.close();app=undefined}
-  }
  }finally{await browser?.close();await app?.close()}
-})
+}
 
 test('APPROVE-002 email preview and decision links work under a member session at desktop and phone widths', {timeout:120000},async()=>{
  const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')

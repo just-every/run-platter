@@ -81,13 +81,13 @@ jobs:
     needs: [plan, core]
     if: needs.plan.outputs.skip != 'true'
     runs-on: ubuntu-24.04
-    # Balance measured test work across eight jobs; retain the 17m hard limit
+    # Keep the 17m hard limit
     # for hosted-runner variance. Assignments live in scripts/verification/run.mjs.
     timeout-minutes: 17
     strategy:
       fail-fast: false
       matrix:
-        shard: [runtime, browser_documents, browser_commercial, business_authoring, business_sending, archive_custody, archive_restore, archive_media]
+        shard: [runtime, browser_documents, browser_commercial, browser_team, business_authoring, business_sending, archive_custody, archive_restore, archive_operators, archive_signing, archive_media]
     env:
       CI: 'true'
       PLATTER_VERIFY_SHARD: ${{ matrix.shard }}
@@ -108,12 +108,12 @@ jobs:
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
-        if: matrix.shard == 'runtime' || matrix.shard == 'browser_documents' || matrix.shard == 'browser_commercial'
+        if: matrix.shard == 'runtime' || startsWith(matrix.shard, 'browser_')
         with:
           name: verify-build
           path: dist/
       - name: Install Chromium
-        if: matrix.shard == 'runtime' || matrix.shard == 'browser_documents' || matrix.shard == 'browser_commercial'
+        if: matrix.shard == 'runtime' || startsWith(matrix.shard, 'browser_')
         run: |
           set -euo pipefail
           pnpm exec playwright install chromium

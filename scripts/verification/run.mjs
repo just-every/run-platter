@@ -19,8 +19,8 @@ const businessFiles='tests/platter.test.mjs tests/demo.test.mjs tests/mail.test.
 // Keep ordered, disjoint groups over the same business files. Verify runs
 // 42501941877 and 42504861947 measured authoring at 540s and 954s. Using each
 // test's slower observation, EDIT/PRICE + reporting weigh 480s and TEAM/SEND
-// weigh 472s. Share the lifecycle groups across existing jobs to keep eight
-// shards: their estimated test work is 642-684s, before runner setup overhead.
+// weigh 472s. Share the lifecycle groups across jobs to balance their test
+// work before runner setup overhead.
 const business=partitions(businessFiles,[
  ['templates','^EDIT-002\\b'],
  ['copies','^EDIT-012\\b'],
@@ -41,32 +41,38 @@ const business=partitions(businessFiles,[
  ['crm','^CRM-'],
  ['lifecycle',null]
 ])
-// Move bounce custody and legacy currency to lighter jobs, and Drive history
-// from media to restore. Keep the media remainder open to future archive tests.
+// Keep the integrated signing and agent exports out of the media remainder.
+// The new tests use real CLI transfers, independently from older archive cases.
 const archive=partitions('tests/archive.test.mjs',[
  ['custody','public CLI preserves business'],
  ['currency','first-release AUD'],
  ['bounce','bounce follow-ups'],
  ['restore','PORT-001 public CLI refuses|imported business|document archive history'],
+ ['operators','^AGENT-00[14] public CLI|^PORT-001 Northwind Freight'],
+ ['signing','^(SEND-009|SIGN-010|EDIT-013) public CLI'],
  ['media',null]
 ])
 // Split serial document browser journeys. Complementary filters retain
 // every current and future test exactly once without editing their assertions.
 const documentPattern='^(EDIT|COLLAB|CAT)-'
-const documentCommand=filter=>`PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 ${filter}='${documentPattern}' tests/site.test.mjs`
+const teamPattern='^MOB-001 / TEAM-001 / APPROVE-003'
+const documentCommand=(filter,pattern=documentPattern)=>`PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 ${filter}='${pattern}' tests/site.test.mjs`
 const lifecycleBrowser='PLATTER_BROWSER_SHARD=lifecycle node --test --test-concurrency=1 tests/site.test.mjs'
 const tasks={
  core:['node src/base/contract-docs.mjs check','pnpm build','pnpm exec rer build --site','pnpm typecheck'],
  runtime:[lifecycleBrowser,business.drive,business.tracking],
  browser_documents_all:['PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 tests/site.test.mjs'],
  browser_documents:[documentCommand('--test-name-pattern'),business.templates,archive.bounce,business.migration],
- browser_commercial:[documentCommand('--test-skip-pattern'),business.accounting],
+ browser_commercial:[documentCommand('--test-skip-pattern',documentPattern+'|'+teamPattern),business.accounting],
+ browser_team:[documentCommand('--test-name-pattern',teamPattern)],
  business:['pnpm test:platter'],
  business_authoring:[business.authoring,business.reporting,business.approvals,business.followup],
  business_sending:[business.sending,business.signing],
  archive:['pnpm test:archive'],
  archive_custody:[archive.custody,business.copies,archive.currency,business.learning,business.crm,business.lifecycle],
  archive_restore:[archive.restore,business.search],
+ archive_operators:[archive.operators],
+ archive_signing:[archive.signing],
  archive_media:[archive.media,business.comments,business.notifications]
 }
 if(shard&&!Object.hasOwn(tasks,shard))throw Error('Unknown verification shard')

@@ -52,7 +52,7 @@ export async function automationJourney(h, sent) {
  assert.match((await h.send('/app/settings',undefined,member)).text,/href="\/app\/settings\/automations">Proposal automations/)
  assert.match((await h.send(settings,undefined,member)).text,/enable engagement tracking/)
 
- await h.cmd('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:90,quietMinutes:30,consent:'yes'})
+ await h.cmd('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:1,quietMinutes:30,consent:'yes'})
  const earlier = await sent(h)
  assert.equal((await h.send(earlier.path)).status,200)
  assert.equal((await submit(h,'automation.save',sendRule,member)).status,200)
@@ -60,6 +60,11 @@ export async function automationJourney(h, sent) {
  assert.equal((await submit(h,'automation.save',sendRule,member)).status,409,'stale forms cannot change a rule')
  assert.equal((await h.send(earlier.path)).status,200)
  assert.equal((await scheduled(h,earlier.p.id)).length,0,'rules do not backfill prior sends or measured views')
+ const later = Date.now()+2*86400000
+ await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(later),cron:'*/15 * * * *'})
+ assert.equal((await h.send(earlier.path)).status,200)
+ assert.equal((await scheduled(h,earlier.p.id)).length,0,'purging the first view does not turn a later visit into a first view')
+ assert.equal((await h.state()).tracking.views.filter(view=>view.proposal_id===earlier.p.id).length,1)
 
  await h.cmd('tracking.settings',{enabled:'no',alerts:'no',retentionDays:90,quietMinutes:30})
  const {p,path} = await sent(h,'second-proposal@example.test')
@@ -102,7 +107,7 @@ export async function automationJourney(h, sent) {
 
  await h.cmd('followup.complete',{id:p.id,action:'Discussed the proposal'})
  assert.equal((await h.send(livePath)).status,200)
- await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'*/15 * * * *'})
+ await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(later),cron:'*/15 * * * *'})
  assert.equal(await task(h,p.id),undefined,'event replay does not reopen a completed task')
  assert.equal((await scheduled(h,p.id)).length,2)
 
@@ -117,6 +122,13 @@ export async function automationJourney(h, sent) {
  history = await h.send(settings,undefined,member)
  assert.doesNotMatch(history.text,new RegExp('href="/app/proposal\\?id='+disabled.p.id+'"'))
  assert.equal((await task(h,disabled.p.id)).action,viewRule.action,'erasure keeps the native task without its view history')
+ await h.cmd('followup.complete',{id:disabled.p.id,action:'Discussed the proposal'})
+ assert.equal((await h.send(disabled.path)).status,200)
+ assert.equal((await scheduled(h,disabled.p.id)).length,1,'a visit after erasure does not create another task for that revision')
+ assert.doesNotMatch((await h.send(settings,undefined,member)).text,new RegExp('href="/app/proposal\\?id='+disabled.p.id+'"'))
+ const audit = await h.send('/api/platter/audit?action=automation.retry&actor='+memberId,undefined,member)
+ assert.equal(audit.status,200)
+ assert.ok(audit.value.rows.some(row=>row.subject===retry.id&&row.actor_role==='admin'))
 }
 
 export async function automationRollback(h, sent) {

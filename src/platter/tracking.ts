@@ -42,6 +42,10 @@ export async function trackingCommand(env:Bindings,a:Actor,name:string,p:Record<
  const fence=[...await portability.redactionStatements(),...await portability.invalidateTransfersStatements()]
  // The hold and archive checkpoint are committed atomically with the erasure.
  await commit(db,a,[db.prepare('INSERT INTO p_guard(ok) VALUES(NOT EXISTS(SELECT 1 FROM p_tracking_holds WHERE proposal_id=?))').bind(row.id),...fence,
+  // Suppress first-view tasks for erased revisions without retaining when or whether they were opened.
+  db.prepare(`INSERT INTO p_automation_view_barriers
+   SELECT id,revision FROM p_proposals WHERE id=?
+   ON CONFLICT(proposal_id) DO UPDATE SET through_revision=MAX(through_revision,excluded.through_revision)`).bind(row.id),
   db.prepare("DELETE FROM p_automation_runs WHERE proposal_id=? AND event='proposal.viewed'").bind(row.id),
   ...['p_tracking_challenges','p_tracking_stakeholders','p_views','p_tracking_alerts'].map(table=>db.prepare(`DELETE FROM ${table} WHERE proposal_id=?`).bind(row.id))])
  return {id:row.id}

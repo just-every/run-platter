@@ -54,7 +54,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(controller, env) {
     await purgeTracking(env.DB,controller.scheduledTime)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
-    await runFollowupAutomations(env.DB)
+    await runFollowupAutomations(env.DB).catch(() => {
+      console.error('Scheduled proposal automations could not be processed.')
+    })
     await runReminders(runtimeBindings(env), controller.scheduledTime)
     await runSms(runtimeBindings(env))
     await runDueReports(runtimeBindings(env), controller.scheduledTime)

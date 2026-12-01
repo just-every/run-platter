@@ -560,11 +560,15 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   const offer={clientId:client.id,title:'Brand campaign',scope:'Studio photographs and usage licence',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'}
   const ids=[],action='Confirm proposal delivery'
   await h.cmd('automation.save',{event:'proposal.sent',version:0,action})
+  await h.cmd('automation.save',{event:'proposal.viewed',version:0,action:'Discuss the offer'})
+  await h.cmd('automation.disable',{event:'proposal.viewed',version:1})
+  await h.cmd('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:90,quietMinutes:30,consent:'yes'})
   for(let i=0;i<2;i++){
    const p=await h.cmd('proposal.prepare',offer);ids.push(p.id)
    await h.cmd('proposal.approve',{id:p.id,version:1,revision:1})
    if(i===1)await h.cmd('followup.schedule',{id:p.id,action:'Confirm timing',dueDate:'2030-01-01'})
-   await h.cmd('proposal.send',{id:p.id,version:2})
+   const sent=await h.cmd('proposal.send',{id:p.id,version:2})
+   if(i===0)assert.equal((await h.send(new URL(sent.shareUrl).pathname)).status,200)
    assert.equal((await events.emit(h,'archive-provider-'+(i+1),'email.bounced')).status,200)
   }
   let notices=(await h.state()).bounceNotices
@@ -572,14 +576,23 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   await h.cmd('delivery.dismiss',{noticeId:notices[0].id,reason:'Spoke with Avery; offer paused'})
   notices=(await h.state()).bounceNotices
   assert.equal(notices.length,2);assert.ok(notices.some(n=>n.closed_at));assert.ok(notices.some(n=>!n.closed_at))
+  const automationTables=['p_automation_rules','p_automation_runs','p_automation_view_barriers']
+  const automationSnapshot=async db=>Promise.all(automationTables.map(async table=>(await db.prepare('SELECT * FROM '+table+' ORDER BY 1').all()).results))
+  const before=await automationSnapshot(h.db)
+  assert.deepEqual(before.map(rows=>rows.length),[2,2,1])
   const identity={auth:h.auth,owner:h.owner};await h.close();h=null
   const file=join(temporary,'delivery.rer');await command(source,['export','--output',file,'--no-queue'])
   const bytes=await readFile(file,'utf8')
   assert.ok(bytes.includes('Spoke with Avery; offer paused'))
   assert.ok(!bytes.includes(events.key));assert.ok(!bytes.includes('archive-provider-'))
+  const exported=records(bytes)
+  assert.deepEqual(automationTables.map(table=>exported.filter(item=>item.table===table).length),[2,2,1])
+  assert.ok(!exported.some(item=>item.table==='p_automation_authority'))
   await command(restored,['import','--input',file,'--yes','--no-queue'])
   h=await harness({root:restored,origin:'https://platter.example',...identity,outboundService:()=>Response.json({id:'restored-correction'})})
   const cookie=await h.signIn(identity.auth.OWNER_EMAIL)
+  assert.deepEqual(await automationSnapshot(h.db),before)
+  assert.equal((await h.db.prepare('SELECT COUNT(*) AS count FROM p_automation_authority').first()).count,0)
   assert.deepEqual((await h.state(cookie)).bounceNotices,notices)
   assert.ok((await h.state(cookie)).proposals.every(p=>p.deliveries.length===0&&!p.shareToken))
   const finish=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
@@ -588,9 +601,15 @@ test('SEND-002 public CLI preserves bounce follow-ups and logged action without 
   assert.equal(history.status,200)
   assert.match(history.text,/>Follow-up created</)
   assert.match(history.text,/>Inactive</)
+  assert.match(history.text,/>Needs re-enabling</)
+  assert.match(history.text,/name="action" value="Confirm proposal delivery"/)
+  assert.match(history.text,/name="action" value="Discuss the offer"/)
   assert.doesNotMatch(history.text,/>Retry run</)
   assert.equal((await h.state(cookie)).followupActions.filter(row=>row.proposal_id===ids[0]&&row.action===action).length,1)
-  await h.cmd('automation.save',{event:'proposal.sent',version:0,action},cookie)
+  const failed=before[1].find(run=>run.status==='failed')
+  await h.cmd('automation.retry',{id:failed.id,attempts:failed.attempts},cookie,409)
+  await h.cmd('automation.save',{event:'proposal.sent',version:1,action},cookie)
+  await h.cmd('automation.retry',{id:failed.id,attempts:failed.attempts},cookie,409)
   assert.doesNotMatch((await h.send('/app/settings/automations',undefined,cookie)).text,/>Retry run</,'new activation cannot replay restored runs')
   const open=notices.find(n=>!n.closed_at)
   await h.cmd('delivery.correct',{noticeId:open.id,email:'corrected@northstar.example'},cookie)

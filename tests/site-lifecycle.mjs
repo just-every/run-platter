@@ -63,6 +63,70 @@ test('SITE-001 built homepage opens run instructions, Markdown docs work without
   } finally { await browser?.close(); await app?.close(); await site?.close() }
 })
 
+test('AUTO-001 desktop and phone configure follow-ups in Settings and retry a failed run', { timeout: 120000 }, async () => {
+ const browser = await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+ try {
+  for (const width of [1440,390]) {
+   const app = await installedApp({scheduled:true})
+   const context = await browser.newContext({viewport:{width,height:900}})
+   try {
+    const headers = {origin:app.origin}
+    const claimed = await context.request.post(app.origin+'/auth/bootstrap',{
+     headers,data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0,
+    })
+    assert.equal(claimed.status(),303)
+    const command = async (name,input) => {
+     const response = await context.request.post(app.origin+'/api/platter/command',{headers,data:{name,input}})
+     assert.equal(response.status(),200)
+     return response.json()
+    }
+    const page = await context.newPage()
+    await page.goto(app.origin+'/setup')
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button',{name:'Finish setup'}).click()
+    await page.getByRole('link',{name:'Vendor documents',exact:true}).click()
+    await page.getByRole('link',{name:'Proposal automations',exact:true}).click()
+    await page.getByRole('heading',{name:'Proposal automations',exact:true}).waitFor()
+    const rules = page.getByRole('list',{name:'Proposal automation rules'})
+    for (const [event,action] of [['Proposal sent','Confirm delivery'],['Proposal first viewed','Discuss the offer']]) {
+     const rule = rules.getByRole('article').filter({has:page.getByRole('heading',{name:event,exact:true})})
+     await rule.getByLabel('Follow-up action').fill(action)
+     await rule.getByRole('button',{name:'Enable rule',exact:true}).click()
+     await rule.getByText('Enabled',{exact:true}).waitFor()
+    }
+    await command('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:90,quietMinutes:30,consent:'yes'})
+    const client = await command('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
+    const proposal = await command('proposal.prepare',{
+     clientId:client.id,title:'Brand campaign',scope:'Studio photography and editing',
+     optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25',
+    })
+    await command('proposal.approve',{id:proposal.id,version:1,revision:1})
+    const sent = await command('proposal.send',{id:proposal.id,version:2})
+    const recipient = await browser.newContext({viewport:{width,height:900}})
+    try {
+     const clientPage = await recipient.newPage()
+     assert.equal((await clientPage.goto(sent.shareUrl)).status(),200)
+     assert.equal((await clientPage.reload()).status(),200)
+    } finally { await recipient.close() }
+    await page.goto(app.origin+'/app/settings/automations')
+    const runs = page.getByRole('list',{name:'Proposal automation runs'})
+    assert.equal(await runs.getByRole('article').count(),2)
+    assert.equal(await runs.getByText('Failed',{exact:true}).count(),1)
+    assert.match(await runs.innerText(),/Complete or dismiss the existing follow-up/)
+    await command('followup.complete',{id:proposal.id,action:'Delivery confirmed'})
+    await runs.getByRole('button',{name:'Retry run'}).click()
+    await runs.getByText('Follow-up created',{exact:true}).last().waitFor()
+    assert.equal(await runs.getByText('Follow-up created',{exact:true}).count(),2)
+    assert.equal(await runs.getByRole('button',{name:'Retry run'}).count(),0)
+    const queue = await (await context.request.get(app.origin+'/api/platter/followups')).json()
+    assert.deepEqual(queue.rows.filter(row=>row.id===proposal.id).map(row=>row.action),['Discuss the offer'])
+    await page.evaluate(async()=>{await document.fonts.ready})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   } finally { await context.close(); await app.close() }
+  }
+ } finally { await browser.close() }
+})
+
 test('PRICE-008 legacy AUD agreement and new USD owner/client screens show exact currency at desktop and phone widths', { timeout: 120000 }, async () => {
  let app,browser
  const screenshots=process.env.PLATTER_SCREENSHOTS

@@ -8,9 +8,10 @@ export function automationPage(data: Awaited<ReturnType<typeof automationHistory
  const rules = Object.entries(automationEvents).map(([event,label])=>{
   const rule = data.rules.find(row=>row.event===event)
   const fields = hidden('event',event)+hidden('version',rule?.version??0)
-  return '<li><article><h3>'+escape(label)+'</h3><p>'+statusPill(rule?.enabled?'Enabled':'Disabled')+'</p>'
+  const status = rule?.active?'Enabled':rule?.enabled?'Needs re-enabling':'Disabled'
+  return '<li><article><h3>'+escape(label)+'</h3><p>'+statusPill(status)+'</p>'
    + form('automation.save',back,fields+field('Follow-up action','action',rule?.action??'','required maxlength="1000"')
-    + '<button>'+ (rule?.enabled?'Save rule':'Enable rule')+'</button>')
+    + '<button>'+ (rule?.active?'Save rule':'Enable rule')+'</button>')
    + (rule?.enabled?form('automation.disable',back,fields+'<button class="secondary">Disable rule</button>'):'')
    + '</article></li>'
  }).join('')

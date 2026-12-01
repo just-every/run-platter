@@ -80,6 +80,25 @@ this computer set differently (each distinct pin keeps its own copy), and about
 a checkout on another volume than your home folder, where pnpm cannot clone
 packages from its store.
 
+### Recover a pinned runtime download
+
+If `rer dev` fails fetching pnpm or Node but your configured npm registry
+works, install the exact pins from `package.json` into user-owned directories:
+
+```sh
+npm install --prefix "$HOME/.rer/pnpm/manual-10.12.4" --no-save pnpm@10.12.4
+npm install --prefix "$HOME/.rer/node/manual-22.20.0" --no-save node@22.20.0
+export PATH="$HOME/.local/bin:$HOME/.rer/node/manual-22.20.0/node_modules/.bin:$HOME/.rer/pnpm/manual-10.12.4/node_modules/.bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+Install only the missing pins. Repeat the PATH export in a new shell, including
+in a separate agent command, before running `rer` again. Retry from the same
+checkout to retain dependency and setup progress. If a pin changes, use the
+version from the checkout's `package.json`.
+
 After `RER_READY`, a seed with dev identity prints `RER_SIGNED_IN EMAIL`
 and `RER_OPEN URL`: open that URL on this computer and the app opens signed in
 as the owner, at `/setup` until first-run is finished. Legacy `rer dev --login`

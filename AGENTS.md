@@ -14,6 +14,8 @@ rer dev
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
+- If the runner reports a dependency or runtime download failure, follow its
+  repair command or the [exact-version npm fallback](RUN-LOCALLY.md#recover-a-pinned-runtime-download), then retry `rer dev`.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
@@ -28,8 +30,8 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 This guide ships with a composed, runnable foundation edition. To install for a
 real owner instead of a review launch, run the verbs yourself from that
-edition's checkout root. `rer` runs each verb with this checkout's own pinned
-copy (`scripts/rer.mjs`).
+edition's checkout root. `rer` delegates project work to the exact
+`@runeditrun/rer` dependency pinned in `package.json`.
 
 ```sh
 rer install
@@ -71,10 +73,8 @@ Conflicting saved identity or origin reports an actionable recovery path.
 Review reset's exact removal inventory before confirmation; export domain data
 first if it should be restored, and import only into an empty destination.
 
-Queue waits report immediately with a reason and numeric one-based position,
-then refresh about every 15 seconds while waiting. From the runnable project
-root, inspect the live queue with
-`node scripts/base-cli/modules/job-queue/cli.mjs status`.
+Queue waits report the reason and position while waiting. See
+[RUN-LOCALLY.md](RUN-LOCALLY.md) for progress and recovery.
 
 Use the setup prompt instead of `--owner-email` when entering the real owner
 mailbox. Open the `RER_OPEN` URL printed by `dev` on this computer; the app opens
@@ -102,9 +102,9 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Platter already has proposal preparation, client verification and acceptance,
+reports, and background delivery jobs. Read the [Platter docs](docs/README.md)
+and verify the existing workflow before changing it.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

@@ -1,7 +1,7 @@
 import { localeNames, type ClientLocale } from '../locales'
 import { collectionView } from '../collection'
 import type { Bindings } from '../../auth.server'
-import { commit, need, type Actor } from '../model'
+import { commit, isUnpriced, need, type Actor } from '../model'
 import { currentTime } from '../expiry-time'
 import { permitted } from '../permissions'
 import { mediaBytes } from './media'
@@ -27,9 +27,9 @@ export async function agreementArtifact(env:Bindings,id:string,kind:string,autho
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer as ArrayBuffer)),b=>b.toString(16).padStart(2,'0')).join('')
   const replacements=(await db.prepare('SELECT revision,old_recipient,new_recipient,actor_id,actor_email,replaced_at,reason,signing_position,required_method FROM p_signer_replacements WHERE proposal_id=? AND revision=? ORDER BY replaced_at,id').bind(id,a.revision).all<any>()).results
   const signers=frozen.signatures?.map((s:any)=>({...s,acceptedAt:s.signedAt}))??[signer]
-  const facts={...(a.language?{language:a.language}:{}),replacements,schemaVersion:1,proposalId:id,revision:a.revision,documentSha256:digest,signers,location:signer.location??'not recorded',userAgent:signer.userAgent??'not recorded',attachments:frozen.attachments??[]}
+  const facts={...(a.language?{language:a.language}:{}),replacements,...(isUnpriced(frozen)?{agreedAmountCents:null}:{}),schemaVersion:1,proposalId:id,revision:a.revision,documentSha256:digest,signers,location:signer.location??'not recorded',userAgent:signer.userAgent??'not recorded',attachments:frozen.attachments??[]}
   const pdf=await PdfText.create(a.revision,fonts,'Certificate of completion')
-  pdf.heading('Certificate of completion');pdf.text('Proposal: '+frozen.title);pdf.text('Revision: '+a.revision);pdf.text('Document SHA-256: '+digest);pdf.text('Signer: '+a.name);pdf.text('Recipient: '+a.email);pdf.text('Verification method: '+a.method);pdf.text('Verified at: '+(a.verified_at?new Date(a.verified_at).toISOString():'not recorded'));pdf.text('Accepted at: '+new Date(a.accepted_at).toISOString());pdf.text('Consent: '+a.consent);pdf.text('IP-derived location: '+facts.location);pdf.text('User agent: '+facts.userAgent)
+  pdf.heading('Certificate of completion');pdf.text('Proposal: '+frozen.title);pdf.text('Revision: '+a.revision);if(isUnpriced(frozen))pdf.text('No amount agreed.');pdf.text('Document SHA-256: '+digest);pdf.text('Signer: '+a.name);pdf.text('Recipient: '+a.email);pdf.text('Verification method: '+a.method);pdf.text('Verified at: '+(a.verified_at?new Date(a.verified_at).toISOString():'not recorded'));pdf.text('Accepted at: '+new Date(a.accepted_at).toISOString());pdf.text('Consent: '+a.consent);pdf.text('IP-derived location: '+facts.location);pdf.text('User agent: '+facts.userAgent)
   if(signer.disclosure)for(const paragraph of signer.disclosure)pdf.text(paragraph)
   if(a.language)pdf.text('Language shown: '+(localeNames[a.language as ClientLocale]+' ('+a.language+')'))
   if(frozen.signatures)for(const s of signers){pdf.heading(s.role==='approver'?'Client approval':'Required signature');pdf.text('Signer: '+s.name);pdf.text('Recipient: '+s.email);pdf.text('Role: '+s.role);pdf.text('Verification method: '+s.method);pdf.text('Verified at: '+(s.verifiedAt?new Date(s.verifiedAt).toISOString():'not recorded'));pdf.text('Signed at: '+new Date(s.acceptedAt).toISOString());pdf.text('Consent: '+s.consent);pdf.text('IP-derived location: '+(s.location??'not recorded'));pdf.text('User agent: '+(s.userAgent??'not recorded'));if(s.disclosure)for(const paragraph of s.disclosure)pdf.text(paragraph);if(s.language)pdf.text('Language shown: '+localeNames[s.language as ClientLocale]+' ('+s.language+')')}

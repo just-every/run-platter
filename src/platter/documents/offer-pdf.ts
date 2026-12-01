@@ -4,7 +4,7 @@ import { feeLines } from '../recurring'
 import { depositCents, paymentTerms, scheduleLines } from '../payment-terms'
 import { displayOptions } from '../discounts'
 import { documentOf } from './blocks'
-import { offerSelection } from '../selection'
+import { documentSelection } from '../selection'
 import { selectedContent } from '../conditional'
 import { need } from '../model'
 import { PdfText } from './pdf-text'
@@ -19,9 +19,8 @@ function amount(cents: number, currency: string) {
 export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Array | ArrayBuffer)[] = [], items: unknown = [],media?:(id:string)=>Promise<Uint8Array>,mediaLink?:(id:string)=>string,signer?:{name:string;email:string;method:string;acceptedAt:number;consent:string}): Promise<Uint8Array> {
  const options = typeof view.options === 'string' ? JSON.parse(view.options) : view.options
  need(Array.isArray(options), 'Offer options are missing')
- const selection = offerSelection(options,view.deposit_bps,optionId,items,view), selected = selection.option
- need(selected, 'Choose one offered option')
- view = selectedContent(view,optionId,selection.items)
+ const selection = documentSelection(view,optionId,items)
+ view = selectedContent(view,optionId,selection?.items??[])
  const revision = Number(view.revision)
  const depositBps = Number(view.deposit_bps)
  need(Number.isSafeInteger(revision) && revision > 0, 'Invalid proposal revision')
@@ -45,6 +44,8 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  pdf.text(`Revision ${revision}`)
  pdf.text(`${signer?'Signed agreement':'Not signed'}, revision ${revision}`)
  pdf.gap()
+ if(selection){
+ const selected=selection.option
  pdf.text(`Selected option: ${selected.label}`, 13)
  if(selected.discount&&!selected.concealDiscount)pdf.text(`Package discount: ${selected.discount.bps/100}% off ${amount(selected.discount.grossCents,currency)}; discount ${amount(selected.discount.cents,currency)}${selected.discount.fixedCents?`; fixed reduction ${amount(selected.discount.fixedCents,currency)}`:''}`)
  pdf.text(`Selected option total: ${amount(selected.cents, currency)}`)
@@ -53,6 +54,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  for(const line of feeLines(selection.fees,currency))pdf.text(line)
  if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text('Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.');for(const line of scheduleLines(selection.paymentSchedule,currency))pdf.text(line)}
  if(selection.items.length){pdf.heading('Selected optional items');for(const item of selection.items)pdf.text(`${item.label}: ${item.quantity} x ${amount(item.unitCents,currency)}${item.recurrence?` x ${item.recurrence.term} installments`:""} = ${amount(item.totalCents,currency)}`)}
+ }else if(signer)pdf.text('No amount agreed.')
 
  const doc=documentOf(view)
  if(doc.brand?.logoId){need(media,'Document media is unavailable',503);await pdf.image(await media(doc.brand.logoId),80)}
@@ -61,7 +63,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   if(block.page)continue
   if(block.type==='page_break'){pdf.pageBreak();continue}
   if(block.title)pdf.heading(block.title)
-  if(block.type==='field'||block.type==='signature'){pdf.text((block.type==='signature'?'Client signature (not signed)':(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title);if(block.text)pdf.text(block.text)}
+  if(block.type==='field'||block.type==='signature'){const value=view.fieldValues?.[block.id];pdf.text(signer&&value!==undefined?block.title+': '+String(value):(block.type==='signature'?'Client signature (not signed)':(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title);if(block.text)pdf.text(block.text)}
   else if(block.type==='image'||block.type==='video'){need(media,'Document media is unavailable',503);await pdf.image(await media(block.type==='video'?block.posterId!:block.assetId!));if(block.type==='video'){pdf.text('Video: '+(block.alt??block.title));if(mediaLink)pdf.link(mediaLink(block.assetId!))}if(block.text)pdf.text(block.text)}
   else if(block.type==='gallery'){need(media,'Document media is unavailable',503);for(const image of block.images??[]){await pdf.image(await media(image.assetId));pdf.text(image.alt)}if(block.text)pdf.text(block.text)}
   else if(block.type==='embed'){need(media,'Document media is unavailable',503);await pdf.image(await media(block.posterId!));pdf.text(block.alt??block.title);pdf.link(block.url!);if(block.text)pdf.text(block.text)}
@@ -73,6 +75,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  if(!view.hiddenSections.includes('scope')) { pdf.heading('Scope of work'); pdf.text(String(view.scope ?? '')) }
  if(!view.hiddenSections.includes('terms')) { pdf.heading('Terms'); pdf.text(view.terms ? String(view.terms) : 'No additional terms.') }
 
+ if(selection){
  pdf.heading('Offer options')
  pdf.text(currency === 'AUD' ? 'All prices are GST-free in AUD.' : selection.tax?'All prices are in USD. Selected total includes sales tax.':'All prices are in USD. Sales tax is not calculated.')
  pdf.text(view.payment_terms&&paymentTerms(view)?.depositFixedCents!=null?'Fixed deposit applies.':`Deposit: ${depositBps / 100}% of the chosen option.`)
@@ -92,6 +95,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   }
   if(option.discount)pdf.text(`Package discount: ${option.discount.bps/100}% off ${amount(option.discount.grossCents,currency)}; discount ${amount(option.discount.cents,currency)}${option.discount.fixedCents?`; fixed reduction ${amount(option.discount.fixedCents,currency)}`:''}`)
   if(option.tables?.length)pdf.text(`Package grand total: ${amount(option.cents,currency)}`,13)
+ }
  }
 
  pdf.heading('Proposal attachments')

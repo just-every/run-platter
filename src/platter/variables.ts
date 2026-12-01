@@ -1,3 +1,4 @@
+import { isUnpriced } from './model'
 import type { Bindings } from '../auth.server'
 import { providerCredential, connectedJson } from './connections'
 import { editablePackages, pricingInput } from './pricing'
@@ -20,7 +21,7 @@ export function mergeFields(value:any):MergeFields|undefined{
  return {patterns,values,...(conditions.length?{conditions:[...new Set(conditions)]}:{}),...(deal?{deal:{provider:deal.provider,id:deal.id}}:{})}
 }
 const replace=(text:string,values:Record<string,string>)=>text.replace(variableToken,(original,key)=>Object.hasOwn(values,key)?values[key]:original)
-export function editableVariableFields(row:any){return {clientId:row.client_id,title:row.title,scope:row.scope,terms:row.terms??'',depositPercent:row.deposit_bps/100,packages:editablePackages(typeof row.options==='string'?JSON.parse(row.options):row.options),pricingTables:pricingInput(typeof row.options==='string'?JSON.parse(row.options):row.options),recipientPlan:typeof row.recipient_plan==='string'?JSON.parse(row.recipient_plan):row.recipient_plan??[],sectionConditions:row.section_conditions??{},document:typeof row.document==='string'?JSON.parse(row.document):row.document,paymentTerms:editableTerms(row)}}
+export function editableVariableFields(row:any){const unpriced=isUnpriced(row);return {clientId:row.client_id,title:row.title,scope:row.scope,terms:row.terms??'',...(unpriced?{documentType:'unpriced'}:{depositPercent:row.deposit_bps/100}),packages:editablePackages(typeof row.options==='string'?JSON.parse(row.options):row.options),pricingTables:pricingInput(typeof row.options==='string'?JSON.parse(row.options):row.options),recipientPlan:typeof row.recipient_plan==='string'?JSON.parse(row.recipient_plan):row.recipient_plan??[],sectionConditions:row.section_conditions??{},document:typeof row.document==='string'?JSON.parse(row.document):row.document,paymentTerms:editableTerms(row)}}
 /** Templates keep reusable patterns without a source person's resolved values. */
 export function unfilledVariableFields(row:any){
  const fields=structuredClone(editableVariableFields(row)),merge=mergeFields(fields.document?.merge)

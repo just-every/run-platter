@@ -5,7 +5,7 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import type { Bindings } from '../../auth.server'
 import { command } from '../commands'
 import { editableVariableFields } from '../variables'
-import { commit, exact, need, snapshot, type Actor } from '../model'
+import { commit, exact, need, snapshot, isUnpriced, type Actor } from '../model'
 import { permitted, editors } from '../permissions'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { prepareAttachment } from '../attachments'
@@ -58,6 +58,7 @@ export async function importDocument(env:Bindings,a:Actor,data:FormData){
   need(!document.fixedPdf,'This proposal already has fixed pages',409)
   document.fixedPdf={fileId:await retain(file.name,'application/pdf',bytes),pages:pdf!.getPageCount()}
  }else{
+  need(!isUnpriced(row),'Upload a PDF for a signing document')
   need(/\.docx$/i.test(file.name),'Upload a .docx or .pdf file')
   const catalog=[...(await db.prepare('SELECT id,sku,name,source_id FROM p_priced_catalog').all<any>()).results,...(await db.prepare('SELECT id,data_json FROM p_catalog_items').all<any>()).results.map(r=>({id:r.id,...JSON.parse(r.data_json)}))]
   const tables=fields.pricingTables,optionId=String(data.get('optionId')??fields.packages[0].id),option=fields.packages.find((o:any)=>o.id===optionId);need(option,'Choose an offered package')
@@ -96,7 +97,7 @@ export async function exportDocument(env:Bindings,a:Actor,id:string,format:strin
    for(const encoded of rendered.images){need(typeof encoded==='string'&&/^[A-Za-z0-9+/]*={0,2}$/.test(encoded),'Provide rendered PNG pages');const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));total+=bytes.length;need(total<=20*1024*1024,'Rendered pages exceed the 20 MiB export limit',413);const probe=await PDFDocument.create();try{const image=await probe.embedPng(bytes);need(image.width*image.height<=16000000,'Rendered page dimensions are too large')}catch{need(false,'A rendered page is not a readable PNG')}images.push(bytes)}
   }
   bytes=await writeWord(view,file=>mediaBytes(env.DB,row,file),images);type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
- else{bytes=await offerPdf({...view,paperSize:size},optionId||view.options[0].id,await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
+ else{bytes=await offerPdf({...view,paperSize:size},optionId||view.options[0]?.id||'',await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
  return new Response(bytes.buffer as ArrayBuffer,{headers:{'content-type':type,'content-disposition':'attachment; filename="proposal-revision-'+row.revision+'.'+format+'"','cache-control':'no-store','x-content-type-options':'nosniff'}})
 }
 /** Preserve the original artifact separately; composed downloads mark every original page unsigned. */

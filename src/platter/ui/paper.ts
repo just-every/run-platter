@@ -14,7 +14,7 @@ export function paperAcceptanceForm(state: any, p: any, params = new URLSearchPa
   const returnTo = encodeURIComponent(proposalPath(p.id))
   return '<div id="paper-acceptance">' + panel('Record acceptance signed outside Platter', `<p>Use this when the client signed revision ${escape(p.revision)} in their own procurement or signing system. Platter keeps the file and your attestation; it does not verify the signature.</p>`
     + review + `<form method="post" enctype="multipart/form-data" action="/app/paper-acceptance?returnTo=${returnTo}">${hidden('id', p.id)}${hidden('version', p.version)}`
-    + (selection ? hidden('optionId',selection.option.id) + hidden('items',JSON.stringify(selectionChoices(selection))) + `<p>Package to record: ${escape(selection.option.label)}. Total: ${money(selection.option.cents,p.currency)}. Deposit: ${money(selection.deposit,p.currency)}.</p>` : `<fieldset><legend>Option the client signed</legend>${options}</fieldset>`)
+    + (selection ? hidden('optionId',selection.option.id) + hidden('items',JSON.stringify(selectionChoices(selection))) + `<p>Package to record: ${escape(selection.option.label)}. Total: ${money(selection.option.cents,p.currency)}. Deposit: ${money(selection.deposit,p.currency)}.</p>` : p.options.length ? `<fieldset><legend>Option the client signed</legend>${options}</fieldset>` : '')
     + field('Signer full name', 'signer', '', 'required maxlength="200" autocomplete="off"')
     + field('Signed date', 'signedOn', '', 'required type="date"')
     + '<label>Client-signed copy<input name="file" type="file" required></label>'

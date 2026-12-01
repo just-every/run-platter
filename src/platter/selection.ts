@@ -2,7 +2,7 @@ import { selectionTax, taxFlags } from './taxes'
 import { recurringSelection } from './recurring'
 import { paymentTerms, paymentSchedule } from './payment-terms'
 import { scopedNet } from './discounts'
-import { need } from './model'
+import { isUnpriced, need } from './model'
 
 export function selectionItems(input: Record<string, any>): unknown {
  if (input.items !== undefined) {
@@ -48,4 +48,13 @@ export function offerSelection(options: any[], depositBps: number, optionId: unk
  const recurring=recurringSelection(offered,items,cents,deposit,t)
  need(!recurring||!t?.retainer,'Use recurring pricing lines instead of an additional schedule retainer')
  return {...(tax?{tax}:{}),...(schedule?{paymentSchedule:schedule}:{}),...(recurring??{}),option:{...offered,cents,...(discount?{discount}:{})},items,baseCents:offered.cents,deposit,...(discount?{grossCents:gross,discountCents:gross-subtotalCents,discountBps:bps}:{})}
+}
+
+/** The signing-only path has no package or item selection to calculate. */
+export function documentSelection(row:any,optionId:unknown,items:unknown=[]){
+ if(isUnpriced(row)){
+  need((optionId==null||optionId==='')&&Array.isArray(items)&&!items.length,'This document has no offered pricing')
+  return undefined
+ }
+ return offerSelection(typeof row.options==='string'?JSON.parse(row.options):row.options,row.deposit_bps,optionId,items,row)
 }

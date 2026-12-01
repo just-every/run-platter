@@ -40,7 +40,7 @@ export function documentBlocks(view:any,mediaBase='',suffix=''){
 export function documentBrandCss(view:any){const b=documentOf(view).brand;return b?`.proposal-document{--document-accent:${b.accent};color:${b.ink};background:${b.paper};font-family:${b.font==='serif'?'var(--pl-serif)':'var(--pl-sans)'}}`:''}
 export function blockEditor(p:any){
  const doc=documentOf(p),path=proposalPath(p.id)
- const palette=Object.entries(blockNames).filter(([type])=>type!=='embed'||p.canEditExternal).map(([type,name])=>'<option value="'+type+'">'+name+'</option>').join('')
+ const palette=Object.entries(blockNames).filter(([type])=>(type!=='embed'||p.canEditExternal)&&(type!=='pricing'||p.options?.length)).map(([type,name])=>'<option value="'+type+'">'+name+'</option>').join('')
  const content=hidden('id',p.id)+hidden('version',p.version)+hidden('document',JSON.stringify(doc))
  +'<p>Build your document in reading order. Use **bold**, _italic_ and lines starting with - for lists. Client pages and PDFs use this same content.</p>'
  +'<div class="document-toolbar"><label>Block type<select data-block-type>'+palette+'</select></label><button type="button" data-block-add>Add block</button><button type="button" class="secondary" data-block-undo disabled>Undo</button><button data-document-save>Save document</button></div>'

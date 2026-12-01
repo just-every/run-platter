@@ -5,7 +5,7 @@ import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequest
 import { permitted } from './permissions'
 import type { Bindings } from '../auth.server'
 import { providerCredential, connectedJson, providerFetch } from './connections'
-import { commit, dollars, need, text, type Actor } from './model'
+import { isUnpriced, commit, dollars, need, text, type Actor } from './model'
 const finance=financeRoles
 export async function paymentState(env:Bindings,a:Actor){
  if(!finance.includes(a.role))return []
@@ -29,6 +29,7 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
  if(name==='payment.allocate')return allocatePayment(env,a,p)
  if(name==='payment.record'){
   const id=(await permitted(db,a,p.id)).id,accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before recording payment',409)
+  need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)
   const method=String(p.method);need(['check','wire','ach_credit'].includes(method),'Choose check, wire or ACH credit')
   const receivedOn=text(p.receivedOn,'the payment date',10);need(/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)&&Number.isFinite(Date.parse(receivedOn+'T00:00:00Z'))&&new Date(receivedOn+'T00:00:00Z').toISOString().slice(0,10)===receivedOn,'Use a valid payment date')
   const cents=dollars(p.amount,'a payment amount'),reference=text(p.reference,'a payment reference',200),recordId=crypto.randomUUID(),requestId=paymentRequestId(p.requestId)
@@ -41,6 +42,7 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
  }
  if(name==='payment.bind'){
   const id=text(p.id,'a proposal'),accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before linking its deposit',409)
+  need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)
   need(p.consent===true||p.consent==='yes','Confirm this Stripe charge belongs to the accepted deposit')
   const chargeId=text(p.chargeId,'the Stripe charge id',200),{charge,accountId}=await chargeFor(env,chargeId)
   need(charge.currency?.toUpperCase()===accepted.currency&&charge.amount===accepted.deposit_cents&&charge.metadata?.platter_proposal_id===id&&String(charge.metadata?.platter_revision)===String(accepted.revision),'The verified Stripe charge must match this accepted deposit, currency and revision',409)

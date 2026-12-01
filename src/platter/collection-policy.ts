@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { commit, exact, need, type Actor } from './model'
+import { commit, exact, isUnpriced, need, type Actor } from './model'
 import { administrators, permitted, senders } from './permissions'
 
 export const collectionMethods = ['card', 'ach', 'apple_pay', 'google_pay'] as const
@@ -32,6 +32,7 @@ export async function collectionPolicyCommand(env: Bindings, actor: Actor, name:
  need(senders.includes(actor.role), 'Your role cannot configure deposit collection', 403)
  const db = env.DB, row = await permitted(db, actor, input.id, 'send')
  exact(row, input)
+ need(!isUnpriced(row),'Signing documents do not collect deposits',409)
  need(['draft', 'approved'].includes(row.status), 'Configure collection before sending the proposal', 409)
  const old = await collectionPolicy(db, row.id)
  const completion = input.completion === undefined ? old.completion : input.completion

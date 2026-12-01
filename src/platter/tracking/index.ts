@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { commit, hash, need, proposal, text, type Actor, snapshot } from '../model'
 import { currentTime } from '../expiry-time'
-import { offerSelection, selectionItems } from '../selection'
+import { documentSelection, selectionItems } from '../selection'
 import { trackingSettings, purgeTracking } from '../tracking'
 import { documentOf } from '../documents/blocks'
 
@@ -28,7 +28,7 @@ async function authorizedView(env:Bindings,c:any,id:unknown){
 }
 export async function readingEvent(env:Bindings,c:any,p:Record<string,unknown>){
  const db=env.DB,{view,at}=await authorizedView(env,c,p.viewId),id=view.id
- const selection=offerSelection(JSON.parse(c.row.options),c.row.deposit_bps,p.optionId??c.optionId,selectionItems(p)),items=JSON.stringify(selection.items.map((i:any)=>({id:i.id,quantity:i.quantity})).sort((a:any,b:any)=>a.id.localeCompare(b.id)))
+ const selection=documentSelection(c.row,p.optionId??c.optionId,selectionItems(p))
  const readings=p.readings??(p.section!==undefined?{[String(p.section)]:p.milliseconds}:{})
  need(readings&&typeof readings==='object'&&!Array.isArray(readings),'Provide section readings')
  const allowed=sections(snapshot(c.row)),writes:D1PreparedStatement[]=[]
@@ -38,6 +38,8 @@ export async function readingEvent(env:Bindings,c:any,p:Record<string,unknown>){
   need(Number.isInteger(milliseconds)&&milliseconds>=0&&milliseconds<=Math.max(0,at-view.viewed_at)+2000&&milliseconds<=86400000,'Invalid visible reading duration')
   writes.push(db.prepare('INSERT INTO p_tracking_reading(view_id,section,milliseconds) VALUES(?,?,?) ON CONFLICT(view_id,section) DO UPDATE SET milliseconds=MAX(milliseconds,excluded.milliseconds)').bind(id,section,milliseconds))
  }
+ if(!selection){if(writes.length)await db.batch(writes);return {recorded:true}}
+ const items=JSON.stringify(selection.items.map((i:any)=>({id:i.id,quantity:i.quantity})).sort((a:any,b:any)=>a.id.localeCompare(b.id)))
  const sequence=p.choiceSequence===undefined?null:Number(p.choiceSequence)
  need(sequence===null||Number.isSafeInteger(sequence)&&sequence>=1&&sequence<=1000000,'Invalid choice sequence')
  if(sequence!==null){

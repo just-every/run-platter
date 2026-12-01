@@ -3106,7 +3106,7 @@
       "executable": false
     },
     "src/platter/recipients.ts": {
-      "sha256": "489bbe736e36493e07a08f6c3df97b7a675637bd6cf200a4a1ad57ca76ccf999",
+      "sha256": "76b23f66c9e4c1fa02ca378ed94d8b9059eaf67306bb938a560c620ce10a21f6",
       "executable": false
     },
     "src/platter/recurring.ts": {
@@ -3898,7 +3898,7 @@
       "executable": false
     },
     "tests/public-signing-browser.mjs": {
-      "sha256": "2f1cb127fc23bdde6b0889287fdcb04ca01ef4dccd40dcfa3458b74f5ef1ee51",
+      "sha256": "b93d3856a5289ecdb67ace2047a9b8b4ecc5ede061be0512dcb1686dbef15fd3",
       "executable": false
     },
     "tests/recipients-browser.mjs": {

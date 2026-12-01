@@ -78,7 +78,7 @@ export async function publicSigningBrowser() {
   assert.equal((await post(visitor,path,{...contact,linePrice:1})).status(),400)
   assert.equal((await post(visitor,path,contact,'https://different.example')).status(),403)
   assert.equal(await outbox(contact.email,'Your proposal: '+offer.title),null)
-  const agreements=[]
+  const agreements=[],manualViewer='manual-viewer@public-form.example'
   for(const [i,details] of [contact,{name:'Second Visitor',email:'two@public-form.example',company:'Second Company'}].entries()){
    const context=i?await browser.newContext():visitor,form=await context.newPage()
    assert.equal((await form.goto(at(path))).status(),200)
@@ -91,6 +91,10 @@ export async function publicSigningBrowser() {
    assert.equal(await outbox(ownerEmail,'Your proposal: '+offer.title,invitation.id),null,
     'An unverified public submission cannot send the assigned invitation')
    assert.equal((await post(context,invitation.path+'/action?name=accept',{name:details.name,optionId:'studio',consent:true})).status(),401)
+   if(i===0){
+    const {version}=(await state()).proposals.find(p=>p.id===invitation.id)
+    await cmd('recipient.share',{id:invitation.id,version,recipientName:'Shared Viewer',recipientEmail:manualViewer,shareConsent:true})
+   }
    const active=await verify(context,details.email,invitation)
    assert.equal(await outbox(ownerEmail,'Your proposal: '+offer.title,invitation.id),null,
     'The verified visitor still needs to sign before the firm is invited')
@@ -112,6 +116,8 @@ export async function publicSigningBrowser() {
    await signing.getByRole('button',{name:'Accept proposal',exact:true}).click()
    assert.match(await active.locator('main').innerText(),/Waiting for the remaining recipients/)
    const assigned=await invite(ownerEmail,invitation.id)
+   assert.equal(await outbox(manualViewer,'Your proposal: '+offer.title,invitation.id),null,
+    'Only template-assigned recipient slots are notified automatically')
    assert.equal((await post(context,invitation.path+'/action?name=accept',signInput)).status(),200)
    assert.equal((await invite(ownerEmail,invitation.id)).path,assigned.path)
    const assignedMail=await app.db.prepare('SELECT COUNT(*) AS count FROM p_invitation_messages WHERE proposal_id=? AND recipient=?')

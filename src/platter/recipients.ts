@@ -134,6 +134,9 @@ export async function deferredPublicInvitations(env:Bindings,row:any,publicSlot:
   LEFT JOIN p_recipient_locales lang ON lang.proposal_id=s.proposal_id AND lang.slot_id=s.slot_id
   LEFT JOIN p_client_locales proposal_lang ON proposal_lang.proposal_id=s.proposal_id
   WHERE s.proposal_id=? AND s.revision=? AND s.slot_id<>? AND s.recipient IS NOT NULL
+  AND EXISTS(SELECT 1 FROM p_revisions v, json_each(v.snapshot,'$.recipient_plan') assigned
+   WHERE v.proposal_id=s.proposal_id AND v.revision=s.revision
+   AND json_extract(assigned.value,'$.id')=s.slot_id AND json_extract(assigned.value,'$.email')=s.recipient)
   AND NOT EXISTS(SELECT 1 FROM p_invitation_messages m
    WHERE m.proposal_id=s.proposal_id AND m.revision=s.revision AND m.recipient=s.recipient)`)
   .bind(row.id,row.revision,publicSlot).all<{recipient:string;token:string;locale:string|null}>()

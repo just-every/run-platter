@@ -25,17 +25,19 @@ export async function pdfCommand(env: Bindings, actor: Actor, input: Record<stri
 }
 
 /** The invitation, sent revision and download setting are rechecked atomically after rendering. */
-export async function clientPdf(env: Bindings, context: any, optionId: string, input: Record<string,any> = {}) {
+export async function clientPdf(env: Bindings, context: any, requestedOptionId: string, input: Record<string,any> = {}) {
  need(context.verified, 'Verify your email before downloading the proposal PDF', 401)
  need(context.row.status === 'sent', 'Unsigned downloads are only available before acceptance', 409)
  need(await pdfEnabled(env.DB, context.row.id), 'Client PDF downloads are disabled for this proposal', 403)
- const items=selectionItems(input),quantities=selectionQuantities(input)
+ const choice=context.progress?.choice
+ const items=choice?.items??selectionItems(input),quantities=choice?(choice.quantities??[]):selectionQuantities(input)
+ const optionId=choice?.optionId??requestedOptionId
  const selection=offerSelection(JSON.parse(context.row.options),context.row.deposit_bps,optionId,items,context.row,quantities)
- const recordedLines=selection.quantities?.map(({tableIndex,lineIndex,quantity})=>({label:selection.option.tables[tableIndex].lines[lineIndex].name,quantity}))
+ const recordedLines=selection.quantities?.map(({tableIndex,lineIndex,quantity})=>({tableIndex,lineIndex,label:selection.option.tables[tableIndex].lines[lineIndex].name,quantity}))
  const bytes = await offerPdf(context.row, optionId, await pdfFonts(env,context.row),items,id=>mediaBytes(env.DB,context.row,id),id=>env.AUTH_ORIGIN+'/p/'+encodeURIComponent(context.token)+'/media/'+encodeURIComponent(id),undefined,quantities), at = Date.now()
  try {
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO p_guard(ok) VALUES(EXISTS(SELECT 1 FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id WHERE s.token=? AND s.session_hash=? AND s.session_expires>? AND s.revision=p.revision AND p.revision=? AND p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_pdf_settings d WHERE d.proposal_id=p.id AND d.enabled=0)))").bind(context.token, context.share.session_hash, at, context.row.revision),
+   env.DB.prepare("INSERT INTO p_guard(ok) VALUES(EXISTS(SELECT 1 FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id WHERE s.token=? AND s.session_hash=? AND s.session_expires>? AND s.revision=p.revision AND p.revision=? AND (? IS NULL OR p.version=?) AND p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_pdf_settings d WHERE d.proposal_id=p.id AND d.enabled=0)))").bind(context.token, context.share.session_hash, at, context.row.revision, context.progress?context.row.version:null, context.row.version),
    env.DB.prepare('INSERT INTO p_pdf_downloads(id,proposal_id,revision,option_id,client_id,downloaded_at,selection) VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(), context.row.id, context.row.revision, optionId, context.row.client_id, at, JSON.stringify([...selection.items,...(recordedLines??[])])),
    env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(), context.row.client_id, 'client', 'proposal.pdf.download', context.row.id, at),
    env.DB.prepare('DELETE FROM p_guard'),

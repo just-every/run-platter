@@ -141,8 +141,10 @@ export function requiredLinePricing(option: any, input: unknown) {
  return { option: priced, quantities }
 }
 
+export const requiredGross = (option: any) => BigInt(option.pricingGrossCents ?? option.discount?.grossCents ?? option.cents)
+
 export function maximumRequiredGross(option: any): bigint {
- let gross = BigInt(option.pricingGrossCents ?? option.discount?.grossCents ?? option.cents)
+ let gross = requiredGross(option)
  for (const table of (option.tables ?? []) as PriceTable[]) for (const line of table.lines) {
   if (line.maxQuantity !== undefined) gross += BigInt(line.maxQuantity - Number(line.quantity)) * BigInt(dollars(line.unitPrice)) * BigInt(line.recurrence?.term ?? 1)
  }

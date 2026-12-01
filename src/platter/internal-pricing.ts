@@ -4,6 +4,7 @@ import { exact, hash, need, snapshot, type Actor } from './model'
 import { permitted } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { editablePackages, pricingInput } from './pricing'
+import { selectedPricingOptions } from './selection'
 import { PdfText } from './documents/pdf-text'
 import { pdfFonts } from './documents/pdf-fonts'
 export const costReaders=['owner','admin','manager','billing']
@@ -23,9 +24,12 @@ export const flatCostKey=(optionId:string)=>hash(JSON.stringify(['package',optio
 export const optionalCostKey=(optionId:string,itemId:string,label:string)=>hash(JSON.stringify(['optional',optionId,itemId,label]))
 export async function internalPricing(db:D1Database,row:any,a:Actor){
  if(!costReaders.includes(a.role))return undefined
- const options=typeof row.options==='string'?JSON.parse(row.options):row.options
+ const offered=typeof row.options==='string'?JSON.parse(row.options):row.options
  const [costs,accepted]=await Promise.all([db.prepare('SELECT line_key,unit_cost_cents FROM p_internal_costs WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).all<any>(),db.prepare('SELECT option_id,snapshot FROM p_acceptances WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first<any>()])
- const records=costs.results,acceptedItems=accepted?JSON.parse(accepted.snapshot).selection?.items??[]:[],lines:any[]=[]
+ const frozen=accepted?JSON.parse(accepted.snapshot):undefined
+ const selected=frozen?.selection?.quantities?.length?frozen.options.find((option:any)=>option.id===accepted?.option_id):undefined
+ const options=selectedPricingOptions(offered,selected)
+ const records=costs.results,acceptedItems=frozen?.selection?.items??[],lines:any[]=[]
  const add=(key:string,option:any,table:string,name:string,quantity:string,unit:string,revenueCents:number,extra:any={})=>{
   const record=records.find(r=>r.line_key===key),unitCostCents=record?.unit_cost_cents??null,[whole,fraction='']=quantity.split('.'),mills=BigInt(whole)*1000n+BigInt(fraction.padEnd(3,'0')),extended=unitCostCents===null?null:((BigInt(unitCostCents)*mills+500n)/1000n)*BigInt(extra.installments??1)
   need(extended===null||extended<=BigInt(Number.MAX_SAFE_INTEGER),'Internal cost exceeds the supported range')

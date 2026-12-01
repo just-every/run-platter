@@ -209,6 +209,23 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.equal((await h.send(packagePath+'/action?name=accept',{name:'Avery Chen',optionId:'two',items:packageItems,consent:true},packageVerified.cookie)).status,200)
     const packagesBefore=(await h.state()).proposals.find(x=>x.id===packages.id),scheduleBytes=(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(packages.id).first()).snapshot
     assert.equal(packagesBefore.acceptance.totalCents,packageExpected.totalCents);assert.equal(packagesBefore.acceptance.depositCents,packageExpected.depositCents)
+    const catering=await h.cmd('proposal.prepare',{...offer,title:'Archived adjustable guest count',depositPercent:30,
+      pricingTables:[{optionId:'one',name:'Dinner',lines:[{name:'Guests',quantity:'120',minQuantity:100,maxQuantity:160,unit:'guests',unitPrice:'68'}]}]})
+    await h.cmd('proposal.approve',{id:catering.id,version:1,revision:1})
+    const cateringPath=new URL((await h.cmd('proposal.send',{id:catering.id,version:2})).shareUrl).pathname
+    await h.send(cateringPath+'/action?name=code.request',{})
+    const cateringCode=(await h.state()).outbox.find(m=>m.proposal_id===catering.id&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+    const cateringCookie=(await h.send(cateringPath+'/action?name=code.verify',{code:cateringCode})).cookie
+    const unsigned=await h.mf.dispatchFetch(h.origin+cateringPath+'/download.pdf?optionId=one&quantity.0.0=140',{headers:{cookie:cateringCookie}})
+    assert.equal(unsigned.status,200);await unsigned.arrayBuffer()
+    const cateringQuantities=[{tableIndex:0,lineIndex:0,quantity:140}]
+    assert.equal((await h.send(cateringPath+'/action?name=accept',{name:'Synthetic archive signer',optionId:'one',quantities:cateringQuantities,consent:true},cateringCookie)).status,200)
+    const cateringBefore=(await h.state()).proposals.find(p=>p.id===catering.id),cateringSnapshot=(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(catering.id).first()).snapshot
+    assert.deepEqual(cateringBefore.acceptance.selection.quantities,cateringQuantities)
+    assert.equal(cateringBefore.acceptance.totalCents,952000)
+    assert.equal(cateringBefore.acceptance.depositCents,285600)
+    assert.deepEqual(JSON.parse(cateringBefore.pdfDownloads[0].selection),[{...cateringQuantities[0],label:'Guests'}])
+    const cateringPdf=await paidRead(catering.id,'agreement.pdf')
     // Keep the combined preview's sent and accepted facts through the public archive door.
     const {configureTaxes,taxRequest}=await import('./taxes-fixture.mjs'),{previewFixture,previewExpected,previewSelection}=await import('./packages-fixture.mjs')
     await configureTaxes(h.cmd)
@@ -267,7 +284,7 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     // audit rows exactly here, then assert the complete joined view on restore.
     const beforeAudit=beforeAuditView.map(({reason,mail_route,sender_address,...row})=>row)
     assert.ok(beforeAudit.some(row=>row.action==='proposal.preview'&&row.subject===duplicate.id&&row.actor_role==='owner'),'EDIT-018 / TEAM-004 preview action is retained without payload or invitation authority')
-    assert.deepEqual(before.proposals.map(p=>p.status).sort(),['accepted','accepted','accepted','accepted','accepted','approved','draft','draft','draft','draft','draft','draft','draft','withdrawn','withdrawn','withdrawn'])
+    assert.deepEqual(before.proposals.map(p=>p.status).sort(),['accepted','accepted','accepted','accepted','accepted','accepted','approved','draft','draft','draft','draft','draft','draft','draft','withdrawn','withdrawn','withdrawn'])
     const identity={auth:h.auth,owner:h.owner}
     await h.close();h=null
     const old=join(temporary,'before.rer'),later=join(temporary,'later.rer'),again=join(temporary,'again.rer')
@@ -365,6 +382,11 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(packages.id).first()).snapshot,scheduleBytes,'Frozen schedule snapshot survives restore byte-identically');assert.deepEqual(restoredState.proposals.find(x=>x.id===packages.id).acceptance,packagesBefore.acceptance,'PRICE-002 immutable selected quantities and totals survive public CLI restore')
     assert.deepEqual(restoredState.proposals.find(x=>x.id===packages.id).options,packagesBefore.options,'PRICE-002 package definitions and bounded optional items survive public CLI restore')
     assert.deepEqual(restoredState.proposals.find(x=>x.id===packages.id).pdfDownloads,packagesBefore.pdfDownloads,'PRICE-002 selected PDF timeline survives public CLI restore')
+    const restoredCatering=restoredState.proposals.find(p=>p.id===catering.id)
+    for(const field of ['options','acceptance','pdfDownloads'])assert.deepEqual(restoredCatering[field],cateringBefore[field],field+' retains authored bounds and exact choices')
+    assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(catering.id).first()).snapshot,cateringSnapshot)
+    assert.deepEqual(await paidRead(catering.id,'agreement.pdf',restoredOwner),cateringPdf)
+    assert.equal((await h.send(cateringPath,undefined,cateringCookie)).status,404)
     assert.deepEqual(JSON.parse(restoredState.proposals.find(x=>x.id===packages.id).section_conditions),{terms:'item:rush'},'PRICE-002 / EDIT-009 optional-item section condition survives public CLI restore')
     assert.equal(JSON.parse((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(packages.id).first()).snapshot).terms,'Rush delivery terms apply.','PRICE-002 / EDIT-009 agreement keeps the section its added optional item showed')
     const restoredCombined=restoredState.proposals.find(r=>r.id===combined.id)

@@ -38,7 +38,14 @@ export async function clientContext(env:Bindings,token:string,request:Request){n
  const progress=await recipientProgress(env.DB,row,share.slot_id);need(!recipientPlan(row).length||progress,'This recipient invitation is no longer current',410)
  const cookie=request.headers.get('cookie')?.split(';').map(v=>v.trim()).find(v=>v.startsWith(cookieName+'='))?.slice(cookieName.length+1),verified=Boolean(cookie&&share.session_hash&&share.session_expires>await currentTime(env.DB)&&await hash(cookie)===share.session_hash)
  let smsValid=true;if(verified&&share.session_method==='SMS code'){try{await smsCodeContext(env,row.id,false)}catch{smsValid=false}}
- const params=Object.fromEntries(new URL(request.url).searchParams);const embedded=params.embed==='1';need(!embedded||share.embed_origin,'Embedding is not authorized for this invitation',403);const options=JSON.parse(row.options),optionId=progress?.choice?.optionId??params.optionId??options[0].id,selection=offerSelection(options,row.deposit_bps,optionId,progress?.choice?.items??reviewItems(params),row,progress?.choice?(progress.choice.quantities??[]):selectionQuantities(params,true));return{signingContext:signingContext(request),embedded,progress,share,row,verified:verified&&smsValid,token,optionId,selection,expiry:await expiryFor(env.DB,row)}
+ const params=Object.fromEntries(new URL(request.url).searchParams),embedded=params.embed==='1'
+ need(!embedded||share.embed_origin,'Embedding is not authorized for this invitation',403)
+ const options=JSON.parse(row.options)
+ const choice=progress?.choice
+ const input=row.status==='accepted'?{}:params
+ const optionId=choice?.optionId??input.optionId??options[0].id
+ const selection=offerSelection(options,row.deposit_bps,optionId,choice?.items??reviewItems(input),row,choice?(choice.quantities??[]):selectionQuantities(input,true))
+ return {signingContext:signingContext(request),embedded,progress,share,row,verified:verified&&smsValid,token,optionId,selection,expiry:await expiryFor(env.DB,row)}
 }
 export async function clientView(env:Bindings,c:Awaited<ReturnType<typeof clientContext>>){const previous=c.row.previous_sent_revision?await env.DB.prepare('SELECT snapshot FROM p_revisions WHERE proposal_id=? AND revision=?').bind(c.row.id,c.row.previous_sent_revision).first<any>():null;const a=await env.DB.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id WHERE a.proposal_id=?').bind(c.row.id).first<any>(),agreement=a?JSON.parse(a.snapshot):undefined,accepted=agreement?.selection,items=a?accepted?.items??[]:c.selection.items;const offered=snapshot(c.row),optionId=a?.option_id??c.optionId
  const baseOption=a?(accepted?.quantities?.length?agreement.options.find((o:any)=>o.id===optionId):undefined):c.selection.baseOption

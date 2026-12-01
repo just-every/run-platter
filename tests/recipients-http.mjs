@@ -6,10 +6,10 @@ export const roles=owner=>[
  {id:'cfo',name:'CFO',email:address(1002),role:'signer',group:2},
  {id:'owner',name:'Owner',email:owner,role:'countersigner',group:3},
 ]
-export async function recipientFixture(h,title,recipients){
+export async function recipientFixture(h,title,recipients,fields={}){
  const client=(await h.state()).clients.find(c=>c.email===address(1000))??await h.cmd('client.save',{name:'Synthetic Platter',email:address(1000)})
  const offer={clientId:client.id,title,scope:'Exact leadership agreement.',optionOne:'Studio',priceOne:'2500',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'}
- const p=await h.cmd('proposal.prepare',offer)
+ const p=await h.cmd('proposal.prepare',{...offer,...fields})
  const saved=await h.cmd('recipient.save',{id:p.id,version:1,recipients})
  await h.cmd('proposal.approve',{id:p.id,version:saved.version,revision:saved.revision})
  const sent=await h.cmd('proposal.send',{id:p.id,version:saved.version+1})

@@ -7,7 +7,7 @@ import { installedApp } from './site-harness.mjs'
 import { pdfPages } from './pdf-document.mjs'
 
 export async function requiredQuantityBrowser() {
- const browser = await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
+ const browser = await chromium.launch({headless:true,...(process.env.PLATTER_CHROMIUM?{executablePath:process.env.PLATTER_CHROMIUM}:{}),args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
  let app
  try {
   app = await installedApp()
@@ -34,13 +34,19 @@ export async function requiredQuantityBrowser() {
   await pricing.getByRole('button',{name:'Add table',exact:true}).click()
   await pricing.getByLabel('Table name',{exact:true}).fill('Catering')
   const line = pricing.locator('[data-pricing-line]')
-  for (const [label,value] of Object.entries({'Item name':'Guest count','Quantity':'120','Unit':'guests','Unit price in USD':'68','Client minimum quantity':'100','Client maximum quantity':'160'}))
+  for (const [label,value] of Object.entries({'Item name':'Guest count','Quantity':'119','Unit':'guests','Unit price in USD':'68','Client minimum quantity':'100','Client maximum quantity':'160'}))
    await line.getByLabel(label,{exact:true}).fill(value)
   await page.getByRole('button',{name:'Prepare proposal',exact:true}).click()
   const proposal = (await state()).proposals.find(p=>p.title===title)
   assert.ok(proposal)
+  assert.equal((await owner.request.post(app.origin+'/api/platter/command',{headers,data:{name:'proposal.document',input:{id:proposal.id,version:proposal.version,document:{version:1,blocks:[{id:'dinner',type:'text',title:'Dinner service',text:'Dinner is served after the ceremony.'}]}}}})).status(),200)
   await page.goto(app.origin+'/app/proposal?id='+proposal.id)
   assert.equal(await line.getByLabel('Client maximum quantity',{exact:true}).inputValue(),'160')
+  const autosaved=page.waitForResponse(response=>response.request().method()==='POST'&&response.url().endsWith('/api/platter/command')&&response.request().postDataJSON().name==='proposal.quantity')
+  await line.getByLabel('Quantity',{exact:true}).fill('120')
+  assert.equal((await autosaved).status(),200)
+  await page.reload()
+  assert.equal(await line.getByLabel('Quantity',{exact:true}).inputValue(),'120')
   await page.getByRole('link',{name:'Preview client page',exact:true}).click()
   const frame = page.frameLocator('iframe')
   const quantityLabel = 'Quantity for Guest count'

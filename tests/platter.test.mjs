@@ -1635,14 +1635,61 @@ test('PRICE-002 required quantities recalculate taxable prices and are scoped to
  const quantities=[{tableIndex:0,lineIndex:0,quantity:140}]
  assert.equal((await h.send(path+'/action?name=accept',{name:'Dinner customer',consent:true,optionId:'one',quantities:[...quantities,...quantities]},cookie)).status,400)
  assert.equal((await h.send(path+'/action?name=accept',{name:'Dinner customer',consent:true,optionId:'one',quantities},cookie)).status,200)
- const accepted=(await h.send(path+'/data.json?optionId=two&quantity.0.0=150',undefined,cookie)).value
+ const readBack=await h.send(path+'/data.json?optionId=two&quantity.0.0=161',undefined,cookie)
+ assert.equal(readBack.status,200)
+ const accepted=readBack.value
  assert.deepEqual(accepted.selection.quantities,quantities)
  assert.equal(accepted.selection.tax.taxCents,78540)
  assert.equal(accepted.acceptance.totalCents,1030540)
  assert.equal(accepted.acceptance.depositCents,309162)
  assert.deepEqual(accepted.paymentSchedule.rows.map(row=>row.amountCents),[309162,721378])
  assert.equal(accepted.options.find(option=>option.id==='one').tables[0].lines[0].quantity,'140')
+ const ownerRead=(await h.state()).proposals.find(p=>p.id===proposal.id)
+ assert.equal(ownerRead.options[0].tables[0].lines[0].quantity,'120')
+ assert.equal(ownerRead.internalPricing.lines.find(line=>line.optionId==='one').quantity,'140')
+ assert.equal(ownerRead.internalPricing.total.revenueCents,952000)
 }))
+
+test('PRICE-002 and APPROVE-001 approval uses the offered range for gross, discount and margin rules',()=>run(async h=>{
+ const client=await h.cmd('client.save',{name:'Dinner customer',email:'dinner@studio.example'})
+ await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
+ for(const [index,condition] of [
+  {kind:'totalOver',currency:'USD',cents:1000000},
+  {kind:'discountOver',bps:1500},
+  {kind:'marginBelow',bps:3000},
+ ].entries())await h.cmd('approval.rule',{version:index+1,name:condition.kind,condition,approvers:['role:owner'],position:index})
+ const proposal=await h.cmd('proposal.prepare',{...offer,clientId:client.id,
+  packages:[{id:'dinner',label:'Plated dinner',discountAmount:'1400'}],
+  pricingTables:[{optionId:'dinner',name:'Dinner',lines:[{name:'Guest count',quantity:'120',minQuantity:100,maxQuantity:160,unit:'guests',unitPrice:'68'}]}],
+ })
+ const read=async()=>(await h.state()).proposals.find(p=>p.id===proposal.id)
+ const initial=await read(),line=initial.internalPricing.lines[0]
+ await h.cmd('pricing.cost',{id:proposal.id,version:initial.version,lineKey:line.key,unitCost:'39'})
+ const revised=await read()
+ assert.ok(Number(revised.internalPricing.total.marginBps)>3000,'default margin passes')
+ assert.deepEqual(revised.approval.steps.map(step=>step.trigger.kind),['totalOver','discountOver','marginBelow'])
+ await h.cmd('proposal.send',{id:proposal.id,version:revised.version},h.owner,409)
+}))
+
+test('PRICE-002 and SIGN-004 later recipients review and sign the locked count',async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try{
+ const {recipientFixture,verifyRecipient,decision,roles}=await import('./recipients-http.mjs')
+ const packageFields={pricingTables:[{optionId:'one',name:'Dinner',lines:[{name:'Guest count',quantity:'120',minQuantity:100,maxQuantity:160,unit:'guests',unitPrice:'68'}]}]}
+ const p=await recipientFixture(h,'Catering with two signers',roles(h.auth.OWNER_EMAIL).slice(0,2),packageFields)
+ const first=await verifyRecipient(h,p.links.ceo),second=await verifyRecipient(h,p.links.cfo)
+ const quantities=[{tableIndex:0,lineIndex:0,quantity:140}]
+ assert.equal((await decision(h,p.links.ceo,first,'one','accept',{quantities})).status,200)
+ const other=p.links.cfo+'/data.json?optionId=one&quantity.0.0=150'
+ assert.deepEqual((await h.send(other,undefined,second)).value.selection.quantities,quantities)
+ const pdf=await h.mf.dispatchFetch(h.origin+p.links.cfo+'/download.pdf?optionId=one&quantity.0.0=150',{headers:{cookie:second}})
+ assert.equal(pdf.status,200)
+ assert.match((await pdfPages(new Uint8Array(await pdf.arrayBuffer()))).join(' '),/140 guests x USD 68\.00/)
+ assert.equal((await decision(h,p.links.cfo,second,'one','accept',{quantities:[{...quantities[0],quantity:150}]})).status,409)
+ assert.equal((await decision(h,p.links.cfo,second,'one','accept',{quantities})).status,200)
+ assert.deepEqual((await h.send(other,undefined,second)).value.selection.quantities,quantities)
+ }finally{await h.close()}
+})
 
 test('PRICE-002 / EDIT-009 / EDIT-012 / EDIT-014 / EDIT-018 / COLLAB-003 / PORT-002 arbitrary packages and bounded optional quantities share server totals and immutable selection',async()=>{
  const h=await harness({assetsDirectory:'public'});try{

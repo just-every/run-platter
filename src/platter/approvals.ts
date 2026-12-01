@@ -1,5 +1,5 @@
 import { paymentTerms } from './payment-terms'
-import { maximumRequiredGross } from './pricing'
+import { maximumRequiredGross, requiredGross, requiredLinePricing, requiredQuantityLimit } from './pricing'
 import { legalText } from './documents/blocks'
 import { discountThreshold, percentBps } from './discounts'
 import { internalPricing, costReaders } from './internal-pricing'
@@ -23,18 +23,71 @@ function matches(a:Actor,approver:string){return approver==='person:'+a.id||appr
 export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  const {policy,rules}=await approvalSettings(db),options=typeof row.options==='string'?JSON.parse(row.options):row.options
  const totals=options.map((o:any)=>maximumRequiredGross(o)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n),first=await db.prepare('SELECT snapshot,prepared_by FROM p_revisions WHERE proposal_id=? AND revision=1').bind(row.id).first<any>(),origin=await db.prepare('SELECT template_id FROM p_template_sources WHERE proposal_id=?').bind(row.id).first<any>()
+ const ranges=new Map<string,{minimum:any;maximum:any}>()
+ if(rules.some(r=>['discountOver','marginBelow'].includes(r.condition.kind))){
+  for(const option of options){
+   const minimum=requiredQuantityLimit(option,'minQuantity')
+   if(minimum.length)ranges.set(option.id,{minimum:requiredLinePricing(option,minimum).option,maximum:requiredLinePricing(option,requiredQuantityLimit(option,'maxQuantity')).option})
+  }
+ }
+ const discountLimit=(option:any)=>{
+  const range=ranges.get(option.id)
+  if(!range)return discountThreshold(option)
+  const {minimum,maximum}=range
+  const minGross=requiredGross(minimum),maxGross=requiredGross(maximum)
+  const baseLimit=Math.max(discountThreshold(option),discountThreshold(minimum),discountThreshold(maximum))
+  if(!maximum.pricingGrossCents){
+   // Package-only percentage discounts scale with gross. Only the fixed
+   // reduction and a possible fractional-cent round can increase the rate.
+   const bps=BigInt(maximum.discount?.bps??0),fixed=BigInt(maximum.discount?.fixedCents??0)
+   const hasFraction=requiredQuantityLimit(minimum,'minQuantity').some(({tableIndex,lineIndex})=>{
+    const line=minimum.tables[tableIndex].lines[lineIndex]
+    return BigInt(dollars(line.unitPrice))*BigInt(line.recurrence?.term??1)*bps%10000n!==0n
+   })
+   const extra=fixed*10000n+(hasFraction?5000n:0n)
+   return Math.max(baseLimit,Math.min(10000,Number(bps+(extra+minGross-1n)/minGross)))
+  }
+  // Discount dollars are nondecreasing with quantity. Use the upper bound
+  // against the smallest gross so mixed selections cannot skip approval.
+  const bound=minGross?Math.min(10000,Number(((maxGross-BigInt(maximum.cents))*10000n+minGross-1n)/minGross)):0
+  return Math.max(baseLimit,bound)
+ }
  let costing:any
+ const rangedMarginBelow=(option:any,bps:number)=>{
+  const range=ranges.get(option.id)
+  if(!range)return false
+  const lines=costing.lines.filter((line:any)=>line.optionId===option.id&&line.kind==='base')
+  if(lines.some((line:any)=>line.costCents===null))return true
+  const target=BigInt(10000-bps)
+  let surplus=BigInt(range.minimum.cents)*target
+  for(const line of lines){
+   const table=range.minimum.tables[line.tableIndex],minimum=table.lines[line.lineIndex]
+   if(minimum.minQuantity===undefined){surplus-=BigInt(line.costCents)*10000n;continue}
+   const unitCost=BigInt(line.unitCostCents)*BigInt(line.installments)*10000n
+   surplus-=BigInt(minimum.minQuantity)*unitCost
+   const group=table.lines.find((item:any)=>item.group===minimum.group&&(item.groupDiscountBps||item.groupDiscountFixedCents))
+   // Each percent round can reduce an increment to its floor. Fixed
+   // discounts cancel out of the increment and are already in minimum.cents.
+   const step=[minimum.discountBps,group?.groupDiscountBps,option.discount?.bps].reduce(
+    (amount:bigint,discount=0)=>amount*BigInt(10000-discount)/10000n,
+    BigInt(dollars(minimum.unitPrice))*BigInt(line.installments))
+   const change=step*target-unitCost
+   if(change<0n)surplus+=BigInt(minimum.maxQuantity-minimum.minQuantity)*change
+  }
+  return surplus<0n
+ }
  const holds=async(r:any)=>{
   if(r.templates.length&&!r.templates.includes(origin?.template_id))return false
   const c=r.condition
   if(c.kind==='totalOver')return row.currency===c.currency&&total>BigInt(c.cents)
-  if(c.kind==='discountOver')return options.some((o:any)=>discountThreshold(o)>c.bps)
+  if(c.kind==='discountOver')return options.some((o:any)=>discountLimit(o)>c.bps)
   if(c.kind==='termsEdited')return row.revision>1&&Boolean(first)&&legalText(row)!==legalText(JSON.parse(first.snapshot))
   if(c.kind==='paymentTerms')return options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))||Boolean(paymentTerms(row))||row.deposit_bps<c.minimumDepositBps||(c.standardTerms!==null&&String(row.terms??'')!==c.standardTerms)
   if(c.kind==='template')return Boolean(origin)
   if(c.kind==='marginBelow'){
    costing??=await internalPricing(db,row,{id:'internal-rule-evaluation',email:'',role:'owner'})
    if(!costing||costing.packages.some((p:any)=>p.marginBps===null||BigInt(p.marginBps)<BigInt(c.bps)))return true
+   if(options.some((option:any)=>rangedMarginBelow(option,c.bps)))return true
    return costing.lines.filter((l:any)=>l.kind==='optional').some((l:any)=>{const o=options.find((o:any)=>o.id===l.optionId),item=o.optionalItems.find((i:any)=>i.id===l.itemId),net=BigInt(item.unitCents)*BigInt(10000-(o.discount?.bps??0))/10000n-BigInt(o.discount?.fixedCents??0);return l.unitCostCents===null||net<=0n||(net-BigInt(l.unitCostCents))*10000n<BigInt(c.bps)*net})
   }
   return true // Unknown restored rule types require review rather than silently skipping.
@@ -44,6 +97,7 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  const templateName=origin?(starterTemplates().find(t=>t.id===origin.template_id)?.name??(await db.prepare('SELECT name FROM p_personal_templates WHERE id=?').bind(origin.template_id).first<any>())?.name??'Recorded template'):null
  const marginSummary=(bps:number)=>{
   const details=costing.packages.filter((p:any)=>p.marginBps===null||BigInt(p.marginBps)<BigInt(bps)).map((p:any)=>p.label+': '+(p.marginBps===null?'costs not recorded':decimal(p.marginBps)+'%'))
+  for(const option of options.filter((o:any)=>rangedMarginBelow(o,bps)))details.push(option.label+': margin across the offered quantity range requires review')
   for(const line of costing.lines.filter((l:any)=>l.kind==='optional')){
    const option=options.find((o:any)=>o.id===line.optionId),item=option.optionalItems.find((i:any)=>i.id===line.itemId),net=BigInt(item.unitCents)*BigInt(10000-(option.discount?.bps??0))/10000n-BigInt(option.discount?.fixedCents??0)
    const reason=line.unitCostCents===null?'costs not recorded':net<=0n?'no positive net price':(net-BigInt(line.unitCostCents))*10000n<BigInt(bps)*net?'conservative unit margin '+decimal((net-BigInt(line.unitCostCents))*10000n/net)+'%':null
@@ -54,7 +108,7 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  const trigger=(rule:any)=>{
   const c=rule.condition
   let detail=c.kind==='totalOver'?'Highest offered gross total '+row.currency+' '+decimal(total)+' exceeds '+c.currency+' '+decimal(c.cents)+'.'
-   :c.kind==='discountOver'?'Offered discount '+decimal(Math.max(...options.map((o:any)=>discountThreshold(o))))+'% exceeds '+decimal(c.bps)+'%.'
+   :c.kind==='discountOver'?(ranges.size?'Offered discount upper bound ':'Offered discount ')+decimal(Math.max(...options.map(discountLimit)))+'% exceeds '+decimal(c.bps)+'%.'
    :c.kind==='marginBelow'?marginSummary(c.bps)
    :c.kind==='paymentTerms'?'Deposit '+decimal(row.deposit_bps)+'%; required minimum '+decimal(c.minimumDepositBps)+'%.'+(c.standardTerms!==null&&String(row.terms??'')!==c.standardTerms?' Legal terms differ from the configured standard.':'')+(paymentTerms(row)?' A payment schedule or net terms is configured.':'')+(options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))?' Recurring fees require review.':'')
    :c.kind==='template'?'Proposal started from template “'+templateName+'”.'

@@ -39,6 +39,14 @@ test('SITE-001 built homepage opens run instructions, Markdown docs work without
         assert.equal(new URL(page.url()).pathname, '/docs/proposals')
         assert.ok(await page.locator('article').innerText())
         await capture(page, 'docs-proposals', width)
+        await page.locator('nav[aria-label="Documentation"] a[href="/docs/kettle-and-crumb"]').click()
+        assert.match(await page.getByRole('heading', { level: 1 }).innerText(), /Kettle & Crumb/)
+        assert.equal(await page.getByRole('link', { name: 'Team rehearsal' }).getAttribute('href'), '/docs/team')
+        await page.getByRole('link', { name: 'Export and restore' }).click()
+        assert.equal(new URL(page.url()).pathname, '/docs/backup-restore')
+        assert.match(await page.locator('article').innerText(), /inspect-archive\.mjs/)
+        await page.locator('nav[aria-label="Documentation"] a[href="/docs/upgrade"]').click()
+        assert.match(await page.locator('article').innerText(), /git worktree add/)
         if (width === 1440) {
           for (const document of ['contract', 'acceptance']) {
             assert.equal((await page.goto(site.origin + '/docs/' + document)).status(), 200)

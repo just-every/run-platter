@@ -1,0 +1,43 @@
+{
+  "brand": {
+    "name": "Kettle & Crumb",
+    "accent": "#74351f",
+    "ink": "#2f221b",
+    "paper": "#fff9ef",
+    "font": "serif",
+    "cover": "Wholesale bakery supply quote"
+  },
+  "client": {
+    "name": "Harbour Window Café",
+    "email": "orders@harbour-window.example",
+    "category": "Central Auckland",
+    "contactName": "Aroha Ngata"
+  },
+  "proposal": {
+    "title": "Harbour Window Café weekly bakery supply",
+    "scope": "Tuesday to Saturday bread and pastry drops. Changes to the next delivery are due by 2 pm Auckland time on the previous delivery day.",
+    "optionOne": "Bread and morning buns",
+    "priceOne": "560.00",
+    "optionTwo": "Bread, morning buns and seasonal pastries",
+    "priceTwo": "840.00",
+    "depositPercent": "25"
+  },
+  "coverText": "Baked in Auckland and delivered before your first service. Choose a weekly bread and pastry order for your café.",
+  "invitation": {
+    "mailSubject": "Your Kettle & Crumb wholesale quote",
+    "mailMessage": "Kia ora Aroha, here are two standing orders for your café. Choose the mix that suits your counter and confirm your first delivery week with us. Thanks, Kettle & Crumb Wholesale."
+  },
+  "approvalRule": {
+    "name": "Owner review for larger standing orders",
+    "position": 0,
+    "kind": "totalOver",
+    "amount": "750.00",
+    "currency": "USD",
+    "approverOne": "role:owner"
+  },
+  "staff": {
+    "team": "Wholesale",
+    "role": "content_editor",
+    "timeZone": "Pacific/Auckland"
+  }
+}

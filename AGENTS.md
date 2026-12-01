@@ -100,6 +100,13 @@ flags, private state, deployment inputs and remote limitations.
 `.cache/typecheck.tsbuildinfo`; deleting it forces a full check, while
 `rer build` builds the real Worker and assets.
 
+## Maintain an adapted installation
+
+Use [the business example](examples/kettle-and-crumb/README.md) to discover
+settings and extension points. Rehearse [source upgrades](docs/UPGRADE.md) in a
+fresh worktree with an [inspected archive](docs/BACKUP-RESTORE.md), then check
+[the team role](docs/TEAM.md) from a separate browser profile.
+
 ## Work on this foundation
 
 Choose and verify the edition UX before adding product functionality. This

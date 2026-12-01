@@ -12,7 +12,7 @@ Each Platter offer has a scope of work, two USD prices (or the original GST-free
 
 For example, a Brand photography offer can have Essentials at $2,400.00 and Campaign at $4,200.00. A 25% deposit is $600.00 for Essentials or $1,050.00 for Campaign. The client accepts one option.
 
-Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The owner controls approval, sending and invoice export.
+Browser members' editing, approval and sending rights follow their [team role](TEAM.md) and the proposal's scope. [Agents](AGENT-ACCESS.md) can prepare or revise drafts. The owner exports deposit invoices.
 
 ## Payment terms and schedules
 

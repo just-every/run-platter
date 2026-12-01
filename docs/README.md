@@ -8,7 +8,9 @@ Prepare two priced options, send an approved offer, and keep your client's accep
 - [Proposals and acceptance](PROPOSALS.md): prepare, approve, send, accept and export a deposit invoice.
 - [Agent access](AGENT-ACCESS.md): let an agent prepare drafts while you approve and send.
 - [Move in your clients](MOVE-IN.md): preview a client CSV, apply it and undo an unused import.
-- [Backup and restore](BACKUP-RESTORE.md): preserve business records and move them into a fresh installation.
+- [Backup and restore](BACKUP-RESTORE.md): export and verify a business archive, then restore it into a fresh installation.
+- [Team access](TEAM.md): invite a colleague or rehearse a limited role locally.
+- [Upgrade an adapted copy](UPGRADE.md): rehearse the source merge and data restore.
 
 These guides describe your installed Platter app. Open its own address to use **Proposals**, **Clients**, **Import** and **Agent access**. The public run site at https://run-platter.com contains instructions; it does not hold your proposals or sign you into your installation.
 

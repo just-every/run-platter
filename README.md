@@ -41,7 +41,7 @@ An expired or lost client verification can be replaced with **Send fresh client 
 
 ## Prepare with an agent
 
-In **Agent access**, create a key and store the once-shown value securely. It expires after 30 days and can be revoked immediately. Agent keys can read proposal context and prepare drafts, never approve, send, erase, import or export. Browser members can prepare drafts; the owner handles commitment and access.
+In **Agent access**, create a key and store the once-shown value securely. It expires after 30 days and can be revoked immediately. Agent keys can read proposal context and prepare drafts, never approve, send, erase, import or export. Browser members' proposal rights depend on their [team role](docs/TEAM.md) and the proposal's scope.
 
 Use the HTTP command door with an `Authorization: Bearer` header. Keep credentials in your client's private configuration, never in source or shell history:
 
@@ -59,24 +59,13 @@ Open **Import**, paste [fixtures/clients.csv](fixtures/clients.csv), and click *
 
 Clients without proposals or import history can be erased in **Clients** by typing their exact name. Accepted business agreements remain retained. Undo an unused import before attempting to erase its records.
 
-Stop the app before an archive operation:
+Download a filtered **Clients CSV** from **Clients**, or clear the search to download the whole client list. Use [Backup and restore](docs/BACKUP-RESTORE.md) to make and inspect a complete supported business archive and restore it to a fresh checkout.
 
-```sh
-rer dev --stop
-rer export --output ../platter-backup.rer
-```
+## Adapt and maintain an installation
 
-Backups are private files and must stay outside the checkout and served folders. Restore into a fresh clone with empty D1:
-
-```sh
-rer import --input ../platter-backup.rer --yes
-rer setup --owner-email you@example.com
-rer dev
-```
-
-Use the same owner email that the backup contains in the setup step above. A review backup may use the `owner@FOLDER.test` address printed by its original `rer dev`; keep that original address when restoring into a differently named checkout. This protects the archived owner and approval authors.
-
-Owner identities, business records, revisions, approvals, acceptances, invoice CSVs and import journals travel. Sign-in sessions, agent keys, client invitations, verification sessions, outbox messages and private provider settings do not. Use **Send fresh client link** for a restored sent proposal. RER refuses a nonempty destination or damaged archive. When restoring an older backup after erasure, follow the [older-backup recovery steps](docs/BACKUP-RESTORE.md#restore-older-data-after-an-erasure). They stage a temporary private journal in the destination's ignored recovery directory, as the pinned runner requires. An older archive containing erased data is refused; restore the newer backup instead, then remove the temporary journal. Never retry an older backup without its erasure journal.
+- Follow the [Kettle & Crumb example](examples/kettle-and-crumb/README.md) for a brand kit, a searchable client category and a workspace approval rule.
+- Use the [team guide](docs/TEAM.md) to invite a colleague or rehearse a narrower role locally.
+- Rehearse a [seed upgrade](docs/UPGRADE.md) against an archived copy before changing the live installation.
 
 ## Deploy to your account
 

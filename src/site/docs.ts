@@ -10,13 +10,16 @@ const articles = [
   { path: '/docs/agent-access', source: 'docs/AGENT-ACCESS.md', title: 'Agent access' },
   { path: '/docs/move-in', source: 'docs/MOVE-IN.md', title: 'Move in your clients' },
   { path: '/docs/backup-restore', source: 'docs/BACKUP-RESTORE.md', title: 'Backup and restore' },
+  { path: '/docs/team', source: 'docs/TEAM.md', title: 'Team access' },
+  { path: '/docs/upgrade', source: 'docs/UPGRADE.md', title: 'Upgrade an adapted copy' },
+  { path: '/docs/kettle-and-crumb', source: 'examples/kettle-and-crumb/README.md', title: 'Kettle & Crumb example' },
   { path: '/docs/readme', source: 'README.md', title: 'Repository README' },
   { path: '/docs/contract', source: 'CONTRACT.md', title: 'First-release contract' },
   { path: '/docs/acceptance', source: 'ACCEPTANCE.md', title: 'Supported jobs' },
   { path: '/docs/source', source: 'docs/SOURCE.md', title: 'Source reuse' },
 ]
 const markdown = import.meta.glob<string>([
-  '../../docs/*.md', '../../README.md', '../../CONTRACT.md', '../../ACCEPTANCE.md',
+  '../../docs/*.md', '../../examples/kettle-and-crumb/README.md', '../../README.md', '../../CONTRACT.md', '../../ACCEPTANCE.md',
 ], { query: '?raw', import: 'default', eager: true })
 const repository = 'https://github.com/just-every/run-platter/blob/main/'
 const escape = (value: string): string => value.replace(/[&<>"']/g, char => ({

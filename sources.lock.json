@@ -2822,7 +2822,7 @@
       "executable": false
     },
     "src/platter/followup/drafts.ts": {
-      "sha256": "9957454caff10d14c7f3cdcb37e5611c9c97973d03bdd23af91740457bc398c0",
+      "sha256": "738ea0af1cb4cde7e9cc222a8e61bee882c7bd08c4a5f1cd9a1cf2e310acfdfa",
       "executable": false
     },
     "src/platter/followup/queue.ts": {
@@ -3354,7 +3354,7 @@
       "executable": false
     },
     "src/platter/ui/followup.ts": {
-      "sha256": "532948ba3ecf58791c64851be9123fcb8dd4d38f88071284644474f01d5deb38",
+      "sha256": "084da136f8dfcbc90f96f6fa60fb0b30ae0eceb01fc4482ceda27b157e26b15e",
       "executable": false
     },
     "src/platter/ui/history.ts": {
@@ -3638,7 +3638,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e4f84dfba9a52445054fce2e20d07b1fa23e4b3b0cd220e5d8ab34f50a4cc582",
+      "sha256": "52ca8e390d4600518d01e3531fcfbed3191a4c41539e5170847fefaefba74d1b",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3878,7 +3878,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "fe837788bd1ea849f2cd3a919829645f531e26f461cf35dc833e7d50b8df612a",
+      "sha256": "8670fa3e526e4d2a6b2c01517c028b2901acbe4c2ac29c13483de11287a5851e",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

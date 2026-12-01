@@ -8,7 +8,7 @@ function draftEditor(id: string, draft: FollowupDraft) {
   <p>Copy the draft into your email app when you’re ready to send.</p>` +
   form('followup.draft.save', '/app',
    hidden('id', id) + hidden('recipient', draft.recipient) + hidden('revision', draft.revision) +
-   hidden('draftVersion', draft.version) + hidden('viewId', draft.viewId) +
+   hidden('draftVersion', draft.version) + hidden('viewId', draft.viewId) + hidden('section', draft.section) +
    field('Subject', 'subject', draft.subject, `required maxlength="${followupDraftSubjectLimit}"`) +
    area('Message', 'body', draft.body, `required maxlength="${followupDraftBodyLimit}"`) +
    '<button>Save email draft</button>') + '</details>'

@@ -1524,9 +1524,9 @@ test('AGENT-004 owner queue drafts editable emails from each client’s current 
  }
  const drafts = async id => (await queue()).find(row => row.id === id)?.drafts ?? []
  const outbox = async () => (await h.db.prepare('SELECT * FROM p_mail ORDER BY id').all()).results
- const sendOffer = async (name, email) => {
+ const sendOffer = async (name, email, title = name + ' proposal') => {
   const client = await h.cmd('client.save', {name, email})
-  const proposal = await h.cmd('proposal.prepare', {...offer, title: name + ' proposal', terms: 'Delivery in 14 days.', clientId: client.id})
+  const proposal = await h.cmd('proposal.prepare', {...offer, title, terms: 'Delivery in 14 days.', clientId: client.id})
   await h.cmd('proposal.approve', {id: proposal.id, version: 1, revision: 1})
   const link = await h.cmd('proposal.send', {id: proposal.id, version: 2})
   return {id: proposal.id, clientId: client.id, path: new URL(link.shareUrl).pathname}
@@ -1542,12 +1542,13 @@ test('AGENT-004 owner queue drafts editable emails from each client’s current 
   }
  }
  const draftInput = (id, draft, subject, body) => ({
-  id, recipient: draft.recipient, revision: draft.revision, draftVersion: draft.version, viewId: draft.viewId, subject, body,
+  id, recipient: draft.recipient, revision: draft.revision, draftVersion: draft.version,
+  viewId: draft.viewId, section: draft.section, subject, body,
  })
 
  await h.cmd('tracking.settings', {enabled: 'yes', alerts: 'no', retentionDays: 90, quietMinutes: 30, consent: 'yes'})
  const first = await sendOffer('Northpoint', 'buyer@northpoint.example')
- const second = await sendOffer('Honeysuckle', 'buyer@honeysuckle.example')
+ const second = await sendOffer('Honeysuckle', 'buyer@honeysuckle.example', 'Honeysuckle\nproposal')
  const adminEmail = 'followup-draft-admin@studio.example'
  await h.send('/auth/invite', {email: adminEmail, displayName: 'Other admin', role: 'member', returnTo: '/app'}, h.owner)
  const admin = await h.signIn(adminEmail)
@@ -1564,6 +1565,7 @@ test('AGENT-004 owner queue drafts editable emails from each client’s current 
  assert.deepEqual([honeysuckle.recipient, honeysuckle.revision, honeysuckle.sectionLabel], ['buyer@honeysuckle.example', 1, 'Pricing'])
  assert.match(northpoint.body, /“Scope of work”/)
  assert.match(honeysuckle.body, /“Pricing”/)
+ assert.equal(honeysuckle.subject, 'Following up on Honeysuckle proposal')
  assert.doesNotMatch(northpoint.body, /Pricing/)
  assert.doesNotMatch(honeysuckle.body, /Scope of work/)
 
@@ -1573,6 +1575,8 @@ test('AGENT-004 owner queue drafts editable emails from each client’s current 
  assert.match(page.text, /Review email draft for buyer@honeysuckle\.example/)
  assert.match(page.text, /Based on recorded reading of Scope of work on revision 1/)
  assert.match(page.text, /Based on recorded reading of Pricing on revision 1/)
+ assert.match(page.text, /name="section" value="scope"/)
+ assert.match(page.text, /name="section" value="pricing"/)
  assert.ok((await queue(admin)).every(row => !row.drafts), 'detailed reading and draft bodies stay private to the owner')
  const adminPage = await h.send('/app', undefined, admin)
  assert.equal(adminPage.status, 200)
@@ -1582,6 +1586,14 @@ test('AGENT-004 owner queue drafts editable emails from each client’s current 
  const subject = 'A question about the Northpoint scope'
  const body = 'Hello,\n\nCan we talk through the Scope of work together?'
  const edited = draftInput(first.id, northpoint, subject, body)
+ const changedReading = await h.send(first.path + '/engagement', {viewId: northpoint.viewId, readings: {pricing: 1800}})
+ assert.equal(changedReading.status, 200, changedReading.text)
+ const [updatedSource] = await drafts(first.id)
+ assert.equal(updatedSource.viewId, northpoint.viewId)
+ assert.equal(updatedSource.section, 'pricing')
+ await h.cmd('followup.draft.save', edited, h.owner, 409)
+ const latestReading = await h.send(first.path + '/engagement', {viewId: northpoint.viewId, readings: {scope: 2000}})
+ assert.equal(latestReading.status, 200, latestReading.text)
  await h.cmd('followup.draft.save', edited, admin, 403)
  await h.cmd('followup.draft.save', {...edited, recipient: honeysuckle.recipient}, h.owner, 409)
  const saved = await h.mf.dispatchFetch(h.origin + '/app/action?name=followup.draft.save&returnTo=%2Fapp', {

@@ -52,14 +52,16 @@ export async function followupDrafts(db: D1Database, proposals: DraftProposal[])
   const reading = savedReading ?? summary?.reading.filter(r => r.milliseconds > 0)
    .sort((a, b) => b.milliseconds - a.milliseconds || a.section.localeCompare(b.section))[0]
   if (!reading) continue
-  const source = savedReading ? row.view_id! : views.findLast(v =>
-   v.reading.some(r => r.section === reading.section && r.milliseconds > 0))!.id
+  const source = savedReading ? row.view_id : views.findLast(v =>
+   v.reading.some(r => r.section === reading.section && r.milliseconds > 0))?.id
+  if (!source) continue
+  const title = proposal.title.replace(/[\r\n]+/g, ' ')
   const drafts = result.get(proposal.id) ?? []
   drafts.push({
    recipient: row.recipient, revision: row.revision, viewId: source,
    section: reading.section, sectionLabel: reading.label, version: savedReading ? row.version! : 0,
-   subject: savedReading ? row.subject! : 'Following up on ' + proposal.title,
-   body: savedReading ? row.body! : `Hello,\n\nDo you have any questions about the “${reading.label}” section of ${proposal.title}? I’d be happy to talk it through or clarify the next steps.\n\nThanks!`,
+   subject: savedReading ? row.subject! : ('Following up on ' + title).slice(0, followupDraftSubjectLimit),
+   body: savedReading ? row.body! : `Hello,\n\nDo you have any questions about the “${reading.label}” section of ${title}? I’d be happy to talk it through or clarify the next steps.\n\nThanks!`,
   })
   result.set(proposal.id, drafts)
  }
@@ -70,8 +72,11 @@ export async function saveFollowupDraft(env: Bindings, a: Actor, current: {id: s
  input: Record<string, unknown>) {
  const db = env.DB, id = current.id
  const draft = current.drafts?.find(d => d.recipient === input.recipient)
- need(draft && draft.revision === Number(input.revision) && draft.version === Number(input.draftVersion) &&
-  draft.viewId === input.viewId, 'This draft or its reading activity changed. Reload before continuing.', 409)
+ need(
+  draft && draft.revision === Number(input.revision) && draft.version === Number(input.draftVersion) &&
+   draft.viewId === input.viewId && draft.section === input.section,
+  'This draft or its reading activity changed. Reload before continuing.', 409,
+ )
  const subject = text(input.subject, 'an email subject', followupDraftSubjectLimit)
  need(!/[\r\n]/.test(subject), 'Use one line for the email subject')
  const body = text(input.body, 'an email message', followupDraftBodyLimit), at = await currentTime(db)

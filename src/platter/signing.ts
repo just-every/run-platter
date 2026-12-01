@@ -6,7 +6,7 @@ import { completionSmsStatements, queueCompletionSms } from './sms-completion'
 import { archiveCompletion } from './archiving/jobs'
 import { clientLocale, clientText, invitationLocale, clientLocales, type ClientLocale } from './locales'
 import { paymentTerms } from './payment-terms'
-import { recipientContent, recipientPlan, recipientProgress, recipientSignatures, requiredRecipient } from './recipients'
+import { deferredPublicInvitations, recipientContent, recipientPlan, recipientProgress, recipientSignatures, requiredRecipient } from './recipients'
 import { trackingSettings } from './tracking'
 import { signerMethod } from './signer-methods'
 import { deliverSmsCode, flushSms, reserveSmsCode, smsCodeContext, smsGuard } from './sms'
@@ -149,10 +149,14 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  need(!previous||JSON.stringify(previous.choice)===JSON.stringify(choice),'All recipients must sign the same package and quantities',409)
  const content=previous?.content??frozen,plan=recipientPlan(row)
  const complete=plan.filter(requiredRecipient).every(r=>r.id===recipient.id||prior.some(s=>s.slot_id===r.id))
+ const invitations=c.publicSubmission&&row.revision===1&&recipient.id===progress.clientSlot
+  ? await deferredPublicInvitations(env,row,recipient.id,at)
+  : []
  const evidence={context:c.signingContext,language,disclosure:electronicDisclosure(language),content:{...content,...(fieldValues?{fieldValues}:{fieldValues:{}})},choice}
  const writes=[
   db.prepare('INSERT INTO p_recipient_signatures(proposal_id,revision,slot_id,role,name,email,signed_at,method,verified_at,consent,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,recipient.id,recipient.role,signer,row.clientEmail,at,share.session_method,share.session_verified_at,consent,JSON.stringify(evidence)),
   db.prepare("UPDATE p_proposals SET version=version+1"+(complete?",status='accepted'":"")+" WHERE id=?").bind(row.id),
+  ...invitations,
  ]
  if(complete){
   const first=prior.find(s=>s.role==='signer')??{name:signer,email:row.clientEmail,method:share.session_method,verified_at:share.session_verified_at,consent,snapshot:JSON.stringify(evidence)}
@@ -166,6 +170,6 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  }
  const ownerGuard=recipient.role==='countersigner'?" AND EXISTS(SELECT 1 FROM oa_operators WHERE lower(email)=? AND role='owner' AND status='active')":''
  await atomic(env,c,writes,'p.version=? AND s.slot_id=? AND s.session_hash=? AND s.session_expires>? AND '+electronicOpenSql+' AND '+expiryOpenSql('p')+' AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))'+ownerGuard,[row.version,recipient.id,share.session_hash,at,at,discountDeadline([option]),at,...(ownerGuard?[row.clientEmail.toLowerCase()]:[])])
- if(complete)await dispatchMail(env,row.id)
+ if(complete||invitations.length)await dispatchMail(env,row.id)
  return {message:complete?'Proposal accepted. Every required signature is retained.':recipient.role==='approver'?'Your approval is retained. Waiting for the remaining recipients.':'Your signature is retained. Waiting for the remaining recipients.'}
 }

@@ -124,7 +124,7 @@ export async function submitSigningForm(env: Bindings, token: string, input: Rec
  const prior=await db.prepare('SELECT id FROM p_clients WHERE email=?').bind(mailbox).first<{id:string}>()
  const clientId=prior?.id??crypto.randomUUID(),id=crypto.randomUUID()
  const draft=await templateDraft(db,actor,template,{...content,recipient_plan:plan},id,clientId,content.title,at)
- const invitation=await recipientInvitations(env,actor,{},draft.row,at)
+ const invitation=await recipientInvitations(env,actor,{},draft.row,at,signer?.id)
  const share=secret(),expiry=draft.expiry,deadline=expiryDeadline(expiry.mode,expiry.period_days,expiry.expires_on,at,expiry.time_zone)
  const writes=[
   db.prepare('UPDATE p_public_signing_links SET submissions=submissions+1 WHERE token=?').bind(token),

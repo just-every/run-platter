@@ -93,7 +93,7 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
  return {id:row.id,version:row.version+1,revision}
 }
 
-export async function recipientInvitations(env:Bindings,a:Actor,input:Record<string,unknown>,row:any,at:number){
+export async function recipientInvitations(env:Bindings,a:Actor,input:Record<string,unknown>,row:any,at:number,mailOnlySlot?:string){
  const plan=recipientPlan(row)
  if(!plan.length)return null
  // Untouched composer text is a system default, resolved for each recipient.
@@ -114,9 +114,31 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  ]
  for(const r of links){
   const url=env.AUTH_ORIGIN+'/p/'+r.token
-  writes.push(env.DB.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient,slot_id,signing_position) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,r.token,r.email,r.id,r.group),...invitationMail(env,a,input,{...row,client_locale:(await env.DB.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?').bind(row.id,r.id).first<{locale:string}>())?.locale??row.client_locale},r.email!,url,at))
+  writes.push(env.DB.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient,slot_id,signing_position) VALUES(?,?,?,?,?,?)')
+   .bind(row.id,row.revision,r.token,r.email,r.id,r.group))
+  if(!mailOnlySlot||r.id===mailOnlySlot){
+   const locale=(await env.DB.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?')
+    .bind(row.id,r.id).first<{locale:string}>())?.locale
+   writes.push(...invitationMail(env,a,input,{...row,client_locale:locale??row.client_locale},r.email!,url,at))
+  }
  }
  return {writes,links:links.map(({token,...r})=>({...r,shareUrl:env.AUTH_ORIGIN+'/p/'+token}))}
+}
+/** A public visitor's verified signature releases the firm's assigned invitations. */
+export async function deferredPublicInvitations(env:Bindings,row:any,publicSlot:string,at:number){
+ const db=env.DB
+ const owner=await db.prepare("SELECT id,email FROM oa_operators WHERE id=? AND role='owner' AND status='active'")
+  .bind(row.sales_owner_id).first<{id:string;email:string}>()
+ if(!owner)return []
+ const {results}=await db.prepare(`SELECT s.recipient,s.token,COALESCE(lang.locale,proposal_lang.locale) AS locale FROM p_shares s
+  LEFT JOIN p_recipient_locales lang ON lang.proposal_id=s.proposal_id AND lang.slot_id=s.slot_id
+  LEFT JOIN p_client_locales proposal_lang ON proposal_lang.proposal_id=s.proposal_id
+  WHERE s.proposal_id=? AND s.revision=? AND s.slot_id<>? AND s.recipient IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM p_invitation_messages m
+   WHERE m.proposal_id=s.proposal_id AND m.revision=s.revision AND m.recipient=s.recipient)`)
+  .bind(row.id,row.revision,publicSlot).all<{recipient:string;token:string;locale:string|null}>()
+ return results.flatMap(({recipient,token,locale})=>invitationMail(env,{...owner,role:'owner'},{},
+  {...row,client_locale:locale??undefined},recipient,env.AUTH_ORIGIN+'/p/'+token,at))
 }
 export async function recipientProgress(db:D1Database,row:any,slotId:string){
  const plan=recipientPlan(row),recipient=plan.find(r=>r.id===slotId)

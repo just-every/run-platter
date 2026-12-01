@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "bedc517f91bd46ca9da49bbf24fd5a609280d0e04c4f30c319de3c7e70bc49bd",
+      "sha256": "e023935d7886daa9b38194c09dd7f3deea8baadab636cf9fb26a56db75c2779f",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ea2c0d9d79c13ee4a67dc0c59d3c6a7c588fb9f1833ade598d85fcdd02797d6d",
+      "sha256": "f07ae17ab144fb1713e0ea4f311bc20ead6af5dcd937e3f9a8b22f6d907eac8c",
       "executable": false
     },
     "deploy-demo.json": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "d67b8bcb2ad950a7b34ca43265a21c26deb4580c6c0e8629a7fd79439d217d50",
+      "sha256": "bae4e7aac732818fc2f88977c21fcadf5250511f7cc222515fd851f5b1c60f4b",
       "executable": false
     },
     "docs/README.md": {
@@ -3090,7 +3090,7 @@
       "executable": false
     },
     "src/platter/public-signing.ts": {
-      "sha256": "66217b6a85626b4042cff1cfbe046b044f5160e6fb06428e6d5d2b75cfc383b6",
+      "sha256": "cda7576d04ac76c85e1297ba5b71b3310a3cecb283467b24356a2bfa8afa003e",
       "executable": false
     },
     "src/platter/question-replies.ts": {
@@ -3106,7 +3106,7 @@
       "executable": false
     },
     "src/platter/recipients.ts": {
-      "sha256": "ab5fe942272bbb9076d581c453f3c10bed274169eb192cd2b2a9826904f24751",
+      "sha256": "489bbe736e36493e07a08f6c3df97b7a675637bd6cf200a4a1ad57ca76ccf999",
       "executable": false
     },
     "src/platter/recurring.ts": {
@@ -3182,7 +3182,7 @@
       "executable": false
     },
     "src/platter/signing.ts": {
-      "sha256": "1d877c58e2e6d622bab94f77fc343cea730218b4199f2a87cc6ec0413f963af4",
+      "sha256": "fa39d4fa0de5b3d922e5fedcd59206c261e5f2e82569681e4b1ad3228397ae31",
       "executable": false
     },
     "src/platter/sms-completion.ts": {
@@ -3898,7 +3898,7 @@
       "executable": false
     },
     "tests/public-signing-browser.mjs": {
-      "sha256": "2fb38d23cad7fcb1fd197a1b8df587c1fe2c23087ef645847ed6c943f56d15f8",
+      "sha256": "1f839631adaf378a0279a1a0a82a55b13bf34a4b04f6f152268364d2e55284e9",
       "executable": false
     },
     "tests/recipients-browser.mjs": {

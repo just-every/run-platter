@@ -1720,12 +1720,17 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
    const sent=await h.mf.dispatchFetch(h.origin+'/app/action?name=proposal.send&returnTo=%2Fapp%2Fproposal',{
     method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:form.toString(),
    })
-   await sent.text()
+   const sentPage=await sent.text()
    assert.equal(sent.status,200)
-   const mail=(await h.state()).outbox.find(m=>m.proposal_id===id&&m.subject===form.get('mailSubject'))
+   const state=await h.state()
+   assert.equal(state.proposals.find(p=>p.id===id).shareToken,undefined)
+   const mail=state.outbox.find(m=>m.proposal_id===id&&m.subject===form.get('mailSubject'))
    assert.equal(mail.recipient,recipient)
    assert.ok(mail.body.startsWith('Review and sign from your personal invitation link.'))
-   return {id,path:new URL(mail.body.trim().split('\n').at(-1)).pathname}
+   const path=new URL(mail.body.trim().split('\n').at(-1)).pathname
+   assert.ok(!sentPage.includes('href="'+path+'"'))
+   assert.ok(!sentPage.includes('href="'+h.origin+path+'"'))
+   return {id,path}
   }
   async function openAndForward(path){
    const prefetch=await h.send(path)
@@ -1734,17 +1739,26 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
    assert.equal((await h.send(path+'/action?name=accept',accept)).status,401)
    const opened=await h.send(path,undefined,'',original)
    assert.equal(opened.status,200)
-   assert.ok(opened.text.includes('You can sign using your personal email link'))
-   assert.ok(!opened.text.includes('Send verification code'))
-   assert.ok(opened.cookie)
+   assert.ok(opened.text.includes('Continue without a code'))
+   assert.equal(Boolean(opened.cookie),false)
+   const started=await h.send(path+'/action?name=link.start',{},'',original)
+   assert.equal(started.status,200)
+   assert.ok(started.text.includes('You can sign using your personal email link'))
+   assert.ok(!started.text.includes('Send verification code'))
+   assert.ok(started.cookie)
+   assert.ok(started.headers.get('set-cookie').includes('HttpOnly; SameSite=Strict; Max-Age=86400'))
+   const returned=await h.send(path,undefined,started.cookie,original)
+   assert.ok(returned.text.includes('You can sign using your personal email link'))
    const copied=await h.send(path,undefined,'',forwarded)
    assert.equal(copied.status,200)
    assert.ok(copied.text.includes('Email verification code'))
    assert.ok(!copied.text.includes('Accept proposal'))
+   assert.ok(!copied.text.includes('Continue without a code'))
    assert.equal(Boolean(copied.cookie),false)
    assert.equal((await h.send(path+'/action?name=accept',accept,'',forwarded)).status,401)
-   assert.equal((await h.send(path+'/action?name=accept',accept,opened.cookie,forwarded)).status,401)
-   return opened.cookie
+   assert.equal((await h.send(path+'/action?name=accept',accept,'',original)).status,401)
+   assert.equal((await h.send(path+'/action?name=accept',accept,started.cookie,forwarded)).status,401)
+   return started.cookie
   }
   async function certificate(path,cookie,headers,method){
    const facts=await h.send(path+'/certificate.json',undefined,cookie,headers)
@@ -1762,6 +1776,7 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
   assert.ok(accepted.text.includes('Signed using the personal email link'))
   assert.equal((await h.state()).outbox.some(m=>m.proposal_id===first.id&&m.subject==='Your Platter verification code'),false)
   await certificate(first.path,originalCookie,original,'email link only')
+  assert.equal((await h.send(first.path+'/certificate.json',undefined,'',forwarded)).status,401)
 
   const second=await sendLinkOnly()
   await openAndForward(second.path)
@@ -1774,6 +1789,14 @@ test('SIGN-006 link-only signing binds the first browser and certifies mailbox f
   assert.ok(verified.cookie)
   assert.equal((await h.send(second.path+'/action?name=accept',accept,verified.cookie,forwarded)).status,200)
   await certificate(second.path,verified.cookie,forwarded,'mailbox code')
+
+  const rotated=await sendLinkOnly(),rotatedCookie=await openAndForward(rotated.path)
+  const resend=await h.cmd('proposal.send',{id:rotated.id,version:3})
+  assert.equal((await h.send(rotated.path+'/action?name=accept',accept,rotatedCookie,original)).status,404)
+  const freshPath=new URL(resend.shareUrl).pathname
+  const fresh=await h.send(freshPath,undefined,'',original)
+  assert.ok(fresh.text.includes('Email verification code'))
+  assert.ok(!fresh.text.includes('Continue without a code'))
 
   const defaultId=await approved(h),sent=await h.cmd('proposal.send',{id:defaultId,version:2})
   const defaultPath=new URL(sent.shareUrl).pathname,defaultPage=await h.send(defaultPath,undefined,'',original)

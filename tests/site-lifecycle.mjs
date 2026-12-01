@@ -716,6 +716,57 @@ test('SEND-006 desktop and phone rehearse to self, then edit invitations, fresh 
 test('FOLLOW-001 / FOLLOW-006 sender controls, template delivery overrides, preview dates, manual email and inactive copies at desktop and phone widths', {timeout:120000}, async()=>{const {remindersJourney}=await import('./reminders-journey.mjs');await remindersJourney()})
 
 
+test('SIGN-006 link-only signing works through the compiled sender and client forms', {timeout:120000},async()=>{
+ const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')
+ const edge=await browserEdge()
+ let h,browser
+ try{
+  h=await harness({entry:'dist/server/index.js',origin:edge.origin,assetsDirectory:'dist/client'})
+  edge.attach(h)
+  const finish=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{host:new URL(h.origin).host,origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+  assert.equal(finish.status,303)
+  const client=await h.cmd('client.save',{name:'Avery Chen',email:'avery@studio.example'})
+  const offer=await h.cmd('proposal.prepare',{clientId:client.id,title:'Quick design review',scope:'Review a landing page design',optionOne:'Review',priceOne:'250',optionTwo:'Review and notes',priceTwo:'400',depositPercent:'10'})
+  await h.cmd('proposal.approve',{id:offer.id,version:1,revision:1})
+  browser=await chromium.launch({headless:true,...(process.env.PLATTER_CHROMIUM?{executablePath:process.env.PLATTER_CHROMIUM}:{}),args:['--no-sandbox']})
+
+  const staff=await browser.newContext({ignoreHTTPSErrors:true})
+  await staff.addCookies([{name:h.owner.split('=')[0],value:h.owner.slice(h.owner.indexOf('=')+1),url:h.origin}])
+  const sender=await staff.newPage()
+  await sender.goto(h.origin+'/app/proposal?id='+offer.id)
+  const optIn=sender.getByRole('checkbox',{name:'Allow link-only signing for this low-risk proposal'})
+  assert.equal(await optIn.isChecked(),false)
+  await optIn.check()
+  await sender.getByRole('button',{name:'Send this invitation',exact:true}).click()
+  assert.equal(await sender.getByRole('link',{name:/Open (client proposal|revision)/}).count(),0)
+  const invitation=(await h.state()).outbox.find(m=>m.proposal_id===offer.id)
+  assert.equal(invitation.recipient,'avery@studio.example')
+  const url=invitation.body.trim().split('\n').at(-1)
+
+  const original=await browser.newContext({ignoreHTTPSErrors:true,javaScriptEnabled:false,viewport:{width:390,height:900}})
+  const recipient=await original.newPage()
+  assert.equal((await recipient.goto(url)).status(),200)
+  assert.equal((await original.cookies()).some(cookie=>cookie.name==='platter_client'),false)
+  await recipient.getByRole('button',{name:'Continue without a code'}).click()
+  assert.ok(await recipient.getByText('You can sign using your personal email link.',{exact:false}).isVisible())
+
+  const forwarded=await browser.newContext({ignoreHTTPSErrors:true})
+  const other=await forwarded.newPage()
+  assert.equal((await other.goto(url)).status(),200)
+  assert.ok(await other.getByRole('textbox',{name:'Email verification code'}).isVisible())
+  assert.equal(await other.getByRole('button',{name:'Continue without a code'}).count(),0)
+
+  await recipient.getByRole('radio',{name:/Review and notes/}).check()
+  await recipient.getByLabel('Your full name').fill('Avery Chen')
+  await recipient.getByRole('checkbox',{name:/I accept the scope/}).check()
+  await recipient.getByRole('button',{name:'Accept proposal',exact:true}).click()
+  assert.ok(await recipient.getByText('Signed using the personal email link',{exact:true}).isVisible())
+  const facts=await original.request.get(url+'/certificate.json')
+  assert.equal(facts.status(),200)
+  assert.equal((await facts.json()).signers[0].method,'email link only')
+ }finally{await browser?.close();await h?.close();await edge.close()}
+})
+
 test('SIGN-006 SMS-code verification and SIGN-005 signed downloads work in the compiled client at desktop and phone widths', {timeout:120000},async()=>{
  const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')
  let browser

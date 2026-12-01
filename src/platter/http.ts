@@ -61,7 +61,7 @@ import { importCommand, documentImportCommand, importedOriginal } from './movein
 import { state } from './state'
 import { pipeline } from './pipeline'
 import { pipelineCsv } from './reports/pipeline-csv'
-import { clientContext,clientView,clientCommand,openLinkSigning } from './signing'
+import { clientContext,clientView,clientCommand } from './signing'
 import { emailLinkMethod } from './signer-methods'
 import { renderApp,renderClient,renderMissing } from './ui'
 import { need,fail,type Actor } from './model'
@@ -90,16 +90,12 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(match[2]==='/download.pdf'){const input=request.method==='POST'?await body(request):Object.fromEntries(url.searchParams);return await clientPdf(env,context,String(input.optionId??''),input)}
    if(request.method==='GET'&&match[3]){if(context.progress)need(context.verified,'Verify your mailbox before downloading attachments',401);const file=copyAttachments(snapshot(context.row).attachments).find(f=>f.id===match[3]);need(file,'Attachment not found',404);const response=await downloadAttachment(env.DB,file);const viewId=url.searchParams.get('viewId');if(viewId)await attachmentOpen(env,context,viewId,file);await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},'attachment.download',context.row.id);return response}
    if(request.method==='GET'&&!match[2]){
-    const opened=await openLinkSigning(env,context,request)
-    if(opened)context=opened.context
     const codeVerified=context.verified&&context.share.session_method!==emailLinkMethod
     const measured=await recordView(env,{...context,verified:codeVerified},request)
     await recordAudit(env.DB,{id:codeVerified?context.row.client_id:'unidentified',role:codeVerified?'client':'invitation'},'proposal.view',context.row.id)
-    const response=renderClient({...await clientView(env,context),measured},match[1])
-    if(opened)response.headers.set('set-cookie',opened.cookie)
-    return response
+    return renderClient({...await clientView(env,context),measured},match[1])
    }
-   if(request.method==='POST'&&match[2]==='/action'){const result=await clientCommand(env,context,url.searchParams.get('name')??'',await body(request));if((result as any).withdrawn)return withdrawnPage((result as any).contact,clientLocale(context.row));if(url.searchParams.get('name')!=='question.create')await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},url.searchParams.get('name')==='accept'?'proposal.accept':String(url.searchParams.get('name')),context.row.id);const cookie=(result as any).cookie;const response=renderClient(await clientView(env,await clientContext(env,match[1],cookie?new Request(request.url,{headers:{cookie:cookie.split(';')[0]}}):request)),match[1],{message:(result as any).message??'Saved.'});if(cookie)response.headers.set('set-cookie',cookie);return response}
+   if(request.method==='POST'&&match[2]==='/action'){const result=await clientCommand(env,context,url.searchParams.get('name')??'',await body(request));if((result as any).withdrawn)return withdrawnPage((result as any).contact,clientLocale(context.row));if(url.searchParams.get('name')!=='question.create')await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},url.searchParams.get('name')==='accept'?'proposal.accept':String(url.searchParams.get('name')),context.row.id);const cookie=(result as any).cookie;const refreshedRequest=cookie?new Request(request.url,{headers:request.headers}):request;if(cookie)refreshedRequest.headers.set('cookie',cookie.split(';')[0]);const response=renderClient(await clientView(env,await clientContext(env,match[1],refreshedRequest)),match[1],{message:(result as any).message??'Saved.'});if(cookie)response.headers.set('set-cookie',cookie);return response}
    fail('Not found',404)
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)

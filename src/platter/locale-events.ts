@@ -1,4 +1,16 @@
 export default {
+ "Sign with your email link": [
+  "Firme con su enlace de correo electrónico",
+  "Signer avec votre lien reçu par e-mail",
+  "Mit Ihrem E-Mail-Link unterschreiben",
+  "Assinar com o link recebido por e-mail"
+ ],
+ "Continue without a code": [
+  "Continuar sin código",
+  "Continuer sans code",
+  "Ohne Code fortfahren",
+  "Continuar sem código"
+ ],
  "Review and sign from your personal invitation link. Keep this link private.": [
   "Revise y firme desde su enlace de invitación personal. Mantenga este enlace en privado.",
   "Consultez et signez la proposition depuis votre lien d’invitation personnel. Gardez ce lien privé.",

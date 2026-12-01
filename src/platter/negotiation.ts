@@ -68,5 +68,5 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
 
  ], true, guard)
  await dispatchMail(env, offer.id)
- return { shareUrl:invitations?.links[0]?.shareUrl??shareUrl,...(invitations?{recipients:invitations.links}:{}) }
+ return linkOnly?{id:offer.id}:{shareUrl:invitations?.links[0]?.shareUrl??shareUrl,...(invitations?{recipients:invitations.links}:{})}
 }

@@ -38,6 +38,46 @@ const template=archiveTemplate()
 before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
+test('PORT-001 public CLI retains link-only signature facts without invitation authority', {timeout:180_000}, async()=>{
+ const temporary=await mkdtemp(join(tmpdir(),'platter-link-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
+ let h
+ try{
+  await checkout(source,{migrated:true})
+  await checkout(restored)
+  h=await harness({root:source,assetsDirectory:'public'})
+  const finish=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{host:new URL(h.origin).host,origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+  assert.equal(finish.status,303)
+  const client=await h.cmd('client.save',{name:'Avery Chen',email:'avery@studio.example'})
+  const offer=await h.cmd('proposal.prepare',{clientId:client.id,title:'Quick design review',scope:'Review a landing page design',optionOne:'Review',priceOne:'250',optionTwo:'Review and notes',priceTwo:'400',depositPercent:'10'})
+  await h.cmd('proposal.approve',{id:offer.id,version:1,revision:1})
+  const sent=await h.cmd('proposal.send',{id:offer.id,version:2,linkOnly:true})
+  assert.equal(sent.shareUrl,undefined)
+  const message=(await h.state()).outbox.find(m=>m.proposal_id===offer.id)
+  const path=new URL(message.body.trim().split('\n').at(-1)).pathname
+  const edge={'cf-connecting-ip':'192.0.2.10','user-agent':'Archive signature browser'}
+  const started=await h.send(path+'/action?name=link.start',{},'',edge)
+  assert.equal(started.status,200)
+  assert.equal((await h.send(path+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},started.cookie,edge)).status,200)
+  const facts=await h.db.prepare('SELECT * FROM p_signature_facts WHERE proposal_id=?').bind(offer.id).first()
+  assert.equal(facts.method,'email link only')
+  const certificate=await h.send(path+'/certificate.json',undefined,started.cookie,edge)
+  assert.equal(certificate.status,200)
+  const grant=await h.db.prepare('SELECT link_network_hash,session_hash FROM p_shares WHERE proposal_id=?').bind(offer.id).first()
+  assert.ok(grant.link_network_hash&&grant.session_hash)
+  await h.close();h=null
+
+  const file=join(temporary,'archive.rer')
+  await command(source,['export','--output',file,'--no-queue'])
+  const bytes=await readFile(file,'utf8')
+  for(const value of [path.slice(3),grant.link_network_hash,grant.session_hash,edge['cf-connecting-ip']])assert.ok(!bytes.includes(value),'Link and network authority stay local')
+  await command(restored,['import','--input',file,'--yes','--no-queue'])
+  h=await harness({root:restored,unclaimed:true})
+  assert.deepEqual(await h.db.prepare('SELECT * FROM p_signature_facts WHERE proposal_id=?').bind(offer.id).first(),facts)
+  assert.equal(await h.db.prepare('SELECT 1 FROM p_shares WHERE proposal_id=?').bind(offer.id).first(),null)
+  assert.equal((await h.send(path+'/certificate.json',undefined,started.cookie,edge)).status,404)
+ }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {

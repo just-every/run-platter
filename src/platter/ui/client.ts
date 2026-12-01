@@ -130,7 +130,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
       ? ui('<p>Your signature is permanent.</p><button type="submit">Sign document</button>')
       : ui('<p>Acceptance is permanent. Check your chosen option before continuing.</p><button type="submit">Accept proposal</button>')
     const download = view.pdfDownloadsEnabled
-      ? ui`${unpriced?'':'<p>Choose an option above to download the unsigned revision.</p>'}<button formnovalidate formaction="${view.preview?'/app/preview/client/download.pdf':base+'/download.pdf'}">${unpriced?ui('Download unsigned document PDF'):ui('Download unsigned proposal PDF')}</button>`
+      ? ui`${unpriced?'':ui('<p>Choose an option above to download the unsigned revision.</p>')}<button formnovalidate formaction="${view.preview?'/app/preview/client/download.pdf':base+'/download.pdf'}">${unpriced?ui('Download unsigned document PDF'):ui('Download unsigned proposal PDF')}</button>`
       : ''
     html += panel(unpriced?ui('Sign this document'):ui('Accept this proposal'),
       signIntro+publicForm('accept',packageChoices+signer+consent+(!view.preview?signatureControls():'')+submit+download))

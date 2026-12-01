@@ -3394,7 +3394,7 @@
       "executable": false
     },
     "src/platter/ui/client.ts": {
-      "sha256": "08259e30dd9a527e22a8f26e048b72c88b827a82987fd51ce7a59e351b5d2879",
+      "sha256": "ada513e76ea3e2e482184677a73a6443fe8a9c2cda6d5257126c36eddf5de0f9",
       "executable": false
     },
     "src/platter/ui/clients.ts": {

@@ -726,6 +726,12 @@
       "name": "0120_pandadoc_folders.sql",
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
       "sql": "-- Exported folder trees retain private owner custody and participate in import undo.\nALTER TABLE p_proposal_folders ADD COLUMN parent_id TEXT REFERENCES p_proposal_folders(id);\nALTER TABLE p_proposal_folders ADD COLUMN owner_id TEXT;\nALTER TABLE p_proposal_folders ADD COLUMN movein_id TEXT REFERENCES p_document_moveins(id);\nCREATE TABLE p_pandadoc_folder_trees (\n id TEXT PRIMARY KEY REFERENCES p_document_moveins(id),\n value_json TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n-- Explicit new drafts keep their original and never inherit invitation authority.\nCREATE TABLE p_document_reissues (\n document_id TEXT PRIMARY KEY REFERENCES p_imported_documents(id),\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n fingerprint TEXT NOT NULL,\n created_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0121_renewal_drafts.sql",
+      "sha256": "1902e52349365da68058bc323e0570e160ce411407cbbc091bb23a906edaacff",
+      "sql": "ALTER TABLE p_renewal_notice_settings ADD COLUMN increase_bps INTEGER NOT NULL DEFAULT 0 CHECK(increase_bps BETWEEN 0 AND 10000);\nALTER TABLE p_renewal_notice_settings ADD COLUMN increase_cents INTEGER NOT NULL DEFAULT 0 CHECK(increase_cents BETWEEN 0 AND 1000000000);\n\nCREATE TABLE p_renewal_drafts (\n source_id TEXT NOT NULL REFERENCES p_proposals(id),\n source_revision INTEGER NOT NULL,\n draft_id TEXT NOT NULL UNIQUE REFERENCES p_proposals(id),\n notice_date TEXT NOT NULL,\n renews_on TEXT NOT NULL,\n PRIMARY KEY(source_id, source_revision),\n FOREIGN KEY(source_id, source_revision) REFERENCES p_revisions(proposal_id, revision)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

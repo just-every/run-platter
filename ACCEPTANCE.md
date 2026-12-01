@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1055,7 +1055,7 @@ Core · target · **partial** · Cites BASE-ROLE-001, BASE-MAIL-001
 6. A sales member's change to the workspace lead times is refused (403).
 
 **Evidence.** `tests/mail.test.mjs`; `tests/site-documents.mjs`; `tests/archive.test.mjs`; `tests/sender-notice-journey.mjs`; `tests/sender-notice-archive.mjs`
-**Gap.** Recorded sender notices and dated follow-ups exist. Default-on execution without separate activation, watchers/preferences, template and sender settings, declined-offer proof and actual renewal offers remain unproved; stored thirty-day settings do not execute renewals. RL-102 resolves the policy, without changing partial status.
+**Gap.** Authorized sender notices and dated follow-ups exist. Renewal follow-ups link to the RENEW-002 draft. Default-on execution without separate activation, watchers/preferences, template and sender settings, and declined-offer proof remain unproved. RL-102 defines interim activation.
 
 #### FOLLOW-004 — Client questions and comments
 
@@ -1655,15 +1655,15 @@ Core · target · **missing**
 
 #### RENEW-002 — Renewal proposals from accepted agreements
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** Before an agreement's term ends, Platter prepares a renewal from it with the same scope, an optional price increase the owner sets (percentage or amount), and the notice period stated in the agreement. It follows the `APPROVE-003` approval policy as any revision does. Evergreen agreements show their renewal and cancellation terms to the client before signing. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#renew-002).
 
 **Acceptance.**
 1. Accept a 12-month retainer; 45 days before term end a renewal draft with a 5% increase is waiting for approval; approve, send and accept it, and see a new schedule start when the old one ends.
 
-**Evidence.** None.
-**Gap.** No renewals.
+**Evidence.** `tests/mail.test.mjs`; `tests/site-documents.mjs`; `tests/sender-notice-archive.mjs`
+**Gap.** Authorized notices prepare one linked draft per signed recurring agreement at its first term boundary's notice date. The selected scope, optional owner-set increase, approval, signing and new schedule are exercised. Evergreen terms and cancellation disclosure remain open.
 
 ### Reporting
 

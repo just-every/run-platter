@@ -1263,6 +1263,78 @@ test('FOLLOW-003 sender expiry notices create dated follow-ups independently of 
  }finally{await h.close()}
 })
 
+test('RENEW-002 scheduled drafts preserve accepted scope and start a new schedule at the approved price', {timeout:120000},async()=>{
+ const h=await notificationFixture()
+ const read=async id=>(await h.state()).proposals.find(p=>p.id===id)
+ const sign=async (sent,id,input)=>{
+  const path=new URL(sent.shareUrl).pathname
+  assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
+  const code=(await mailRows(h)).find(r=>r.proposal_id===id&&r.subject==='Your Platter verification code').body.match(/\b\d{6}\b/)[0]
+  const verified=await h.send(path+'/action?name=code.verify',{code});assert.equal(verified.status,200)
+  assert.equal((await h.send(path+'/action?name=accept',{name:'Synthetic client',optionId:'care',consent:true,...input},verified.cookie)).status,200)
+ }
+ try{
+  await h.tick('2033-03-01T12:00:00Z')
+  const prepare=async (title,increase,includeAddons=false)=>{
+   const p=await h.cmd('proposal.prepare',{clientId:h.client.id,title,scope:'Signed year of maintenance',terms:'Quarterly service review',depositPercent:'25',
+    packages:[{id:'care',label:'Care',price:'1',optionalItems:includeAddons?[
+     {id:'reports',label:'Monthly reports',unitPrice:'100',min:1,max:3,quantity:1,editable:true,interval:'monthly',term:12,startsOn:'2033-03-01'},
+     {id:'travel',label:'Travel',unitPrice:'200',min:1,max:1,quantity:1,editable:false},
+    ]:[]},{id:'other',label:'Unaccepted offer',price:'2500'}],
+    pricingTables:[{optionId:'care',name:'Services',lines:[{name:'Maintenance',description:'Weekly checks',quantity:'1',unit:'month',unitPrice:'1200',interval:'monthly',term:12,startsOn:'2033-03-01'}]}],
+    document:{version:1,blocks:[{id:'accepted',type:'text',title:'Included work',text:'Monthly check-in',condition:includeAddons?'item:reports':'care'},
+     {id:'unused',type:'text',title:'Unused work',text:'Other service',condition:'other'}]}})
+   await h.cmd('notification.renewal',{id:p.id,version:1,action:'save',leadDays:45,...increase})
+   await h.cmd('notification.renewal',{id:p.id,version:2,consent:true})
+   await h.cmd('proposal.approve',{id:p.id,version:3,revision:1})
+   await sign(await h.cmd('proposal.send',{id:p.id,version:4}),p.id,includeAddons?{items:[{id:'reports',quantity:2}]}:{})
+   return p.id
+  }
+  const id=await prepare('Signed retainer',{increasePercent:'5'},true),fixedId=await prepare('Fixed increase retainer',{increaseAmount:'0.05'})
+  const original=await read(id),retained=await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(id).first()
+  await h.tick('2034-01-13T23:59:59Z')
+  assert.deepEqual((await h.state()).renewalLinks,[])
+  await Promise.all([h.tick('2034-01-14T00:00:00Z'),h.tick('2034-01-14T00:00:00Z')])
+  await h.tick('2034-01-15T00:00:00Z')
+  const {renewalLinks,proposals}=await h.state(),links=renewalLinks.filter(link=>link.source_id===id)
+  assert.equal(links.length,1)
+  const [link]=links
+  assert.deepEqual([link.source_revision,link.notice_date,link.renews_on],[1,'2034-01-14','2034-03-01'])
+  assert.equal(proposals.filter(p=>p.title==='Signed retainer (renewal)').length,1)
+  const draft=proposals.find(p=>p.id===link.draft_id)
+  assert.equal(draft.status,'draft');assert.equal(draft.approval.complete,false);assert.equal(draft.shareToken,undefined)
+  assert.deepEqual([draft.scope,draft.terms,draft.document.blocks.map(b=>b.title)],[original.scope,original.terms,['Included work']])
+  assert.deepEqual(draft.options.map(o=>[o.id,o.cents]),[['care',1764000]])
+  assert.deepEqual(draft.options[0].tables.flatMap(t=>t.lines.map(l=>[l.name,l.quantity,l.recurrence.startsOn])),[['Maintenance','1','2034-03-01'],['Monthly reports','2','2034-03-01']])
+  const fixedDraft=proposals.find(p=>p.id===renewalLinks.find(l=>l.source_id===fixedId).draft_id)
+  assert.equal(fixedDraft.options[0].cents,1440005,'Fixed increase is exact even when it cannot divide evenly into installments')
+  const page=await h.send('/app/proposal?id='+id,undefined,h.owner)
+  assert.match(page.text,/Open renewal draft/);assert.ok(page.text.includes('/app/proposal?id='+draft.id))
+  const draftPage=await h.send('/app/proposal?id='+draft.id,undefined,h.owner)
+  assert.match(draftPage.text,/Awaiting approval of this exact revision/);assert.match(draftPage.text,/Open original agreement/)
+  await h.send('/auth/invite',{email:'other-renewal@synthetic-platter.example',role:'member',displayName:'Another sender'},h.owner)
+  const other=await h.signIn('other-renewal@synthetic-platter.example')
+  assert.deepEqual((await h.state(other)).renewalLinks,[])
+  await h.cmd('proposal.share',{id,collaboratorEmail:'other-renewal@synthetic-platter.example'})
+  await h.cmd('notification.renewal',{id,version:original.version,action:'save',increasePercent:'20'},other,403)
+  assert.deepEqual((await h.state(other)).renewalLinks,[],'Source access alone does not expose the linked draft')
+  await h.cmd('proposal.send',{id:draft.id,version:1},h.owner,409)
+  await h.cmd('proposal.approve',{id:draft.id,version:1,revision:1})
+  await sign(await h.cmd('proposal.send',{id:draft.id,version:2}),draft.id)
+  const accepted=(await read(draft.id)).acceptance
+  assert.equal(accepted.totalCents,1764000)
+  assert.deepEqual(accepted.selection.fees.recurring.map(r=>[r.label,r.startsOn,r.term,r.amountCents,r.renewalOn]),[
+   ['Maintenance','2034-03-01',12,126000,'2035-03-01'],['Monthly reports','2034-03-01',12,21000,'2035-03-01'],
+  ])
+  const recurring=accepted.paymentSchedule.rows.filter(r=>r.kind==='recurring')
+  assert.equal(recurring.length,24)
+  assert.deepEqual(recurring.slice(0,2).map(r=>[r.date,r.amountCents+(r.prepaidCents??0)]),[['2034-03-01',126000],['2034-03-01',21000]])
+  assert.equal(original.acceptance.selection.fees.recurring[0].renewalOn,recurring[0].date)
+  assert.deepEqual((await read(id)).acceptance,original.acceptance)
+  assert.deepEqual(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(id).first(),retained)
+ }finally{await h.close()}
+})
+
 test('FOLLOW-003 saved settings stay inactive and queued expiry email rechecks revocation, settings, sender demotion and revision authority', {timeout:120000},async()=>{
  let race=null
  const h=await notificationFixture(async message=>{if(message.subject==='Proposal expiry approaching'&&race){const change=race;race=null;await change(message)}})

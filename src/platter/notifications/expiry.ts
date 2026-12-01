@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
 import { actorById } from '../credentials'
+import { fixedDiscount, percentBps } from '../discounts'
 import { addDays, currentTime, startOfDate } from '../expiry-time'
 import { commit, exact, need, type Actor } from '../model'
 import { administrators, permitted, senders } from '../permissions'
@@ -25,6 +26,11 @@ export async function senderNoticeCommand(env:Bindings,a:Actor,name:string,p:Rec
  const mutable=row.status!=='accepted'
  const fallback={enabled:kind==='renewal'?defaults.renewal_enabled:defaults.enabled,lead_days:kind==='renewal'?defaults.renewal_days:defaults.lead_days}
  const action=String(p.action??'authorize');need(['save','authorize','revoke'].includes(action),'Choose a notice action')
+ const changeIncrease=kind==='renewal'&&action!=='revoke'&&(p.increasePercent!==undefined||p.increaseAmount!==undefined)
+ if(changeIncrease)need(a.role==='owner','Only the owner sets the renewal price increase',403)
+ const increaseBps=changeIncrease&&p.increasePercent!==undefined?percentBps(p.increasePercent,'a renewal increase'):(old?.increase_bps??0)
+ const increaseCents=changeIncrease&&p.increaseAmount!==undefined?fixedDiscount(p.increaseAmount):(old?.increase_cents??0)
+ need(!increaseBps||!increaseCents,'Choose a percentage or fixed renewal increase')
  const on=action==='revoke'?(old?.enabled??fallback.enabled):p.enabled===undefined?(old?.enabled??fallback.enabled):enabled(p.enabled)
  const lead=action==='revoke'?(old?.lead_days??fallback.lead_days):p.leadDays===undefined?(old?.lead_days??fallback.lead_days):days(p.leadDays)
  const emailEnabled=action==='revoke'?(old?.email_enabled??1):p.emailEnabled===undefined?(old?.email_enabled??1):enabled(p.emailEnabled)
@@ -49,6 +55,7 @@ export async function senderNoticeCommand(env:Bindings,a:Actor,name:string,p:Rec
   ...(mutable?[db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(row.id)]:[])
  ]
  if(action==='authorize'&&on)writes.push(db.prepare('INSERT INTO '+authorityTable+'(proposal_id,consent_id) VALUES(?,?)').bind(row.id,id))
+ if(changeIncrease)writes.push(db.prepare('UPDATE p_renewal_notice_settings SET increase_bps=?,increase_cents=? WHERE proposal_id=?').bind(increaseBps,increaseCents,row.id))
  await commit(db,a,writes,false,{sql:'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND COALESCE((SELECT version FROM '+settingsTable+' WHERE proposal_id=?),0)=?',values:[row.id,row.version,row.id,old?.version??0]})
  return {id:row.id,enabled:Boolean(on),leadDays:lead,version:row.version+(mutable?1:0)}
 }

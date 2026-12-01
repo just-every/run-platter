@@ -19,13 +19,17 @@ export async function prepareSenderNoticeArchive(h,client){
   const followup=(await h.send('/api/platter/followups',undefined,h.owner)).value.rows.find(r=>r.id===due.id)
   assert.equal(followup.dueDate,'2032-03-03');assert.equal(followup.termEnd,'2032-04-02')
  const acceptance=(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(future.id).first()).snapshot
- return {due,future,template,acceptance,clientId:client.id}
+ const draft=(await h.state()).renewalLinks.find(link=>link.source_id===due.id)
+ assert.ok(draft)
+ return {due,future,template,acceptance,draft,clientId:client.id}
 }
 
 export async function assertSenderNoticeRestore(h,owner,receipt){
- const {due,future,template,acceptance,clientId}=receipt
+ const {due,future,template,acceptance,draft,clientId}=receipt
  const restoredState=await h.state(owner)
  assert.deepEqual(restoredState.renewalNotices.active,[])
+ assert.deepEqual(restoredState.renewalLinks,[draft])
+ assert.equal(restoredState.proposals.find(p=>p.id===draft.draft_id).status,'draft')
  assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(future.id).first()).snapshot,acceptance)
  const retained=restoredState.renewalNotices.followups.find(r=>r.proposal_id===due.id)
  assert.equal(retained.due_date,'2032-03-03');assert.equal(retained.term_end,'2032-04-02')
@@ -35,6 +39,7 @@ export async function assertSenderNoticeRestore(h,owner,receipt){
  for(const table of ['p_sender_notice_authority','p_renewal_notice_authority','p_notification_outbox'])assert.equal((await h.db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0)
  const started=await h.cmd('template.start',{id:template.id,version:2,clientId},owner)
  const after=await h.state(owner)
+ assert.deepEqual(after.renewalLinks,[draft],'Restoring settings alone creates no second or future draft')
  assert.equal(after.renewalNotices.settings.find(r=>r.proposal_id===started.id).lead_days,35)
  assert.ok(!after.renewalNotices.active.includes(started.id))
  assert.equal(after.proposals.find(r=>r.id===started.id).status,'draft')

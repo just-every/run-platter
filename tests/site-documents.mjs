@@ -1408,9 +1408,14 @@ test('FOLLOW-003 sender Settings explicitly save, authorize, edit and revoke exp
    const fields=await notice.locator('input,select,button,summary,p,label').evaluateAll(nodes=>nodes.filter(n=>getComputedStyle(n).display!=='none').every(n=>parseFloat(getComputedStyle(n).fontSize)>=13))
    assert.equal(fields,true)
    const agreement=await cmd('proposal.prepare',{clientId:client.id,title:'Renewal review controls',scope:'Selected accepted care',depositPercent:'25',packages:[{id:'one',label:'Care',price:'1'}],pricingTables:[{optionId:'one',name:'Services',lines:[{name:'Care',quantity:'1',unit:'month',unitPrice:'1200',interval:'monthly',term:12,startsOn:'2033-03-01'}]}]})
-   await cmd('notification.renewal',{id:agreement.id,version:1,consent:true,leadDays:30})
-   await cmd('proposal.approve',{id:agreement.id,version:2,revision:1})
-   const sent=await cmd('proposal.send',{id:agreement.id,version:3}),clientPath=new URL(sent.shareUrl).pathname
+   await page.goto(app.origin+'/app/proposal?id='+agreement.id)
+   await renewal.getByText('Renewal notice Settings',{exact:true}).click()
+   await renewal.getByLabel('Proposal renewal lead days').fill('30')
+   await renewal.getByLabel('Renewal increase (%)',{exact:true}).fill('5')
+   await renewal.getByRole('button',{name:'Save renewal settings',exact:true}).click()
+   await renewal.getByRole('checkbox').check();await renewal.getByRole('button',{name:'Authorize renewal notices',exact:true}).click()
+   await cmd('proposal.approve',{id:agreement.id,version:3,revision:1})
+   const sent=await cmd('proposal.send',{id:agreement.id,version:4}),clientPath=new URL(sent.shareUrl).pathname
    assert.equal((await request.post(app.origin+clientPath+'/action?name=code.request',{headers:{origin:app.origin},data:{}})).status(),200)
    const code=(await state()).outbox.find(r=>r.proposal_id===agreement.id&&r.subject==='Your Platter verification code').body.match(/\b\d{6}\b/)[0]
    assert.equal((await request.post(app.origin+clientPath+'/action?name=code.verify',{headers:{origin:app.origin},data:{code}})).status(),200)
@@ -1423,9 +1428,11 @@ test('FOLLOW-003 sender Settings explicitly save, authorize, edit and revoke exp
    await renewal.getByRole('button',{name:'Complete renewal review',exact:true}).click()
    assert.match(await renewal.innerText(),/Reviewed: Reviewed the accepted scope/)
    const acceptedBefore=(await state()).proposals.find(r=>r.id===agreement.id).acceptance
-   await renewal.getByRole('button',{name:'Prepare independent renewal copy',exact:true}).click()
+   await renewal.getByRole('link',{name:'Open renewal draft',exact:true}).click()
    const copyId=new URL(page.url()).searchParams.get('id'),copy=(await state()).proposals.find(r=>r.id===copyId)
    assert.notEqual(copyId,agreement.id);assert.equal(copy.status,'draft');assert.equal(copy.acceptance,undefined)
+   assert.equal(copy.options[0].cents,1512000)
+   assert.equal(await page.getByRole('link',{name:'Open original agreement'}).getAttribute('href'),'/app/proposal?id='+agreement.id)
    assert.ok(!(await state()).renewalNotices.active.includes(copyId))
    assert.deepEqual((await state()).proposals.find(r=>r.id===agreement.id).acceptance,acceptedBefore)
    const screenshots=process.env.PLATTER_SCREENSHOTS

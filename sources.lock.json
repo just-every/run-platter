@@ -50,7 +50,7 @@
   ],
   "files": {
     ".github/workflows/journey.yml": {
-      "sha256": "7868818d225f14d9dfb0356181263c5c1ab3a5b9cbd0a8ff8bf4991c915137f6",
+      "sha256": "882915e7033a911a75bf7d358481539a2dfbb70070a55b5682760ebc2be1a4b2",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "b9405304e951587efddaceda28013f47a3fd20cd30fe919ee2967cca6d75fee3",
+      "sha256": "2686b2d1570a6d820ed253c9fa8f0cefd5172b59b7edd8db171184b04903b4bf",
       "executable": false
     },
     "packaging.json": {
@@ -754,7 +754,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "bc81511e6e77cf3bc2a4e506988a51b1dc3377eebdb5b6fb137094da53c778c3",
+      "sha256": "8c1374f166cf2ec5960d4fbd46f7ad3ef28d8952b7f04dc78e9081d2a7a325d6",
       "executable": false
     },
     "public/app/composer.css": {
@@ -3086,7 +3086,7 @@
       "executable": false
     },
     "src/platter/question-replies.ts": {
-      "sha256": "f209dc45f62c6dbdd9c7af177e8a235a915b475e5317a5ccaf9f585924b03101",
+      "sha256": "fa57a4bf9d3f451b4ee41d9f65603621787dd07ba1e53a88f1c5513d378bab7c",
       "executable": false
     },
     "src/platter/question-reply-mail.ts": {

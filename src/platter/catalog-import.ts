@@ -6,9 +6,15 @@ type CatalogSource={id:string;version:number;data_json:string}
 type SourceComponent={catalog_id:string;sku:string;quantity:string}
 const sourceRows=async(db:D1Database,ids:string[])=>(await db.prepare('SELECT id,version,data_json FROM p_catalog_items WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(JSON.stringify(ids)).all<CatalogSource>()).results
 
-function exactCents(value:unknown){
- const decimal=String(value??'').trim().replace(/^\+/,'').replace(/(\.\d{2})0+$/,'$1')
- return /^\d+(\.\d{1,2})?$/.test(decimal)?decimal:''
+function exactCentAmount(value:unknown,allowZero=false){
+ const decimal=/^\+?(\d+)(?:\.(\d+))?$/.exec(String(value??'').trim())
+ if(!decimal)return ''
+ const whole=decimal[1].replace(/^0+(?=\d)/,'')
+ const fraction=(decimal[2]??'').replace(/0+$/,'')
+ if(whole.length>8||fraction.length>2)return ''
+ const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'))
+ if(cents>1000000000||(!allowZero&&cents===0))return ''
+ return fraction?whole+'.'+fraction:whole
 }
 
 /** Promotion is a second, explicit review of native pricing, never an import side effect. */
@@ -40,15 +46,16 @@ export async function promoteCatalog(db:D1Database,a:Actor,p:Record<string,any>,
     need(component?.sku===sku,`Bundle component ${sku} is unavailable. Review the catalog import.`,409)
     return {sku,name:component.name,quantity}
    })
-   unitPrice=String(p['bundlePrice:'+source.id]??'').trim()||exactCents(record.price)
-   need(unitPrice,'Enter a reviewed USD package price with at most two decimal places')
+   unitPrice=String(p['bundlePrice:'+source.id]??'').trim()||exactCentAmount(record.price)
+   need(unitPrice,'Enter a reviewed USD package price from $0.01 to $10,000,000 with at most two decimal places')
   }
-  const item=catalogValues({name:record.name,sku:record.sku,description:record.description,unit:bundle?'each':record.unit_name||p.fallbackUnit,unitPrice,unitCost:bundle?exactCents(record.cost):record.cost??'',defaultRecurrence:bundle?'one-off':interval,taxable:record.tax_exempt===false,taxCode:record.tax_code??'',incomeAccount:record.income_account??''},undefined,components)
-  reviewed.push({source,item,components})
+  const item=catalogValues({name:record.name,sku:record.sku,description:record.description,unit:bundle?'each':record.unit_name||p.fallbackUnit,unitPrice,unitCost:bundle?exactCentAmount(record.cost,true):record.cost??'',defaultRecurrence:bundle?'one-off':interval,taxable:record.tax_exempt===false,taxCode:record.tax_code??'',incomeAccount:record.income_account??''},undefined,components)
+  const bundleReview=bundle?{components,sourcePrice:record.price,retainedCost:item.unitCostCents===null?record.cost:undefined,retainedImages:record.images?.length??0}:null
+  reviewed.push({source,item,components,bundleReview})
  }
  need(!await db.prepare('SELECT id FROM p_priced_catalog WHERE source_id IN (SELECT value FROM json_each(?)) OR sku COLLATE NOCASE IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids),JSON.stringify(reviewed.map(r=>r.item.sku))).first(),'This record or SKU already has a priced item',409)
  const fingerprint=await hash(JSON.stringify({owner:a.id,reviewed,componentRows}))
- if(!apply)return {kit:'Catalog promotion',fingerprint,items:reviewed.map(({source,item,components})=>({sourceId:source.id,...item,...(components.length?{components,sourcePrice:JSON.parse(source.data_json).price}: {})}))}
+ if(!apply)return {kit:'Catalog promotion',fingerprint,items:reviewed.map(({source,item,bundleReview})=>({sourceId:source.id,...item,...bundleReview}))}
  need(p.fingerprint===fingerprint,'Imported records or pricing choices changed. Review promotion again.',409)
  const at=Date.now(),items=reviewed.map(review=>({id:crypto.randomUUID(),...review}))
  await commit(db,a,items.map(({id,source,item,components})=>db.prepare('INSERT INTO p_priced_catalog(id,sku,name,description,unit,unit_cents,unit_cost_cents,default_recurrence,taxable,tax_code,income_account,source_id,source_version,updated_by,updated_at,bundle_components) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,item.sku,item.name,item.description,item.unit,item.unitCents,item.unitCostCents,item.defaultRecurrence,item.taxable?1:0,item.taxCode,item.incomeAccount,source.id,source.version,a.id,at,JSON.stringify(components))),false,{

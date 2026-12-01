@@ -963,10 +963,11 @@ test('CAT-001 reviewed CSV promotion and explicit recurring insertion preserve i
 test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its reviewed USD price', {timeout:120000},async()=>{
  const {harness}=await import('./harness.mjs'),{browserEdge}=await import('./browser-edge.mjs')
  const csv=[
-  'Name,SKU,Type,SKUs_in_bundle,Category,Price,Cost,Currency,Description,Images,Billing_frequency',
-  'Strategy session,STRATEGY,Product,,Services,100.00,40.00,USD,,,One-time',
-  'Design delivery,DESIGN,Product,,Services,200.00,80.00,USD,,,One-time',
-  'Studio launch,LAUNCH,Bundle,"STRATEGY:2,DESIGN:1.5",Services,250.12345,84.25,USD,Launch services,,One-time',
+  'Name,SKU,Type,SKUs_in_bundle,Category,Price,Cost,Currency,Description,Images,Billing_frequency,Import reference',
+  'Strategy session,STRATEGY,regular,,Services,100.00,40.00,USD,,,,',
+  'Design delivery,DESIGN,regular,,Services,200.00,80.00,USD,,,,',
+  'Studio launch,LAUNCH,bundle,"STRATEGY:2,DESIGN:1.5",Services/Launch,250.12345,84.25001,USD,Launch services,,,Reviewed by owner',
+  'Design launch,DESIGN-LAUNCH,bundle,"STRATEGY:1,DESIGN:1",Services/Launch,200.50000,84.25000,USD,Design services,,,',
  ].join('\n')
  const edge=await browserEdge(),h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin});edge.attach(h)
  let browser
@@ -981,25 +982,31 @@ test('MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its r
   await page.getByRole('button',{name:'Preview business CSV',exact:true}).click()
   await page.getByRole('button',{name:'Apply reviewed business import',exact:true}).click()
   const imported=await h.state(),bundle=imported.businessRecords.catalog.find(item=>item.sku==='LAUNCH')
-  assert.equal(bundle.price,'250.12345');assert.ok(!imported.catalogItems.some(item=>item.sku==='LAUNCH'))
+  assert.equal(bundle.price,'250.12345');assert.equal(bundle.cost,'84.25001')
+  assert.deepEqual(bundle.category_path,['Services','Launch']);assert.equal(bundle.source_fields['Import reference'],'Reviewed by owner')
+  assert.ok(!imported.catalogItems.some(item=>item.sku==='LAUNCH'))
 
   const priceField='bundlePrice:'+bundle.id
   await h.cmd('business-import.promote-preview',{itemIds:[bundle.id]},h.owner,400)
+  const exactBundle=imported.businessRecords.catalog.find(item=>item.sku==='DESIGN-LAUNCH')
+  const exactReview=await h.cmd('business-import.promote-preview',{itemIds:[exactBundle.id]})
+  assert.equal(exactReview.items[0].unitCents,20050);assert.equal(exactReview.items[0].unitCostCents,8425)
   await page.getByRole('checkbox',{name:/Studio launch.*LAUNCH/}).check()
   await page.getByLabel('Reviewed USD price for Studio launch',{exact:true}).fill('249.95')
   await page.getByRole('button',{name:'Review selected priced items',exact:true}).click()
   const review=page.getByRole('heading',{name:'Review priced catalog promotion',exact:true}).locator('..')
   const components=['2 × Strategy session (SKU: STRATEGY)','1.5 × Design delivery (SKU: DESIGN)']
   assert.ok((await review.innerText()).includes('$249.95 USD per package'))
+  assert.match(await review.innerText(),/Imported cost 84\.25001 USD cannot be represented as a catalog cost/)
   for(const component of components)assert.ok(await review.getByText(component,{exact:true}).isVisible())
   const fingerprint=await review.locator('input[name=fingerprint]').inputValue()
   await h.cmd('business-import.promote',{itemIds:[bundle.id],[priceField]:'249.96',fingerprint},h.owner,409)
   await review.getByRole('button',{name:'Promote reviewed priced items',exact:true}).click()
   const promoted=await h.state(),item=promoted.catalogItems.find(item=>item.sku==='LAUNCH')
-  assert.equal(item.unit_cents,24995);assert.equal(item.unitCostCents,8425)
+  assert.equal(item.unit_cents,24995);assert.equal(item.unitCostCents,null)
   assert.ok(!promoted.catalogItems.some(item=>['STRATEGY','DESIGN'].includes(item.sku)))
   await h.cmd('business-import.undo',{id:promoted.businessImportJobs[0].id},h.owner,409)
-  assert.equal((await h.state()).businessRecords.catalog.length,3)
+  assert.equal((await h.state()).businessRecords.catalog.length,4)
 
   const client=await h.cmd('client.save',{name:'Synthetic bundle client',email:h.auth.OWNER_EMAIL})
   const draft=await h.cmd('proposal.prepare',{clientId:client.id,title:'Launch proposal',scope:'Synthetic launch scope',optionOne:'Original option',priceOne:'100',optionTwo:'Other option',priceTwo:'200',depositPercent:'25'})

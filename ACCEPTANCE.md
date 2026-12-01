@@ -1938,7 +1938,7 @@ Core · target · **partial** · Rules D-1
 7. Import a PandaDoc catalog CSV with a two-SKU bundle. Review its component quantities and fixed USD price, promote it to the priced catalog, and add it as a separate package on a draft. Select that package in the client preview and see the included SKUs and quantities and the reviewed package total.
 
 **Evidence.** `src/platter/catalog-import.ts`, `src/platter/catalog.ts`, `tests/site-documents.mjs` — “MIG-001 PandaDoc CSV bundle becomes a selectable proposal package at its reviewed USD price”
-**Gap.** Owners can review and promote a fixed, one-time USD bundle from a PandaDoc catalog CSV. A bundle carries its component SKUs and quantities and adds one charge as a separate proposal option. The client preview proves the quantities and selected total. Production API enrichment and the full combined move-in journey remain unverified.
+**Gap.** Owners can promote a reviewed fixed, one-time USD bundle as a separate proposal option. The client preview shows its component SKUs, quantities and selected total. Images, categories, custom columns and costs that cannot be represented exactly in cents stay with the source import. Production API enrichment and the full combined move-in journey remain unverified.
 
 #### MIG-002 — Proposify move-in
 

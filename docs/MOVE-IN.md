@@ -167,6 +167,15 @@ and costs retain up to five decimal places exactly, including non-USD values;
 bundles resolve explicit SKU/quantity references in the source. Descriptions are
 retained as text, not executed HTML.
 
+After the import completes, select a fixed, one-time USD bundle under
+**Promote imported prices** and review the included SKUs, quantities and package
+price. Enter a positive USD price if the source amount cannot be used exactly
+in cents. Non-USD and recurring bundle metadata stays in the import records,
+along with categories, custom columns, images and any cost that cannot be
+represented exactly in cents. In the proposal editor, **Add from catalog**
+inserts the bundle as a separate package with one charge. Promotion prevents
+undoing the import that supplies the package.
+
 Image URLs use credential-free HTTPS with no redirects. The server validates
 public DNS answers, connects only to a validated literal IP (no second hostname
 resolution), and verifies TLS for the original hostname. It accepts PNG, JPEG,

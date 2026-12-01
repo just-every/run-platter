@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f4a19749da2068b9964038aa29f975f014b5dc6c02a15f38b487d0aa5d105e4d",
+      "sha256": "8ce9c1ad3ca11e7104f798fecf6d1ebb9847be3c280b2fa8d82737eb7feee91f",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "ea199a36deb6fa026bc271d96ba7599c1c425628d9951df419ca32fb1e674a90",
+      "sha256": "d4e11182e1ef83eeb7d66950da79cc42131348a5ff350474f210c79b314aa078",
       "executable": false
     },
     "deploy-demo.json": {
@@ -146,7 +146,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "fc7875108bffcf3376def16f00e0c4a7b761893e37f36d81bf1b1b823d1848c6",
+      "sha256": "569f88e5ec705b258745f842851c99b4253e510e9deea523ca798b822696bc46",
       "executable": false
     },
     "docs/notifications.md": {
@@ -2614,7 +2614,7 @@
       "executable": false
     },
     "src/platter/catalog-import.ts": {
-      "sha256": "5aeb9fd0784b4cd4379ab24b8e4238f21ad6506b4227a827154ab9e02d53f1cd",
+      "sha256": "9b100ce49c6b318f4b39bb2eaea45b243aeeb43768091ec9099b2a8454eee41a",
       "executable": false
     },
     "src/platter/catalog.ts": {
@@ -2914,7 +2914,7 @@
       "executable": false
     },
     "src/platter/movein/business-import.ts": {
-      "sha256": "667fe75ae6a3fed61e2fd021fed012260417ce5e0aca700dd8bd441eeccbeef1",
+      "sha256": "0bd3092220f6be5f1a83d5a1d100ce69ad31f33bf26fcefba8f4da25e9b14747",
       "executable": false
     },
     "src/platter/movein/business-model.ts": {
@@ -3254,7 +3254,7 @@
       "executable": false
     },
     "src/platter/ui/business-import.ts": {
-      "sha256": "7027e2345194245f0a9eef70e840223a99a05a20211699c2f65ec5e8924ca932",
+      "sha256": "72a838243dbf5fe6085a0770c3efc4c67998769a7be5db1d867c43a02421e0c7",
       "executable": false
     },
     "src/platter/ui/catalog-shelf.ts": {
@@ -3934,7 +3934,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "d40b82c5c654313b91dbf0035eed26abcf1f0f8df02878ee19826f93d4fc060b",
+      "sha256": "e0eb442bbb88bae4d8da814a183f6eb12bc2cc6eb4000a6d5ea3e698909dccaf",
       "executable": false
     },
     "tests/site-harness.mjs": {

@@ -39,17 +39,36 @@ pnpm --version
 rer dev
 ```
 
+### Setup reaches the app and then fails on Linux
+
+If setup prints `First owner claimed` and then fails after `Your application is
+running locally`, check whether PID 1 in the container reaps child processes.
+A container that leaves defunct `workerd` processes can fail the runner's
+cleanup check. Run setup and foreground dev through a child reaper on Linux:
+
+```sh
+python3 scripts/with-child-reaper.py rer setup --owner-email owner@example.test --non-interactive
+python3 scripts/with-child-reaper.py rer dev --foreground
+```
+
+Use the same owner email and options from the attempted setup when resuming.
+For an automatic review launch that already claimed its owner, use the
+`owner@<checkout-name>.test` address from the launch. If using a private
+answers file, pass the same `--answers` argument through the wrapper instead.
+
 ## Verify a change
 
 Stop local dev with `rer dev --stop`. `rer verify` runs the full suite and can
 take longer than ten minutes. Start with the core checks for short feedback:
 
 ```sh
+rer check
 PLATTER_VERIFY_SHARD=core rer verify
 ```
 
-The core shard checks the generated contract docs, builds app and site, and
-typechecks. See `scripts/verification/run.mjs` for the suites and test file
+`rer check` validates the checkout's command contract. The core shard checks
+the generated contract docs, builds app and site, and typechecks.
+See `scripts/verification/run.mjs` for the suites and test file
 patterns. Install the pinned browser with `pnpm exec playwright install chromium`
 before running the browser suites. A targeted Worker test can run with
 `node --test --test-name-pattern='EDIT-016' tests/platter.test.mjs`.
@@ -72,8 +91,9 @@ with exit 3 and a message naming the field.
   the app is ready and leaves it running in the background, printing its
   private log path; in a terminal it stays in the foreground and Ctrl-C stops
   it. `--detach` and `--foreground` override that.
-- **Progress and resuming.** A first launch can take several minutes. It prints
-  a progress line at least every 30 seconds (`progress` events with `--json`).
+- **Progress and resuming.** A first launch can take several minutes, including
+  a headless Chromium download for the first page render. Wait for `RER_READY`.
+  The runner prints progress while it works (`progress` events with `--json`).
   If the calling command is killed the launch carries on; run `rer dev` again to
   reattach or to finish an install or setup that stopped. A second `rer dev`
   reprints the ready lines.
@@ -146,20 +166,21 @@ and new port. A refusal for a busy port names the process or checkout that
 holds it and gives that exact command with a free port.
 
 Heavy work (install, setup, build, verify) waits in a machine-wide gate in
-`~/.rer/jobs` when 3 jobs are running or available memory is at or below
-2 GiB. Available memory is what the OS can
+`~/.rer/jobs` when the configured slots are full or available memory is at or
+below 2 GiB. Available memory is what the OS can
 reclaim (macOS: free, inactive, speculative and purgeable pages from
 `vm_stat`; Linux: `MemAvailable`), not the small "free" counter. A waiting
 message gives the queue position, the jobs ahead with their checkout paths and
 the available memory against the floor. Change the floor with
 `RER_JOBS_MIN_FREE_MEMORY_BYTES` (bytes; 0 turns it off). `rer dev` and `rer preview`
-never wait behind other checkouts' jobs; they start unless available memory is
-below their own floor, described next.
+have a separate server memory floor. Dev still applies local migrations during
+startup, which can wait in the shared job queue behind another checkout.
 
 Missing non-interactive setup answers exit 3 and name the manifest fields.
 Read `rer-setup.json` and pass a private, mode-0600 JSON object keyed by those
-names using `rer setup --answers PATH --non-interactive`,
-for example `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
+names using `rer setup --answers PATH --non-interactive`. Use a relative path
+inside the checkout, such as `.rer/setup-answers.json`. A file with only the owner
+email contains `{"OWNER_EMAIL":"owner@example.com"}`. Secret values stay in
 private inputs and never go in command arguments. A setup rerun with the saved
 owner and origin preserves existing owner/data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
@@ -167,10 +188,9 @@ Review reset's exact removal inventory before confirmation; export domain data
 first if it should be restored, and import only into an empty destination.
 
 Queue waits report immediately with a reason and numeric one-based position,
-then refresh about every 15 seconds while waiting. The running command reports
-its live queue position. Package mode has no queue status verb; vendored mode
-can inspect the live queue from the runnable project root with
-`node scripts/base-cli/modules/job-queue/cli.mjs status`.
+then refresh about every 15 seconds while waiting. The waiting message includes
+a queue status command. After install, this checkout can also show the queue with
+`node node_modules/@runeditrun/rer/modules/job-queue/cli.mjs status --json`.
 
 For the real owner mailbox, `rer setup` can prompt instead of receiving
 `--owner-email` on the command line. Setup builds the app, applies local
@@ -187,7 +207,8 @@ host-only cookie. Treat that line as a credential and open it only on this
 computer. The app name and browser title identify Dev mode.
 `rer dev --as PERSONA` starts as
 another persona or `signed-out`. Legacy `rer dev --login` uses the same automatic
-sign-in. Captured email and its browser UI have been retired.
+sign-in. Client proposal verification codes appear under **Local development
+mail** on the signed-in owner's proposal.
 
 Dev and preview are managed servers. In a terminal the first invocation stays
 active while serving; without one, `rer dev` returns once the app is ready and

@@ -102,6 +102,7 @@ flags, private state, deployment inputs and remote limitations.
 Platter's proposal workflow runs in `src/platter` on the Worker with local D1.
 Use the [proposal guide](docs/PROPOSALS.md) for the product workflow and the
 [verification commands](RUN-LOCALLY.md#verify-a-change) to select checks.
+For business adaptations, start with [Adapting Platter](docs/ADAPTATION.md).
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

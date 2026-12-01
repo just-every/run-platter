@@ -14,6 +14,20 @@ For example, a Brand photography offer can have Essentials at $2,400.00 and Camp
 
 Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The owner controls approval, sending and invoice export.
 
+### Categorize proposals with folders
+
+An owner or admin can create a **Proposals** folder under **Team → Shared
+resource folders**. Use workspace visibility for shared categories or select
+teams to restrict an existing proposal audience. Choose **Folder for new
+proposal** and confirm the audience before preparing a blank proposal or
+starting from a template. To change an existing proposal, use its **Proposal
+folder** panel. Team folders still require live proposal permissions.
+
+The pipeline shows the visible folder name on each filed proposal. Enter that
+name in **Search proposal text** or select it in **Proposal folder**. **Download
+pipeline CSV** exports the same filtered rows with the **Proposal folder**
+column at the end. Unfiled rows and totals have an empty folder cell.
+
 ## Payment terms and schedules
 
 In the composer, the owner, an admin or a manager of the proposal's team can choose **Include schedule**. Use the deposit percentage or choose a fixed deposit amount in the proposal's currency. A fixed deposit must fit every offered package.

@@ -201,6 +201,28 @@ test('EDIT-016 / REPORT-001 desktop and phone pipeline filters, value sort, tota
     await page.goto(app.origin+'/app/proposal?id='+fixture[0].id);const filing=page.locator('form[action*="name=proposal.folder"]');await filing.getByLabel('Resource folder',{exact:true}).selectOption(folder.id);await filing.getByRole('checkbox',{name:/I confirm this folder audience/}).check();await filing.getByRole('button',{name:'File proposal',exact:true}).click();await capture('filed-proposal')
     await page.goto(app.origin+'/app');await page.getByLabel('Proposal folder',{exact:true}).selectOption(folder.id);await page.getByRole('button',{name:'Filter pipeline',exact:true}).click();assert.equal(await page.locator('[data-pipeline-count]').getAttribute('data-pipeline-count'),'1');assert.equal(await page.locator('[data-proposal-id]').getAttribute('data-proposal-id'),fixture[0].id);await capture('folder-search')
 
+    await page.getByRole('link',{name:'Clear filters',exact:true}).click()
+    const compose=page.locator('#composer-new')
+    await compose.locator('[name=clientId]').selectOption(client.id)
+    await compose.getByLabel('Proposal title',{exact:true}).fill('Photography retainer')
+    await compose.getByLabel('Scope of work',{exact:true}).fill('Quarterly studio shoot')
+    await compose.getByLabel('Option label',{exact:true}).first().fill('One shoot')
+    await compose.getByLabel('Option label',{exact:true}).nth(1).fill('Two shoots')
+    await compose.locator('[name=priceOne]').fill('1250')
+    await compose.locator('[name=priceTwo]').fill('2250')
+    await compose.getByLabel('Deposit percentage',{exact:true}).fill('25')
+    await compose.getByLabel('Folder for new proposal',{exact:true}).selectOption(folder.id)
+    await compose.getByRole('checkbox',{name:/I confirm the selected folder audience/}).check()
+    await page.getByRole('button',{name:'Prepare proposal',exact:true}).click()
+    await page.goto(app.origin+'/app?q=Campaign+review+folder')
+    const categorized=page.locator('[data-proposal-id]').filter({hasText:'Photography retainer'})
+    assert.equal(await categorized.count(),1)
+    assert.match(await categorized.innerText(),/Campaign review folder/)
+    assert.equal(await page.locator('[data-proposal-id]').count(),2)
+    const folderCsv=await(await context.request.get(app.origin+'/api/platter/pipeline.csv?q=Campaign+review+folder')).text()
+    assert.match(folderCsv,/Photography retainer,[^\r\n]+,Campaign review folder\r\n/)
+    await capture('prepare-with-folder')
+
    }finally{await context.close();await app.close();app=undefined}
   }
  }finally{await browser?.close();await app?.close()}

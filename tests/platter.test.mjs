@@ -1086,9 +1086,9 @@ test('FOLLOW-005 / EDIT-016 / REPORT-005 / REPORT-006 / FOLLOW-002 / TEAM-004 pi
  const unrelated=await h.cmd('proposal.prepare',{...offer,clientId:client.id,title:'Unrelated sent proposal',scope:'A separate engagement.'});await h.cmd('proposal.approve',{id:unrelated.id,version:1,revision:1});await h.cmd('proposal.send',{id:unrelated.id,version:2})
  const filters='q=seasonal+%5Bcampaign%5D&status=sent&sort=value&direction=desc',screen=(await h.send('/api/platter/pipeline?'+filters,undefined,h.owner)).value
  let r=await h.send('/api/platter/pipeline.csv?'+filters,undefined,h.owner);assert.equal(r.status,200);assert.match(r.headers.get('content-disposition'),/platter-pipeline\.csv/)
- const lines=r.text.trim().split('\r\n');assert.equal(lines[0],'Title,Client,Owner,Status,Next action,Currency,Value,Age in days,Follow-up due')
- assert.deepEqual(lines.slice(1,3),screen.rows.map(x=>[x.title,x.client,x.owner,x.status,'Await client decision',x.currency,(x.valueCents/100).toFixed(2),x.age,x.dueDate].join(',')))
- assert.deepEqual(lines.slice(1,3).map(l=>l.split(',')[0]),['Autumn campaign','Spring catalogue']);assert.equal(lines[3],'Total (2 proposals),,,,,USD,7434.56,,');assert.equal(lines.length,4)
+ const lines=r.text.trim().split('\r\n');assert.equal(lines[0],'Title,Client,Owner,Status,Next action,Currency,Value,Age in days,Follow-up due,Proposal folder')
+ assert.deepEqual(lines.slice(1,3),screen.rows.map(x=>[x.title,x.client,x.owner,x.status,'Await client decision',x.currency,(x.valueCents/100).toFixed(2),x.age,x.dueDate,x.folderName].join(',')))
+ assert.deepEqual(lines.slice(1,3).map(l=>l.split(',')[0]),['Autumn campaign','Spring catalogue']);assert.equal(lines[3],'Total (2 proposals),,,,,USD,7434.56,,,');assert.equal(lines.length,4)
  assert.equal((await h.send('/api/platter/pipeline.csv',undefined,member)).status,403)
  assert.equal((await h.state()).timeZone,'UTC','schedules use UTC until the owner sets a time zone')
  await h.cmd('report.time-zone',{timeZone:'America/New_York'},member,403);await h.cmd('report.time-zone',{timeZone:'Mars/Olympus'},h.owner,400)
@@ -1773,6 +1773,70 @@ test('PRICE-002 / SIGN-008 / TEAM-004 signed-upload selections use sent prices, 
 test('EDIT-002 / MOB-001 five starter and personal templates start independent drafts, guard ownership and versions, and retain agent approval boundaries',async()=>{const h=await harness({assetsDirectory:'public'});try{await templatesHttp(h)}finally{await h.close()}})
 
 
+test('EDIT-016 Northwind creates, searches, and exports categorized freight quotes with its delivery defaults', {timeout:60000}, ()=>run(async h=>{
+ const example=new URL('../examples/northwind-freight/',import.meta.url)
+ const fixture=JSON.parse(await readFile(new URL('quote.json',example),'utf8'))
+ const branding=JSON.parse(await readFile(new URL('setup-answers.json',example),'utf8'))
+ const client=await h.cmd('client.save',fixture.client)
+ const offer={...fixture.proposal,clientId:client.id}
+ const previous=await h.cmd('proposal.prepare',offer)
+ await h.cmd('report.time-zone',{timeZone:fixture.workspace.timeZone})
+ const defaults=(await h.state()).workspaceDefaults
+ assert.equal(defaults.expiryDays,60)
+ await h.cmd('workspace.defaults',{version:defaults.version,expiryDays:fixture.workspace.expiryDays,warningDays:fixture.workspace.warningDays})
+ const team=await h.cmd('team.create',{name:'Dispatch'})
+ const folder=await h.cmd('folder.save',{kind:'proposal',name:fixture.categories[0],teams:[team.id],shareConsent:true})
+ const other=await h.cmd('folder.save',{kind:'proposal',name:fixture.categories[1],shareConsent:true})
+ await h.cmd('proposal.prepare',{...offer,folderId:folder.id},h.owner,400)
+ await h.cmd('proposal.prepare',{...offer,folderId:'absent',shareConsent:true},h.owner,404)
+ const email='regional-sales@northwind-freight.test'
+ await h.send('/auth/invite',{email,displayName:'Regional sales',role:'member',returnTo:'/app'},h.owner)
+ const member=await h.signIn(email),memberId=(await h.state(member)).actor.id
+ await h.cmd('proposal.prepare',{...offer,folderId:folder.id,shareConsent:true},member,403)
+ assert.deepEqual((await h.state()).proposals.map(p=>p.id),[previous.id])
+ const draft=await h.cmd('proposal.prepare',{...offer,folderId:folder.id,shareConsent:true})
+ const document={version:1,brand:{name:branding.APP_NAME,accent:branding.PRIMARY_COLOR,ink:'#1c1c24',paper:'#ffffff',font:'sans',cover:fixture.coverHeading},blocks:[{id:'cover',type:'cover',title:fixture.coverHeading,text:fixture.coverCopy}]}
+ const branded=await h.cmd('proposal.document',{id:draft.id,version:draft.version,document})
+ const template=await h.cmd('template.save',{id:draft.id,version:branded.version,name:'Northwind regional quote'})
+ const started=await h.cmd('proposal.prepare',{clientId:client.id,templateId:template.id,templateVersion:template.version,title:'A second freight quote',folderId:other.id,shareConsent:true})
+ const drafts=(await h.state()).proposals
+ assert.equal(drafts.find(p=>p.id===previous.id).expiry.days,60)
+ assert.equal(drafts.find(p=>p.id===previous.id).folderName,null)
+ assert.equal(drafts.find(p=>p.id===started.id).folderName,fixture.categories[1])
+ assert.equal(drafts.find(p=>p.id===started.id).document.brand.name,branding.APP_NAME)
+ for(const id of [draft.id,started.id]){
+  const expiry=drafts.find(p=>p.id===id).expiry
+  assert.equal(expiry.days,fixture.workspace.expiryDays)
+  assert.equal(expiry.warningDays,fixture.workspace.warningDays)
+ }
+ await h.cmd('proposal.share',{id:draft.id,operatorId:memberId})
+ const query=new URLSearchParams({q:'DRY   VAN, SCHEDULED'})
+ const report='/api/platter/pipeline?'+query
+ assert.deepEqual((await h.send(report,undefined,member)).value.rows,[])
+ const rows=(await h.send(report,undefined,h.owner)).value.rows
+ assert.deepEqual(rows.map(({id,folderName})=>[id,folderName]),[[draft.id,fixture.categories[0]]])
+ await h.cmd('team.member',{operatorId:memberId,teamId:team.id})
+ assert.deepEqual((await h.send(report,undefined,member)).value.rows.map(p=>p.folderName),[fixture.categories[0]])
+ const csv=await h.send('/api/platter/pipeline.csv?'+query,undefined,h.owner)
+ assert.equal(csv.status,200)
+ const lines=csv.text.trim().split('\r\n')
+ assert.match(lines[0],/,Proposal folder$/)
+ assert.ok(lines[1].endsWith(',"'+fixture.categories[0]+'"'))
+ assert.doesNotMatch(csv.text,/A second freight quote/)
+ assert.equal((await h.send('/api/platter/pipeline.csv?'+query,undefined,member)).status,403)
+ const current=drafts.find(p=>p.id===draft.id)
+ await h.cmd('proposal.approve',{id:draft.id,version:current.version,revision:current.revision})
+ const approved=(await h.state()).proposals.find(p=>p.id===draft.id)
+ const sent=await h.cmd('proposal.send',{id:draft.id,version:approved.version,mailSubject:fixture.invitation.subject,mailMessage:fixture.invitation.message})
+ const publicOffer=await h.send(new URL(sent.shareUrl).pathname)
+ assert.equal(publicOffer.status,200)
+ for(const text of [branding.APP_NAME,branding.PRIMARY_COLOR.toLowerCase(),fixture.coverHeading,fixture.coverCopy])assert.ok(publicOffer.text.includes(text))
+ const sentState=(await h.state()).proposals.find(p=>p.id===draft.id)
+ assert.equal(sentState.expiry.timeZone,fixture.workspace.timeZone)
+ assert.ok(sentState.expiry.deadlineAt>sentState.expiry.sentAt)
+ assert.equal(sentState.invitationMessages[0].subject,fixture.invitation.subject)
+ assert.equal(sentState.invitationMessages[0].message,fixture.invitation.message)
+}))
 test('EDIT-016 body phrase search returns exactly three of 500 proposals including an uploaded PDF with live folder permissions', {timeout:120000}, ()=>run(async h=>{
  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'});assert.equal(setup.status,303)
  const client=await h.cmd('client.save',{name:'Search client',email:'search@studio.example'}),matches=[];let pricedId,oldLink

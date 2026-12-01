@@ -1,0 +1,28 @@
+{
+  "categories": ["Dry van, scheduled", "Dry van, expedited", "Drop trailer"],
+  "workspace": {
+    "timeZone": "America/New_York",
+    "expiryDays": 7,
+    "warningDays": 1
+  },
+  "client": {
+    "name": "Scioto Components",
+    "email": "shipping@scioto-components.test"
+  },
+  "proposal": {
+    "title": "Columbus to Toledo freight quote",
+    "scope": "Pick up one sealed 53-foot dry van in Columbus, Ohio, and deliver to Toledo, Ohio. Includes dispatch tracking and a signed proof of delivery.",
+    "terms": "Rates include fuel. The shipper confirms dock appointments and pallet count before dispatch.",
+    "optionOne": "Next-day delivery",
+    "priceOne": "725.00",
+    "optionTwo": "Same-day dedicated truck",
+    "priceTwo": "1050.00",
+    "depositPercent": "10"
+  },
+  "coverHeading": "Regional freight rate quote",
+  "coverCopy": "Compare delivery options and approve the rate online. Dispatch will confirm your pickup window and trailer requirements.",
+  "invitation": {
+    "subject": "Northwind Freight rate quote: Columbus to Toledo",
+    "message": "Please review the two delivery options and accept the one that fits your dock schedule. Our Columbus dispatch team will confirm pickup after acceptance."
+  }
+}

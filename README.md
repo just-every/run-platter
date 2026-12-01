@@ -33,6 +33,13 @@ For a real owner's local install, run `rer setup --owner-email you@example.com` 
 
 The run site is live at https://run-platter.com, with the run page at https://run-platter.com/run. Locally, the address printed as `RER_SITE` has the same marketing homepage, `/run` and [the docs](docs/README.md). The installed app’s `/` is the Lobby.
 
+## Adapt Platter to a business
+
+Start with the [adaptation guide](docs/ADAPTATION.md) for branding, proposal
+categories and quote expiry. The [Northwind Freight example](examples/northwind-freight/README.md)
+uses these controls for a regional carrier and includes a sample quote you can
+try in a local installation.
+
 ## Send and accept an offer
 
 1. Open **Clients**, add your client's name and email, then return to **Proposals**.
@@ -92,7 +99,7 @@ Use your own Cloudflare account, D1 and verified mail sender. A push does not de
 3. Commit your nonsecret configuration, then run `rer deploy`. RER provisions the declared resources on that account, applies all migrations, configures the origin and checks health. [OPERATIONS.md](OPERATIONS.md) covers account permissions and private configuration.
 4. Use `rer signin` for the hosted owner's initial entry, then complete setup. Test real mail with your own mailbox before inviting clients. Mail marked **Accepted by provider** means handoff, not delivery. An uncertain provider attempt is retained and is not retried automatically.
 
-The optional product domain is not needed to run or deploy this seed. The run site can be built locally with `rer build --site`. Its homepage links to `/run`; the domain is not registered yet, so use the local commands above. Run-site deployment stays off until its release gate.
+Build the separate run site locally with `rer build --site`. Its homepage links to `/run`. The local app uses the address printed by `rer dev`.
 
 ## Development
 

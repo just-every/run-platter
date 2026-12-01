@@ -49,6 +49,19 @@ export async function proposalFolders(db:D1Database,a:Actor){
  const rows=(await db.prepare("SELECT f.*, 'proposal' AS kind FROM p_proposal_folders f WHERE (f.owner_id IS NULL OR f.owner_id=?) AND (? IN ('owner','admin') OR NOT EXISTS(SELECT 1 FROM p_proposal_folder_teams ft WHERE ft.folder_id=f.id) OR EXISTS(SELECT 1 FROM p_proposal_folder_teams ft JOIN p_team_members tm ON tm.team_id=ft.team_id WHERE ft.folder_id=f.id AND tm.operator_id=?)) ORDER BY f.name,f.id").bind(a.id,a.role,a.id).all<any>()).results
  const teams=(await db.prepare('SELECT * FROM p_proposal_folder_teams').all<any>()).results;return rows.map(f=>({...f,teams:teams.filter(t=>t.folder_id===f.id).map(t=>t.team_id)}))
 }
+export async function prepareProposalFolder(db:D1Database,a:Actor,id:string,input:Record<string,unknown>){
+ if(input.folderId===undefined||input.folderId===null||input.folderId==='')return {writes:[],sql:'1',values:[]}
+ need(['owner','admin'].includes(a.role),'Only owner and admins file proposals',403)
+ need(input.shareConsent===true||input.shareConsent==='yes','Confirm this folder audience')
+ const folderId=text(input.folderId,'a folder')
+ const folder=await db.prepare('SELECT version FROM p_proposal_folders WHERE id=? AND (owner_id IS NULL OR owner_id=?)').bind(folderId,a.id).first<{version:number}>()
+ need(folder,'Folder not found',404)
+ return {
+  writes:[db.prepare('INSERT INTO p_proposal_filing(proposal_id,folder_id) VALUES(?,?)').bind(id,folderId)],
+  sql:'EXISTS(SELECT 1 FROM p_proposal_folders WHERE id=? AND (owner_id IS NULL OR owner_id=?) AND version=?)',
+  values:[folderId,a.id,folder.version],
+ }
+}
 async function proposalFolderCommand(db:D1Database,a:Actor,p:Record<string,unknown>){
  need(['owner','admin'].includes(a.role),'Only owner and admins manage proposal folders',403)
  const id=p.id?text(p.id,'a folder'):crypto.randomUUID(),old=p.id?await db.prepare('SELECT * FROM p_proposal_folders WHERE id=?').bind(id).first<any>():null

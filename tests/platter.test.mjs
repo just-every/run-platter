@@ -1209,7 +1209,7 @@ test('SEND-004 / SEND-013 / TEAM-004 calendar expiry warns unsigned only, suppor
  assert.equal((await h.state()).proposals.find(p=>p.id===fourteen.id).expiry.deadlineAt,at('2027-03-15T04:00:00Z'),'DST changes the UTC midnight')
  await fire(at('2027-03-08T04:59:59Z'));assert.equal((await h.state()).proposals.find(p=>p.id===seven.id).status,'sent')
  await fire(at('2027-03-08T05:00:00Z'));assert.equal((await h.state()).proposals.find(p=>p.id===seven.id).status,'expired')
- let page=await h.send(seven.path);assert.match(page.text,/This proposal has expired/);assert.ok(!page.text.includes('<button>Accept proposal</button>'))
+ let page=await h.send(seven.path);assert.match(page.text,/This proposal has expired/);assert.doesNotMatch(page.text,/<button\b[^>]*>Accept proposal<\/button>/)
  assert.equal((await h.send(seven.path+'/action?name=expiry.reopen',{})).status,401)
  const cookie=await verified(h,seven.path)
  assert.equal((await h.send(seven.path+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},cookie)).status,409)

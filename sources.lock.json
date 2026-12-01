@@ -2882,7 +2882,7 @@
       "executable": false
     },
     "src/platter/locales.ts": {
-      "sha256": "18805cbc12ba8dfea86539a93dfea6fde6aab2809adc2dbfe1161df3feefd738",
+      "sha256": "ec2a257bf53b691bb13b099b8f558e6dc7d68e2633634290c8c899de2430b72e",
       "executable": false
     },
     "src/platter/mail-reply-address.ts": {
@@ -3278,7 +3278,7 @@
       "executable": false
     },
     "src/platter/ui/client.ts": {
-      "sha256": "9c19f18fa922bb1734a9775d1952bf8747b291a8fb0a56b51aa693ffd1b3cc2f",
+      "sha256": "2d29e8914bd995e95bc887042dfea13f8bc6177d1e63129b8e0408333d51af75",
       "executable": false
     },
     "src/platter/ui/clients.ts": {
@@ -3826,7 +3826,7 @@
       "executable": false
     },
     "tests/locale-providers.mjs": {
-      "sha256": "13307f3b177cea8466c2e0068a54aee0fdd3314c49d6f6c514fd694ba93917ba",
+      "sha256": "51f776eed11203570083a898e889dc4af6864bb1873bfd9b6e5312cdcb1a9a74",
       "executable": false
     },
     "tests/mail.test.mjs": {
@@ -3878,7 +3878,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "e5255dde98d837f19214292b13ea2f03a50266704df4efb91b9c4b2a21e6c412",
+      "sha256": "24d5eec685603c6fcd3b7b92c9957f2e5563ee9f162985321f1f226b2f3f1948",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

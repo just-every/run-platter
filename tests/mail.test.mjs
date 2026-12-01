@@ -2022,9 +2022,11 @@ test('AGENT-005 owner reviews and sends a failed deposit recovery draft, settlem
   await h.cmd('payment.recovery-send',input,p.cookie,401)
   assert.equal(edge.mail.length,before,'Provider decline, draft review and refused approvals send no mail')
 
-  const approved=await submit(true)
-  assert.equal(approved.status,200)
+  const approvals=await Promise.all([submit(true),submit(true)])
+  assert.deepEqual(approvals.map(result=>result.status).sort(),[200,409])
+  const approved=approvals.find(result=>result.status===200)
   assert.match(await approved.text(),/Accepted by the mail provider/)
+  assert.equal((await h.db.prepare("SELECT count(*) AS n FROM p_audit WHERE action='payment.recovery-send' AND subject=?").bind(p.id).first()).n,1)
   assert.equal(deliveries().length,1)
   assert.deepEqual(deliveries()[0].to,[draft.recipient])
   assert.equal(deliveries()[0].text,draft.body)

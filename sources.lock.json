@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "3c5c1b10a935df44d5b80d9eb4a3b8d33f8100ee05d02c2ae5b45f9c28467c2f",
+      "sha256": "077be43f1941abfa03a56f2ae77805ed3ca14b4acf7af4d0d4352c7a90217d9a",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -731,6 +731,10 @@
     },
     "migrations/core/0120_pandadoc_folders.sql": {
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
+      "executable": false
+    },
+    "migrations/core/0121_deposit_recovery.sql": {
+      "sha256": "19729f2fc5d9b8d3c61951492995402988ee54ef5064c26d8dd4a0abc3f4ea81",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2638,7 +2642,7 @@
       "executable": false
     },
     "src/platter/collection.ts": {
-      "sha256": "089885c56ade31159915fc427f627a574f0fc8bc79d6f15ad5653b7a74f30553",
+      "sha256": "8fe2410b2714fabfbcdcc61ae6644d08f72ee573a7ec6ab2816a517b29082572",
       "executable": false
     },
     "src/platter/commands.ts": {
@@ -2731,6 +2735,10 @@
     },
     "src/platter/demo/studio.ts": {
       "sha256": "7995a3a37dc3f9c71fec3732deeceb99e724ea525b33d77cce8fe9e48c13eef1",
+      "executable": false
+    },
+    "src/platter/deposit-recovery.ts": {
+      "sha256": "05e9a0c54ebcff106641496d37ad54b9edd7e3ecefce617913b70abe1f80ca22",
       "executable": false
     },
     "src/platter/discounts.ts": {
@@ -2826,7 +2834,7 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "79cd5be559f10bb585491596bdf400864accecb5b7b682ce7f492d5e16289282",
+      "sha256": "2b80be713cb1eb74399bb9fe6cae86d253bbe3aeb37ced7729a5dbcc0da9410e",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
@@ -2882,7 +2890,7 @@
       "executable": false
     },
     "src/platter/mail.ts": {
-      "sha256": "5ac6091f4777cd06779286646eb5dab14ab5e394d19073e5f9653beca98be978",
+      "sha256": "13d87174179c227e3d92b65a4f53e3fd5dfe4e473ad2c5ed2c7c46a20a94949f",
       "executable": false
     },
     "src/platter/mailboxes.ts": {
@@ -3058,7 +3066,7 @@
       "executable": false
     },
     "src/platter/payment-failure-notices.ts": {
-      "sha256": "be1d30527feb2015277c3cd02801369d2a12b878dd35126dadff5ba1083dd164",
+      "sha256": "590d640da1a45ce5933b472ef5b3e6d1f4386014136efb8e4dffd61663f9010d",
       "executable": false
     },
     "src/platter/payment-terms.ts": {
@@ -3822,7 +3830,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "64dc71f7d0728cb2d0baa22759d3d3d35b8b2665f5a994619e39b052ddbff6dc",
+      "sha256": "5751c9d074ace9d6fede13ab5b54707e9b7f38404d4a55e42a66e72dbe8e9523",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

@@ -730,8 +730,8 @@
     {
       "binding": "DB",
       "name": "0121_deposit_recovery.sql",
-      "sha256": "87e68e4d5829d8552f09e9f2be0fd563b01d9d3bd69f3170cde83cd6b54726ad",
-      "sql": "CREATE TABLE p_deposit_recovery (\n id TEXT PRIMARY KEY,\n intent_id TEXT NOT NULL REFERENCES p_collection_intents(id),\n provider_attempt TEXT NOT NULL,\n reason TEXT NOT NULL,\n attempted_at INTEGER NOT NULL,\n observed_at INTEGER NOT NULL,\n mail_id TEXT UNIQUE,\n review TEXT,\n UNIQUE(intent_id,provider_attempt)\n);\n\n-- Retain existing provider-confirmed declines for deposits that predate this feature.\nINSERT INTO p_deposit_recovery(id,intent_id,provider_attempt,reason,attempted_at,observed_at)\n SELECT f.id,f.intent_id,f.provider_attempt,f.reason,f.attempted_at,f.observed_at\n FROM p_payment_failures f JOIN p_collection_intents i ON i.id=f.intent_id AND i.account_id=f.account_id;\n"
+      "sha256": "19729f2fc5d9b8d3c61951492995402988ee54ef5064c26d8dd4a0abc3f4ea81",
+      "sql": "CREATE TABLE p_deposit_recovery (\n id TEXT PRIMARY KEY,\n intent_id TEXT NOT NULL REFERENCES p_collection_intents(id),\n provider_attempt TEXT NOT NULL,\n reason TEXT NOT NULL,\n attempted_at INTEGER NOT NULL,\n observed_at INTEGER NOT NULL,\n mail_id TEXT UNIQUE,\n review TEXT,\n claimed_at INTEGER,\n UNIQUE(intent_id,provider_attempt)\n);\n\n-- Retain existing provider-confirmed declines for deposits that predate this feature.\nINSERT INTO p_deposit_recovery(id,intent_id,provider_attempt,reason,attempted_at,observed_at)\n SELECT f.id,f.intent_id,f.provider_attempt,f.reason,f.attempted_at,f.observed_at\n FROM p_payment_failures f JOIN p_collection_intents i ON i.id=f.intent_id AND i.account_id=f.account_id;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

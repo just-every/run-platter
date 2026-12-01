@@ -1,6 +1,6 @@
 import { clientLocale, clientText } from './locales'
 import { recordPaymentFailure, failureHistory } from './payment-failure-notices'
-import { depositRecoveryView, observeDepositFailure } from './deposit-recovery'
+import { depositRecoveryView } from './deposit-recovery'
 import { currentTime } from './expiry-time'
 import { queueReadyCompletionMail } from './completion-mail'
 import { dispatchMail } from './mail'
@@ -86,8 +86,7 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
  await db.prepare('UPDATE p_collection_intents SET status=?,provider_mandate=COALESCE(?,provider_mandate),updated_at=? WHERE id=? AND (status!=\'succeeded\' OR ?=\'succeeded\')').bind(intent.status,typeof mandate==='string'?mandate:null,Date.now(),saved.id,intent.status).run()
  const status=(await db.prepare('SELECT status FROM p_collection_intents WHERE id=?').bind(saved.id).first<{status:string}>())!.status
  if(status!=='succeeded'){
-  await observeDepositFailure(env,saved,intent,connection.version)
-  await recordPaymentFailure(env,saved,intent)
+  await recordPaymentFailure(env,saved,intent,connection.version)
   await dispatchMail(env,accepted.proposal_id)
  }
  if(status==='succeeded'){await queueReadyCompletionMail(env,accepted.proposal_id);await dispatchMail(env,accepted.proposal_id)}

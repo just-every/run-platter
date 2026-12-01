@@ -21,7 +21,11 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
  const rows=(await env.DB.prepare("SELECT * FROM p_mail WHERE proposal_id=? AND status='pending' AND (? IS NULL OR id=?)").bind(proposalId,mailId??null,mailId??null).all<any>()).results
  for(const row of rows){
   if(!sender&&(!row.sender_id||!await env.DB.prepare("SELECT id FROM p_connections WHERE operator_id=? AND provider IN ('gmail','microsoft') AND status='connected' AND broken_at IS NULL").bind(row.sender_id).first()))continue
-  const [claimed]=await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='sending' WHERE id=? AND status='pending'").bind(row.id),failureDeliveryStatement(env,row.id,'sending')]);if(!claimed.meta.changes)continue
+  const [claimed]=await env.DB.batch([
+   env.DB.prepare("UPDATE p_mail SET status='sending' WHERE id=? AND status='pending'").bind(row.id),
+   failureDeliveryStatement(env,row.id,'sending'),
+   env.DB.prepare("UPDATE p_deposit_recovery SET claimed_at=? WHERE mail_id=? AND claimed_at IS NULL AND EXISTS(SELECT 1 FROM p_mail WHERE id=? AND status='sending')").bind(Date.now(),row.id,row.id),
+  ]);if(!claimed.meta.changes)continue
   let route='installation',address=env.MAIL_FROM??'',fallback=false
   try{
    let actor=await sendingActor(env,row)
@@ -42,7 +46,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    if(!result){
     route='installation';address=env.MAIL_FROM??''
     await sendingActor(env,row,true)
-    if(!sender){await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending' WHERE id=?").bind(row.id),failureDeliveryStatement(env,row.id,'pending')]);continue}
+    if(!sender){await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending' WHERE id=?").bind(row.id),failureDeliveryStatement(env,row.id,'pending'),env.DB.prepare('UPDATE p_deposit_recovery SET claimed_at=NULL WHERE mail_id=?').bind(row.id)]);continue}
     result=await demoEffect(()=>sender.send({from:env.MAIL_FROM!,to:[row.recipient],deliveryId:row.id,subject:row.subject,text:row.body,html:row.body.replace(/[&<>]/g,(c:string)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!)),headers:{},...(attachments?{attachments}:{}),...(replyTo?{replyTo}:{})}),()=>({provider:'demo',status:'accepted' as const,providerMessageId:null}))
    }
    const status=result?.status==='accepted'?'accepted':'uncertain',held=result?.code==='mail_off'?'mail_off':null
@@ -60,6 +64,9 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
 /** Resume only untouched local outbox work; restored history has no outbox or grant. */
 export async function runCompletionMail(env:Bindings){
  await holdInterruptedFailureNotices(env)
+ // A worker may have stopped after contacting the provider. Leave the receipt held.
+ await env.DB.prepare(`UPDATE p_mail SET status='uncertain',held_reason='delivery_interrupted'
+  WHERE status='sending' AND id IN (SELECT mail_id FROM p_deposit_recovery WHERE claimed_at<?)`).bind(Date.now()-20*60*1000).run()
  const waiting=(await env.DB.prepare('SELECT g.proposal_id FROM p_completion_authority g WHERE NOT EXISTS(SELECT 1 FROM p_completion_mail m WHERE m.proposal_id=g.proposal_id) LIMIT 10').all<{proposal_id:string}>()).results
  for(const row of waiting)await queueReadyCompletionMail(env,row.proposal_id)
  const rows=(await env.DB.prepare("SELECT DISTINCT m.proposal_id FROM p_mail m WHERE m.status='pending' AND (EXISTS(SELECT 1 FROM p_completion_mail c JOIN p_completion_authority g ON g.proposal_id=c.proposal_id WHERE c.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_payment_failure_deliveries d WHERE d.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_deposit_recovery r WHERE r.mail_id=m.id)) LIMIT 10").all<{proposal_id:string}>()).results

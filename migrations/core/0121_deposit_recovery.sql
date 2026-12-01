@@ -7,6 +7,7 @@ CREATE TABLE p_deposit_recovery (
  observed_at INTEGER NOT NULL,
  mail_id TEXT UNIQUE,
  review TEXT,
+ claimed_at INTEGER,
  UNIQUE(intent_id,provider_attempt)
 );
 

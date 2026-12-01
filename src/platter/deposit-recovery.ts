@@ -7,17 +7,6 @@ import { commit, hash, need, type Actor } from './model'
 import { confirmedPaymentFailure, failureReason } from './payment-failure-notices'
 import { permitted } from './permissions'
 
-export async function observeDepositFailure(env:Bindings,saved:any,intent:any,connectionVersion:number){
- const db=env.DB,at=await currentTime(db),failure=confirmedPaymentFailure(saved,intent,at)
- if(!failure)return
- await db.prepare(`INSERT INTO p_deposit_recovery(id,intent_id,provider_attempt,reason,attempted_at,observed_at)
-  SELECT ?,i.id,?,?,?,? FROM p_collection_intents i
-  JOIN p_connections conn ON conn.id='workspace:stripe' AND conn.account_id=i.account_id
-  WHERE i.id=? AND i.status='requires_payment_method' AND conn.version=? AND conn.status='connected' AND conn.broken_at IS NULL
-  ON CONFLICT(intent_id,provider_attempt) DO NOTHING`)
-  .bind(crypto.randomUUID(),failure.attempt,failure.reason,failure.attemptedAt,at,saved.id,connectionVersion).run()
-}
-
 // A deposit can be retried at its original total only while no receipt has been recorded.
 const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.attempted_at,r.mail_id,r.review,
  a.email AS recipient,json_extract(a.snapshot,'$.title') AS title,inv.id AS invoice_id,inv.number AS invoice_number,
@@ -98,6 +87,8 @@ export async function sendDepositRecovery(env:Bindings,actor:Actor,input:Record<
  await commit(db,actor,[
   queueMail(env,id,draft.recipient,draft.subject,draft.body,actor.id,null,mailId),
   db.prepare('UPDATE p_deposit_recovery SET mail_id=?,review=? WHERE id=?').bind(mailId,draft.review,row.recovery_id),
+  db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)')
+   .bind(crypto.randomUUID(),actor.id,actor.role,'payment.recovery-send',id,Date.now()),
  ],true,{sql:`EXISTS(SELECT 1 FROM (${context}) WHERE ${eligible} AND mail_id IS NULL
   AND recovery_id=? AND invoice_id=? AND recipient=? AND token=? AND connection_version=? AND owner_version=?)`,
   values:[actor.id,id,row.recovery_id,row.invoice_id,row.recipient,row.token,row.connection_version,row.owner_version]})

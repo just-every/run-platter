@@ -58,14 +58,21 @@ export function confirmedPaymentFailure(saved:any,intent:any,at:number){
  const charge=intent.latest_charge
  if(intent.status!=='requires_payment_method'||!saved.authorized_at||!charge||typeof charge!=='object'||typeof charge.id!=='string'||! /^[A-Za-z0-9_-]{1,200}$/.test(charge.id)||charge.status!=='failed'||charge.paid!==false||charge.payment_intent!==saved.provider_intent||charge.amount!==saved.cents||charge.currency!==saved.currency.toLowerCase()||!Number.isSafeInteger(charge.created)||charge.created<Math.floor(saved.authorized_at/1000)||charge.created>Math.floor(at/1000))return
  const error=intent.last_payment_error,code=error?.charge===charge.id?error.decline_code??charge.failure_code:charge.failure_code
- return {attempt:charge.id,attemptedAt:charge.created*1000,reason:Object.hasOwn(reasons,code)?String(code):'payment_failed'}
+ return {attempt:charge.id,attemptedAt:charge.created*1000,reason:typeof code==='string'&&Object.hasOwn(reasons,code)?code:'payment_failed'}
 }
 
-export async function recordPaymentFailure(env:Bindings,saved:any,intent:any){
- const at=await currentTime(env.DB),failure=confirmedPaymentFailure(saved,intent,at)
+export async function recordPaymentFailure(env:Bindings,saved:any,intent:any,connectionVersion:number){
+ const db=env.DB,at=await currentTime(db),failure=confirmedPaymentFailure(saved,intent,at)
  if(!failure)return
  const {attempt,attemptedAt,reason}=failure
- const db=env.DB,g=await db.prepare(`SELECT * FROM (${eligible}) WHERE intent_id=?`).bind(saved.id).first<any>()
+ // An observed failure can prepare a draft without authorizing either kind of mail.
+ await db.prepare(`INSERT INTO p_deposit_recovery(id,intent_id,provider_attempt,reason,attempted_at,observed_at)
+  SELECT ?,i.id,?,?,?,? FROM p_collection_intents i
+  JOIN p_connections conn ON conn.id='workspace:stripe' AND conn.account_id=i.account_id
+  WHERE i.id=? AND i.status='requires_payment_method' AND conn.version=? AND conn.status='connected' AND conn.broken_at IS NULL
+  ON CONFLICT(intent_id,provider_attempt) DO NOTHING`)
+  .bind(crypto.randomUUID(),attempt,reason,attemptedAt,at,saved.id,connectionVersion).run()
+ const g=await db.prepare(`SELECT * FROM (${eligible}) WHERE intent_id=?`).bind(saved.id).first<any>()
  if(!g||attemptedAt<Math.floor(g.authorized_at/1000)*1000)return
  const id=crypto.randomUUID()
  await db.batch([

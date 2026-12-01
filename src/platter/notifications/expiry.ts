@@ -28,8 +28,8 @@ export async function senderNoticeCommand(env:Bindings,a:Actor,name:string,p:Rec
  const action=String(p.action??'authorize');need(['save','authorize','revoke'].includes(action),'Choose a notice action')
  const changeIncrease=kind==='renewal'&&action!=='revoke'&&(p.increasePercent!==undefined||p.increaseAmount!==undefined)
  if(changeIncrease)need(a.role==='owner','Only the owner sets the renewal price increase',403)
- const increaseBps=changeIncrease&&p.increasePercent!==undefined?percentBps(p.increasePercent,'a renewal increase'):(old?.increase_bps??0)
- const increaseCents=changeIncrease&&p.increaseAmount!==undefined?fixedDiscount(p.increaseAmount):(old?.increase_cents??0)
+ const increaseBps=changeIncrease?percentBps(p.increasePercent,'a renewal increase'):0
+ const increaseCents=changeIncrease?fixedDiscount(p.increaseAmount):0
  need(!increaseBps||!increaseCents,'Choose a percentage or fixed renewal increase')
  const on=action==='revoke'?(old?.enabled??fallback.enabled):p.enabled===undefined?(old?.enabled??fallback.enabled):enabled(p.enabled)
  const lead=action==='revoke'?(old?.lead_days??fallback.lead_days):p.leadDays===undefined?(old?.lead_days??fallback.lead_days):days(p.leadDays)

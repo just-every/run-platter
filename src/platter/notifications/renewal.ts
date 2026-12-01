@@ -39,10 +39,11 @@ export async function queueRenewalNotices(env:Bindings){
  for(const row of rows){
   const owner=await recipient(env,row);if(!owner)continue
   const terms=renewalTerms(row.snapshot),authorizer=scope({id:row.authorizer_id,role:row.authorizer_role,email:''},'send')
-  const guard={sql:`EXISTS(SELECT 1 FROM p_proposals p JOIN p_acceptances x ON x.proposal_id=p.id AND x.revision=p.revision JOIN p_renewal_notice_settings s ON s.proposal_id=p.id ${join} WHERE ${consentCurrent} AND p.id=? AND p.version=? AND p.status='accepted' AND p.sales_owner_id=? AND x.snapshot=? AND s.enabled=1 AND s.version=? AND c.id=? AND (${authorizer.sql}))`,values:[row.id,row.proposal_version,owner.id,row.snapshot,row.settings_version,row.consent_id,...authorizer.values]}
+  const currentAgreement=`EXISTS(SELECT 1 FROM p_proposals p JOIN p_acceptances x ON x.proposal_id=p.id AND x.revision=p.revision JOIN p_renewal_notice_settings s ON s.proposal_id=p.id ${join} WHERE ${consentCurrent} AND p.id=? AND p.version=? AND p.status='accepted' AND p.sales_owner_id=? AND x.snapshot=? AND s.enabled=1 AND s.version=? AND c.id=? AND (${authorizer.sql}))`
   for(const term of terms){
    const date=addDays(term.termEnd,-row.lead_days),deadline=startOfDate(term.renewsOn,zone)
    if(startOfDate(date,zone)>at||deadline<=at)continue
+   const guard={sql:currentAgreement+' AND ?>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))',values:[row.id,row.proposal_version,owner.id,row.snapshot,row.settings_version,row.consent_id,...authorizer.values,deadline,at]}
    // Claim one draft for the signed revision. Later boundaries can still have their own notices.
    if(term===terms[0]&&!await db.prepare('SELECT 1 FROM p_renewal_drafts WHERE source_id=? AND source_revision=?').bind(row.id,row.revision).first()){
     try{await commit(db,owner,renewalDraftWrites(db,owner,row,JSON.parse(row.snapshot),row,date,term.renewsOn,at),false,guard)}
@@ -84,7 +85,7 @@ export async function renewalNoticeState(env:Bindings,a:Actor,ids:Set<unknown>,v
  const issues:Record<string,string>={},at=await currentTime(db),zone=await installationZone(db)
  for(const row of accepted){
   const term=terms.find(t=>t.proposal_id===row.proposal_id),s=settings.find(s=>s.proposal_id===row.proposal_id)
-  if(!term||!s||!active.includes(row.proposal_id)||links.some(r=>r.source_id===row.proposal_id)||startOfDate(addDays(term.termEnd,-s.lead_days),zone)>at)continue
+  if(!term||!s||!active.includes(row.proposal_id)||links.some(r=>r.source_id===row.proposal_id)||startOfDate(addDays(term.termEnd,-s.lead_days),zone)>at||startOfDate(term.renewsOn,zone)<=at)continue
   try{renewalDraftContent(JSON.parse(row.snapshot),s)}catch(error){if((error as any).status!==400)throw error;issues[row.proposal_id]=(error as Error).message}
  }
  return {renewalLinks:links,renewalNotices:{settings,events,active,terms,followups,issues}}

@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "4dfa90f026b0acfe4f8ccee04001c2a405b7aeb93edb5ab0a91537df2b533c2c",
+      "sha256": "6d3d2a01bf0b6c8c27a807f76e10f0749c33842e8867453b0078c6b3e44bf9b7",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "73f51c146032da15790d22746dcafd79c41cf2e9bd9f70c7c69dc58798ab3cdf",
+      "sha256": "c48263c9bacc8a7b5405d9f66d752b9c4ec211dc18020536977de0a9d108379c",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3018,7 +3018,7 @@
       "executable": false
     },
     "src/platter/notifications/expiry.ts": {
-      "sha256": "51e86e1d4fd810f0c22c8998e5d271e35915a5408410ef90556fdbd39f676a60",
+      "sha256": "18328b314ad424889eda393f8768558871283d0dca917dcc96f37627abbc0bfb",
       "executable": false
     },
     "src/platter/notifications/renewal-draft.ts": {
@@ -3026,7 +3026,7 @@
       "executable": false
     },
     "src/platter/notifications/renewal.ts": {
-      "sha256": "e6cd35bf78c081ab8c4531e37abd6ada5bea112e21eb3472a37146f20c4d0b61",
+      "sha256": "93708a2bfd376aa3712457c735d6aa591f53228500386f235c8b5c9cac3dfc85",
       "executable": false
     },
     "src/platter/notifications/scheduled.ts": {
@@ -3442,7 +3442,7 @@
       "executable": false
     },
     "src/platter/ui/renewal-notices.ts": {
-      "sha256": "1ed8211814ea0c0ca7de9d0c3e62cf797b4e8c1383117e02798f1e0156e0cd5b",
+      "sha256": "0236dd7c8eae3bad927e6ba0139e57db8d23416d104c0c89598b360b4a285cb1",
       "executable": false
     },
     "src/platter/ui/report-schedules.ts": {

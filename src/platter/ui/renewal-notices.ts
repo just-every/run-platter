@@ -3,7 +3,7 @@ import { date, escape, field, form, hidden, panel, proposalPath } from './shared
 
 export function renewalNoticePanel(state:any,p:any){
  const links=state.renewalLinks??[],source=links.find((r:any)=>r.draft_id===p.id),link=links.find((r:any)=>r.source_id===p.id)
- const lineage=source?panel('Renewed agreement','<p><a href="'+proposalPath(source.source_id)+'">Open original agreement</a> · Revision '+escape(source.source_revision)+'</p>'):''
+ const lineage=source?panel('Source agreement','<p><a href="'+proposalPath(source.source_id)+'">Open original agreement</a> · Revision '+escape(source.source_revision)+'</p><p>Next term starts '+escape(source.renews_on)+'</p>'):''
  const draft=link&&state.proposals.find((row:any)=>row.id===link.draft_id)
  const reviewLink=draft?'<p><a href="'+proposalPath(draft.id)+'">'+(draft.status==='draft'?'Open renewal draft':'Open renewal proposal')+'</a> · Prepared for '+escape(link.notice_date)+'</p>':''
  if(!p.canSend||!state.renewalNotices)return lineage+(draft?panel('Renewal',reviewLink):'')

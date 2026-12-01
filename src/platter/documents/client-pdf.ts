@@ -4,6 +4,7 @@ import type { Bindings } from '../../auth.server'
 import { commit, exact, fail, need, proposal, type Actor } from '../model'
 import { offerPdf } from './offer-pdf'
 import { pdfFonts } from './pdf-fonts'
+import { recipientContent } from '../recipients'
 
 export async function pdfState(db: D1Database) {
  const [settings, downloads] = await Promise.all([
@@ -30,7 +31,8 @@ export async function clientPdf(env: Bindings, context: any, optionId: string, i
  need(context.row.status === 'sent', 'Unsigned downloads are only available before acceptance', 409)
  need(await pdfEnabled(env.DB, context.row.id), 'Client PDF downloads are disabled for this proposal', 403)
  const items=selectionItems(input),selection=offerSelection(JSON.parse(context.row.options),context.row.deposit_bps,optionId,items,context.row)
- const bytes = await offerPdf(context.row, optionId, await pdfFonts(env,context.row),items,id=>mediaBytes(env.DB,context.row,id),id=>env.AUTH_ORIGIN+'/p/'+encodeURIComponent(context.token)+'/media/'+encodeURIComponent(id)), at = Date.now()
+ const view = recipientContent(context.row, context.progress)
+ const bytes = await offerPdf(view, optionId, await pdfFonts(env,context.row),items,id=>mediaBytes(env.DB,context.row,id),id=>env.AUTH_ORIGIN+'/p/'+encodeURIComponent(context.token)+'/media/'+encodeURIComponent(id)), at = Date.now()
  try {
   await env.DB.batch([
    env.DB.prepare("INSERT INTO p_guard(ok) VALUES(EXISTS(SELECT 1 FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id WHERE s.token=? AND s.session_hash=? AND s.session_expires>? AND s.revision=p.revision AND p.revision=? AND p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_pdf_settings d WHERE d.proposal_id=p.id AND d.enabled=0)))").bind(context.token, context.share.session_hash, at, context.row.revision),

@@ -1,5 +1,8 @@
 import { getDocument,OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
+// A small synthetic ink stroke on a transparent PNG.
+export const signatureImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAGCAYAAAD37n+BAAAAJUlEQVR4nGNgIBcoGbv8xyWOVQ6bILIYhjy6AC4bsVpPlmZcGgCoHBS5B+8ZXQAAAABJRU5ErkJggg=='
+
 // Inspect actual downloaded bytes through an independent PDF reader.
 export async function pdfPages(bytes,layout=false) {
  const document = await getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, isEvalSupported: false }).promise

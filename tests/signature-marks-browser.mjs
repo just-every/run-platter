@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { PDFDocument } from 'pdf-lib'
 import { installedApp } from './site-harness.mjs'
 
 async function pdfContents(bytes) {
@@ -54,7 +55,19 @@ export async function signatureMarksBrowser() {
   })
   const client = await cmd('client.save',{name:'Synthetic client',email:recipients[0].email})
   const prepared = await cmd('proposal.prepare',{clientId:client.id,title:'Two-signer studio agreement',scope:'The parties agree to the original studio scope.',optionOne:'Studio',priceOne:'2500',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25',document:{version:1,blocks}})
-  const configured = await cmd('recipient.save',{id:prepared.id,version:1,recipients})
+  const original = await PDFDocument.create()
+  original.addPage().drawText('Original signing page',{x:48,y:720})
+  const imported = await owner.request.post(app.origin+'/app/document-import',{headers:{...headers,accept:'application/json'},multipart:{
+   id:prepared.id,version:'1',consent:'yes',file:{name:'signing-page.pdf',mimeType:'application/pdf',buffer:Buffer.from(await original.save())},
+  }})
+  assert.equal(imported.status(),200,await imported.text())
+  const state = await (await owner.request.get(app.origin+'/api/platter/state')).json()
+  const draft = state.proposals.find(proposal=>proposal.id===prepared.id)
+  const fixedFile = draft.document.fixedPdf.fileId
+  const placed = await cmd('proposal.document',{id:prepared.id,version:draft.version,document:{...draft.document,blocks:blocks.map(block=>
+   block.id==='draw-initials-2'||block.id==='upload-initials-0'?{...block,page:1,x:48,y:block.id==='draw-initials-2'?220:160}:block,
+  )}})
+  const configured = await cmd('recipient.save',{id:prepared.id,version:placed.version,recipients})
   await cmd('proposal.approve',{id:prepared.id,version:configured.version,revision:configured.revision})
   const sent = await cmd('proposal.send',{id:prepared.id,version:configured.version+1})
 
@@ -71,7 +84,15 @@ export async function signatureMarksBrowser() {
    await page.getByLabel('Email verification code').fill(mail.body.match(/\b\d{6}\b/)[0])
    await page.getByRole('button',{name:'Verify email',exact:true}).click()
    await page.getByLabel('Signature method').waitFor()
+   assert.equal(await page.getByRole('heading',{name:'Electronic records and signatures',exact:true}).count(),1)
    assert.equal(await page.locator('[data-document-block^="'+recipients[1-index].id+'-"]').count(),0)
+   for (const route of ['/download.pdf?optionId=one','/media/'+fixedFile]) {
+    const pdf = await context.request.get(url+route)
+    assert.equal(pdf.status(),200)
+    const {text} = await pdfContents(await pdf.body())
+    assert.ok(text.some(line=>line.startsWith(recipient.name+' initials')),route)
+    assert.ok(text.every(line=>!line.startsWith(recipients[1-index].name+' initials')),route)
+   }
    await page.getByLabel('Your full name',{exact:true}).fill(recipient.name)
    await page.locator('#platter-acceptance input[name=optionId][value=one]').check()
    await page.locator('#platter-acceptance input[name=consent]').check()
@@ -112,6 +133,19 @@ export async function signatureMarksBrowser() {
 
   const second = await openSigner(1,{viewport:{width:1000,height:850}})
   assert.equal(await second.page.getByRole('img',{name:'Adopted drawn signature'}).count(),0)
+  await second.page.getByRole('button',{name:'Withdraw electronic consent',exact:true}).click()
+  assert.equal(await second.page.getByLabel('Signature method').count(),0)
+  const paused = await second.post({signatureMethod:'typed'})
+  assert.equal(paused.status(),409)
+  const ownerPage = await owner.request.get(app.origin+'/app')
+  assert.equal(ownerPage.status(),200)
+  assert.match(await ownerPage.text(),/Electronic records requests[\s\S]*synthetic-platter-3402@example\.test · Electronic consent withdrawn/)
+  await first.page.reload()
+  assert.equal(await first.page.getByRole('img',{name:'Adopted drawn signature'}).getAttribute('src'),drawn)
+  await second.page.getByRole('button',{name:'Consent electronically again',exact:true}).click()
+  await second.page.getByLabel('Your full name',{exact:true}).fill(recipients[1].name)
+  await second.page.locator('#platter-acceptance input[name=optionId][value=one]').check()
+  await second.page.locator('#platter-acceptance input[name=consent]').check()
   await second.page.getByLabel('Signature method').selectOption('uploaded')
   const uploaded = await second.page.evaluate(()=>{
    const canvas = document.createElement('canvas')
@@ -149,7 +183,7 @@ export async function signatureMarksBrowser() {
   assert.equal(later.status(),200)
   assert.deepEqual(await later.body(),bytes)
   const {images,text} = await pdfContents(bytes)
-  for (const line of ['The parties agree to the original studio scope.','D.R.','DR','D R','UP','Adopted drawn signature','Adopted uploaded signature']) assert.ok(text.includes(line),line)
+  for (const line of ['Original signing page','The parties agree to the original studio scope.','D.R.','DR','Dara Reyes initials 3: D R','Uma Patel initials 1: UP','Adopted drawn signature','Adopted uploaded signature']) assert.ok(text.includes(line),line)
   assert.equal(images.length,2)
   for (const [index,source] of [drawn,uploaded].entries()) {
    const expected = await first.page.evaluate(async src=>{

@@ -24,6 +24,7 @@ import { searchTemplates } from './pipeline'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { uploadDocumentMedia, documentMedia } from './documents/media'
 import { selectedContent } from './conditional'
+import { recipientContent } from './recipients'
 import { clientMailReplyResponse } from './client-mail-replies'
 import { mailboxAuthorize, mailboxCallback } from './mailboxes'
 import { revenueReaders } from './reports/recorded-revenue'
@@ -83,7 +84,15 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(match[2]==='/engagement'){need(request.method==='POST','Use a tracking event',405);return json(await readingEvent(env,context,await body(request)))}
    if(['/agreement.pdf','/certificate.json','/certificate.pdf'].includes(match[2])){need(request.method==='GET','Use an agreement download',405);return await agreementArtifact(env,context.row.id,match[2].slice(1),{client:context})}
    if(match[2]==='/payment.json'||match[2]==='/payment-status.json'||match[2]==='/payment-consent.json'){need(request.method==='POST','Use a payment submission',405);if(context.progress)need(['signer','countersigner'].includes(context.progress.recipient.role),'This recipient cannot pay',403);const result=match[2]==='/payment-consent.json'?await authorizeCollection(env,context,await body(request)):await clientCollection(env,context,await body(request),match[2]==='/payment-status.json');await recordAudit(env.DB,{id:context.row.client_id,role:'client'},match[2]==='/payment-consent.json'?'payment.authorize':match[2]==='/payment.json'?'payment.prepare':'payment.refresh',context.row.id);return json(result)}
-   if(request.method==='GET'&&match[4]){if(context.progress)need(context.verified,'Verify your mailbox before viewing media',401);const selected=selectedContent(snapshot(context.row),context.optionId,context.selection.items);if(selected.document?.fixedPdf?.fileId===match[4])return await fixedPagePreview(env,{...context.row,...selected},context.verified);return await documentMedia(env.DB,selectedContent(snapshot(context.row),context.optionId,context.selection.items),match[4])}
+   if(request.method==='GET'&&match[4]){
+    if(context.progress)need(context.verified,'Verify your mailbox before viewing media',401)
+    const selected=selectedContent(snapshot(context.row),context.optionId,context.selection.items)
+    if(selected.document?.fixedPdf?.fileId===match[4]){
+     const view=recipientContent({...context.row,...selected},context.progress)
+     return await fixedPagePreview(env,view,context.verified)
+    }
+    return await documentMedia(env.DB,selected,match[4])
+   }
    if(match[2]==='/invoices.json'){need(request.method==='GET','Read invoices with GET',405);return json({invoices:await clientOfflineInvoices(env,context)})}
    if(match[2]==='/data.json'){need(request.method==='GET','Method not allowed',405);const data=await clientData(env,context);await recordAudit(env.DB,{id:context.row.client_id,role:'client'},'proposal.data',context.row.id);return json(data)}
    if(match[2]==='/download.pdf'){const input=request.method==='POST'?await body(request):Object.fromEntries(url.searchParams);return await clientPdf(env,context,String(input.optionId??''),input)}

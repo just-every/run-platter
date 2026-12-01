@@ -852,6 +852,7 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   await h.cmd('approval.policy',{version:0,required:false,defaultRole:'manager'})
   await h.cmd('approval.rule',{version:1,name:'High value manager',position:0,condition:{kind:'totalOver',cents:2500000,currency:'USD'},approvers:['role:manager']})
   const client=await h.cmd('client.save',{name:'Synthetic client',email:'client@synthetic-platter.example'})
+  await h.cmd('client.segment',{id:client.id,version:1,segment:'Professional services'})
   const nativeApprovals=[],policyAudit=async(cookie=h.owner)=>{const r=await h.send('/api/platter/audit?action=approval.policy',undefined,cookie);assert.equal(r.status,200);return r.value.rows}
   const setPolicy=async(required,defaultRole,cookie=h.owner)=>{
    const prior=(await h.state()).approvalSettings
@@ -919,6 +920,7 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   for(const [index,condition] of [{kind:'discountOver',bps:1500},{kind:'marginBelow',bps:2000},{kind:'paymentTerms',minimumDepositBps:5000,standardTerms:'Net 30'},{kind:'template'},{kind:'termsEdited'}].entries()){const version=(await h.state()).approvalSettings.policy.version;await h.cmd('approval.rule',{version,name:'Archived condition '+condition.kind,position:10+index,condition,approvers:['role:owner'],templates:['starter:consultancy']})}
   const scopedTemplate=await h.cmd('template.start',{id:'starter:consultancy',version:1,clientId:client.id},people.sales.cookie);await h.cmd('proposal.approve',{id:p.id,version:3,revision:2},people.manager.cookie)
   const recurringReport=await acceptRevenue(h,{clientId:client.id})
+  await h.cmd('proposal.service',{id:recurringReport.id,serviceVersion:0,service:'Research'})
   for(const [amount,receivedOn] of [['2500','2099-03-31'],['1200','2099-04-01']])await h.cmd('payment.record',{requestId:crypto.randomUUID(),id:recurringReport.id,amount,receivedOn,method:'wire',reference:'synthetic-platter-4400',consent:true})
   const revenueFilters=new URLSearchParams({view:'recorded-revenue',currency:'USD',owner:(await h.state()).actor.id,bookedFrom:'2099-01-15',bookedTo:'2099-03-31',receivedFrom:'2099-04-01',receivedTo:'2099-06-30',sort:'value'}).toString()
   await h.cmd('report.schedule',{filters:revenueFilters,cadence:'daily',hour:8,recipients:[h.auth.OWNER_EMAIL]})
@@ -955,6 +957,14 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   assert.deepEqual(beforeRevenue.value.totals,[{currency:'USD',count:1,valueCents:1690000,oneOffCents:250000,firstYearCents:1690000,receivedCents:120000,refundedCents:0,netReceivedCents:120000,uncertainRefundCents:0,exportedDepositCents:0}])
   const allRevenue=await h.send('/api/platter/pipeline?view=recorded-revenue&sort=value',undefined,h.owner),beforeRevenueCsv=await h.send('/api/platter/pipeline.csv?'+revenueFilters,undefined,h.owner)
   assert.equal(beforeRevenueCsv.status,200)
+  const readSales=async(group,cookie)=>{
+   const r=await h.send('/api/platter/pipeline?view=sales-performance&groupBy='+group,undefined,cookie)
+   assert.equal(r.status,200,r.text)
+   return r.value
+  }
+  const beforeSales=await readSales('service',h.owner),beforeSegments=await readSales('segment',h.owner)
+  assert.equal(beforeSales.rows.find(row=>row.label==='Research').medianPayDays,75)
+  assert.ok(beforeSegments.rows.some(row=>row.label==='Professional services'))
   const before=await h.state(),tables=['p_approvals','p_outcome_settings','p_outcomes','p_outcome_records','p_crm_outcome_bindings','p_crm_outcome_consents','p_crm_outcome_attempts','p_reminder_templates','p_template_reminder_messages','p_delivery_changes','p_reminder_policy','p_reminder_settings','p_reminder_runs','p_reminder_optouts','p_mail_reply_cap_notices','p_mail_replies','p_mail_attributions','p_report_schedules','p_report_runs','p_template_sources','p_disputes','p_dispute_packets','p_dispute_packet_parts','p_dispute_authorizations','p_dispute_submissions','p_dispute_documents','p_priced_catalog','p_resource_folders','p_folder_teams','p_template_locks','p_proposal_locks','p_template_block_locks','p_proposal_block_locks','p_personal_templates','p_payment_records','p_refunds','p_connections','p_members','p_teams','p_team_members','p_collaborators','p_approval_policy','p_approval_rules','p_approval_decisions','p_internal_costs','p_template_costs','p_library_items','p_library_uses','p_workspace_defaults','p_proposal_defaults','p_template_defaults','p_offline_invoice_publications','p_offline_invoice_requests','p_payment_milestone_events','p_offline_invoices','p_offline_accounting','p_payment_allocations']
   const canonical=rows=>rows.sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))
   const rows=await Promise.all(tables.map(t=>h.db.prepare('SELECT * FROM '+t).all().then(r=>canonical(r.results))))
@@ -965,6 +975,10 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   const restoredCalls=[]
   h=await harness({root:restored,unclaimed:true,outboundService:async request=>{restoredCalls.push(new URL(request.url).hostname);throw new Error('Restore must not call a provider')}})
   const owner=await h.signIn(h.auth.OWNER_EMAIL),after=await h.state(owner)
+  assert.deepEqual(await readSales('service',owner),beforeSales,'restores sales results and service classifications')
+  assert.deepEqual(await readSales('segment',owner),beforeSegments,'restores client segments and their report results')
+  assert.equal(after.clients.find(row=>row.id===client.id).segment,'Professional services')
+  assert.equal(after.proposals.find(row=>row.id===recurringReport.id).service,'Research')
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_member_invitations').first()).n,0,'pending delegated authority is excluded from archives');assert.equal((await h.db.prepare('SELECT status FROM oa_operators WHERE email=?').bind('unjoined@synthetic-platter.example').first()).status,'invited');assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_connection_secrets').first()).n,0);assert.ok(after.connections.every(c=>c.status==='needs_reconnection'));assert.deepEqual(after.paymentRecords,before.paymentRecords);assert.equal((await h.cmd('payment.refund',refund,owner)).status,'succeeded','restored historical refund retries never issue another provider call');assert.doesNotMatch(JSON.stringify(after),/synthetic-platter-(2301|4121|2803|2804)/);assert.equal(after.connections.find(c=>c.provider==='hubspot').status,'needs_reconnection')
   assert.deepEqual(after.paymentAllocations,before.paymentAllocations);assert.deepEqual(after.paymentSchedules,before.paymentSchedules)
   assert.deepEqual(after.offlineAccounting,before.offlineAccounting);assert.deepEqual(after.offlineInvoices,before.offlineInvoices.map(x=>({...x,authorized:0,clientVisible:0})))

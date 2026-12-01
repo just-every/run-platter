@@ -65,6 +65,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  await ensurePdfSearch(db,a)
  const visibility=scope(a,'view'),canWork=senders.includes(a.role),canReport=reporters.includes(a.role)
  const clients=(await db.prepare(`SELECT id,name,email,version,variable_fields${a.role==='owner'?',segment':''} FROM p_clients ORDER BY name`).all()).results
+  .map(({segment,...client})=>segment?{...client,segment}:client)
  const canSetService=a.role!=='agent'&&editors.includes(a.role)
  const proposals=(await db.prepare(`
   SELECT p.*,lang.locale AS client_locale,c.name AS clientName,c.email AS clientEmail

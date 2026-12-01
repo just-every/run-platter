@@ -1,6 +1,7 @@
+import { resourceScope } from '../folders'
 import { cell } from '../invoices'
 import { need, type Actor } from '../model'
-import { reporters, scope } from '../permissions'
+import { administrators, reporters, scope } from '../permissions'
 import { starterTemplates } from '../starter-templates'
 
 export const salesPerformanceView = 'sales-performance'
@@ -13,6 +14,7 @@ interface Decision {
  ownerName: string | null
  templateId: string | null
  templateName: string | null
+ templateVisible: number
  service: string | null
  segment: string
  decidedAt: number
@@ -90,7 +92,10 @@ function cohort(decision: Decision, groupBy: Group): { key: string | null; label
  const starter = decision.templateId ? starters.get(decision.templateId) : undefined
  switch (groupBy) {
   case 'owner': return { key:decision.ownerId, label:decision.ownerId && decision.ownerName || 'Not recorded' }
-  case 'template': return { key:decision.templateId, label:starter?.name ?? decision.templateName ?? (decision.templateId ? 'Recorded template' : 'No template recorded') }
+  case 'template': {
+   if (decision.templateId && !starter && !decision.templateVisible) return { key:'restricted', label:'Restricted template' }
+   return { key:decision.templateId, label:starter?.name ?? decision.templateName ?? (decision.templateId ? 'Recorded template' : 'No template recorded') }
+  }
   case 'service': {
    const service = decision.service ?? starter?.description
    return { key:service || null, label:service || 'Not recorded' }
@@ -111,11 +116,17 @@ export async function salesPerformance(db: D1Database, actor: Actor, params: URL
  need(Object.hasOwn(salesGroups, groupBy), 'Choose a sales performance grouping')
  need(!quarter || /^\d{4}-Q[1-4]$/.test(quarter), 'Choose a valid UTC quarter')
  const visibility = scope(actor, 'view')
+ const allTemplates = administrators.includes(actor.role)
+ const templateFolder = resourceScope(actor, 't')
+ const templateAccess = allTemplates ? {sql:'1',values:[]} : {
+  sql:`(t.owner_id=? OR t.shared=1) AND ${templateFolder.sql}`, values:[actor.id,...templateFolder.values],
+ }
  // A signed agreement outranks an outcome record. Prefer the current outcome
- // table to its legacy counterpart. Reopened, undecided revisions are excluded.
+ // table to its legacy counterpart. A pending replacement reopens an outcome.
  const decisions = (await db.prepare(`
   SELECT p.sales_owner_id AS ownerId, p.sales_owner_name AS ownerName,
-   s.template_id AS templateId, COALESCE(v.name,t.name) AS templateName, tag.service, c.segment,
+   s.template_id AS templateId, COALESCE(v.name,t.name) AS templateName,
+   (${allTemplates ? '1' : 't.id IS NOT NULL'}) AS templateVisible, NULLIF(tag.service,'') AS service, c.segment,
    COALESCE(unixepoch(paper.signed_on)*1000,a.accepted_at,o.occurred_at,l.occurred_at) AS decidedAt,
    a.accepted_at AS acceptedAt, paper.signed_on AS paperSignedOn, e.sent_at AS sentAt,
    (SELECT MIN(payment.received_on) FROM p_payment_records payment
@@ -137,12 +148,15 @@ export async function salesPerformance(db: D1Database, actor: Actor, params: URL
   LEFT JOIN p_revisions r ON r.proposal_id=p.id AND r.revision=p.revision
   LEFT JOIN p_expiry e ON e.proposal_id=p.id
   LEFT JOIN p_template_sources s ON s.proposal_id=p.id
-  LEFT JOIN p_template_learning_versions v ON v.template_id=s.template_id AND v.version=s.template_version
-  LEFT JOIN p_personal_templates t ON t.id=s.template_id
+  LEFT JOIN p_personal_templates t ON t.id=s.template_id AND (${templateAccess.sql})
+  LEFT JOIN p_template_learning_versions v ON v.template_id=t.id AND v.version=s.template_version
   LEFT JOIN p_proposal_services tag ON tag.proposal_id=p.id
-  WHERE (a.proposal_id IS NOT NULL OR o.proposal_id IS NOT NULL OR l.proposal_id IS NOT NULL)
+  WHERE (a.proposal_id IS NOT NULL OR (
+   (o.proposal_id IS NOT NULL OR l.proposal_id IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM p_negotiations n WHERE n.proposal_id=p.id)
+  ))
    AND (${visibility.sql}) ORDER BY decidedAt DESC,p.id
- `).bind(...visibility.values).all<Decision>()).results
+ `).bind(...templateAccess.values,...visibility.values).all<Decision>()).results
  const quarters = [...new Set(decisions.map(decision => decisionQuarter(decision.decidedAt)))].sort().reverse()
  const selected = quarter ? decisions.filter(decision => decisionQuarter(decision.decidedAt) === quarter) : decisions
  const cohorts = new Map<string | null, { label:string; decisions:Decision[] }>()

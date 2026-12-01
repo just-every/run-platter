@@ -21,7 +21,9 @@ export async function setClientSegment(db: D1Database, actor: Actor, input: Reco
 export async function setProposalService(db: D1Database, actor: Actor, input: Record<string, unknown>) {
  need(actor.role !== 'agent', 'A person sets the proposal service', 403)
  const { id } = await permitted(db, actor, input.id, 'edit')
- const version = Number(input.serviceVersion), service = salesLabel(input.service, 'a service')
+ const rawVersion = input.serviceVersion
+ need(typeof rawVersion === 'number' || (typeof rawVersion === 'string' && /^\d+$/.test(rawVersion)), 'Provide a service version')
+ const version = Number(rawVersion), service = salesLabel(input.service, 'a service')
  need(Number.isSafeInteger(version) && version >= 0, 'Provide a service version')
  await commit(db, actor, [
   db.prepare('INSERT INTO p_proposal_services(proposal_id,service,version) VALUES(?,?,1) ON CONFLICT(proposal_id) DO UPDATE SET service=excluded.service,version=p_proposal_services.version+1').bind(id, service),

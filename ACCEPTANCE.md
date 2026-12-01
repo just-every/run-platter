@@ -1690,7 +1690,7 @@ Core · target · **done**
 **Acceptance.**
 1. From a fixture of 100 decided proposals, see win rate, median time to sign, median time to pay, average deal value and lost-reason counts by owner, template, service, client segment and quarter, each matching the fixture's hand-computed values.
 
-**Evidence.** `src/platter/reports/sales-performance.ts`; `tests/platter.test.mjs` — “REPORT-002 reconciles 100 decisions across five groupings and applies live proposal scope”; `tests/site.test.mjs` — “REPORT-002 pipeline navigation, classification and filtered sales results on desktop and phone”
+**Evidence.** `src/platter/reports/sales-performance.ts`; `tests/platter.test.mjs` — “REPORT-002 reconciles 100 decisions across five groupings and applies live proposal scope”, plus sales-report assertions in the FOLLOW-005 decline and reopen journey; `tests/site.test.mjs` — “REPORT-002 pipeline navigation, classification and filtered sales results on desktop and phone”; `tests/archive.test.mjs` — the TEAM-001 scoped restore journey verifies identical sales figures and classifications after CLI restore
 **Gap.** None.
 
 #### REPORT-003 — Content and pricing performance

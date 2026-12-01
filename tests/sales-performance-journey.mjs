@@ -105,11 +105,11 @@ async function decisionFixture(h, owner, east, west) {
   }
   ids.push(groupIds)
  }
- // A reopened proposal is undecided at its current revision despite a prior loss.
+ // A historical loss cannot be counted against a different current revision.
  await h.cmd('proposal.revise', { ...offer(established.id), id:draft.id, version:1 })
  await h.db.prepare("INSERT INTO p_outcomes VALUES(?,1,'lost',?,'owner',?,?,'Reopened')")
   .bind(draft.id, owner.id, h.auth.OWNER_EMAIL, Date.parse(profiles[0].date)).run()
- return { ids, draft, established }
+ return { ids, draft, established, template }
 }
 
 function expected(decided, won, medianSignDays, signedSamples, medianPayDays, paidSamples, values, reasons) {
@@ -130,7 +130,7 @@ export async function salesPerformanceJourney(h) {
  const admin = await person(h, 'admin', 'Studio admin')
  const billing = await person(h, 'billing', 'Studio billing')
  const editor = await person(h, 'content_editor', 'Studio editor')
- const { ids, draft, established } = await decisionFixture(h, owner, sales, west)
+ const { ids, draft, established, template } = await decisionFixture(h, owner, sales, west)
 
  const read = async (filters = '', cookie = h.owner) => {
   const response = await h.send(api + filters, undefined, cookie)
@@ -173,6 +173,15 @@ export async function salesPerformanceJourney(h) {
  ])
  assert.ok((await h.send('/api/platter/audit?action=report.export&subject=sales-performance', undefined, h.owner)).value.rows.some(row => row.actor_id === admin.id))
  assert.deepEqual((await read('', admin.cookie)).overall, total)
+ assert.equal((await read('&groupBy=template', admin.cookie)).rows.find(row => row.label === 'Agency retainer').decided, 40)
+ const salesTemplates = await read('&groupBy=template', sales.cookie)
+ assert.deepEqual(salesTemplates.rows, [{key:'restricted', label:'Restricted template', ...east}])
+ const templateFolder = await h.cmd('folder.save', { kind:'template', name:'Sales templates', teams:[westTeam.id], shareConsent:true })
+ await h.cmd('template.save', { id:draft.id, version:2, templateId:template.id, templateVersion:2,
+  name:'Retainer (renamed)', shared:true, folderId:templateFolder.id, shareConsent:true })
+ assert.deepEqual(await read('&groupBy=template', sales.cookie), salesTemplates)
+ await h.cmd('folder.save', { id:templateFolder.id, version:1, name:'Sales templates', teams:[eastTeam.id], shareConsent:true })
+ assert.deepEqual((await read('&groupBy=template', sales.cookie)).rows, [{key:template.id, label:'Agency retainer', ...east}])
  assert.deepEqual((await read('', sales.cookie)).overall, east)
  assert.deepEqual((await read('', manager.cookie)).overall, east)
  assert.deepEqual((await read('', viewer.cookie)).overall, westOnly)
@@ -224,6 +233,11 @@ export async function salesPerformanceJourney(h) {
  assert.equal((await read('&groupBy=service')).rows.find(row => row.label === 'Strategy').won, 1)
  assert.deepEqual(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(accepted).first(), history)
  assert.ok((await h.send('/api/platter/audit?action=proposal.service&subject='+accepted, undefined, h.owner)).value.rows.some(row => row.actor_id === sales.id))
+ const starterOffer = ids[2][0]
+ await h.cmd('proposal.service', { id:starterOffer, serviceVersion:1, service:'' }, west.cookie)
+ const services = await read('&groupBy=service', west.cookie)
+ assert.equal(services.rows.find(row => row.label === 'Business assessment and recommendations').decided, 1)
+ await h.cmd('proposal.service', { id:draft.id, serviceVersion:null, service:'Missing version' }, h.owner, 400)
  assert.ok((await h.send('/app/proposal?id='+draft.id, undefined, h.owner)).text.includes('Save service'))
 }
 

@@ -192,7 +192,7 @@ export async function importedOriginal(db:D1Database,actor:Actor,query:URLSearch
  await documentOwner(db,actor)
  let bytes:Buffer,filename='import-original'
  if(query.has('document')){
-  const row=await db.prepare('SELECT data_json FROM p_imported_documents WHERE id=?').bind(query.get('document')).first<any>()
+  const row=await db.prepare("SELECT d.data_json FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE d.id=? AND m.owner_id=? AND m.provider<>'qwilr'").bind(query.get('document'),actor.id).first<any>()
   if(!row)fail('original_not_found',404)
   const data=JSON.parse(row.data_json)
   // Original bytes live once in the import kit's chunked, integrity-checked custody.

@@ -2958,11 +2958,11 @@
       "executable": false
     },
     "src/platter/movein/document-import.ts": {
-      "sha256": "1a0dea098b59c937c5fcff7f2ddac980fe79548e3f33d73dfdcd0452740c86c7",
+      "sha256": "e039a7dafb7b883a49d3c73d35f7d7228b2a10cccebade0f3658627015a4af38",
       "executable": false
     },
     "src/platter/movein/document-reissue.ts": {
-      "sha256": "161455b5b3a7e40931de9ec0535d74ba06686dd46ac2a2351caca27e304ef980",
+      "sha256": "45db1a1928ef6ebd7d8000622d96e75b4e90d0248776983b405062beef60df91",
       "executable": false
     },
     "src/platter/movein/document-source.ts": {
@@ -3878,7 +3878,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "df86c61349a4517179a5fc5d1cac306888b41a6b04566fd3ba69fa9a2e47bf60",
+      "sha256": "b7fc07f2513b0aa3b9cbdda818318433d553d2fdb675133e6a33998da5c580bf",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

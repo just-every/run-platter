@@ -677,6 +677,38 @@ test('MIG-003, MIG-006 and MIG-007 public CLI archives imported business records
 })
 
 
+test('MIG-004 public CLI restores Ignition history and undo custody without client proposal links', { timeout: 240_000 }, async () => {
+ const { ignitionFullExportJourney, ignitionPortalUrl } = await import('./ignition-import-journey.mjs')
+ const temporary = await mkdtemp(join(tmpdir(), 'platter-ignition-archive-'))
+ const source = join(temporary, 'source'), restored = join(temporary, 'restored')
+ let h
+ try {
+  await checkout(source)
+  await checkout(restored)
+  h = await harness({ root: source })
+  const { id, journal, document } = await ignitionFullExportJourney(h)
+  const identity = { auth: h.auth, owner: h.owner }
+  await h.close()
+  h = null
+  const file = join(temporary, 'ignition.rer')
+  await command(source, ['export', '--output', file, '--no-queue'])
+  assert.ok(!(await readFile(file, 'utf8')).includes(ignitionPortalUrl))
+  await command(restored, ['import', '--input', file, '--yes', '--no-queue'])
+  h = await harness({ root: restored, ...identity })
+  const cookie = await h.signIn(identity.auth.OWNER_EMAIL)
+  assert.deepEqual((await h.state(cookie)).importedDocuments, [document])
+  const after = await h.cmd('document-import.journal', { id }, cookie)
+  assert.deepEqual(after.originals, journal.originals)
+  assert.deepEqual(after.provenance, journal.provenance)
+  assert.deepEqual(after.report, journal.report)
+  await h.cmd('document-import.undo', { id }, cookie)
+  assert.deepEqual((await h.state(cookie)).importedDocuments, [])
+ } finally {
+  await h?.close()
+  await rm(temporary, { recursive: true, force: true })
+ }
+})
+
 test('SEND-006 public CLI retains real invitation text, excludes rehearsal content and preserves its test-send audit without invitation authority', {timeout:180000},async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'platter-test-mail-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
  let h

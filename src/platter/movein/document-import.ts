@@ -1,3 +1,4 @@
+import { reviewIgnitionImport } from './ignition-export'
 import { documentReissue } from './document-reissue'
 import { contentKinds, contentCommand, contentOriginal } from './pandadoc-content'
 import { Buffer } from 'node:buffer'
@@ -54,7 +55,8 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
  try {
   if (name==='document-import.create') {
    const id=randomUUID(),kind=String(input.contentKind??input.kind??'documents'),label=String(input.label??'Document move-in').trim(),sourceKind=String(input.sourceKind??(input.provider==='betterproposals'?'betterproposals':'documents'))
-   if(!['documents','betterproposals'].includes(sourceKind))fail('invalid_input',400,'Choose an available exported-file source')
+   if(!['documents','betterproposals','ignition'].includes(sourceKind))fail('invalid_input',400,'Choose an available exported-file source')
+   if(sourceKind==='ignition'&&(kind!=='documents'||(input.provider??'generic')!=='generic'))fail('invalid_ignition_export',400,'Choose the Ignition Proposals CSV on Import.')
    if (!label || label.length>150) fail('invalid_input',400,'Name the move-in in 150 characters or fewer')
    const provider=String(input.provider==='betterproposals'?'generic':input.provider??'generic')
    if(!['generic','proposify'].includes(provider))fail('invalid_import_provider',400)
@@ -65,11 +67,19 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
   const movein=await session(db,actor,input.id),id=movein.id
   if (name==='document-import.upload-start') {
    if (movein.fingerprint) fail('import_frozen',409,'This reviewed move-in is frozen. Start another move-in for additional files')
+   if(movein.source_kind==='ignition'&&(!/\.csv$/i.test(String(input.filename))||Number(input.size)>2_000_000))fail('invalid_ignition_export',400,'Choose an Ignition Proposals CSV up to 2 MB.')
    const hash=String(input.sha256),size=Number(input.size),filename=String(input.filename)
    if (!/^[a-f0-9]{64}$/.test(hash)||!Number.isSafeInteger(size)||size<1||size>5*1024*1024||filename.length>200||!/^([^/\\\x00-\x1f]+)\.(zip|pdf|csv|docx)$/i.test(filename)) fail('invalid_upload',400,'Choose a ZIP, PDF, Word document or report CSV up to 5 MiB')
    const prior=await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? AND sha256=?').bind(id,hash).first<any>()
    if (prior) { if(prior.size!==size)fail('upload_conflict',409);return {sha256:hash,received:prior.received,complete:Boolean(prior.complete)} }
    const total=await db.prepare('SELECT COALESCE(SUM(size),0) AS bytes,COUNT(*) AS count FROM p_document_uploads WHERE movein_id=?').bind(id).first<any>()
+   if (movein.source_kind==='ignition') {
+    if(total.count>0)fail('invalid_ignition_export',400,'Start a new move-in for another Ignition CSV.')
+    await db.batch([assertion(db,actor,id),
+     db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT NOT EXISTS(SELECT 1 FROM p_document_uploads WHERE movein_id=?)').bind(id),
+     db.prepare('INSERT INTO p_document_uploads(movein_id,sha256,filename,size) VALUES(?,?,?,?)').bind(id,hash,filename,size)])
+    return {sha256:hash,received:0,complete:false}
+   }
    if(total.bytes+size>20*1024*1024||total.count>=32)fail('upload_limit',413,'Use up to 32 files and 20 MiB per move-in')
    await db.batch([assertion(db,actor,id),db.prepare('INSERT INTO p_document_uploads(movein_id,sha256,filename,size) VALUES(?,?,?,?)').bind(id,hash,filename,size)])
    return {sha256:hash,received:0,complete:false}
@@ -103,6 +113,10 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
   }
   if(contentKinds.includes(movein.kind))return await contentCommand(db,actor,name,input,movein,()=>uploaded(db,id))
   const kit=context(db,actor)
+  if(movein.source_kind==='ignition'&&(name==='document-import.preview'||name==='document-import.apply')){
+   if(Object.keys(choices(input)).length)fail('invalid_report_choice',400,'Ignition proposal rows do not use PDF matches.')
+   return await reviewIgnitionImport(db,movein,name==='document-import.preview',input.fingerprint,()=>uploaded(db,id),mapping,kit)
+  }
   if(['document-import.reissue-preview','document-import.reissue'].includes(name)){if(!movein.job_id)fail('import_job_not_found',404);return documentReissue(db,actor,name,input,movein,()=>readD1ImportOriginals(movein.job_id,kit))}
   if(name.startsWith('document-import.template-'))return proposifyTemplateCommand(db,actor,name,input,movein,kit)
   if (name==='document-import.preview'||name==='document-import.apply') {

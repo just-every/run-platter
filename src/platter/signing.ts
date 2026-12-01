@@ -19,7 +19,7 @@ import { acceptanceFields } from './documents/blocks'
 import { withdrawalStatements, outcomeStatement } from './withdrawal'
 import { selectedContent, agreementContent } from './conditional'
 import { offerSelection, reviewItems, selectionItems } from './selection'
-import { createQuestion, clientQuestionState } from './questions'
+import { acknowledgeQuestion, createQuestion, clientQuestionState } from './questions'
 import { expiryFor, expiryOpenSql, requestReopen, currentTime } from './expiry'
 import { pdfEnabled } from './documents/client-pdf'
 import { suggest, suggestionState } from './suggestions'
@@ -91,6 +91,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   return {withdrawn:true,contact:owner.email}
  }
  if(name==='question.create')return createQuestion(env,c,p)
+ if(name==='question.acknowledge')return acknowledgeQuestion(env,c,p,(writes,guard,values)=>atomic(env,c,writes,guard,values,false,share.session_method==='SMS code'))
  if(name==='expiry.reopen')return requestReopen(env,c)
  if(name==='suggestion.create'){need(!c.expiry.expired,'This proposal has expired',409);return suggest(env,c,p)}
  if(name==='code.request'){

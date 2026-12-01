@@ -77,7 +77,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){const d
  const viewed=canReport||canWork?(await db.prepare('SELECT DISTINCT proposal_id,revision FROM p_views').all<any>()).results:[]
  const logicalNow=await currentTime(db)
  const pdf=await pdfState(db)
- const questions=a.role==='agent'?[]:(await questionState(db)).questions
+ const questions=a.role==='agent'?[]:(await questionState(db,undefined,canWork)).questions
  const delivery=await deliveryState(env,a)
  const negotiations=(await db.prepare('SELECT * FROM p_negotiations').all<any>()).results
  const deliveries=(await db.prepare("SELECT proposal_id,status FROM p_mail WHERE subject LIKE 'Your proposal:%' ORDER BY created_at DESC").all<any>()).results

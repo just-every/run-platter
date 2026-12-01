@@ -60,6 +60,11 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(view.measured&&!view.verified)html+=panel(ui('Received a forwarded link?'),ui`<p>Identify yourself using your own mailbox. Your verified name and email will be shared with the proposal owner. This grants no signing authority.</p><form method="post" action="/p/${encodeURIComponent(token)}/stakeholder">${field(ui('Your stakeholder name'),'name','','required maxlength="200"')}${field(ui('Your stakeholder email'),'email','','required type="email"')}<label class="choice"><input type="checkbox" name="consent" value="yes" required><span>Send me a verification code and share my verified identity with the owner.</span></label><button>Identify stakeholder</button></form>`)
   html+=recipientClientPanel(view,publicForm)
   html+=electronicRecordsPanel(view,publicForm)
+  if(view.canDelegate)html+=panel(ui('Delegate signing'),publicForm('signer.delegate',
+    ui('<p>Give this signing position to someone else. They must verify their email, and this invitation will close.</p>')+
+    field(ui('Delegate full name'),'name','','required maxlength="200" autocomplete="off"')+
+    field(ui('Delegate email'),'recipient','','type="email" required maxlength="254" autocomplete="off"')+
+    ui('<button>Send delegation invitation</button>')))
   const maySign=(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)&&(view.preview||view.recipientProgress.ready&&!view.recipientProgress.signed))&&!view.electronic?.blocked
   if (view.acceptance) {
     const accepted = view.acceptance

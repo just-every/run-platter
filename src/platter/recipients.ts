@@ -107,6 +107,7 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  for(const r of plan.filter(r=>r.role==='countersigner'))need(r.email===a.email.toLowerCase(),'Choose the current owner as countersigner',403)
  const signatures=await recipientSignatures(env.DB,row.id,row.revision)
  need(!signatures.some(s=>!s.voided_at),'Withdraw this partly signed revision before issuing fresh invitations',409)
+ const current=(await env.DB.prepare('SELECT slot_id,recipient,delegation_event_id FROM p_shares WHERE proposal_id=? AND revision=? AND delegation_event_id IS NOT NULL').bind(row.id,row.revision).all<{slot_id:string;recipient:string;delegation_event_id:string}>()).results
  const links=plan.filter(r=>r.email).map(r=>({...r,token:secret()}))
  const writes:D1PreparedStatement[]=[
   retireInvitations(env.DB,row.id),
@@ -114,7 +115,8 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  ]
  for(const r of links){
   const url=env.AUTH_ORIGIN+'/p/'+r.token
-  writes.push(env.DB.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient,slot_id,signing_position) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,r.token,r.email,r.id,r.group),...invitationMail(env,a,input,{...row,client_locale:(await env.DB.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?').bind(row.id,r.id).first<{locale:string}>())?.locale??row.client_locale},r.email!,url,at))
+  const delegation=current.find(s=>s.slot_id===r.id&&s.recipient===r.email)?.delegation_event_id??null
+  writes.push(env.DB.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient,slot_id,signing_position,delegation_event_id) VALUES(?,?,?,?,?,?,?)').bind(row.id,row.revision,r.token,r.email,r.id,r.group,delegation),...invitationMail(env,a,input,{...row,client_locale:(await env.DB.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?').bind(row.id,r.id).first<{locale:string}>())?.locale??row.client_locale},r.email!,url,at))
  }
  return {writes,links:links.map(({token,...r})=>({...r,shareUrl:env.AUTH_ORIGIN+'/p/'+token}))}
 }

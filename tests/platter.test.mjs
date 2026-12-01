@@ -3900,6 +3900,14 @@ describe('AUTO-004 independently documented authority',()=>{
 })
 
 
+test('SIGN-009 verified client delegates the same signing slot and revision and the certificate records the handoff',async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try{const {delegationHttp}=await import('./signer-delegation-http.mjs');await delegationHttp(h)}finally{await h.close()}
+})
+test('SIGN-009 sender undo reissues the original signer with fresh verification and records both events',async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try{const {delegationUndoHttp}=await import('./signer-delegation-http.mjs');await delegationUndoHttp(h)}finally{await h.close()}
+})
 test('SIGN-004 sequential and parallel recipient groups complete only after every signature',async()=>{
  const h=await harness({assetsDirectory:'public'})
  try{const {signingOrderHttp,ownershipHandoffHttp}=await import('./recipients-http.mjs');await signingOrderHttp(h);await ownershipHandoffHttp(h)}finally{await h.close()}

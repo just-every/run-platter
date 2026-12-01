@@ -1,7 +1,7 @@
 import { clientLocale } from '../locales'
 import { proposalMail } from '../mail'
 import { recipientPlan } from '../recipients'
-import { action, date, escape, field, hidden, panel, proposalPath, type Feedback } from './shared'
+import { action, date, escape, field, form, hidden, panel, proposalPath, type Feedback } from './shared'
 
 export function invitationComposer(state: any, p: any, feedback?: Feedback) {
  if (!p.canSend || (!p.approval?.complete && !['sent','expired'].includes(p.status))) return ''
@@ -24,7 +24,17 @@ export function signerReplacementPanel(p:any){
  const slots=recipientPlan(p).filter(r=>['signer','countersigner'].includes(r.role)&&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.id)),slotSelector=recipientPlan(p).length?'<label>Signer slot<select name="recipientId" aria-label="Signer slot">'+slots.map(r=>'<option value="'+escape(r.id)+'">'+escape(r.name)+'</option>').join('')+'</select></label>':''
  const localeSelector=p.canChooseClientLanguage?'<label>Replacement client language<select name="locale" aria-label="Replacement client language"><option value="inherit">Keep the selected slot language</option>'+[['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['pt','Português'],['auto','Browser language']].map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')+'</select></label>':''
  const history=p.signerReplacements??[]
- const rows=history.length?'<ol>'+history.map((r:any)=>`<li><p>${escape(r.old_recipient)} → ${escape(r.new_recipient)} · Position ${escape(r.signing_position)}</p><p>${escape(r.actor_email)} · ${date(r.replaced_at)}</p><p>${escape(r.reason)}</p><p>Required identity: ${escape(r.required_method)}</p></li>`).join('')+'</ol>':''
+ const manage=p.canSend&&(!recipientPlan(p).length||p.canChooseClientLanguage)
+ const current=hidden('id',p.id)+hidden('version',p.version)
+ const setting=manage&&['draft','approved','sent'].includes(p.status)&&!p.negotiating?form('signer.delegation.set',proposalPath(p.id),current+hidden('enabled',p.signer_delegation?'no':'yes')+'<p>Signer delegation is '+(p.signer_delegation?'on':'off')+' for this proposal. Mailbox-verified client signers can hand off their own unsigned signing position when it is on.</p><button>'+(p.signer_delegation?'Turn off signer delegation':'Allow signer delegation')+'</button>'):''
+ const delegation=history.filter((r:any)=>r.kind==='delegation'||r.kind==='delegation_undo')
+ const delegationRows=delegation.length?'<ol>'+delegation.map((r:any)=>{
+  const undo=manage&&['sent','expired'].includes(p.status)&&!p.negotiating&&r.kind==='delegation'&&p.activeDelegations?.includes(r.id)&&!p.recipientSignatures?.some((s:any)=>s.slot_id===r.slot_id)
+   ?form('signer.delegation.undo',proposalPath(p.id),current+hidden('delegationId',r.id)+'<button>Undo delegation</button>'):''
+  return '<li><p>'+escape(r.kind==='delegation'?'Delegated':'Delegation undone')+' · Revision '+escape(r.revision)+' · Position '+escape(r.signing_position)+'</p><p>'+escape(r.old_recipient)+' → '+(r.delegate_name?escape(r.delegate_name)+' · ':'')+escape(r.new_recipient)+' · '+date(r.replaced_at)+'</p>'+undo+'</li>'
+ }).join('')+'</ol>':''
+ const replacements=history.filter((r:any)=>r.kind==='replacement')
+ const rows=replacements.length?'<ol>'+replacements.map((r:any)=>`<li><p>${escape(r.old_recipient)} → ${escape(r.new_recipient)} · Position ${escape(r.signing_position)}</p><p>${escape(r.actor_email)} · ${date(r.replaced_at)}</p><p>${escape(r.reason)}</p><p>Required identity: ${escape(r.required_method)}</p></li>`).join('')+'</ol>':''
  const controls=p.canSend&&p.status==='sent'&&!p.negotiating?`<form method="post" action="${action('signer.replace',proposalPath(p.id))}">${hidden('id',p.id)}${hidden('version',p.version)}${slotSelector}${localeSelector}<p>The new signer keeps this signing position and identity requirement. The previous link and verification are revoked. SMS consent and reminders require fresh authorization.</p>${field('Replacement signer email','recipient','','type="email" required maxlength="254"')}${field('Replacement reason','reason','','required maxlength="1000"')}${field('Replacement invitation subject','mailSubject',('Your proposal: '+p.title).slice(0,200),'required maxlength="200"')}<label>Replacement invitation message<textarea name="mailMessage" required maxlength="10000" rows="4">Review your proposal and verify your email before accepting:</textarea></label><button>Replace unsigned signer</button><button class="secondary" name="localizedDefaults" value="yes">Replace using recipient-language defaults</button></form>`:p.acceptance?'<p>A signed recipient cannot be replaced.</p>':''
- return controls||rows?panel('Signer replacement',controls+rows):''
+ return (setting||delegationRows?panel('Signer delegation',setting+delegationRows):'')+(controls||rows?panel('Signer replacement',controls+rows):'')
 }

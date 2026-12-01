@@ -21,6 +21,7 @@ const verbs: Record<string, string> = {
  'proposal.approve': 'approved', 'proposal.send': 'sent', 'proposal.negotiate': 'prepared a negotiated revision of',
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
  'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'acceptance.upload': 'recorded the signed paper copy of',
+ 'signer.delegate': 'delegated their signing position for', 'signer.delegation.undo': 'undid signer delegation for', 'signer.delegation.set': 'changed signer delegation for',
  'code.request': 'asked for a verification code for', 'code.verify': 'verified their email for',
  'question.create': 'asked a question', 'question.answer': 'answered a client question', 'question.email': 'emailed an answer to a client question',
  'suggestions.allow': 'changed client suggestions on', 'suggestion.create': 'suggested a change to', 'suggestion.resolve': 'resolved a suggestion on',

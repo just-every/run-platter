@@ -16,12 +16,16 @@ function proposalsList(proposals: IgnitionProposal[]) {
     return '<li><article><h3>' + escape(proposal.title) + '</h3><dl>' + facts
       .filter(([, value]) => value)
       .map(([label, value]) => '<dt>' + label + '</dt><dd>' + escape(value) + '</dd>').join('')
-      + '</dl></article></li>'
+      + '</dl><details><summary>Source fields</summary><dl>'
+      + Object.entries(proposal.sourceFields).map(([label, value]) =>
+        '<dt>' + escape(label) + '</dt><dd>' + escape(value || '—') + '</dd>').join('')
+      + '</dl></details></article></li>'
   }).join('') + '</ul>'
 }
 
 function reviewSummary(report: IgnitionReport) {
   return '<p>' + escape(report.retainedProposals) + ' of ' + escape(report.totalRows) + ' rows selected for proposal history.</p>'
+    + (report.originalWithheld ? '<p>The original CSV is unavailable here because it contains Ignition client proposal links. Keep your copy in Ignition or secure storage.</p>' : '')
     + (report.diagnostics.length ? '<ul>' + report.diagnostics.map(issue =>
       '<li>Line ' + escape(issue.location?.row) + ' · ' + escape(issue.message) + '</li>').join('') + '</ul>' : '')
 }
@@ -70,7 +74,7 @@ export function documentImportsPage(state: any, feedback?: Feedback) {
     importedDocuments: documents.filter((proposal: any) => proposal.provider !== 'ignition'),
   }, feedback)
   const start = panel('Move in Ignition proposals', '<p>In Ignition, choose Proposals → Export → Proposals and upload the emailed CSV. '
-    + 'Use one report per move-in, up to 2 MB and 1,000 rows. Proposal history is read-only.</p>'
+    + 'Use one report per move-in, up to 2 MB and 1,000 rows. Proposal history is read-only. Client proposal links are omitted.</p>'
     + form('document-import.create', '/app/import', hidden('sourceKind', 'ignition')
       + field('Ignition move-in name', 'label', '', 'required maxlength="150"') + '<button>Start Ignition move-in</button>'))
   const ignitionMoves = moves.filter((move: any) => move.source_kind === 'ignition')

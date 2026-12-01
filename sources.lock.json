@@ -146,7 +146,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "880db498971ad1414d72f5344c1c778f4c6ac74d42b9191ef056c6b8489b24b5",
+      "sha256": "80cc228fd1d0dda3fa8ea694c9ba872aeddad4ec92338e9b79e19235045cbfe6",
       "executable": false
     },
     "docs/notifications.md": {
@@ -2958,7 +2958,7 @@
       "executable": false
     },
     "src/platter/movein/document-import.ts": {
-      "sha256": "ca4e9a8e9de63611c47d7295761d89a2824e80d39e2f514bb2d288eb6c347b46",
+      "sha256": "8c9a1fc50dd76003409f50b5a600d01b3c2b9b6b510eb0bc901e1d00afbc1755",
       "executable": false
     },
     "src/platter/movein/document-reissue.ts": {
@@ -2978,7 +2978,7 @@
       "executable": false
     },
     "src/platter/movein/ignition-export.ts": {
-      "sha256": "bfa1ef457adfc3aa8e15f84e6c92b96d9c97457802713886c281648b8e8adb25",
+      "sha256": "11c8fb1f657df18dba7d50612c23504cd0c3f681dac1e440a5d3e8aa5c38aae7",
       "executable": false
     },
     "src/platter/movein/index.ts": {
@@ -3362,7 +3362,7 @@
       "executable": false
     },
     "src/platter/ui/ignition-movein.ts": {
-      "sha256": "77899f887aae5d50d7380293ce39b72d796385e9658c1d4584dac8b560b564ea",
+      "sha256": "797cf5232198e3a643d4410d186c9634d9545a910e45ddc7eeb05dadd3c02558",
       "executable": false
     },
     "src/platter/ui/import-journal.ts": {
@@ -3642,7 +3642,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e4f84dfba9a52445054fce2e20d07b1fa23e4b3b0cd220e5d8ab34f50a4cc582",
+      "sha256": "bc1d810e05ccf282a47406a848fbf8350f76374ab6653d7456acfbdc41afd246",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3814,7 +3814,7 @@
       "executable": false
     },
     "tests/ignition-import-journey.mjs": {
-      "sha256": "9e4d991c53910b3154f78dfcb134f3d20c39aeae9bd2e8c71a81d8fb79275278",
+      "sha256": "28c045860f141d396c3cf38061b310303c470e286e08788d655c7259d5c63faf",
       "executable": false
     },
     "tests/inbound-mail-fixture.mjs": {
@@ -3886,7 +3886,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "12f78fb162f879e3f419fb205bd094d5c94f95c192967323fceac2e3770c8e02",
+      "sha256": "4178be1e0188306dc08ff5398318061acb840f11523f56edef83bbe4e8d41d40",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

@@ -14,8 +14,9 @@ import { readFile, readdir } from 'node:fs/promises'
 import { unstable_splitSqlQuery } from 'wrangler'
 import { run, harness } from './harness.mjs'
 import { pdfPages } from './pdf-document.mjs'
-import { ignitionImportJourney } from './ignition-import-journey.mjs'
+import { ignitionFullExportJourney, ignitionImportJourney } from './ignition-import-journey.mjs'
 test('MIG-004 Ignition proposal history preserves source rows and isolates replay, overlap and undo by owner', { timeout: 120000 }, () => run(ignitionImportJourney))
+test('MIG-004 Ignition full export retains all non-authorizing fields and withholds client proposal links', { timeout: 120000 }, () => run(ignitionFullExportJourney))
 const offer={title:'Northstar brand photography',scope:'One studio shoot, edited photographs, and usage licence.',optionOne:'Studio essentials',priceOne:'2400.00',optionTwo:'Full campaign',priceTwo:'4200.00',depositPercent:'25'}
 async function audited(h,action,actor,role,subject){const query=new URLSearchParams({action,actor,subject}),r=await h.send('/api/platter/audit?'+query,undefined,h.owner);assert.equal(r.status,200,r.text);assert.ok(r.value.rows.some(row=>row.action===action&&row.actor_id===actor&&row.actor_role===role&&row.subject===subject&&Number.isSafeInteger(row.occurred_at)&&row.occurred_at>0),'audit identifies the acting role and exact resource for '+action)}
 async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}

@@ -92,12 +92,19 @@ Ignition move-in** until complete. Each move-in takes one UTF-8 CSV, up to 2 MB
 and 1,000 data rows. [Ignition export guide](https://support.ignitionapp.com/en/articles/6327382-exporting-your-proposals-results).
 
 **Retained Ignition proposals** shows read-only history with source statuses,
-client names, dates and minimum values. Source dates and amounts keep their
-original text. The journal retains the exact CSV and supports undo. Each owner
-gets one record per Ignition proposal slug. Overlapping exports skip retained
-proposals and add any new ones. This report supplies proposal history only.
-Signed documents, editable offers, client records and billing schedules
-require separate source data.
+client names, dates and minimum values. Open **Source fields** on a proposal to
+see the other CSV columns, including services, payment settings and client
+tags. Dates and amounts keep their original text. Platter omits the **Client
+Proposal View Link** and reports each affected row. When the CSV contains any
+of these links, Platter records the file's SHA-256 and withholds the original
+bytes from the journal and archives. Keep your own secure copy. The journal
+offers the byte-identical download for exports without client proposal links.
+
+The journal supports undo. Each owner gets one record per Ignition proposal
+slug. Overlapping exports skip retained proposals and add new ones. Finish a
+move-in already in progress before applying another. This export supplies
+proposal history. Signed documents, editable offers, standalone client and
+service records, and billing schedules require separate source data.
 
 ## Better Proposals exported files (`MIG-003`)
 

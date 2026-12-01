@@ -25,7 +25,7 @@ export async function bulkProposalsHttp() {
    optionOne: 'Renewal', priceOne: '{{Custom.Price}}', optionTwo: 'Extended', priceTwo: '5000', depositPercent: '25',
    variableValues: { 'Custom.Term': 'January', 'Custom.Price': '2400' },
    recipientPlan: [
-    { id: 'buyer', name: 'Client signer', email: base.email ?? 'template@client.example', role: 'signer', group: 1 },
+    { id: 'buyer', name: 'Client signer', email: 'template@client.example', role: 'signer', group: 1 },
     { id: 'owner', name: 'Owner', email: h.auth.OWNER_EMAIL, role: 'countersigner', group: 2 },
    ],
   })
@@ -72,6 +72,7 @@ export async function bulkProposalsHttp() {
   const displayed = await h.send(path, undefined, h.owner)
   assert.match(displayed.text, /Sample drafts/)
   assert.match(displayed.text, /5 held/)
+  assert.match(displayed.text, /signer-6@client\.example/)
   assert.match(displayed.text, /Approve batch and schedule sends/)
   const preview = await h.send('/app/preview/client?id=' + ready[0].proposal_id + '&revision=1', undefined, h.owner)
   assert.equal(preview.status, 200, preview.text)
@@ -90,6 +91,7 @@ export async function bulkProposalsHttp() {
   const approved = await form('/app/action?name=bulk-proposal.approve&returnTo='+encodeURIComponent(path), {id, consent: 'yes'})
   assert.equal(approved.status, 303, await approved.text())
   await h.cmd('bulk-proposal.approve', {id, consent: true}, h.owner, 409)
+  assert.deepEqual(await mail(), [], 'approval schedules delivery for the worker')
   const first = at + 30 * minute
   await Promise.all([tick(first), tick(first)])
   assert.equal((await mail()).length, 2)
@@ -97,18 +99,19 @@ export async function bulkProposalsHttp() {
   await tick(first)
   await tick(first + 15 * minute)
   assert.equal((await mail()).length, 2, 'restart and early ticks cannot duplicate or accelerate invitations')
+  const resumed = first + 90 * minute
   for (let i = 1; i < 35; i++) {
-   const due = first + i * 30 * minute
+   const due = resumed + (i - 1) * 30 * minute
    await tick(due)
    assert.equal((await mail()).length, 2 * (i + 1))
   }
   await h.restart()
-  await tick(first + 35 * 30 * minute)
+  await tick(resumed + 34 * 30 * minute)
   const final = await review(), captured = await mail()
   assert.deepEqual(final.slice(0, 5), results.slice(0, 5))
   for (const [i, row] of final.slice(5).entries()) {
    assert.equal(row.status, 'sent')
-   assert.equal(row.sent_at, first + i * 30 * minute)
+   assert.equal(row.sent_at, i === 0 ? first : resumed + (i - 1) * 30 * minute)
    assert.deepEqual(row.deliveries, ['local', 'local'])
    assert.deepEqual(captured.filter(m => m.proposal_id === row.proposal_id).map(m => m.recipient), [
     `signer-${i + 6}@client.example`, h.auth.OWNER_EMAIL,
@@ -121,5 +124,39 @@ export async function bulkProposalsHttp() {
   assert.match(sent.text, /Invitation email history/)
   assert.match(sent.text, /signer-6@client.example/)
   assert.equal(providerCalls, 0)
+ } finally { await h.close() }
+}
+
+export async function bulkApprovalChanges() {
+ const h = await harness()
+ try {
+  const client = await h.cmd('client.save', {name: 'First', email: 'first@client.example'})
+  await h.cmd('client.save', {name: 'Second', email: 'second@client.example'})
+  const fields = {clientId: client.id, title: 'Retainer', scope: 'Six months', optionOne: 'Base', priceOne: '1200', optionTwo: 'Plus', priceTwo: '2300', depositPercent: '25'}
+  const source = await h.cmd('proposal.prepare', fields)
+  const template = await h.cmd('template.save', {id: source.id, version: source.version, name: 'Retainer'})
+  const at = Date.parse('2030-06-01T12:00:00Z')
+  const tick = async time => (await h.mf.getWorker()).scheduled({scheduledTime: new Date(time), cron: '*/15 * * * *'})
+  const review = async id => (await h.send('/api/platter/bulk-proposals?id='+id, undefined, h.owner)).value.rows
+  const prepare = () => h.cmd('bulk-proposal.prepare', {templateId: template.id, templateVersion: 1, paceMinutes: 15, csv: 'client_email\nfirst@client.example\nsecond@client.example'})
+  await tick(at)
+  const first = await prepare(), rows = await review(first.id)
+  await h.cmd('bulk-proposal.approve', {id: first.id, consent: true})
+  await h.cmd('proposal.revise', {...fields, id: rows[0].proposal_id, version: 1, title: 'Changed retainer'})
+  await tick(at + 15 * 60_000)
+  let current = await review(first.id)
+  assert.equal(current[0].status, 'held')
+  assert.match(current[0].issue, /Draft changed/)
+  await tick(at + 30 * 60_000)
+  current = await review(first.id)
+  assert.equal(current[1].status, 'sent')
+  assert.deepEqual(current[1].deliveries, ['local'])
+  assert.deepEqual((await h.state()).outbox.map(mail => mail.recipient), ['second@client.example'])
+  const later = await prepare()
+  await h.cmd('bulk-proposal.approve', {id: later.id, consent: true})
+  await h.cmd('approval.policy', {version: 0, required: false, defaultRole: 'owner'})
+  await tick(at + 45 * 60_000)
+  assert.ok((await review(later.id)).every(row => row.status === 'held' && /approval policy changed/.test(row.issue)))
+  assert.equal((await h.state()).outbox.length, 1)
  } finally { await h.close() }
 }

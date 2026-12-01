@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 102 | 42 | 159 |
+| Core | 15 | 103 | 41 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 102 | 46 | 163 |
+| Full target | 15 | 103 | 45 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1643,15 +1643,15 @@ Core · target · **missing**
 
 #### RENEW-001 — Bulk proposal creation and sending
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** A member creates proposals for a list of clients (a CSV, a CRM list or every client with an agreement ending this quarter) from one template, with per-client variables and prices and the template's role slots (`SIGN-012`) filled per client from CSV columns or CRM contacts; a client whose signer role stays unfilled is held as an exception like a missing variable. Each proposal takes the template's reminder schedule and expiry period, or the workspace defaults where the template sets none (`FOLLOW-006`). The owner reviews a sample and the list of exceptions, approves the batch, and Platter sends at a set pace with one result per client. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#renew-001).
 
 **Acceptance.**
 1. Create 40 proposals from a template with a Client signer role and a pre-assigned countersigner, using a CSV in which three rows miss a variable and two have no signer contact; the five are held as exceptions naming the variable or role; approve the batch and see 35 sent at the set pace, each with its own link and timeline, its signer filled from the CSV and the owner as countersigner.
 
-**Evidence.** None.
-**Gap.** No bulk sending.
+**Evidence.** `src/platter/bulk-proposals.ts`, `src/platter/templates.ts`, `src/platter/commands.ts`, and `tests/platter.test.mjs` (the two `RENEW-001` journeys)
+**Gap.** Staff prepare CSV batches for existing clients from an accessible personal or shared template. Template variables include prices, CSV columns fill configured client recipient slots, and the current owner fills countersigner slots. Each draft inherits the template or workspace delivery defaults. The owner previews sample drafts and checks held rows before authorizing the exact drafts. The scheduled worker paces invitations in 15-minute increments and retains results per client. Local capture proves the 40-row case with five held, along with concurrent triggers, restarts, changed drafts and changed approval policy. Direct CRM lists, quarter-end agreement selection, batch history in archives, and separate reminder authorization as part of batch review remain open.
 
 #### RENEW-002 — Renewal proposals from accepted agreements
 

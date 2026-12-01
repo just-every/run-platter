@@ -54,7 +54,6 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async scheduled(controller, env) {
     await purgeTracking(env.DB,controller.scheduledTime)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
-    await runBulkProposals(runtimeBindings(env), controller.scheduledTime)
     await runReminders(runtimeBindings(env), controller.scheduledTime)
     await runSms(runtimeBindings(env))
     await runDueReports(runtimeBindings(env), controller.scheduledTime)
@@ -62,5 +61,6 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await runWebhooks(runtimeBindings(env),controller.scheduledTime)
     await runArchives(runtimeBindings(env))
     await runCompletionMail(runtimeBindings(env))
+    await runBulkProposals(runtimeBindings(env), controller.scheduledTime)
   },
 } satisfies ExportedHandler<Bindings>, { seed: seedDemo })

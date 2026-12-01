@@ -2177,8 +2177,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 91 | 46 | 151 |
-| All | 15 | 102 | 46 | 163 |
+| Target and push further | 14 | 92 | 45 | 151 |
+| All | 15 | 103 | 45 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2301,7 +2301,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `AUTO-005` | Zapier, Make and Crank apps | target | missing |  | No automation-platform apps. |
 | `HAND-001` | Accepted-scope handoff to delivery tools | target | missing |  | No delivery handoff. |
 | `HAND-002` | Handoff to Gauge with budget and rates | target | missing |  | No Gauge handoff. |
-| `RENEW-001` | Bulk proposal creation and sending | target | missing |  | No bulk sending. |
+| `RENEW-001` | Bulk proposal creation and sending | target | partial | `src/platter/bulk-proposals.ts`, `src/platter/templates.ts`, `src/platter/commands.ts`, and `tests/platter.test.mjs` (the two `RENEW-001` journeys) | Staff prepare CSV batches for existing clients from an accessible personal or shared template. Template variables include prices, CSV columns fill configured client recipient slots, and the current owner fills countersigner slots. Each draft inherits the template or workspace delivery defaults. The owner previews sample drafts and checks held rows before authorizing the exact drafts. The scheduled worker paces invitations in 15-minute increments and retains results per client. Local capture proves the 40-row case with five held, along with concurrent triggers, restarts, changed drafts and changed approval policy. Direct CRM lists, quarter-end agreement selection, batch history in archives, and separate reminder authorization as part of batch review remain open. |
 | `RENEW-002` | Renewal proposals from accepted agreements | target | missing |  | No renewals. |
 | `REPORT-001` | Proposal pipeline dashboard | target | partial | `src/platter/pipeline.ts`; `src/platter/ui/pipeline.ts`; `tests/platter.test.mjs` — “FOLLOW-005 / REPORT-001 / FOLLOW-002 / SEND-004 / SEND-010 thirty proposals filter by recorded owner and status and every field, sort and total exact values without changing ownership”; `tests/site.test.mjs`; `tests/archive.test.mjs` | Delivered: Thirty populated proposals reconcile field filters, ordering, counts and currency totals without reassigning the recorded owner. Missing “REPORT-001 complete proposal pipeline dashboard journey”: The complete report-rights journey includes content/revenue specialists once those report capabilities exist, with each role’s exact visible report set. |
 | `REPORT-002` | Win rate and sales performance | target | missing |  | No conversion reporting. |

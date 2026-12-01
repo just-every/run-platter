@@ -7,7 +7,7 @@ import { currentTime } from './expiry-time'
 import { dispatchMail } from './mail'
 import { commit, exact, need, proposal, text, type Actor, type GuardedWrites } from './model'
 import { parseBusinessCsv } from './movein/business-csv'
-import { editors } from './permissions'
+import { editors, scope } from './permissions'
 import { recipientInput, recipientPlan, requiredRecipient, type Recipient } from './recipients'
 import { ownTemplate, prepareTemplateDraft } from './templates'
 import { variableNames } from './variables'
@@ -18,12 +18,12 @@ export const bulkRoles = editors.filter(role => role !== 'agent')
 
 type Batch = {
  id: string; creator_id: string; template_name: string; template_version: number; pace_minutes: number
- created_at: number; approved_at: number | null; owner_id: string | null; next_at: number | null
+ created_at: number; approved_at: number | null; next_at: number | null
 }
 type BatchRow = {
  line: number; proposal_id: string | null; proposal_revision: number | null; proposal_version: number | null
  client_label: string; status: 'ready' | 'held' | 'queued' | 'sent'; issue: string | null; sent_at: number | null
- title: string | null; unchanged: number | null; deliveries: string
+ title: string | null; unchanged: number | null; deliveries: string; recipient_plan: string | null
 }
 type QueuedRow = { line: number; proposal_id: string; proposal_revision: number; proposal_version: number }
 type Owner = { id: string; email: string; version: number }
@@ -50,11 +50,13 @@ export async function bulkProposalState(db: D1Database, a: Actor, id: string | n
  need(bulkRoles.includes(a.role), 'Your role cannot review proposal batches', 403)
  if (!id) return { batches: (await db.prepare('SELECT id,template_name,template_version,created_at,approved_at FROM p_bulk_proposals WHERE (? OR creator_id=?) ORDER BY created_at DESC,id LIMIT 100')
   .bind(a.role === 'owner' ? 1 : 0, a.id).all<Batch>()).results, batch: null, rows: [] }
- const batch = await getBatch(db, a, id)
- const rows = (await db.prepare(`SELECT r.*,p.title,p.version=r.proposal_version AND p.revision=r.proposal_revision AS unchanged,
+ const batch = await getBatch(db, a, id), access = scope(a, 'view')
+ const rows = (await db.prepare(`SELECT r.*,p.title,p.recipient_plan,p.version=r.proposal_version AND p.revision=r.proposal_revision AS unchanged,
   COALESCE((SELECT json_group_array(m.status) FROM p_mail m JOIN p_bulk_proposal_mail bm ON bm.mail_id=m.id WHERE m.proposal_id=p.id),'[]') AS deliveries
-  FROM p_bulk_proposal_rows r LEFT JOIN p_proposals p ON p.id=r.proposal_id WHERE r.batch_id=? ORDER BY r.line`).bind(batch.id).all<BatchRow>()).results
- return { batches: [], batch, rows: rows.map(row => ({ ...row, deliveries: JSON.parse(row.deliveries) as string[] })) }
+  FROM p_bulk_proposal_rows r LEFT JOIN p_proposals p ON p.id=r.proposal_id AND (${access.sql}) WHERE r.batch_id=? ORDER BY r.line`).bind(...access.values, batch.id).all<BatchRow>()).results
+ return { batches: [], batch, rows: rows.map(({ recipient_plan, deliveries, ...row }) => ({
+  ...row, deliveries: JSON.parse(deliveries) as string[], recipients: row.unchanged ? recipientPlan({ recipient_plan }) : [],
+ })) }
 }
 
 export async function bulkProposalCommand(env: Bindings, a: Actor, name: string, input: Record<string, unknown>) {
@@ -159,8 +161,8 @@ function rowGuard(batch: Batch, row: QueuedRow, at: number): GuardedWrites['guar
 
 async function processRow(env: Bindings, batch: Batch, row: QueuedRow, owner: Actor, at: number) {
  const db = env.DB, id = row.proposal_id
- let draft = await proposal(db, id)
  try {
+  let draft = await proposal(db, id)
   need(draft.version === row.proposal_version && draft.revision === row.proposal_revision && ['draft', 'approved'].includes(draft.status),
    'Draft changed after batch preparation. Review it individually.', 409)
   while (true) {
@@ -198,11 +200,11 @@ async function processRow(env: Bindings, batch: Batch, row: QueuedRow, owner: Ac
 }
 
 /** Run at most one new proposal per due batch and never catch up by sending a burst. */
-export async function runBulkProposals(env: Bindings, at: number) {
- const db = env.DB
+export async function runBulkProposals(env: Bindings, scheduledAt: number) {
+ const db = env.DB, at = Math.max(scheduledAt, await currentTime(db))
  const batches = (await db.prepare('SELECT * FROM p_bulk_proposals WHERE next_at<=? ORDER BY next_at,id LIMIT 10').bind(at).all<Batch>()).results
  for (const batch of batches) {
-  const owner = await db.prepare(`SELECT o.id,o.email FROM p_bulk_proposals b JOIN oa_operators o ON o.id=b.owner_id WHERE b.id=? AND ${batchAuthority}`).bind(batch.id).first<Owner>()
+  const owner = await db.prepare(`SELECT o.id,o.email FROM p_bulk_proposals b JOIN oa_operators o ON o.id=b.owner_id WHERE b.id=? AND ${batchAuthority}`).bind(batch.id).first<Omit<Owner, 'version'>>()
   if (!owner) {
    await db.batch([
     db.prepare("UPDATE p_bulk_proposal_rows SET status='held',issue='Owner authorization or approval policy changed. Review this draft individually.' WHERE batch_id=? AND status='queued'").bind(batch.id),

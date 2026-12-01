@@ -38,6 +38,7 @@ function reviewBatch(batch: NonNullable<Review['batch']>, rows: Review['rows'], 
    ? `<a href="${escape(proposalPath(r.proposal_id))}">Open proposal and timeline</a>`
    : r.proposal_id && r.unchanged ? `<a href="${preview}">Preview draft</a>` : ''
   return `<li><article><h3>${escape(r.client_label)}</h3><p>CSV line ${escape(r.line)}${r.title ? ' · '+escape(r.title) : ''}</p>${link}`
+   + (r.recipients.length ? '<ul>'+r.recipients.map(recipient => '<li>'+escape(recipient.name)+' · '+escape(recipient.email ?? 'No mailbox')+'</li>').join('')+'</ul>' : '')
    + (r.status === 'sent' ? `<p>Invitations created ${date(r.sent_at)} · ${r.deliveries.map(deliveryLabel).join(' · ')}</p>` : '')
    + (r.issue || !r.unchanged && r.status === 'ready' ? '<p>'+escape(r.issue ?? 'Draft changed after batch preparation.')+'</p>' : '') + '</article></li>'
  }

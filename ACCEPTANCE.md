@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 15 | 108 | 36 | 159 |
+| Core | 15 | 109 | 35 | 159 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 15 | 108 | 40 | 163 |
+| Full target | 15 | 109 | 39 | 163 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -2185,7 +2185,7 @@ Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 
 #### AGENT-004 — Engagement-driven follow-up
 
-Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
+Core · push-further · **partial** · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008
 
 **Requirement.** The specialist chooses next actions from recorded views, section reading, questions and CRM activity and drafts follow-ups referring to sections actually read. Outbound nudges carry external, with recipient counts; company policy sets execution and contact limits.
 
@@ -2193,8 +2193,8 @@ Core · push-further · **missing** · Cites BASE-AGENT-002, BASE-AGENT-006, BAS
 1. Two clients reading different sections produce different sourced follow-ups.
 2. Under the company policy with a two-recipient external-nudge cap, the third nudge is refused.
 
-**Evidence.** None.
-**Gap.** No engagement data or follow-up agent.
+**Evidence.** `src/platter/followup/drafts.ts`, `src/platter/ui/followup.ts`, `tests/platter.test.mjs` — two recipients, stale section and revision checks, owner-only editing, and an unchanged mail queue. `tests/archive.test.mjs` covers exact draft and reading custody through CLI export and restore.
+**Gap.** The owner can edit and save a draft citing recorded reading on the current unsigned revision. Saved edits retain the section reviewed by the owner, who handles sending. Next actions sourced from questions and CRM activity and company-policy caps on external nudges remain open.
 
 #### AGENT-005 — Payment exceptions closed without duplicate invoices
 

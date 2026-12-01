@@ -4,8 +4,17 @@ import { commit, need, proposal, text, type Actor } from '../model'
 import { calendarDate, currentTime } from '../expiry-time'
 import { queueMail, dispatchMail } from '../mail'
 import { state } from '../state'
+import { saveFollowupDraft } from './drafts'
 
 export async function followupCommand(env:Bindings,a:Actor,name:string,input:Record<string,unknown>) {
+ if (name === 'followup.draft.save') {
+  need(a.role === 'owner', 'Only the owner edits drafts based on detailed reading activity', 403)
+  const id = text(input.id, 'a proposal')
+  const queue = (await state(env, a, [id])).followups
+  const current = queue?.rows.find(row => row.id === id)
+  need(current, 'This follow-up is closed', 409)
+  return saveFollowupDraft(env, a, current, input)
+ }
  need(['owner','admin','manager','sales'].includes(a.role),'Only the owner manages sales follow-ups',403)
  const db=env.DB,offer=await proposal(db,input.id),p=negotiatedView(offer,await pendingNegotiation(db,offer.id)),at=await currentTime(db)
  need(!await db.prepare('SELECT proposal_id FROM p_acceptances WHERE proposal_id=?').bind(p.id).first()&&p.status!=='withdrawn','This proposal is closed',409)

@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b4e2a1ef118adb67c91ea48dc14e1ba0f7b6edf135979ab026cc1dbe587b8a70",
+      "sha256": "256c791506ae41e46ca45ef78b9ca3b732337a38b212abf5d7b8717b46e4d5da",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3a1358f332e45ad5d0fc00ffa965c6edc07e713531f828c2d4a5346cfc35a5e8",
+      "sha256": "db0605c2a16e2213a54d8464f3b37a62ed702ba9686d068e0db378d0e78bee19",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "beecd6aa6cc489363d51587cb9c8d1bcfff033164ad5dbf20cb099026029b32d",
+      "sha256": "561fd957731c5904032c813c7ff756d82496164a90a221949bc43e574ffec191",
       "executable": false
     },
     "docs/contract-behavior.md": {
@@ -258,7 +258,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "d3091fa8a517da371b73270ba6951a10e1cf7c8a17242e123d2733daf51b1dde",
+      "sha256": "133b4c54fb006500c75fc46b36ad7d840f383beb4282a49a65ca948cb9dca872",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -747,6 +747,10 @@
     },
     "migrations/core/0121_delivery_feasibility.sql": {
       "sha256": "0d2a87640b67d3361b64b69fd968a3059639751cae95c0ef0a30b3a95a72ff6f",
+      "executable": false
+    },
+    "migrations/core/0121_followup_drafts.sql": {
+      "sha256": "2fb69136f80f2a054d3a044d0c0d28ebc9b08a373ea069d770e34182a2cbfb2a",
       "executable": false
     },
     "migrations/core/0121_hosted_signing.sql": {
@@ -2854,11 +2858,15 @@
       "executable": false
     },
     "src/platter/followup/commands.ts": {
-      "sha256": "e89bc540e2e066b6412bd4eb67892be171afd80e642e6d82d5675053f009c382",
+      "sha256": "5028f5bea1a13a0b175c9a7ad98703568552c2e279ade669e21df40d6c5d7839",
+      "executable": false
+    },
+    "src/platter/followup/drafts.ts": {
+      "sha256": "738ea0af1cb4cde7e9cc222a8e61bee882c7bd08c4a5f1cd9a1cf2e310acfdfa",
       "executable": false
     },
     "src/platter/followup/queue.ts": {
-      "sha256": "aa473a3c019807ce5686f7dd713771bb8ac3dbd25cbb45d730abf012a31c854c",
+      "sha256": "003009769fa3d037c9b917c5342cf9dbd5816cc8653e827a2df4d09a52c24289",
       "executable": false
     },
     "src/platter/history.ts": {
@@ -3258,7 +3266,7 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "80810930871983500bc9a3bb2b43120c138cc81ae02f2ebfa61a2ded36dce73e",
+      "sha256": "59a47d2e8d21133ed9160802738808b4a6bfab48ba4387b108d0f774383e4dcd",
       "executable": false
     },
     "src/platter/suggestions.ts": {
@@ -3306,7 +3314,7 @@
       "executable": false
     },
     "src/platter/ui/audit.ts": {
-      "sha256": "4e18231bc6b8ecd36a9f7ae53d94468880172cb02373e2606786d9285ae39304",
+      "sha256": "96a5bd7bd3ca2edd05f5aba4a3dd64133a842124267e9c4e9e93124c26ad7bc5",
       "executable": false
     },
     "src/platter/ui/blocks.ts": {
@@ -3410,7 +3418,7 @@
       "executable": false
     },
     "src/platter/ui/followup.ts": {
-      "sha256": "72137b58cef4f2ee836b4e46eeec99c183dcdc7aeccb5510d3f0024b041d3b0d",
+      "sha256": "084da136f8dfcbc90f96f6fa60fb0b30ae0eceb01fc4482ceda27b157e26b15e",
       "executable": false
     },
     "src/platter/ui/history.ts": {
@@ -3702,7 +3710,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "81992121a88c1f0942338a5d5fba3e4b8cace5fae276ed734396820336db3b58",
+      "sha256": "064c470e5380f5ac2083493d28b2cb9042de659db03b03da9a45363ba914c65d",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3950,7 +3958,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "f3d966b2c9ffa9d36c240f4a3abdd849028952d22183a97fd3eca3d0432ed297",
+      "sha256": "0f6116fc2ed5baeedf9aa5528192268bee0f48b5dd0dd667aa8bbb9f702ee372",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

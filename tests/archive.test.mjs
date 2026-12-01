@@ -114,6 +114,64 @@ test('SEND-009 public CLI retains public submission and signed agreement history
  }
 })
 
+
+test('AGENT-004 public CLI retains an edited follow-up draft and its reading without restoring authority', {timeout: 360_000}, async () => {
+ const directory = await mkdtemp(join(tmpdir(), 'platter-draft-archive-'))
+ const source = join(directory, 'source'), restored = join(directory, 'restored')
+ const archive = join(directory, 'draft.rer')
+ let h
+ try {
+  await checkout(source)
+  await checkout(restored)
+  h = await harness({root: source})
+  await h.cmd('tracking.settings', {enabled: 'yes', alerts: 'no', retentionDays: 90, quietMinutes: 30, consent: 'yes'})
+  const client = await h.cmd('client.save', {name: 'Northstar Coffee', email: 'avery@northstar.example'})
+  const offer = await h.cmd('proposal.prepare', {
+   clientId: client.id, title: 'Campaign', scope: 'Studio photographs and delivery',
+   optionOne: 'Studio', priceOne: '2400', optionTwo: 'Campaign', priceTwo: '4200', depositPercent: '25',
+  })
+  await h.cmd('proposal.approve', {id: offer.id, version: 1, revision: 1})
+  const invitation = await h.cmd('proposal.send', {id: offer.id, version: 2})
+  const path = new URL(invitation.shareUrl).pathname
+  const page = await h.send(path)
+  const viewId = page.text.match(/data-engagement-view="([^"]+)"/)?.[1]
+  assert.ok(viewId)
+  const activity = await h.send(path + '/engagement', {viewId, readings: {scope: 1500}})
+  assert.equal(activity.status, 200, activity.text)
+  const subject = 'Campaign scope questions', body = 'Hello Avery,\n\nCan we go over the delivery timeline?'
+  await h.cmd('followup.draft.save', {
+   id: offer.id, revision: 1, recipient: 'avery@northstar.example', viewId, section: 'scope',
+   subject, body, draftVersion: 0,
+  })
+  const expected = {
+   proposal_id: offer.id, revision: 1, recipient: 'avery@northstar.example',
+   view_id: viewId, section: 'scope', subject, body, version: 1,
+  }
+  const identity = {auth: h.auth}
+  await h.close(); h = undefined
+
+  await command(source, ['export', '--output', archive, '--no-queue'])
+  const rows = (await readFile(archive, 'utf8')).split('\n').filter(Boolean).map(JSON.parse)
+   .filter(part => part.kind === 'part').flatMap(part => part.items).filter(item => item.kind === 'row')
+  assert.deepEqual(rows.filter(item => item.table === 'p_followup_drafts').map(item => item.row), [expected])
+  assert.ok(['p_shares', 'p_mail', 'p_tracking_transport', 'p_tracking_authority'].every(table => !rows.some(row => row.table === table)))
+  await command(restored, ['import', '--input', archive, '--yes', '--no-queue'])
+
+  h = await harness({root: restored, ...identity, unclaimed: true})
+  assert.deepEqual((await h.db.prepare('SELECT * FROM p_followup_drafts').all()).results, [expected])
+  assert.deepEqual(await h.db.prepare('SELECT * FROM p_tracking_reading WHERE view_id=?').bind(viewId).first(),
+   {view_id: viewId, section: 'scope', milliseconds: 1500})
+  assert.equal((await h.send(path)).status, 404)
+  const owner = await h.signIn(h.auth.OWNER_EMAIL)
+  const state = await h.state(owner)
+  assert.equal(state.tracking.settings.enabled, false)
+  assert.ok(state.followups.rows.every(row => !row.drafts))
+ } finally {
+  await h?.close()
+  await rm(directory, {recursive: true, force: true})
+ }
+})
+
 // This journey follows every business record currently creatable in Platter.
 // Future product capabilities extend this fixture when their public doors ship.
 test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences', { timeout: 360_000 }, async () => {

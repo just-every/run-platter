@@ -1,5 +1,5 @@
 import { crc32, inflateSync } from 'node:zlib'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, type PDFImage } from 'pdf-lib'
 import { need } from '../model'
 import { recipientPlan } from '../recipients'
 import { fieldSlot, type ProposalBlock } from './blocks'
@@ -33,7 +33,7 @@ function validateScanlines(data: DataView, compressed: Uint8Array) {
  for (const {count, size} of rows) for (let i = 0; i < count; i++, offset += size) need(pixels[offset] <= 4, invalid)
 }
 
-export function signatureBytes(png: string, validate = false) {
+function signatureBytes(png: string, validate = false) {
  const bytes = Uint8Array.from(atob(png), character => character.charCodeAt(0))
  need(bytes.length >= 45 && bytes.length <= signatureImageLimit && [137,80,78,71,13,10,26,10].every((byte, i) => bytes[i] === byte), invalid)
  const data = new DataView(bytes.buffer)
@@ -70,6 +70,18 @@ export function signatureBytes(png: string, validate = false) {
 
 export function signatureImageSource(mark: SignatureMark) {
  return pngPrefix + mark.png
+}
+
+export function signatureImages(document: PDFDocument) {
+ const images = new Map<string, Promise<PDFImage>>()
+ return (mark: SignatureMark) => {
+  let image = images.get(mark.png)
+  if (!image) {
+   image = document.embedPng(signatureBytes(mark.png))
+   images.set(mark.png, image)
+  }
+  return image
+ }
 }
 
 export async function adoptSignature(input: Record<string, unknown>, canSign = true): Promise<SignatureMark | undefined> {

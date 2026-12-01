@@ -12,7 +12,7 @@ import { prepareAttachment } from '../attachments'
 import { documentOf } from './blocks'
 import { mediaBytes } from './media'
 import { offerPdf } from './offer-pdf'
-import { blockSignatureMark, signatureBytes } from './signature-marks'
+import { blockSignatureMark, signatureImages } from './signature-marks'
 import { pdfFonts } from './pdf-fonts'
 import { readWord, writeWord } from './word'
 
@@ -103,6 +103,7 @@ export async function exportDocument(env:Bindings,a:Actor,id:string,format:strin
 /** Preserve the original artifact separately; composed downloads mark every original page unsigned. */
 export async function fixedPagesPdf(bytes:Uint8Array,generated:Uint8Array,view:any,signed=false,fontBytes:(Uint8Array|ArrayBuffer)[]=[]){
  const original=await PDFDocument.load(bytes),out=await PDFDocument.create();out.registerFontkit(fontkit)
+ const imageForMark=signatureImages(out)
  const fonts=fontBytes.length?await Promise.all(fontBytes.map(bytes=>out.embedFont(bytes,{subset:true}))):[await out.embedFont(StandardFonts.Helvetica)],coverage=fonts.map(font=>new Set(font.getCharacterSet())),segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'})
  const draw=(page:any,text:string,x:number,y:number,size:number)=>{const complete=coverage.findIndex(set=>Array.from(text,c=>c.codePointAt(0)!).every(point=>set.has(point)));if(complete>=0){page.drawText(text,{x,y,size,font:fonts[complete],color:rgb(.2,.2,.2)});return}const runs:{index:number;text:string}[]=[];for(const {segment}of segmenter.segment(text)){const index=coverage.findIndex(set=>Array.from(segment,c=>c.codePointAt(0)!).every(point=>set.has(point)));need(index>=0,'A fixed-page field needs a font covering its text',422);const last=runs.at(-1);if(last?.index===index)last.text+=segment;else runs.push({index,text:segment})}for(const run of runs){const font=fonts[run.index];page.drawText(run.text,{x,y,size,font,color:rgb(.2,.2,.2)});x+=font.widthOfTextAtSize(run.text,size)}}
  const size:[number,number]=view.paperSize==='a4'?[595.28,841.89]:[612,792],geometry:{scale:number;x:number;y:number}[]=[]
@@ -116,7 +117,7 @@ export async function fixedPagesPdf(bytes:Uint8Array,generated:Uint8Array,view:a
   const value=view.fieldValues?.[block.id],mark=signed?blockSignatureMark(view,block):undefined
   draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed?' (not signed)':''),position.x+x*position.scale,position.y+y*position.scale,12*position.scale)
   if(mark){
-   const image=await out.embedPng(signatureBytes(mark.png))
+   const image=await imageForMark(mark)
    const scale=position.scale*Math.min(1,180/image.width,(source.getWidth()-x)/image.width,60/image.height,(source.getHeight()-y-14)/image.height)
    page.drawImage(image,{x:position.x+x*position.scale,y:position.y+(y+14)*position.scale,width:image.width*scale,height:image.height*scale})
   }

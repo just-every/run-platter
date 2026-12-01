@@ -7,18 +7,23 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
   const payload=form.elements.document,container=form.querySelector('[data-document-blocks]'),status=form.querySelector('[data-document-status]'),error=form.querySelector('[data-document-error]'),undo=form.querySelector('[data-block-undo]');
   const presence=form.querySelector('[data-draft-presence]'),conflictPanel=form.querySelector('[data-draft-conflicts]'),id=form.elements.id.value;
   const live=Boolean(presence),saveDelay=live?150:800,conflicts=new Map();
-  let peers=[],version=Number(form.elements.version.value),base=JSON.parse(payload.value),lastPresence='',lastHeartbeat=0,polling=false,closed=false,composing=false;
+  let peers=[],version=Number(form.elements.version.value),base=JSON.parse(payload.value),lastPresence='',lastHeartbeat=0,polling=false,closed=false,composing=false,remoteRevision=false;
   let blockLocks=JSON.parse(form.dataset.blockLocks??'[]'),recipientSlots=JSON.parse(form.dataset.recipientSlots??'[]');
   const showError=message=>{error.textContent=message;error.hidden=!message;};
   let doc=JSON.parse(payload.value),options=JSON.parse(form.dataset.options),media=JSON.parse(form.dataset.media??'[]'),history=[],saved=JSON.stringify(doc),pending=false,timer,halted=false,dragged,savePromise;
   const element=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);if(text!==undefined)node.textContent=text;return node;};
   const checkpoint=()=>{const value=JSON.stringify(doc);if(history.at(-1)!==value)history.push(value);if(history.length>20)history.shift();undo.disabled=!history.length;};
   const dirty=()=>live?!same(doc,base):JSON.stringify(doc)!==saved;
+  function showSaved(message,reload=remoteRevision){
+   form.dataset.saveState='saved';
+   status.textContent=message;
+   if(reload)status.append(' ',element('a',{href:'/app/proposal?id='+encodeURIComponent(id)},'Reload proposal to review and approve'));
+  }
   function schedule(localChange=true){
    if(closed)return;
    if(live&&localChange&&halted){halted=false;showError('');}
    payload.value=JSON.stringify(doc);
-   if(!dirty()&&!pending){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
+   if(!dirty()&&!pending){showSaved('Revision '+form.dataset.revision+' saved. No unsaved document changes.');return;}
    if(halted)return;
    form.dataset.saveState='unsaved';status.textContent='Unsaved document changes.';
    if(!live)clearTimeout(timer);
@@ -231,6 +236,8 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
   function acceptRemote(result){
    const active=activeText(),focusedBlock=active&&selectionIn(active).block;
    const merged=mergeDraft(base,doc,result.document,focusedBlock);
+   // Other proposal controls continue to require the exact revision they show.
+   remoteRevision||=form.elements.version.value!==String(result.version);
    if(!same(base,result.document)){
     history=history.map(entry=>JSON.stringify(mergeDraft(base,JSON.parse(entry),result.document).document));
    }
@@ -299,7 +306,7 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    clearTimeout(timer);timer=undefined;
    if(pending)return savePromise;
    if(closed||composing)return;
-   if(!dirty()){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
+   if(!dirty()){showSaved('Revision '+form.dataset.revision+' saved. No unsaved document changes.');return;}
    pending=true;form.dataset.saveState='saving';halted=false;showError('');status.textContent='Saving document changes…';
    savePromise=(async()=>{
     let writing;
@@ -320,15 +327,18 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
      if(!response.ok)throw Object.assign(new Error(result.error??'Could not save the document.'),{status:response.status});
      window.platterRevisionSaved?.(id,previous,result);form.elements.version.value=String(result.version);form.dataset.revision=String(result.revision);
      if(live){
-      const merged=mergeDraft(writing,doc,result.document);
       base=result.document;version=result.version;
-      if(!same(doc,merged.document))replaceDocument(merged.document);
+      // The response canonicalizes the submitted document. Keep any edits typed
+      // while it was in flight and let the next save canonicalize those too.
+      if(same(doc,writing)&&!same(doc,base))replaceDocument(base);
      }else saved=JSON.stringify(writing);
-     form.dataset.saveState=dirty()?'unsaved':'saved';
-     status.replaceChildren(document.createTextNode('Saved revision '+result.revision+'. '));
-     const link=element('a',{href:'/app/proposal?id='+encodeURIComponent(id)},'Reload proposal to review and approve');status.append(link);
-     if(!dirty())payload.value=JSON.stringify(doc);
-     else status.textContent='Saving latest document changes…';
+     if(!dirty()){
+      payload.value=JSON.stringify(doc);
+      showSaved('Saved revision '+result.revision+'.',true);
+     }else{
+      form.dataset.saveState='unsaved';
+      status.textContent='Saving latest document changes…';
+     }
      form.dispatchEvent(new Event('platter:document-saved'));
     });}catch(reason){
      if(closed)return;

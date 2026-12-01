@@ -603,7 +603,7 @@ Core · target · **done**
 **Acceptance.**
 1. A two-browser journey: two members type in the same section and see the same text within one second; one deletes a block the other is editing and the second is offered restore.
 
-**Evidence.** `tests/site.test.mjs` — “COLLAB-001 two members see cursors, merge concurrent draft edits within one second and restore a deleted block”; `src/platter/collaboration.ts`; `public/document-editor.js`. The journey also proves draft access is scoped, invalid pricing is rejected, and sending freezes the document.
+**Evidence.** `tests/site.test.mjs` — “COLLAB-001 two members see cursors, merge concurrent draft edits within one second and restore a deleted block”; `src/platter/collaboration.ts`; `public/document-editor.js`. The journey also proves draft access is scoped, invalid pricing is rejected, corrected fields resume autosave, edits made during a save are retained, and sending freezes the document. The focused merge test covers Unicode text and competing pricing-table selections. The PORT-001 archive journey retains saved draft revisions and excludes live presence.
 **Gap.** None.
 
 #### COLLAB-002 — Internal comments, mentions and assignments

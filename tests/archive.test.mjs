@@ -458,7 +458,9 @@ test('PORT-001 public CLI refuses corrupt and pre-erasure archives and retains a
   assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_draft_presence').first()).n,1)
   const identity={auth:h.auth,owner:h.owner};await h.close();h=null
   const old=join(temporary,'before.rer'),later=join(temporary,'later.rer');await command(source,['export','--output',old,'--no-queue']);const bytes=await readFile(old,'utf8')
-    assert.doesNotMatch(bytes,/"table":"p_draft_presence"/)
+    const archive=bytes.trimEnd().split('\n').map(JSON.parse)
+    assert.ok(archive[0].excludedTables.includes('p_draft_presence'))
+    assert.equal(archive.filter(part=>part.kind==='part').flatMap(part=>part.items).filter(item=>item.kind==='row'&&item.table==='p_draft_presence').length,0)
     const corrupt=join(temporary,'corrupt.rer');await writeFile(corrupt,bytes.replace('Temporary joiner','Changed joiner'),{mode:0o600})
     // Checksum damage and tracking erasure own different checkouts.
     const independent=await Promise.allSettled([

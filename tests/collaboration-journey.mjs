@@ -129,6 +129,28 @@ export async function collaborationJourney() {
   await Promise.all(pages.map(page => expect(text(page, 'handoff')).toHaveValue('We will hand over files and a training guide.', { timeout: 1000 })))
   await expect.poll(async () => (await state(owner)).proposals.find(row => row.id === proposal.id).document.blocks.at(-1)?.text).toBe('We will hand over files and a training guide.')
 
+  // A save normalizes the color while the author continues editing the brand.
+  let firstBrandWrite, releaseBrandWrite
+  const brandWriteStarted = new Promise(resolve => { firstBrandWrite = resolve })
+  const brandWriteGate = new Promise(resolve => { releaseBrandWrite = resolve })
+  await owner.route(commandPath, async route => {
+   firstBrandWrite()
+   await brandWriteGate
+   await route.continue()
+  }, { times: 1 })
+  await Promise.all(pages.map(page => page.getByText('Brand kit', { exact: true }).click()))
+  const applyBrand = owner.getByRole('button', { name: 'Apply brand kit' })
+  try {
+   await owner.getByRole('textbox', { name: 'Accent color' }).fill('#4C2375')
+   await applyBrand.click()
+   await brandWriteStarted
+   await owner.getByRole('textbox', { name: 'Brand name' }).fill('Northstar Studio')
+   await applyBrand.click()
+  } finally { releaseBrandWrite() }
+  await expect(member.getByRole('textbox', { name: 'Brand name' })).toHaveValue('Northstar Studio', { timeout: 1000 })
+  await expect(member.getByRole('textbox', { name: 'Accent color' })).toHaveValue('#4c2375')
+  await expect(member.getByRole('link', { name: 'Reload proposal to review and approve' })).toBeVisible()
+
   // Correct a failed autosave directly in the field, without losing live edits.
   await owner.getByRole('combobox', { name: 'Block type' }).selectOption('signature')
   await owner.getByRole('button', { name: 'Add block', exact: true }).click()

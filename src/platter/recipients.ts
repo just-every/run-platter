@@ -86,7 +86,8 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
  // The form edits one role slot at a time; the command also accepts a complete plan.
  if(input===undefined){
   const id=p.recipientId?text(p.recipientId,'a recipient id',100):crypto.randomUUID()
-  input=[...plan.filter(r=>r.id!==id),{id,name:p.recipientName,email:p.recipientEmail,role:p.recipientRole,group:p.recipientGroup}]
+  const edited={id,name:p.recipientName,email:p.recipientEmail,role:p.recipientRole,group:p.recipientGroup}
+  input=plan.some(r=>r.id===id)?plan.map(r=>r.id===id?edited:r):[...plan,edited]
  }
  const next=recipientInput(input,a)
  const revision=row.revision+1,updated={...row,recipient_plan:JSON.stringify(next),revision}

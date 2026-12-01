@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6e5f7d17af0ec923af204597e1f4d2db8160d3470835cf15ba02b71ff27e79d5",
+      "sha256": "88757d8f50a5dbde34a532ff037b0cdb179419639c9a079e829d6d65b3e5ea92",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "09ef88c02e5db4e892ac4ac3a8efb2d5391a9ac73517e8fa521db4467d9d86b5",
+      "sha256": "d282a34996858d294cc74bcd12553343c2481df08e4e77fc56b7f0e6e702da74",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3098,7 +3098,7 @@
       "executable": false
     },
     "src/platter/recipients.ts": {
-      "sha256": "ab5fe942272bbb9076d581c453f3c10bed274169eb192cd2b2a9826904f24751",
+      "sha256": "149a33d2e33ee061fc482a0d5596ee2789e1e90d123c5006ac3b5d2bf7d452bd",
       "executable": false
     },
     "src/platter/recurring.ts": {
@@ -3206,7 +3206,7 @@
       "executable": false
     },
     "src/platter/templates.ts": {
-      "sha256": "95024b63f9c4c674534972075ae4b294414b77ed26a645e4f715a5a466bf9c55",
+      "sha256": "aa150a0606b6aaad89127177c6d1b73a15627083560ade3991b927d32ae2b7be",
       "executable": false
     },
     "src/platter/test-mail.ts": {
@@ -3470,7 +3470,7 @@
       "executable": false
     },
     "src/platter/ui/templates.ts": {
-      "sha256": "59c2616a49bd6b6dce3754e676cbe293b198646160de8ed6ecd9d7aaa8289536",
+      "sha256": "d8e618c9d0db526e0e13cbec2b36392ca826e2e6f4d3aa6431a37b4b9da5c5cb",
       "executable": false
     },
     "src/platter/ui/test-mail.ts": {
@@ -3870,7 +3870,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "3a34ec0431da92c7ce45dfbc6461e7f0e3c6ee51c55d7facf40ffe20734d45ce",
+      "sha256": "4f025071ec9bbe5ea26c6cf87988e971ebf8a8038b188566bf5857af3b07a5d1",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3890,7 +3890,7 @@
       "executable": false
     },
     "tests/recipients-http.mjs": {
-      "sha256": "68b80316376e6acceaf94f963585ae89adba2b9a9b495a8392d6bb6d58d39787",
+      "sha256": "d4e391c7639fa9866f6b815938a82081d7e004eb5d71733f9813263c2189c53b",
       "executable": false
     },
     "tests/recurring-browser.mjs": {

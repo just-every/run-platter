@@ -3905,6 +3905,10 @@ test('SIGN-004 sequential and parallel recipient groups complete only after ever
  try{const {signingOrderHttp,ownershipHandoffHttp}=await import('./recipients-http.mjs');await signingOrderHttp(h);await ownershipHandoffHttp(h)}finally{await h.close()}
 })
 test('SEND-003 separately verified roles, removed viewers and unfilled template slots through HTTP',()=>run(async h=>{const {recipientRolesHttp}=await import('./recipients-http.mjs');await recipientRolesHttp(h)}))
+test('SIGN-011 template roles keep field assignments, owner countersigner and signing order through HTTP',async()=>{
+ const h=await harness({assetsDirectory:'public'})
+ try{const {templateSigningRolesHttp}=await import('./recipients-http.mjs');await templateSigningRolesHttp(h)}finally{await h.close()}
+})
 
 test('EDIT-004 linked deal variables refuse missing values, freeze the sent revision and refill destination copies',async()=>{
  let dealName='Synthetic first deal',company='Synthetic Alpha',title=null,amount='1250.00',sfAmount=4100

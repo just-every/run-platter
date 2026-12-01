@@ -190,11 +190,24 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.ok(starterSnapshot.options.every(o => o.tables[0].lines.length === 2))
     const variableClients=[]
     for(const input of templateClients)variableClients.push(await h.cmd('client.save',input))
-    const variableSource=await h.cmd('proposal.prepare',variableTemplateFields(variableClients[0].id))
+    const variableOffer=variableTemplateFields(variableClients[0].id)
+    const signingPlan=[
+      {id:'client-signing-slot',name:'Client signer',email:null,role:'signer',group:1},
+      {id:'owner-signing-slot',name:'Owner countersigner',email:h.auth.OWNER_EMAIL,role:'countersigner',group:2},
+    ]
+    const signingBlock={id:'client-signature',type:'signature',title:'Client signature',text:'',recipientRole:'slot',recipientId:'client-signing-slot'}
+    const variableSource=await h.cmd('proposal.prepare',{
+      ...variableOffer,
+      variableValues:{'Custom.SigningSlot':'client-signing-slot'},
+      recipientPlan:[{...signingPlan[0],id:'{{Custom.SigningSlot}}',email:templateClients[0].email},{...signingPlan[1],email:'{{Sender.Email}}'}],
+      document:{...variableOffer.document,blocks:[...variableOffer.document.blocks,{...signingBlock,recipientId:'{{Custom.SigningSlot}}'}]},
+    })
     const variableTemplate=await h.cmd('template.save',{id:variableSource.id,version:1,name:'Archived independent variable template'})
     const variableDrafts=[]
     for(const client of variableClients.slice(1))variableDrafts.push(await h.cmd('template.start',{id:variableTemplate.id,version:1,clientId:client.id}))
     const variableSnapshot=(await h.state()).templates.find(t=>t.id===variableTemplate.id).snapshot
+    assert.deepEqual(variableSnapshot.recipient_plan,signingPlan)
+    assert.deepEqual(variableSnapshot.document.blocks.at(-1),signingBlock)
     assert.deepEqual(variableSnapshot.document.merge.values,{})
     for(const value of ['Synthetic source agency','Sage Source','41 Source Street','SourceOnly','97.00'])assert.ok(!JSON.stringify(variableSnapshot).includes(value),value)
     const followupsBefore=(await h.state()).followups.rows.map(({sentAt,...r})=>r)
@@ -402,6 +415,9 @@ test('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLO
     assert.equal(independent.terms,'Prepared by Jordan Venue.')
     assert.deepEqual(independent.options.map(o=>o.cents),[62000,93000])
     assert.equal(independent.options[0].tables[0].lines[0].name,'Restored service')
+    assert.deepEqual(JSON.parse(independent.recipient_plan),signingPlan,'restored templates keep signing slots, groups and the active countersigner')
+    assert.deepEqual(independent.document.blocks.at(-1),signingBlock,'restored field assignment stays fixed during destination refill')
+    assert.deepEqual(independent.recipientLinks,[])
     assert.deepEqual(independent.collectionPolicy,{enabled:false,completion:'off',methods:['card']})
     assert.equal(independent.approved_by,null);assert.equal(independent.shareToken,undefined)
     await h.cmd('proposal.send',{id:independent.id,version:1},restoredOwner,409)

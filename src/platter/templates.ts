@@ -5,7 +5,7 @@ import { proposalFields } from './commands'
 import { packageInputs, pricedOptions } from './pricing'
 import { documentMediaIds } from './documents/media'
 import { methodsInput } from './collection-policy'
-import { documentOf, bindDocument } from './documents/blocks'
+import { documentOf, bindDocument, type ProposalDocument } from './documents/blocks'
 import { agentDeliveryDefaults } from './reminder-message-defaults'
 import { assertTemplateLocks } from './section-locks'
 import { folderGuard, resourceScope, resourceEditors, requireAudienceConsent } from './folders'
@@ -18,7 +18,23 @@ import { currentTime } from './expiry'
 import { commit, dollars, exact, need, proposal, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { installationZone } from './reports/report-state'
-import { checkRecipientFields, recipientPlan } from './recipients'
+import { checkRecipientFields, recipientPlan, type Recipient } from './recipients'
+
+const activeOwnerMailbox = "SELECT lower(email) AS email FROM oa_operators WHERE role='owner' AND status='active' AND lower(email)=?"
+
+async function templateCountersigner(db:D1Database,plan:Recipient[]){
+ const slot=plan.find(r=>r.role==='countersigner'&&r.email)
+ if(slot?.email&&await db.prepare(activeOwnerMailbox).bind(slot.email).first())return slot
+ return undefined
+}
+
+function bindTemplateFields(document:ProposalDocument,plan:Recipient[]):ProposalDocument{
+ const signer=plan.find(r=>r.role==='signer')
+ if(!signer)return document
+ return {...document,blocks:document.blocks.map(block=>block.recipientRole==='client'
+  ?{...block,recipientRole:'slot',recipientId:signer.id}
+  :block)}
+}
 
 export async function templateState(db: D1Database, a: Actor) {
  need(['owner','admin','manager','sales','content_editor','agent','viewer','billing'].includes(a.role), 'Personal template access is required', 403)
@@ -75,10 +91,15 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
   if(existing?.shared===1)await requireAudienceConsent(db,existing.folder_id,folderId,input.shareConsent)
   const templateName = text(input.name, 'a template name')
   const { id: _id, client_id: _client, revision: _revision, ...savedContent } = snapshot(displayed)
-  const ownerMailbox=a.role==='owner'?a.email.toLowerCase():null
-  const countersigner=recipientPlan(savedContent).find(r=>r.role==='countersigner'&&r.email&&r.email===ownerMailbox)
+  const savedPlan=recipientPlan(savedContent)
+  const countersigner=await templateCountersigner(db,savedPlan)
   const content:typeof savedContent&{template_input?:Omit<ReturnType<typeof unfilledVariableFields>,'clientId'>}=savedContent
   if(content.document?.merge){
+   // Refill text and contact variables without changing the saved signing structure.
+   const fixedPaths=/^\/(?:recipientPlan\/\d+\/(?:id|role|group)|document\/blocks\/\d+\/(?:id|type|recipientRole|recipientId))$/
+   const pinnedEmail=countersigner?'/recipientPlan/'+savedPlan.indexOf(countersigner)+'/email':null
+   content.document.merge.patterns=Object.fromEntries(Object.entries(content.document.merge.patterns)
+    .filter(([path])=>path!==pinnedEmail&&!fixedPaths.test(path)))
    const fields=unfilledVariableFields({...content,client_id:source.client_id})
    const {clientId:_sourceClient,...templateInput}=fields
    const variablePrices=Object.keys(fields.document.merge.patterns).some(path=>/^\/(?:priceOne|priceTwo)$/.test(path)||/^\/(?:packages|pricingTables)\//.test(path)&&! /\/(?:label|name|description|unit|incomeAccount|taxCode)$/.test(path))
@@ -89,7 +110,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
     options})
    if(content.recipient_plan)content.recipient_plan=fields.recipientPlan
   }
-  if(content.document)content.document=bindDocument(content.document)
+  if(content.document)content.document=bindTemplateFields(bindDocument(content.document),savedPlan)
   if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>({...r,email:r.id===countersigner?.id&&r.role==='countersigner'?countersigner.email:null}))
   if(content.template_input){content.template_input.recipientPlan=content.recipient_plan??[];content.template_input.document=content.document}
   if(existing)await assertTemplateLocks(db,existing,content)
@@ -113,8 +134,8 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
   writes.push(db.prepare('DELETE FROM p_template_document_media WHERE template_id=?').bind(id),db.prepare('INSERT INTO p_template_document_media(template_id,file_id) SELECT ?,file_id FROM p_document_media WHERE proposal_id=? AND file_id IN ('+(mediaIds.map(()=>'?').join(',')||'NULL')+')').bind(id,source.id,...mediaIds))
   writes.push(...saveTemplateCosts(db,source.id,displayed.revision,id),...templateDefaults(db,source.id,id),await saveTemplateNotices(db,source.id,id))
   await commit(db, a, writes, false, {
-   sql: 'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND '+folder.sql+' AND '+previous.sql+(existing?' AND EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND version=?)':''),
-   values:[source.id,source.version,...folder.values,...previous.values,...(existing?[id,existing.version]:[])],
+   sql: 'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND '+folder.sql+' AND '+previous.sql+(existing?' AND EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND version=?)':'')+(countersigner?' AND EXISTS('+activeOwnerMailbox+')':''),
+   values:[source.id,source.version,...folder.values,...previous.values,...(existing?[id,existing.version]:[]),...(countersigner?[countersigner.email]:[])],
   })
   return { id, version }
  }
@@ -128,15 +149,11 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const personal = starter ? null : template as any
  const access=starter?{sql:'1',values:[]}:await folderGuard(db,a,personal.folder_id,'template')
  let content = starter ? { ...starter.content, attachments: await vendorDocuments(db) } : JSON.parse(personal.snapshot)
- const countersigner=recipientPlan(content).find(r=>r.role==='countersigner'&&r.email)
- const activeOwner="SELECT lower(email) AS email FROM oa_operators WHERE role='owner' AND status='active' AND lower(email)=?"
- const pinnedMailbox=countersigner?.email
-  ? await db.prepare(activeOwner).bind(countersigner.email).first<string>('email')
-  : null
+ const countersigner=await templateCountersigner(db,recipientPlan(content))
  if(content.importedContent){const percent=Number(input.depositPercent);need(input.depositPercent!==undefined&&Number.isFinite(percent)&&percent>=0.01&&percent<=100,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:Math.round(percent*100)}}
  if(!content.options?.length){need(input.price!==undefined&&input.price!=='','This content has no source price. Enter a new proposal price before starting a draft',409);content={...content,options:[{id:'imported',label:'Reviewed content',cents:dollars(input.price)}]}}
  if(documentOf(content).merge){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{})},true);content={...content,...proposalFields(fill.fields),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
- if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>r.role==='countersigner'?{...r,email:r.id===countersigner?.id?pinnedMailbox:null}:r)
+ if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>r.role==='countersigner'?{...r,email:r.id===countersigner?.id?countersigner.email:null}:r)
  const resolved=await resolveTemplateDelivery(db,personal),expiry=resolved.expiry,notices=await templateNotices(db,personal?.id)
  const sections: string[] = starter ? [] : JSON.parse(personal.suggestion_sections)
  need(content.currency === 'USD', 'Personal templates require USD content', 409)
@@ -144,7 +161,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const templateLocks=starter?[]:(await db.prepare('SELECT section FROM p_template_locks WHERE template_id=? UNION ALL SELECT section FROM p_template_block_locks WHERE template_id=?').bind(template.id,template.id).all<any>()).results.map(l=>l.section)
  need(!templateLocks.includes('title')||title===content.title,'The template title is locked',403)
  const attachments = copyAttachments(content.attachments ?? [])
- const row = { ...content, options:withoutTaxAddresses(content.options), document:bindDocument(content.document,clientId), id, client_id: clientId, title, revision: 1, attachments }
+ const row = { ...content, options:withoutTaxAddresses(content.options), document:bindTemplateFields(bindDocument(content.document,clientId),recipientPlan(content)), id, client_id: clientId, title, revision: 1, attachments }
  const preparer = a.role === 'agent' ? `agent:${a.keyId}` : a.email
  await commit(db, a, [
   db.prepare(`INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,
@@ -163,8 +180,8 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
   db.prepare('INSERT INTO p_expiry(proposal_id,mode,period_days,expires_on,time_zone,warning_days) VALUES(?,?,?,?,?,?)').bind(id, expiry.mode, expiry.period_days, expiry.expires_on, expiry.time_zone, expiry.warning_days),
   ...sections.map(section => db.prepare(`INSERT INTO ${section.startsWith('block:')?'p_block_suggestion_sections':'p_suggestion_sections'}(proposal_id,revision,section) VALUES(?,1,?)`).bind(id, section)),
  ], false, {
-  sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=?) AND '+access.sql+(pinnedMailbox?' AND EXISTS('+activeOwner+')':''),
-  values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,...access.values,...(pinnedMailbox?[pinnedMailbox]:[])],
+  sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=?) AND '+access.sql+(countersigner?' AND EXISTS('+activeOwnerMailbox+')':''),
+  values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,...access.values,...(countersigner?[countersigner.email]:[])],
  })
  return { id, revision: 1, version: 1 }
 }

@@ -17,9 +17,9 @@ function templateSigningRoles(snapshot:any){
  const entries=roles.toSorted((a,b)=>a.group-b.group).map(role=>{
   const fields=blocks.filter(b=>fieldSlot(b,clientSlot)===role.id).map(b=>escape(b.title))
   const mailbox=role.role==='countersigner'&&role.email?' · Preassigned to '+escape(role.email):''
-  return '<li><strong>'+escape(role.name)+'</strong> · '+signingRoleLabel[role.role]+' · Group '+role.group+mailbox+(fields.length?'<p>Assigned fields · '+fields.join(', ')+'</p>':'')+'</li>'
+  return '<li><strong>'+escape(role.name)+'</strong> · '+signingRoleLabel[role.role]+' · Group '+escape(role.group)+mailbox+(fields.length?'<p>Assigned fields · '+fields.join(', ')+'</p>':'')+'</li>'
  }).join('')
- return '<details><summary>Signing roles</summary><p>Roles in the same group act in parallel. Client mailboxes are set per draft. A saved countersigner mailbox fills the slot while it belongs to an active owner.</p><ol class="records">'+entries+'</ol></details>'
+ return '<details><summary>Signing roles</summary><p>Roles in the same group act in parallel. Fill any empty client mailboxes on the draft. A saved countersigner mailbox fills the slot while it belongs to an active owner.</p><ol class="records">'+entries+'</ol></details>'
 }
 
 function templateDelivery(state:any,t:any){
@@ -49,7 +49,7 @@ export function savePersonalTemplate(state: any, p: any): string {
   + hidden('templateId', t.id) + hidden('templateVersion', t.version) + hidden('name', t.name)
   + (t.shared?folderSelect(state,'template',t.folder_id)+'<label><input type="checkbox" name="shareConsent" value="yes">I authorize sharing with the selected folder audience if it widens access.</label>':'')
   + `<button class="secondary">Replace ${escape(t.name)} with this revision</button>`)).join('')
- const signingHelp=recipientPlan(p).length?'<p>Saving this revision keeps its named signing roles, assigned document fields and signing groups. Client mailboxes are set per draft.'+(state.actor.role==='owner'?' To preassign the owner countersigner, enter your mailbox in that slot under Recipients and signing before saving.':'')+'</p>':''
+ const signingHelp=recipientPlan(p).length?'<p>Saving this revision keeps its named signing roles, assigned document fields and signing groups. Fill any empty client mailboxes on the draft.'+(state.actor.role==='owner'?' To preassign the owner countersigner, enter your mailbox in that slot under Recipients and signing before saving.':'')+'</p>':''
  return panel('Save a personal template', '<p>Keep this displayed revision’s content, packages, attachments, PDF-download choice and expiry settings for future drafts. Variable patterns refill from the new client and sender. Filled variable values, approvals and signing links are not copied.</p>'+signingHelp
   + form('template.save', proposalPath(p.id), source + field('Template name', 'name', p.title, 'required maxlength="200"') + '<button>Save personal template</button>')
   + (resourceEditors.includes(state.actor.role)?form('template.save',proposalPath(p.id),source+hidden('shared','yes')+field('Shared template name','name',p.title,'required maxlength="200"')+folderSelect(state,'template')+'<label><input type="checkbox" name="shareConsent" value="yes" required>I authorize sharing this content with the selected audience.</label><button>Save shared template</button>'):'')

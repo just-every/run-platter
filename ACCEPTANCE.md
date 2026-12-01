@@ -1274,8 +1274,8 @@ Core · target · **partial** · Rules D-1
 4. Filled recipient fields and signing order match their template role; the CFO cannot act before the signer and the owner cannot countersign before the CFO.
 5. A completed countersignature completes the agreement.
 
-**Evidence.** `tests/platter.test.mjs` — “SIGN-011 template roles keep field assignments, owner countersigner and signing order through HTTP” (`tests/recipients-http.mjs`) exercises the template save and start forms, unassigned field refusal, missing CFO mailbox refusal, independent draft snapshots and verified signer, CFO approval and owner countersignature in order.
-**Gap.** The proposal-to-template workflow saves named roles, fields, signing groups and the owner’s countersigner mailbox. HubSpot contact ranking, other fixed preassignments, per-role identity methods and the remaining creation and import doors still need evidence.
+**Evidence.** `tests/platter.test.mjs` — “SIGN-011 template roles keep field assignments, owner countersigner and signing order through HTTP” (`tests/recipients-http.mjs`) exercises the template save and start forms, unassigned field refusal, missing CFO mailbox refusal, independent draft snapshots and verified signer, CFO approval and owner countersignature in order. The named SIGN-004 HTTP and browser journeys prove shared replacement, ownership handoff and the compiled save and start controls. The named public CLI archive custody journey retains roles, fields, order and the owner assignment through export, restore and a fresh destination start.
+**Gap.** The proposal-to-template workflow saves named roles, fields, signing groups and the active owner’s countersigner mailbox. HubSpot contact ranking, other fixed preassignments, per-role identity options and the remaining creation and import doors are open.
 
 #### SIGN-012 — Recipient-role snapshots across creation
 
@@ -1289,8 +1289,8 @@ Core · target · **missing** · From SIGN-011 · Rules D-1
 3. Each other creation door keeps the same role-slot assignment behavior.
 4. A PandaDoc API template with Client/Sender roles imports the same fields, order and preassigned recipients.
 
-**Evidence.** None.
-**Gap.** No templates, recipient roles or field assignments; one client recipient per proposal.
+**Evidence.** The named SIGN-011 journey proves independent role, field and order snapshots across template starts and replacement.
+**Gap.** Duplication retains role slots but still clears the template’s owner preassignment. Bulk creation, public submission, AI drafting and PandaDoc API role import remain open.
 
 ### Payments
 

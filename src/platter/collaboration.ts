@@ -16,14 +16,14 @@ export async function draftSync(db:D1Database,a:Actor,input:Record<string,unknow
  need(a.role!=='agent','A person edits the draft',403)
  const row=await permitted(db,a,input.id,'edit')
  assertLiveDraft(row)
- const version=Number(input.version)
- need(Number.isSafeInteger(version)&&version>0,'Provide the current draft version')
+ const version=input.version
+ need(typeof version==='number'&&Number.isSafeInteger(version)&&version>0,'Provide the current draft version')
  const now=Date.now()
  if(Object.hasOwn(input,'cursor')){
   const cursor=input.cursor as {block?:unknown;field?:unknown;offset?:unknown}|null
   if(cursor!==null){
    need(cursor&&typeof cursor.block==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(cursor.block),'Choose a current block')
-   need(['title','text','second'].includes(String(cursor.field))&&typeof cursor.offset==='number'&&Number.isInteger(cursor.offset)&&cursor.offset>=0&&cursor.offset<=10000,'Invalid cursor position')
+   need(typeof cursor.field==='string'&&['title','text','second'].includes(cursor.field)&&typeof cursor.offset==='number'&&Number.isInteger(cursor.offset)&&cursor.offset>=0&&cursor.offset<=10000,'Invalid cursor position')
   }
   await commit(db,a,[
    db.prepare('DELETE FROM p_draft_presence WHERE expires_at<=?').bind(now),

@@ -166,7 +166,8 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
   function showPresence(next){
    peers=next;
    const people=peers.map(peer=>peer.name).join(', ');
-   presence.textContent=people?'Editing with '+people:'Live draft · Only you here';
+   const message=people?'Editing with '+people:'Live draft · Only you here';
+   if(presence.textContent!==message)presence.textContent=message;
    drawCursors();
   }
   function resolveConflict(key,keepMine){
@@ -176,9 +177,17 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
     if(conflict.kind==='delete')doc.blocks=doc.blocks.filter(block=>block.id!==conflict.block.id);
     else if(conflict.kind==='order'||conflict.kind==='restore'){
      const blocks=new Map(doc.blocks.map(block=>[block.id,block]));
-     if(conflict.kind==='restore'&&!blocks.has(conflict.block.id))blocks.set(conflict.block.id,conflict.block);
      const order=[...doc.blocks.map(block=>block.id)];
-     const ids=conflict.kind==='restore'?withMissingBlocks(order,conflict.order,blocks):withMissingBlocks(conflict.order,order,blocks);
+     let preferred=conflict.order;
+     if(conflict.kind==='restore'){
+      const block={...conflict.block};
+      if(blocks.has(block.id)){
+       block.id=crypto.randomUUID();
+       preferred=preferred.flatMap(id=>id===conflict.block.id?[id,block.id]:[id]);
+      }
+      blocks.set(block.id,block);
+     }
+     const ids=conflict.kind==='restore'?withMissingBlocks(order,preferred,blocks):withMissingBlocks(preferred,order,blocks);
      doc.blocks=ids.map(id=>blocks.get(id));
     }else{
      const target=conflict.block?doc.blocks.find(block=>block.id===conflict.block.id):doc;
@@ -195,15 +204,16 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    conflictPanel.replaceChildren();
    for(const [key,conflict] of conflicts){
     const title=conflict.block?conflict.block.title||names[conflict.block.type]:'the document';
+    const alreadyRestored=conflict.kind==='restore'&&doc.blocks.some(block=>block.id===conflict.block.id);
     const [message,action]={
-     restore:['A teammate deleted “'+title+'” while you were editing it. Restore the block to keep your copy.','Restore block'],
-     delete:['A teammate edited “'+title+'” when you deleted it. The edited block is still here.','Delete block'],
+     restore:alreadyRestored?['“'+title+'” is back in the draft. You can restore your edits as a separate copy.','Restore as copy']:['A teammate deleted “'+title+'” while you were editing it. Restore the block to keep your copy.','Restore block'],
+     delete:['A teammate edited “'+title+'” when you deleted it. The edited block is still here.','Delete edited block'],
      field:['You and a teammate changed the same setting for '+title+'. Their change is shown.','Use my change'],
      order:['You and a teammate changed the block order. Their order is shown.','Use my order']
     }[conflict.kind];
     const row=element('div',{class:'draft-conflict'});
     const apply=element('button',{type:'button',class:'secondary'},action);
-    const dismiss=element('button',{type:'button',class:'secondary'},conflict.kind==='restore'?'Keep deleted':'Keep teammate’s change');
+    const dismiss=element('button',{type:'button',class:'secondary'},conflict.kind==='restore'&&!alreadyRestored?'Keep deleted':'Keep teammate’s change');
     apply.addEventListener('click',()=>resolveConflict(key,true));
     dismiss.addEventListener('click',()=>resolveConflict(key,false));
     row.append(element('p',{role:'alert'},message),apply,dismiss);conflictPanel.append(row);
@@ -220,8 +230,8 @@ import { mapOffset, mergeDraft, same, textFields, withMissingBlocks } from './dr
    options=result.options;media=result.media;blockLocks=result.lockedSections;recipientSlots=result.recipientSlots;
    form.elements.version.value=String(version);form.dataset.revision=String(result.revision);
    for(const [key,conflict] of merged.conflicts)conflicts.set(key,conflict);
-   if(merged.conflicts.size)showConflicts();
    if(!same(doc,merged.document)||settingsChanged)replaceDocument(merged.document,settingsChanged);
+   if(conflicts.size)showConflicts();
    if(!halted)schedule();
   }
   async function exchange(){

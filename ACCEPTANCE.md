@@ -603,8 +603,8 @@ Core · target · **done**
 **Acceptance.**
 1. A two-browser journey: two members type in the same section and see the same text within one second; one deletes a block the other is editing and the second is offered restore.
 
-**Evidence.** `tests/site.test.mjs` — “COLLAB-001 two members see cursors, merge concurrent draft edits within one second and restore a deleted block”; `src/platter/collaboration.ts`, `public/document-editor.js`
-**Gap.** Scoped draft editors share named cursors and merge concurrent block text. Conflicting structural changes offer an explicit choice. Document saves keep server-side pricing validation and exact revision guards.
+**Evidence.** `tests/site.test.mjs` — “COLLAB-001 two members see cursors, merge concurrent draft edits within one second and restore a deleted block”; `src/platter/collaboration.ts`; `public/document-editor.js`. The journey also proves draft access is scoped, invalid pricing is rejected, and sending freezes the document.
+**Gap.** None.
 
 #### COLLAB-002 — Internal comments, mentions and assignments
 

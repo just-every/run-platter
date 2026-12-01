@@ -125,6 +125,18 @@ export async function collaborationJourney() {
   await restore.click()
   await Promise.all(pages.map(page => expect(text(page, 'handoff')).toHaveValue('We will hand over files and a training guide.', { timeout: 1000 })))
   await expect.poll(async () => (await state(owner)).proposals.find(row => row.id === proposal.id).document.blocks.at(-1)?.text).toBe('We will hand over files and a training guide.')
+
+  await command('proposal.share', { id: proposal.id, operatorId: (await state(member)).actor.id, shared: false })
+  assert.equal((await sync(member, { cursor: null })).status(), 403)
+  await expect(member.locator('[data-draft-presence]')).toContainText('outside your permissions')
+  const latest = async () => (await state(owner)).proposals.find(row => row.id === proposal.id)
+  const draft = await latest()
+  await command('proposal.approve', { id: proposal.id, version: draft.version, revision: draft.revision })
+  await command('proposal.send', { id: proposal.id, version: (await latest()).version })
+  const sent = await latest()
+  assert.equal((await sync(owner, { version: sent.version, cursor: null })).status(), 409)
+  await command('proposal.document', { id: proposal.id, version: sent.version, liveDraft: true, document }, 409)
+  assert.deepEqual((await latest()).document, sent.document)
   assert.deepEqual(errors, [])
  } finally {
   await Promise.all(browsers.map(browser => browser.close()))

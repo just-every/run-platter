@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8840a5a7e228132f02c20a7e6af61722e57fa6f86e69e843910d953119b99b65",
+      "sha256": "89c6699b95ea9dd88a6d18e62b33938e5193bec000fc5a0e21977f70a1125fc4",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "69b401b4363110b119cb62a0f55c631b5d0ee4efa2738bb2992e4f290536cced",
+      "sha256": "02a273e745acdc257b1b7073daf9c465968191cd8d9fe174285b7a841d2f3413",
       "executable": false
     },
     "deploy-demo.json": {
@@ -838,7 +838,7 @@
       "executable": false
     },
     "public/document-editor.js": {
-      "sha256": "fca7ffac64ee1cf0b884598576c4dd39a77f629c024331d584a26f79687232dd",
+      "sha256": "75c72dc4100f3264e0ba12d2b77dd9cc8b5a9e75456b55111824a7adfbbd24a1",
       "executable": false
     },
     "public/document-movein.js": {
@@ -2634,7 +2634,7 @@
       "executable": false
     },
     "src/platter/collaboration.ts": {
-      "sha256": "37e29fa685404550a0def61b4368567a1e4b6518fa0c660d3ba998fbd9d317d4",
+      "sha256": "05ec5053c08842408f0d37e2d571ed030b74d3c125df98d14976502fd2820443",
       "executable": false
     },
     "src/platter/collection-fees.ts": {
@@ -3254,7 +3254,7 @@
       "executable": false
     },
     "src/platter/ui/blocks.ts": {
-      "sha256": "b9ea572a55eb069dc50b2a007cf8c594c6f4b34c7d0667a50bd418918eeba355",
+      "sha256": "3fc3c44b01c4da4d4778e19cee056bfd852317d9649977736488813021237d13",
       "executable": false
     },
     "src/platter/ui/business-import.ts": {
@@ -3670,7 +3670,7 @@
       "executable": false
     },
     "tests/collaboration-journey.mjs": {
-      "sha256": "c7a41fe052014f22efcf4e85d5c4e6d9f1064589042f8f2d3ab11d332d61f8e2",
+      "sha256": "d4d00ddc2714ddd50d8c55ffd94508adabf548f02f0ee448090b710eaab8364a",
       "executable": false
     },
     "tests/collection-browser.mjs": {

@@ -27,7 +27,7 @@ export function pipelineMail(report: Report & {view?:string}, filters: string): 
  const financial=(row:any)=>report.view==='recorded-revenue'?' · '+revenueKeys.map((key,i)=>revenueLabels[i]+': '+shown(row[key]??0,row.currency)).join(' · '):''
  const body = [`Platter ${report.view==='recorded-revenue'?'recorded revenue':'pipeline'} report generated ${at}.`, `Filters: ${filters || 'all proposals'}.`, `${report.count} proposals match.`,
   ...report.totals.map(t => `${t.currency} total · ${t.count} proposals: ${shown(t.valueCents, t.currency)}${financial(t)}`), '',
-  ...report.rows.map(r => `${r.title} · ${r.status} · ${shown(r.valueCents, r.currency)} · ${r.owner} · ${r.client} · ${r.age} days · ${nextActions[r.nextAction as keyof typeof nextActions]}${financial({...r.recordedRevenue,currency:r.currency})}`),
+  ...report.rows.map(r => `${r.title} · ${r.status} · ${shown(r.valueCents, r.currency)} · ${r.owner} · ${r.client} · ${r.age} days · ${nextActions[r.nextAction as keyof typeof nextActions]}${financial({...r.recordedRevenue,currency:r.currency})}${proposalReferenceLabel && r.proposalReference ? ` · ${proposalReferenceLabel}: ${r.proposalReference}` : ''}`),
   '', 'CSV:', pipelineCsv(report)].join('\n')
  return [`Platter ${report.view==='recorded-revenue'?'recorded revenue':'pipeline'} report · ${at}`, body]
 }

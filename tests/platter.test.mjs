@@ -1082,11 +1082,12 @@ test('Northwind Freight profile brands customer pages and carries the internal l
  const profile = JSON.parse(await readFile(profilePath, 'utf8'))
  const h = await harness({ alias: { '#platter-branding': profilePath } })
  try {
-  const complete = await h.mf.dispatchFetch(h.origin + '/setup', {
-   method: 'POST', redirect: 'manual', body: 'confirm=yes',
+  const form = (path, fields) => h.mf.dispatchFetch(h.origin + path, {
+   method: 'POST', redirect: 'manual', body: new URLSearchParams(fields).toString(),
    headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' }
   })
-  assert.equal(complete.status, 303)
+  const action = (name, fields) => form('/app/action?name=' + name, fields)
+  assert.equal((await form('/setup', { confirm: 'yes' })).status, 303)
   const client = await h.cmd('client.save', { name: 'Lake Erie Components', email: 'shipping@example.test' })
   const input = { clientId: client.id, title: 'Tuesday pallet shipment', scope: '16 dry-van pallets',
    optionOne: 'Standard pickup', priceOne: '950', optionTwo: 'Guaranteed morning delivery', priceTwo: '1175', depositPercent: '25' }
@@ -1094,9 +1095,14 @@ test('Northwind Freight profile brands customer pages and carries the internal l
   await h.cmd('workspace.defaults', { version: (await h.state()).workspaceDefaults.version, expiryDays: 7 })
   const composer = await h.send('/app', undefined, h.owner)
   assert.match(composer.text, /Freight lane<input name="proposalReference"/)
-  await h.cmd('proposal.prepare', { ...input, proposalReference: 'x'.repeat(121) }, h.owner, 400)
+  for (const proposalReference of ['x'.repeat(121), ' '.repeat(121), 'multi\u2028line']) {
+   await h.cmd('proposal.prepare', { ...input, proposalReference }, h.owner, 400)
+  }
   const lane = 'Columbus, OH → Cleveland, OH'
-  const draft = await h.cmd('proposal.prepare', { ...input, proposalReference: lane })
+  const prepared = await action('proposal.prepare', { ...input, proposalReference: lane })
+  assert.equal(prepared.status, 200)
+  assert.match(await prepared.text(), /Saved\./)
+  const draft = (await h.state()).proposals.find(p => p.title === input.title)
   const revised = await h.cmd('proposal.revise', { ...input, id: draft.id, version: draft.version })
   const proposals = (await h.state()).proposals
   assert.equal(proposals.find(p => p.id === old.id).expiry.days, 60)
@@ -1116,10 +1122,35 @@ test('Northwind Freight profile brands customer pages and carries the internal l
   assert.ok(row.endsWith(',"' + lane + '"'))
   assert.ok(total.endsWith(','))
 
+  const starterForm = composer.text.match(/<form[^>]+name=template\.start[^>]*>[\s\S]*?<\/form>/)?.[0]
+  assert.match(starterForm, /Freight lane<input name="proposalReference"/)
+  const alternateLane = 'ZQİXQ-3981'
+  const started = await action('template.start', { id: 'starter:agency', version: 1, starterClientId: client.id, proposalReference: alternateLane })
+  assert.equal(started.status, 303)
+  const startedId = new URL(started.headers.get('location'), h.origin).searchParams.get('id')
+  const unicode = await h.send('/api/platter/pipeline?q=' + encodeURIComponent(alternateLane.toLowerCase()), undefined, h.owner)
+  assert.deepEqual(unicode.value.rows.map(p => p.id), [startedId])
+  const disposable = await h.cmd('proposal.prepare', { ...input, title: 'Formula-shaped reference', proposalReference: '=1+1' })
+  const sanitized = await h.send('/api/platter/pipeline.csv?q=Formula-shaped', undefined, h.owner)
+  assert.ok(sanitized.text.split('\r\n')[1].endsWith(",'=1+1"))
+  await h.cmd('proposal.revise', { ...input, id: disposable.id, version: disposable.version, proposalReference: '' })
+  assert.equal((await h.state()).proposals.find(p => p.id === disposable.id).proposal_reference, null)
+
+  const colleague = 'dispatch@example.test'
+  assert.equal((await h.send('/auth/invite', { email: colleague, displayName: 'Other dispatcher', role: 'member', returnTo: '/app' }, h.owner)).status, 202)
+  const member = await h.signIn(colleague)
+  assert.deepEqual((await h.send('/api/platter/pipeline' + query, undefined, member)).value.rows, [])
+  assert.equal((await h.send('/api/platter/pipeline.csv' + query, undefined, member)).status, 403)
+
   await h.cmd('proposal.approve', { id: draft.id, version: revised.version, revision: revised.revision })
   const approved = (await h.state()).proposals.find(p => p.id === draft.id)
   const sent = await h.cmd('proposal.send', { id: draft.id, version: approved.version })
-  const clientPage = await h.send(new URL(sent.shareUrl).pathname)
+  const live = (await h.state()).proposals.find(p => p.id === draft.id)
+  assert.equal(live.expiry.days, 7)
+  assert.equal(Date.parse(live.expiry.date) - Date.parse(new Date(live.expiry.sentAt).toISOString().slice(0, 10)), 7 * 86400000)
+  await h.cmd('proposal.negotiate', { ...input, id: draft.id, version: live.version, proposalReference: 'changed lane' }, h.owner, 409)
+  const path = new URL(sent.shareUrl).pathname
+  const clientPage = await h.send(path)
   assert.equal(clientPage.status, 200)
   assert.ok(clientPage.text.includes('· Northwind Freight</title>'))
   assert.ok(clientPage.text.includes('--platter-brand-accent:#145A54'))
@@ -1127,7 +1158,20 @@ test('Northwind Freight profile brands customer pages and carries the internal l
   assert.ok(!clientPage.text.includes(lane))
   const styles = clientPage.text.match(/<style>([^<]+)<\/style>/)[1]
   assert.ok(clientPage.headers.get('content-security-policy').includes('sha256-' + createHash('sha256').update(styles).digest('base64')))
-  assert.ok((await h.state()).outbox.some(mail => mail.body.startsWith(profile.invitationIntro)))
+  assert.ok((await h.state()).outbox.some(mail => mail.body.startsWith(profile.invitationIntro) && !mail.body.includes(lane)))
+  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
+  const code = (await h.state()).outbox.find(mail => mail.proposal_id === draft.id && mail.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+  const verified = await h.send(path + '/action?name=code.verify', { code })
+  assert.equal(verified.status, 200)
+  const data = await h.send(path + '/data.json', undefined, verified.cookie)
+  assert.equal(data.status, 200)
+  assert.ok(!data.text.includes(lane) && !data.text.includes('proposal_reference'))
+  assert.equal((await h.send(path + '/action?name=accept', { name: 'Ohio Applicant', optionId: 'one', consent: true }, verified.cookie)).status, 200)
+  const agreement = await h.send(path, undefined, verified.cookie)
+  assert.equal(agreement.status, 200)
+  assert.ok(!agreement.text.includes(lane) && !agreement.text.includes(profile.clientIntro))
+  const invoice = await h.cmd('invoice.export', { id: draft.id })
+  assert.ok(!invoice.csv.includes(lane))
  } finally {
   await h.close()
  }

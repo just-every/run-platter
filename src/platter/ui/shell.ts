@@ -27,7 +27,11 @@ export function document(title: string, contents: string, options: FrameOptions 
   const current = path?.split('?')[0]
   const links = tabs.filter(([href]) => actor?.role === 'owner' || href === '/app' || ['owner','admin'].includes(actor?.role)&&['/app/team','/app/approvals','/app/audit','/app/settings'].includes(href) || actor?.role!=='agent'&&href==='/app/team')
     .map(([href, label]) => `<a href="${href}"${(current === href || href === '/app' && path?.startsWith('/app/proposal')) ? ' aria-current="page"' : ''}>${label}</a>`).join('')
-  const person = actor ? `<div class="topbar-end">${clock(Date.now(), zone)}<p class="identity" title="${escape(actor.email)} · ${escape(actor.role)}"><span class="avatar" aria-hidden="true">${escape(initials(options.name ?? '', String(actor.email)))}</span><span class="who">${escape(actor.email)} · ${escape(actor.role)}</span></p></div>` : ui('<span class="client-tag">Client proposal</span>')
+  const headerDetails = actor
+    ? clock(Date.now(), zone)
+      + `<p class="identity" title="${escape(actor.email)} · ${escape(actor.role)}"><span class="avatar" aria-hidden="true">${escape(initials(options.name ?? '', String(actor.email)))}</span><span class="who">${escape(actor.email)} · ${escape(actor.role)}</span></p>`
+      + `<nav aria-label="Main navigation">${links}</nav>`
+    : ui('<span class="client-tag">Client proposal</span>')
   const color = branding.primaryColor
   const accent = /^#[\da-f]{6}$/i.test(color) && color.toUpperCase() !== '#1F2121'
     ? `:root{--platter-brand-accent:${color}}` : ''
@@ -37,7 +41,7 @@ export function document(title: string, contents: string, options: FrameOptions 
   const responsePolicy=options.collection?policy.replace("script-src 'self'","script-src 'self' https://js.stripe.com https://*.js.stripe.com").replace("connect-src 'self'","connect-src 'self' https://api.stripe.com").replace("frame-src 'self'","frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com"):policy
   const html = `<!doctype html><html lang="${renderingLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(branding.name)}</title>${icons}${fontHead}<link rel="stylesheet" href="/rer-theme.css">${parts}${style}<script src="/platter.js" defer></script></head>`
     + ui`<body${actor ? ` data-draft-scope="${escape(actor.id)}"` : ''}${!feedback?.error && (feedback?.message || feedback?.result) ? ' data-action-success="true"' : ''}><a class="skip" href="#main">Skip to content</a>`
-    + `<header class="topbar"><a class="brand" href="${client ? '#' : '/app'}"><img src="/brand/mark-32.svg" width="40" height="40" alt=""><span data-rer-name>${escape(branding.name)}</span></a>${actor ? `<nav aria-label="Main navigation">${links}</nav>` : ''}${person}</header>`
+    + `<header class="topbar${actor ? ' topbar-staff' : ''}"><a class="brand" href="${client ? '#' : '/app'}"><img src="/brand/mark-32.svg" width="40" height="40" alt=""><span data-rer-name>${escape(branding.name)}</span></a>${headerDetails}</header>`
     + `<main id="main" class="${client ? 'client-page' : 'app-page'}${options.layout ? ' ' + escape(options.layout) : ''}"${client ? ' tabindex="-1"' : ''}>${options.beforeTitle ?? ''}${options.eyebrow ?? ''}<h1>${escape(title)}</h1>${options.inlineNotices ? '' : notices(feedback, client)}${contents}</main></body></html>`
   return new Response(html, { status: options.status ?? 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'strict-origin', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': styles?responsePolicy.replace("style-src 'self'","style-src 'self' 'sha256-"+styleHash+"'"):responsePolicy } })
 }

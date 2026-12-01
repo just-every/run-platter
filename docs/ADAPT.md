@@ -8,7 +8,7 @@ walks through an actual quote.
 | --- | --- | --- |
 | Business name and accent | Set `name` and a six-digit hex `primaryColor` in [src/branding.json](../src/branding.json) before first setup. The setup form also accepts application name and brand colour. | Lobby, sign-in, owner app and client proposal frame. |
 | Customer-facing copy | Set `clientIntro` for the proposal page and `invitationIntro` for the default invitation email. Leave them empty to keep the seed's copy. | Open a client preview and review the invitation before sending. The owner can edit the invitation for a particular quote. |
-| An internal proposal field | Set `proposalReferenceLabel` in the same file to enable one optional, single-line reference up to 120 characters. | Create or revise an unsent draft, search by the reference in the proposal pipeline, and download the filtered pipeline CSV. |
+| An internal proposal field | Set `proposalReferenceLabel` in the same file to enable one optional, single-line reference up to 120 characters. | Create a blank or template-based draft, revise it before sending, search by the reference in the proposal pipeline, and download the filtered pipeline CSV. |
 | Default workflow | As owner or admin, go to **Vendor documents → Workspace defaults** at `/app/settings`. Set the desired expiry period and save. | Prepare a blank draft and inspect its expiry. Drafts copy the current setting. Templates can have their own overrides. |
 
 Setup preserves the extra branding properties when it saves its name and
@@ -19,7 +19,9 @@ hosted Platter run site and documents describe the seed. The installed app
 frames and proposal wording are the business customizations in this recipe.
 
 The proposal reference is persisted with the proposal and included in
-installation backups. With the field enabled, send `proposalReference` in
+installation backups. Use `rer export` and `rer import` for a round trip. The
+pipeline CSV is a report and has no proposal import command. With the field
+enabled, send `proposalReference` in
 `proposal.prepare` or `proposal.revise` through the signed-in or agent draft
 command door. It can be supplied when starting from a template as well.
 Omitting it during revision preserves the current value. An empty string clears

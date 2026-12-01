@@ -114,7 +114,7 @@
       "executable": false
     },
     "docs/ADAPT.md": {
-      "sha256": "c897b3c6d6b5eaa9a10398815f4a6711dd4bc14085b4084ff3b8371fc8f0a5f4",
+      "sha256": "ec1d145d62cf55886a0f30bc7f4d19eb8dc1cfb713fb84741ffe3010dc64950c",
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
@@ -794,7 +794,7 @@
       "executable": false
     },
     "public/app/shell.css": {
-      "sha256": "adafac81a7ac00baebbaa96ff0e05d0409bf99f96cdba1bb8e89a6194e65531a",
+      "sha256": "c092bee7da33e64debddc3ba538bdf44d302c910aa3a384371264d47f60bc571",
       "executable": false
     },
     "public/brand/apple-touch-icon.png": {
@@ -1590,7 +1590,7 @@
       "executable": false
     },
     "scripts/with-child-reaper.py": {
-      "sha256": "4e5d73b0085748a609a2f3fed234c1e498a58a7f486df4300f0b0cf32539611f",
+      "sha256": "cdeda9198de8516bfeb5ae3fc233b7d6fca532451aa8b7886f2c53ebd07671fe",
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
@@ -2718,7 +2718,7 @@
       "executable": false
     },
     "src/platter/customization.ts": {
-      "sha256": "592003366767058c807b4bde27d7d70c648f42cb55d09c0e855f864b396f6bff",
+      "sha256": "1bfce7c0014ddcc3a9ca4207e2b71a8526851977fff3d9fd6a50a1fb1e577f1a",
       "executable": false
     },
     "src/platter/delivery-intake.d.mts": {
@@ -3146,7 +3146,7 @@
       "executable": false
     },
     "src/platter/reports/pipeline-csv.ts": {
-      "sha256": "38c145ae6440d6ac64d34a202a10585612d84fe713cad344f1f58bb856a34f25",
+      "sha256": "214c6ee9a7962a70715d907811374f4bfe20e24665578be4d4b3df32b1386a66",
       "executable": false
     },
     "src/platter/reports/recorded-revenue.ts": {
@@ -3170,7 +3170,7 @@
       "executable": false
     },
     "src/platter/search.ts": {
-      "sha256": "1515ddc21b31b63cd1aec297e779f76a935137bfe247ee72ad6f01fc813cdfb0",
+      "sha256": "5b92fa247e95fbeaf50bafc46ebfed0b0196cb4155f1b9401cb3fd129f07b245",
       "executable": false
     },
     "src/platter/section-locks.ts": {
@@ -3294,7 +3294,7 @@
       "executable": false
     },
     "src/platter/ui/client.ts": {
-      "sha256": "f875efb688f289f2e1d460ef2b4f8c231be062eef6e85ce7a46025448aba2942",
+      "sha256": "9fb0cad0c5b3761f03f4f35bc44afd56fd895be5cc87770239e790f277ea43d9",
       "executable": false
     },
     "src/platter/ui/clients.ts": {
@@ -3470,7 +3470,7 @@
       "executable": false
     },
     "src/platter/ui/shell.ts": {
-      "sha256": "3bd6f39d0cd3e9e856ac93337677add9e2fc67f8d1649ee8fe4ce1342e124434",
+      "sha256": "d758dae7e3c38a7a136e364364000ba07f45f019e376fb62edc41600f17941c0",
       "executable": false
     },
     "src/platter/ui/sms.ts": {
@@ -3494,7 +3494,7 @@
       "executable": false
     },
     "src/platter/ui/templates.ts": {
-      "sha256": "59c2616a49bd6b6dce3754e676cbe293b198646160de8ed6ecd9d7aaa8289536",
+      "sha256": "5c91683e09f78acee479527ce3e87fadecf0bef0e8c0a5176182cb42dd6c1aaa",
       "executable": false
     },
     "src/platter/ui/test-mail.ts": {
@@ -3654,7 +3654,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e4f84dfba9a52445054fce2e20d07b1fa23e4b3b0cd220e5d8ab34f50a4cc582",
+      "sha256": "b14822e8665907575ec1d245bd7e9fa601194f3570c76e2f1da0a6d7136a6cee",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -3894,7 +3894,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "d8e390717d9083e04bd8017d530dcdae66f5828999766007d267a84ec0c1789f",
+      "sha256": "b674b6152103fc25eb40bb54a29fcd721983e20f7616459a6a41d8bb47df4653",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3954,7 +3954,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "372ab4ca7635095ae839225129d5b07a2f3c1d8b206a7e3ab20c04aa1a53cb82",
+      "sha256": "8425ffecdab55797bfa4f32d2d070a4039d04c46112d54d9b90c59f9c1756ca9",
       "executable": false
     },
     "tests/site-harness.mjs": {

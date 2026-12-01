@@ -74,6 +74,22 @@ test('EDIT-010 desktop and phone upload vendor defaults and MSA, download frozen
     assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})).status(),303)
     await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
     await page.getByRole('link',{name:'Vendor documents',exact:true}).click()
+    const header = page.getByRole('banner')
+    await header.locator('[data-rer-name]').evaluate(brand => { brand.textContent = 'Ashgrove Catering Collective' })
+    const layoutIssues = await header.evaluate(async header => {
+      await document.fonts.ready
+      const items = Array.from(header.querySelectorAll('.brand, .clock, .avatar, nav a'), element => ({
+        name: element.matches('a') ? element.getAttribute('href') : element.className,
+        box: element.getBoundingClientRect(),
+      }))
+      return items.flatMap(({ name, box }, index) => {
+        if (!box.width || !box.height || box.left < 0 || box.right > innerWidth) return [`${name} outside the visible header`]
+        return items.slice(index + 1)
+          .filter(({ box: other }) => box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom)
+          .map(other => `${name} overlaps ${other.name}`)
+      })
+    })
+    assert.deepEqual(layoutIssues, [], `Staff header at ${width}px`)
     const uploadDefault=async(kind,name,text)=>{const form=page.locator(`form:has(input[name="kind"][value="${kind}"])`);await form.getByLabel('Document file').setInputFiles({name,mimeType:'application/pdf',buffer:Buffer.from(text)});await form.locator('button').click();assert.equal(await page.getByRole('alert').count(),0)}
     await uploadDefault('w9','Northstar-W9.pdf','%PDF original W9');await uploadDefault('insurance','Northstar-insurance.pdf','%PDF original insurance');await capture('settings')
     const cmd=async(name,input)=>{const r=await context.request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}});assert.equal(r.status(),200,await r.text());return r.json()}

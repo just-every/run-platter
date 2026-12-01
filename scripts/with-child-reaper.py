@@ -20,7 +20,7 @@ def main(command):
 
     def forward(signum, _frame):
         try:
-            child.send_signal(signum)
+            os.killpg(child.pid, signum)
         except ProcessLookupError:
             pass
 

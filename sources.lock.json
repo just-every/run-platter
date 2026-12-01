@@ -66,7 +66,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "4c4c33c91ae12c3c2244e551346e90d4701b8a3dd25775c97d0759366a439c23",
+      "sha256": "74edb6544bef656d810957792de8c7a7026fa3a9cc9b6e5709df1cc7aa09ba3c",
       "executable": false
     },
     ".gitignore": {
@@ -78,7 +78,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6e5f7d17af0ec923af204597e1f4d2db8160d3470835cf15ba02b71ff27e79d5",
+      "sha256": "c0ad0cec0a685e61af8dfad8f9b82480c80234dae8d53fa6ba7c633839b2fb33",
       "executable": false
     },
     "AGENTS.md": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "09ef88c02e5db4e892ac4ac3a8efb2d5391a9ac73517e8fa521db4467d9d86b5",
+      "sha256": "ca735d6b047f319f85ad33600b15d21c57dc34ec86a6b3f1955078b4afc5089b",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3614,7 +3614,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "951def8c6b83614a7fc749bc4ab3b6b16323fbfe6de3f354eed154b9d3e7d3ed",
+      "sha256": "43c40187a537cb9d9fb8a96ed61422ad8cf096704aa66e55528f980f13900d4a",
       "executable": false
     },
     "tests/approval-preview-fixture.mjs": {
@@ -3870,7 +3870,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "3a34ec0431da92c7ce45dfbc6461e7f0e3c6ee51c55d7facf40ffe20734d45ce",
+      "sha256": "9f08a0fb9e3f8653054c1eed6430ccb995e0b36537fdeab30c87027c08950482",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -3938,7 +3938,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "16ccbaf8aaeb1170b260b9a25631535e424d3b730bab6cc0272f5fec70787c1d",
+      "sha256": "dfde07e880e8d6855eb464666ad25b752c2e19383dfd89c6b00f6242be4ff7f3",
       "executable": false
     },
     "tests/site.test.mjs": {

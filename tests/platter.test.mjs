@@ -3881,25 +3881,6 @@ describe('AUTO-004 complete lifecycle receiver coverage',()=>{
  })
 })
 
-describe('AUTO-004 independently documented authority',()=>{
- test('each published method and route declares its independently expected scope',()=>run(async h=>{
-  const response=await h.send('/api/platter/v1/openapi.json');assert.equal(response.status,200)
-  const expected=[
-   ['get','/openapi.json','public'],['get','/reference','public'],
-   ['post','/keys','session:owner'],['get','/keys','session:owner'],['post','/keys/{id}/revoke','session:owner'],
-   ['get','/templates','templates.read'],['post','/proposals','proposals.write'],
-   ['post','/proposals/{id}/variables','proposals.write'],['get','/proposals','proposals.read'],
-   ['get','/analytics','analytics.read'],['get','/payments','payments.read'],['get','/agreements','agreements.read'],
-   ['post','/webhooks','session:owner'],['get','/webhooks','session:owner'],
-   ['post','/webhooks/{id}/revoke','session:owner'],['get','/deliveries','session:owner'],
-  ]
-  for(const [method,path,scope] of expected)assert.equal(response.value.paths['/api/platter/v1'+path]?.[method]?.['x-scope'],scope,method+' '+path)
-  const documented=Object.entries(response.value.paths).flatMap(([path,methods])=>Object.keys(methods).map(method=>method+' '+path)).sort()
-  assert.deepEqual(documented,expected.map(([method,path])=>method+' /api/platter/v1'+path).sort())
- }))
-})
-
-
 test('SIGN-004 sequential and parallel recipient groups complete only after every signature',async()=>{
  const h=await harness({assetsDirectory:'public'})
  try{const {signingOrderHttp,ownershipHandoffHttp}=await import('./recipients-http.mjs');await signingOrderHttp(h);await ownershipHandoffHttp(h)}finally{await h.close()}

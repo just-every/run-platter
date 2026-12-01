@@ -43,6 +43,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  pdf.text(String(view.title ?? ''), 22)
  pdf.gap(8)
  if (view.clientName != null) pdf.text(`Client: ${view.clientName}`)
+ if (view.clientCompany) pdf.text(`Company: ${view.clientCompany}`)
  if (view.clientEmail != null) pdf.text(`Client email: ${view.clientEmail}`)
  pdf.text(`Revision ${revision}`)
  pdf.text(`${signer?'Signed agreement':'Not signed'}, revision ${revision}`)

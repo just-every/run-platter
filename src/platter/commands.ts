@@ -1,3 +1,4 @@
+import { publicSigningCommand } from './public-signing'
 import { providerSyncCommand } from './crm/provider-sync'
 import { failureNoticeCommand } from './payment-failure-notices'
 import { xeroCommand } from './accounting/xero-jobs'
@@ -156,6 +157,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   command(env,a,'proposal.revise',fields,undefined,patch,undefined,undefined,guard))
  if(name.startsWith('library.'))return libraryCommand(db,a,name,p)
  if(name==='proposal.test-mail')return sendTestMail(env,a,p)
+ if(name.startsWith('template.public.'))return publicSigningCommand(env,a,name,p)
  if(name.startsWith('template.'))return templateCommand(env,a,name,p)
  if(name==='proposal.prepare'&&p.templateId!==undefined)return templateCommand(env,a,'template.start',{id:p.templateId,version:p.templateVersion,clientId:p.clientId,...(p.title?{title:p.title}:{})})
  if(name.startsWith('followup.'))return followupCommand(env,a,name,p)

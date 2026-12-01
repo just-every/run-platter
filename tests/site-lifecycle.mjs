@@ -1,3 +1,4 @@
+import { publicSigningBrowser } from './public-signing-browser.mjs'
 import { followupBoundaryJourney } from './followup-journey.mjs'
 import {smsReenableBrowser} from './sms-reenable-browser.mjs'
 import {smsInstallerJourney} from './sms-installer-journey.mjs'
@@ -925,3 +926,5 @@ test('SIGN-010 phone handoff keeps the workspace locked and completes two ordere
  const {hostedSigningBrowser}=await import('./hosted-signing-browser.mjs')
  await hostedSigningBrowser()
 })
+
+test('SEND-009 compiled public signing forms publish an approved version and issue independent verified agreements', {timeout:180000}, publicSigningBrowser)

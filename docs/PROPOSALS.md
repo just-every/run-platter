@@ -38,6 +38,17 @@ On a configured deployment, the client receives mail through your configured sen
 
 Locally, no external mail is sent. Open **Open client proposal**, preferably in a separate browser session, to try the client flow yourself.
 
+## Publish a reusable signing form
+
+1. Save the offer as a template. If you configured recipient roles, leave the public signer slot open and select **Keep the assigned recipient mailboxes in this template** to retain the other roles. Put the public signer before other required recipients.
+2. From the template card under **Proposals**, start a draft with a sample client and leave the offer unchanged. Review the draft and complete your proposal approval steps.
+3. Return to the template card, open **Public signing**, select the review and, when shown, the public signer role. Set the submission cap and the link expiry date, authorize public use, then choose **Publish public signing link**.
+4. Share **Open public signing form**. Each submitted form uses one place and emails a private invitation. The visitor verifies that mailbox, chooses an offered package and any optional items, completes their assigned fields and signs. After the visitor signs, Platter sends invitations to assigned recipients, including the firm countersigner.
+
+The link closes at the start of the expiry date in the workspace time zone. Editing the template pauses the link until you publish the newly approved version. **Disable public signing link** closes it immediately. Proposals already issued keep their own review, invitations and expiry.
+
+For a local trial, use **Local development mail** on each newly created proposal to open the invitation and read its verification code.
+
 ## Verify and accept
 
 1. On the client proposal, choose **Send verification code**.

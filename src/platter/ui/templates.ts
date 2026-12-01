@@ -3,7 +3,7 @@ import { searchTemplates } from '../pipeline'
 import { reminderMessageChoice } from './reminder-messages'
 import { resourceEditors } from '../folders'
 import { folderSelect } from './folders'
-import { escape, field, form, hidden, panel, proposalPath } from './shared'
+import { date, escape, field, form, hidden, panel, proposalPath } from './shared'
 
 function templateDelivery(state:any,t:any){
  if(!(t.shared?resourceEditors.includes(state.actor.role):t.owner_id===state.actor.id))return ''
@@ -17,11 +17,34 @@ function templateDelivery(state:any,t:any){
  +hidden('methodsProvided','yes')+'<fieldset><legend>Template payment methods</legend>'+[['card','Card'],['ach','ACH'],['apple_pay','Apple Pay'],['google_pay','Google Pay']].map(([id,label])=>'<label><input type="checkbox" name="method:'+id+'" value="yes"'+((d.paymentMethods??[]).includes(id)?' checked':'')+'>'+escape(label)+'</label>').join('')+'</fieldset><p>New drafts copy these payment choices with collection off. Configure collection separately on each proposal.</p>'+senderNoticeDefaults(t)+'<button>Save template delivery defaults</button>')+'</details>'
 }
 
+function publicSigning(state:any,t:any){
+ if(state.actor.role!=='owner')return ''
+ const link=t.publicSigning,plan=t.snapshot.recipient_plan??[],stale=link&&link.template_version!==t.version
+ const reviews=t.publicationReviews??[]
+ const status=link&&!link.disabled_at?'<p>'+link.submissions+' of '+link.submission_cap+' submissions used. Expires '+date(link.expires_at)+'.'+(stale?' Review and publish the current template version to reopen the link.':'')+'</p>'+
+  '<p><a href="/forms/'+escape(link.token)+'">Open public signing form</a></p>'+
+  form('template.public.disable','/app',hidden('id',t.id)+hidden('token',link.token)+'<button class="secondary">Disable public signing link</button>'):''
+ const publish=reviews.length?form('template.public.publish','/app',hidden('id',t.id)+hidden('version',t.version)+
+  '<label>Publication review<select name="reviewId" required>'+reviews.map((r:any)=>'<option value="'+escape(r.id)+'">'+escape(r.client)+'</option>').join('')+'</select></label>'+
+  '<ul>'+reviews.map((r:any)=>'<li><a href="'+proposalPath(r.id)+'">Review draft for '+escape(r.client)+'</a></li>').join('')+'</ul>'+
+  (plan.length?'<label>Public signer role<select name="signerSlot" required>'+plan.filter((r:any)=>r.role==='signer').map((r:any)=>'<option value="'+escape(r.id)+'">'+escape(r.name)+'</option>').join('')+'</select></label>':'')+
+  field('Submission cap','cap',link?.submission_cap??'','type="number" required min="1" max="10000"')+
+  field('Link expiry date','expiresOn','','type="date" required')+
+  '<p>The link closes at the start of this date in the workspace time zone.</p>'+
+  '<label><input type="checkbox" name="consent" value="yes" required> I authorize public use of this reviewed template version.</label>'+
+  '<button>Publish public signing link</button>'):''
+ return '<details><summary>Public signing for '+escape(t.name)+'</summary>'+
+  '<p>Start a draft above with a sample client and leave its offer unchanged. Review and approve it under your proposal approval policy, then return here to publish.</p>'+status+publish+'</details>'
+}
+
+const fixedRecipients=(state:any,p:any)=>state.actor.role==='owner'&&(typeof p.recipient_plan==='string'?JSON.parse(p.recipient_plan):p.recipient_plan??[]).some((r:any)=>r.email)?
+ '<label><input type="checkbox" name="retainRecipients" value="yes"> Keep the assigned recipient mailboxes in this template.</label>':''
+
 export function personalTemplates(state: any,query='',params=new URLSearchParams()): string {
  if (!['owner','admin','manager','sales','content_editor'].includes(state.actor?.role) || !state.templates?.length) return ''
  const clients = (state.clients ?? []).map((c: any) => `<option value="${escape(c.id)}">${escape(c.name)}</option>`).join('')
  const matching=searchTemplates(state.templates,query,params)
- const group=(shared:boolean)=>{const rows=matching.filter((t:any)=>Boolean(t.shared)===shared);if(!rows.length)return '';return panel(shared?'Shared templates':'Personal templates','<p>Start an independent draft for a client. Later template changes do not change that draft.</p>'+rows.map((t:any)=>`<article><h3>${escape(t.name)}</h3><p>Version ${escape(t.version)} · ${shared?'shared template':'your personal template'}</p>`+(clients?form('template.start','/app',hidden('id',t.id)+hidden('version',t.version)+`<label>Client for ${escape(t.name)}<select name="clientId" required>${clients}</select></label>`+(t.snapshot.importedContent?field('New proposal scope','scope','','required maxlength="10000"')+field('New deposit percentage','depositPercent','','required type="number" min="0.01" max="100" step="0.01"'):'')+(!t.snapshot.options?.length?'<p>Source price not supplied. Enter a new price for this draft.</p>'+field('New proposal price (USD)','price','','required inputmode="decimal"'):'')+field('New proposal title (optional)','title','','maxlength="200"')+`<button>Start from ${escape(t.name)}</button>`):'<p>Add a client to use this template.</p>')+(resourceEditors.includes(state.actor.role)&&(t.shared||t.owner_id===state.actor.id)?form('template.locks','/app',hidden('id',t.id)+hidden('version',t.version)+'<fieldset><legend>Locked sections for '+escape(t.name)+'</legend>'+lockChoices(t.snapshot).map(({section,label})=>'<label><input type="checkbox" name="lock:'+section+'" value="yes"'+(t.lockedSections?.includes(section)?' checked':'')+'>'+escape(label)+'</label>').join('')+'</fieldset><button>Save template locks</button>'):'')+templateDelivery(state,t)+'</article>').join(''))}
+ const group=(shared:boolean)=>{const rows=matching.filter((t:any)=>Boolean(t.shared)===shared);if(!rows.length)return '';return panel(shared?'Shared templates':'Personal templates','<p>Start an independent draft for a client. Later template changes do not change that draft.</p>'+rows.map((t:any)=>`<article><h3>${escape(t.name)}</h3><p>Version ${escape(t.version)} · ${shared?'shared template':'your personal template'}</p>`+(clients?form('template.start','/app',hidden('id',t.id)+hidden('version',t.version)+`<label>Client for ${escape(t.name)}<select name="clientId" required>${clients}</select></label>`+(t.snapshot.importedContent?field('New proposal scope','scope','','required maxlength="10000"')+field('New deposit percentage','depositPercent','','required type="number" min="0.01" max="100" step="0.01"'):'')+(!t.snapshot.options?.length?'<p>Source price not supplied. Enter a new price for this draft.</p>'+field('New proposal price (USD)','price','','required inputmode="decimal"'):'')+field('New proposal title (optional)','title','','maxlength="200"')+`<button>Start from ${escape(t.name)}</button>`):'<p>Add a client to use this template.</p>')+(resourceEditors.includes(state.actor.role)&&(t.shared||t.owner_id===state.actor.id)?form('template.locks','/app',hidden('id',t.id)+hidden('version',t.version)+'<fieldset><legend>Locked sections for '+escape(t.name)+'</legend>'+lockChoices(t.snapshot).map(({section,label})=>'<label><input type="checkbox" name="lock:'+section+'" value="yes"'+(t.lockedSections?.includes(section)?' checked':'')+'>'+escape(label)+'</label>').join('')+'</fieldset><button>Save template locks</button>'):'')+templateDelivery(state,t)+publicSigning(state,t)+'</article>').join(''))}
  return (query?panel('Template search', '<p data-template-search-count="'+matching.length+'">'+matching.length+' template'+(matching.length===1?' matches':'s match')+' this phrase. Other pipeline filters apply to proposals.</p>'):'')+group(false)+group(true)
 }
 
@@ -29,12 +52,12 @@ export function savePersonalTemplate(state: any, p: any): string {
  if (!['owner','admin','manager','sales','content_editor'].includes(state.actor?.role) || p.currency !== 'USD') return ''
  const source = hidden('id', p.id) + hidden('version', p.version)
  const replace = (state.templates ?? []).filter((t:any)=>!t.shared||resourceEditors.includes(state.actor.role)).map((t: any) => form('template.save', proposalPath(p.id), source
-  + hidden('templateId', t.id) + hidden('templateVersion', t.version) + hidden('name', t.name)
+  + hidden('templateId', t.id) + hidden('templateVersion', t.version) + hidden('name', t.name) + fixedRecipients(state,p)
   + (t.shared?folderSelect(state,'template',t.folder_id)+'<label><input type="checkbox" name="shareConsent" value="yes">I authorize sharing with the selected folder audience if it widens access.</label>':'')
   + `<button class="secondary">Replace ${escape(t.name)} with this revision</button>`)).join('')
  return panel('Save a personal template', '<p>Keep this displayed revision’s content, packages, attachments, PDF-download choice and expiry settings for future drafts. Variable patterns refill from the new client and sender. Filled variable values, approvals and signing links are not copied.</p>'
-  + form('template.save', proposalPath(p.id), source + field('Template name', 'name', p.title, 'required maxlength="200"') + '<button>Save personal template</button>')
-  + (resourceEditors.includes(state.actor.role)?form('template.save',proposalPath(p.id),source+hidden('shared','yes')+field('Shared template name','name',p.title,'required maxlength="200"')+folderSelect(state,'template')+'<label><input type="checkbox" name="shareConsent" value="yes" required>I authorize sharing this content with the selected audience.</label><button>Save shared template</button>'):'')
+  + form('template.save', proposalPath(p.id), source + field('Template name', 'name', p.title, 'required maxlength="200"') + fixedRecipients(state,p) + '<button>Save personal template</button>')
+  + (resourceEditors.includes(state.actor.role)?form('template.save',proposalPath(p.id),source+hidden('shared','yes')+field('Shared template name','name',p.title,'required maxlength="200"')+folderSelect(state,'template')+fixedRecipients(state,p)+'<label><input type="checkbox" name="shareConsent" value="yes" required>I authorize sharing this content with the selected audience.</label><button>Save shared template</button>'):'')
   + (replace ? `<details><summary>Replace an existing personal template</summary>${replace}</details>` : ''))
 }
 

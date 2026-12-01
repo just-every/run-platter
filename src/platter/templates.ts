@@ -16,6 +16,7 @@ import { starterTemplate } from './starter-templates'
 import { copyAttachments, vendorDocuments } from './attachments'
 import { currentTime } from './expiry'
 import { commit, dollars, exact, need, proposal, snapshot, text, type Actor } from './model'
+import type { Recipient } from './recipients'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { installationZone } from './reports/report-state'
 
@@ -115,8 +116,21 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
   return { id, version }
  }
 
- const clientId = text(input.clientId ?? input.starterClientId, 'a client')
- const client = await db.prepare('SELECT id,name,email FROM p_clients WHERE id=?').bind(clientId).first<{ id: string; name: string; email: string }>()
+ const draft = await prepareTemplateDraft(env, a, input, at)
+ await commit(db, a, draft.writes, false, draft.guard)
+ return draft.result
+}
+
+type DraftClient = {id: string; name: string; email: string; version: number}
+type TemplatePersonalization = {
+ variables: Record<string, string>
+ recipients: (plan: Recipient[], client: DraftClient) => Recipient[]
+}
+
+/** Prepare the same independent template draft for an individual start or an atomic batch. */
+export async function prepareTemplateDraft(env: Bindings, a: Actor, input: Record<string, unknown>, at: number, personalization?: TemplatePersonalization) {
+ const db = env.DB, clientId = text(input.clientId ?? input.starterClientId, 'a client')
+ const client = await db.prepare('SELECT id,name,email,version FROM p_clients WHERE id=?').bind(clientId).first<DraftClient>()
  need(client, 'Client not found', 404)
  const starter = starterTemplate(input.id, client, a)
  const template = starter ? { id: starter.id, version: starter.version, pdf_enabled: 1 } : await ownTemplate(db, a, input.id)
@@ -126,7 +140,8 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  let content = starter ? { ...starter.content, attachments: await vendorDocuments(db) } : JSON.parse(personal.snapshot)
  if(content.importedContent){const percent=Number(input.depositPercent);need(input.depositPercent!==undefined&&Number.isFinite(percent)&&percent>=0.01&&percent<=100,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:Math.round(percent*100)}}
  if(!content.options?.length){need(input.price!==undefined&&input.price!=='','This content has no source price. Enter a new proposal price before starting a draft',409);content={...content,options:[{id:'imported',label:'Reviewed content',cents:dollars(input.price)}]}}
- if(documentOf(content).merge){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{})},true);content={...content,...proposalFields(fill.fields),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
+ if(documentOf(content).merge||personalization&&Object.keys(personalization.variables).length){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{}),...(personalization?{variableValues:personalization.variables}:{})},true);content={...content,...proposalFields(fill.fields),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
+ if(personalization)content.recipient_plan=personalization.recipients(content.recipient_plan??[],client)
  const resolved=await resolveTemplateDelivery(db,personal),expiry=resolved.expiry,notices=await templateNotices(db,personal?.id)
  const sections: string[] = starter ? [] : JSON.parse(personal.suggestion_sections)
  need(content.currency === 'USD', 'Personal templates require USD content', 409)
@@ -136,7 +151,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const attachments = copyAttachments(content.attachments ?? [])
  const row = { ...content, options:withoutTaxAddresses(content.options), document:bindDocument(content.document,clientId), id, client_id: clientId, title, revision: 1, attachments }
  const preparer = a.role === 'agent' ? `agent:${a.keyId}` : a.email
- await commit(db, a, [
+ const writes = [
   db.prepare(`INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,
    prepared_by,created_at,currency,sales_owner_id,sales_owner_name,attachments)
    VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?)`)
@@ -152,11 +167,12 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
   db.prepare('INSERT INTO p_pdf_settings(proposal_id,enabled) VALUES(?,?)').bind(id, template.pdf_enabled),
   db.prepare('INSERT INTO p_expiry(proposal_id,mode,period_days,expires_on,time_zone,warning_days) VALUES(?,?,?,?,?,?)').bind(id, expiry.mode, expiry.period_days, expiry.expires_on, expiry.time_zone, expiry.warning_days),
   ...sections.map(section => db.prepare(`INSERT INTO ${section.startsWith('block:')?'p_block_suggestion_sections':'p_suggestion_sections'}(proposal_id,revision,section) VALUES(?,1,?)`).bind(id, section)),
- ], false, {
-  sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=?) AND '+access.sql,
-  values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,...access.values],
- })
- return { id, revision: 1, version: 1 }
+ ]
+ const guard = {
+  sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=? AND version=?) AND '+access.sql,
+  values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,client.version,...access.values],
+ }
+ return { result: { id, revision: 1, version: 1 }, row, writes, guard }
 }
 
 async function templateDeliveryCommand(db:D1Database,a:Actor,p:Record<string,unknown>,at:number){

@@ -21,9 +21,11 @@ export async function harness(options = {}) {
     if(!file.startsWith(root+sep))return new Response(null,{status:404})
     try{return new Response(await readFile(file),{headers:{'content-type':({'.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(file)]??'application/octet-stream'}})}catch{return new Response(null,{status:404})}
   } } } : {}) }), resourcePersistencePath: dir })
-  const mf = new Miniflare({...runtimeOptions(),...(options.cf===false?{cf:{}}:{})})
+  const startWorker = () => new Miniflare({...runtimeOptions(),...(options.cf===false?{cf:{}}:{})})
+  let mf = startWorker()
+
   try {
-    const db = await mf.getD1Database('DB')
+    let db = await mf.getD1Database('DB')
     if (!options.root) for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql') && (!options.migrateThrough || f <= options.migrateThrough)).sort()) await db.batch(unstable_splitSqlQuery(await readFile('migrations/core/' + file, 'utf8')).map(sql => db.prepare(sql)))
     const send = async (path, body, cookie = '', headers = {}) => {
       const response = await mf.dispatchFetch(origin + path, { method: body === undefined ? 'GET' : 'POST', headers: { host: new URL(origin).host, origin, 'content-type': 'application/json', cookie, ...(options.cf===false?{'user-agent':''}:{}), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), redirect: 'manual' })
@@ -49,7 +51,12 @@ export async function harness(options = {}) {
       assert.equal(r.status, 303, JSON.stringify(r.value)); return r.cookie
     }
     const signIn = async email => { const response = await send('/auth/magic-link', {email}); assert.equal(response.status,202,response.text); return confirmMail(email) }
-    return { db, mf, origin, owner, auth, send, cmd, state, signIn, close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }
+    const restart = async () => {
+      await mf.dispose()
+      mf = startWorker()
+      db = await mf.getD1Database('DB')
+    }
+    return { get db() { return db }, get mf() { return mf }, origin, owner, auth, send, cmd, state, signIn, restart, close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }
   } catch (error) { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }); throw error }
 }
 

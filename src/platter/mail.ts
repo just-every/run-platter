@@ -18,7 +18,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
  return
  }
  const sender=operatorMail(env)
- const rows=(await env.DB.prepare("SELECT * FROM p_mail WHERE proposal_id=? AND status='pending' AND (? IS NULL OR id=?)").bind(proposalId,mailId??null,mailId??null).all<any>()).results
+ const rows=(await env.DB.prepare("SELECT * FROM p_mail WHERE proposal_id=? AND status='pending' AND (? IS NULL OR id=?) AND (id=? OR NOT EXISTS(SELECT 1 FROM p_bulk_proposal_mail WHERE mail_id=p_mail.id))").bind(proposalId,mailId??null,mailId??null,mailId??null).all<any>()).results
  for(const row of rows){
   if(!sender&&(!row.sender_id||!await env.DB.prepare("SELECT id FROM p_connections WHERE operator_id=? AND provider IN ('gmail','microsoft') AND status='connected' AND broken_at IS NULL").bind(row.sender_id).first()))continue
   const [claimed]=await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='sending' WHERE id=? AND status='pending'").bind(row.id),failureDeliveryStatement(env,row.id,'sending')]);if(!claimed.meta.changes)continue

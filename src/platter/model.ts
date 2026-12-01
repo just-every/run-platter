@@ -18,7 +18,8 @@ export function authority(db:D1Database,a:Actor,owner=false){
  const permission=a.permission
  return db.prepare(`INSERT INTO p_guard(ok) VALUES((${sql})${permission?' AND ('+permission.sql+')':''})`).bind(...values,...(permission?.values??[]))
 }
-export async function commit(db:D1Database,a:Actor,writes:D1PreparedStatement[],owner=false,guard?:{sql:string,values:any[]}){
+export type GuardedWrites = {guard: {sql: string; values: any[]}; writes: D1PreparedStatement[]}
+export async function commit(db:D1Database,a:Actor,writes:D1PreparedStatement[],owner=false,guard?:GuardedWrites["guard"]){
  try{await db.batch([authority(db,a,owner),...(guard?[db.prepare(`INSERT INTO p_guard(ok) VALUES((${guard.sql}))`).bind(...guard.values)]:[]),...writes,db.prepare('DELETE FROM p_guard')])}catch(e){if(String(e).includes('CHECK constraint')||String(e).includes('UNIQUE constraint')||String(e).includes('FOREIGN KEY'))fail('The record changed or is already in use. Reload before continuing.',409);throw e}
 }
 export async function proposal(db:D1Database,id:unknown){const row=await db.prepare('SELECT p.*,lang.locale AS client_locale FROM p_proposals p LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE p.id=?').bind(text(id,'proposal')).first<any>();need(row,'Proposal not found',404);const withdrawal=await db.prepare('SELECT id FROM p_withdrawals WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first();return withdrawal?{...row,status:'withdrawn'}:row}

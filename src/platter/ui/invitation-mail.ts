@@ -4,7 +4,7 @@ import { recipientPlan } from '../recipients'
 import { action, date, escape, field, hidden, panel, proposalPath, type Feedback } from './shared'
 
 export function invitationComposer(state: any, p: any, feedback?: Feedback) {
- if (!p.canSend || (!p.approval?.complete && !['sent','expired'].includes(p.status))) return ''
+ if (p.bulkProposal || !p.canSend || (!p.approval?.complete && !['sent','expired'].includes(p.status))) return ''
  const defaults=proposalMail(p.title,'',clientLocale(p))
  const localizedDefaults=recipientPlan(p).length&&(p.recipientLocales??[]).some((r:any)=>r.locale!=='en')?'<p>Use the standard invitation in each recipient’s selected language instead of the personal text above.</p><button class="secondary" name="localizedDefaults" value="yes">Send recipient-language defaults</button>':''
  const retry = feedback?.command === 'proposal.send' && feedback.input?.id === p.id ? feedback.input : undefined

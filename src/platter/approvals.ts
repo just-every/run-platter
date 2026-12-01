@@ -4,7 +4,7 @@ import { discountThreshold, percentBps } from './discounts'
 import { internalPricing, costReaders } from './internal-pricing'
 import { starterTemplates } from './starter-templates'
 import type { Bindings } from '../auth.server'
-import { commit, exact, hash, need, text, dollars, type Actor } from './model'
+import { commit, exact, hash, need, text, dollars, type Actor, type GuardedWrites } from './model'
 import { permitted, administrators, scope } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { currentTime } from './expiry-time'
@@ -77,7 +77,7 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  })
  return {policyVersion:policy.version,plan,steps:evaluated,required:steps.length>0,complete:prior&&!rejected,rejected}
 }
-export async function approvalCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
+export async function approvalCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,related?:GuardedWrites){
  const db=env.DB,at=await currentTime(db)
  if(name==='approval.policy'||name==='approval.rule'||name==='approval.rule.delete'){
   need(administrators.includes(a.role),'Only owner and admins change approval settings',403)
@@ -131,13 +131,13 @@ export async function approvalCommand(env:Bindings,a:Actor,name:string,p:Record<
  const decision=name==='proposal.reject'?'rejected':'approved'
  const id=crypto.randomUUID(),pending=row.negotiating
  // Serialize decisions with the existing proposal version; only the exact current plan may advance.
- const guard={sql:'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=?',values:[original.id,original.version,plan.policyVersion]}
+ const guard={sql:'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?) AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=?'+(related?' AND ('+related.guard.sql+')':''),values:[original.id,original.version,plan.policyVersion,...related?.guard.values??[]]}
  const complete=decision==='approved'&&plan.steps.every(s=>s.done||s.id===step.id&&(s.any||s.approvers.every((_,i)=>i===index||s.decisions.some(d=>d.decision==='approved'&&d.approver_index===i))))
  const finalize=complete?[pending?db.prepare('UPDATE p_negotiations SET approved_by=?,approved_at=? WHERE proposal_id=? AND revision=?').bind(a.email,at,row.id,row.revision):db.prepare("UPDATE p_proposals SET status=?,approved_by=?,approved_at=? WHERE id=? AND revision=?").bind(original.status==='sent'?'sent':'approved',a.email,at,row.id,row.revision)]:[]
  await commit(db,a,[
   db.prepare('INSERT INTO p_approval_decisions(id,proposal_id,revision,plan,step,actor_id,approver_index,decision,note,occurred_at) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(id,row.id,row.revision,plan.plan,step.id,a.id,index,decision,note,at),
   db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(row.id),
-  ...(decision==='approved'?[db.prepare('INSERT INTO p_approvals(id,proposal_id,revision,actor_id,approved_at) VALUES(?,?,?,?,?)').bind(id,row.id,row.revision,a.id,at)]:[]),...finalize,
+  ...(decision==='approved'?[db.prepare('INSERT INTO p_approvals(id,proposal_id,revision,actor_id,approved_at) VALUES(?,?,?,?,?)').bind(id,row.id,row.revision,a.id,at)]:[]),...finalize,...related?.writes??[],
  ],false,guard)
  return {approved:complete,rejected:decision==='rejected'}
 }

@@ -1,3 +1,4 @@
+import { bulkProposalsHttp } from './bulk-proposals-http.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
@@ -4787,3 +4788,5 @@ test('AGENT-007 owner compares 200 distinct decided proposals at exact revisions
  console.log('PROBE AGENT-007 1: public comparison -> 100 decided per cohort; 30% and 70%; 200 exact sources; only revision three counted for revised sources')
  console.log('PROBE AGENT-007 2: capture and replay -> complete templates, prices, proposals, catalog and approvals unchanged; admin and agent refused; no apply door')
 }))
+
+test('RENEW-001 reviewed CSV proposals hold incomplete rows and send at pace across worker restarts', {timeout: 120000}, bulkProposalsHttp)

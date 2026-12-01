@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "d40df5be3bc0fc69133328523f99faebc369869d1ff918a0ea4cff791523698c",
+      "sha256": "79815c4fdaa8926a61a673266bf94c8112ca3569e482d827202cbaabb26cead8",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -731,6 +731,10 @@
     },
     "migrations/core/0120_pandadoc_folders.sql": {
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
+      "executable": false
+    },
+    "migrations/core/0121_delivery_feasibility.sql": {
+      "sha256": "0d2a87640b67d3361b64b69fd968a3059639751cae95c0ef0a30b3a95a72ff6f",
       "executable": false
     },
     "ONBOARDING.md": {

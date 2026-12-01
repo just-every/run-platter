@@ -726,6 +726,12 @@
       "name": "0120_pandadoc_folders.sql",
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
       "sql": "-- Exported folder trees retain private owner custody and participate in import undo.\nALTER TABLE p_proposal_folders ADD COLUMN parent_id TEXT REFERENCES p_proposal_folders(id);\nALTER TABLE p_proposal_folders ADD COLUMN owner_id TEXT;\nALTER TABLE p_proposal_folders ADD COLUMN movein_id TEXT REFERENCES p_document_moveins(id);\nCREATE TABLE p_pandadoc_folder_trees (\n id TEXT PRIMARY KEY REFERENCES p_document_moveins(id),\n value_json TEXT NOT NULL,\n revision TEXT NOT NULL\n);\n-- Explicit new drafts keep their original and never inherit invitation authority.\nCREATE TABLE p_document_reissues (\n document_id TEXT PRIMARY KEY REFERENCES p_imported_documents(id),\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n fingerprint TEXT NOT NULL,\n created_at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0121_delivery_feasibility.sql",
+      "sha256": "0d2a87640b67d3361b64b69fd968a3059639751cae95c0ef0a30b3a95a72ff6f",
+      "sql": "CREATE TABLE p_delivery_review_settings (\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n margin_floor_bps INTEGER CHECK(margin_floor_bps BETWEEN 0 AND 9999),\n version INTEGER NOT NULL DEFAULT 0\n);\n\nCREATE TABLE p_delivery_review_jobs (\n currency TEXT NOT NULL CHECK(currency IN ('USD','AUD')),\n reference TEXT NOT NULL,\n job_type TEXT NOT NULL,\n planned_hour_units INTEGER NOT NULL CHECK(planned_hour_units>0),\n actual_hour_units INTEGER NOT NULL CHECK(actual_hour_units>0),\n actual_cost_cents INTEGER NOT NULL CHECK(actual_cost_cents>=0),\n updated_at INTEGER NOT NULL,\n PRIMARY KEY(currency,reference)\n);\nCREATE INDEX p_delivery_review_jobs_type ON p_delivery_review_jobs(currency,job_type,updated_at DESC,reference);\n\nCREATE TABLE p_delivery_review_capacity (\n week_of TEXT PRIMARY KEY,\n available_hour_units INTEGER NOT NULL CHECK(available_hour_units>=0)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

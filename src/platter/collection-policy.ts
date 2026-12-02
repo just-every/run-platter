@@ -37,6 +37,7 @@ export async function collectionPolicyCommand(env: Bindings, actor: Actor, name:
  const old = await collectionPolicy(db, row.id)
  const completion = input.completion === undefined ? old.completion : input.completion
  need(completion === 'off' || completion === 'required' || completion === 'due', 'Choose off, required or due collection')
+ need(completion === 'off' || row.currency === 'USD', 'Card and ACH deposit collection works for USD proposals only', 409)
  if (completion !== old.completion) need(administrators.includes(actor.role), 'Only owner and admins change the deposit completion policy', 403)
  const { settings, serialized } = await savedSettings(db, row.id), fields = Object.keys(input).filter(k => k.startsWith('method:'))
  const methods = input.paymentMethods === undefined

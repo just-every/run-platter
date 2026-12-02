@@ -1,4 +1,5 @@
 import { paymentTerms } from './payment-terms'
+import { isCurrency } from './currency'
 import { legalText } from './documents/blocks'
 import { discountThreshold, percentBps } from './discounts'
 import { internalPricing, costReaders } from './internal-pricing'
@@ -107,7 +108,7 @@ export async function approvalCommand(env:Bindings,a:Actor,name:string,p:Record<
    if(typeof condition==='string'){try{condition=JSON.parse(condition)}catch{need(false,'Provide a rule condition')}}
    if(typeof approvers==='string'){try{approvers=JSON.parse(approvers)}catch{need(false,'Provide approvers')}}
    need(condition&&['totalOver','discountOver','marginBelow','paymentTerms','termsEdited','template'].includes(condition.kind),'Choose an available approval condition')
-   if(condition.kind==='totalOver')need(Number.isSafeInteger(condition.cents)&&condition.cents>=0&&['USD','AUD'].includes(condition.currency),'Provide a nonnegative total in integer cents and currency')
+   if(condition.kind==='totalOver')need(Number.isSafeInteger(condition.cents)&&condition.cents>=0&&isCurrency(condition.currency),'Provide a nonnegative total in integer cents and currency')
    if(['discountOver','marginBelow'].includes(condition.kind))need(Number.isSafeInteger(condition.bps)&&condition.bps>=0&&condition.bps<=10000,'Use a percentage threshold from 0 to 100')
    if(condition.kind==='paymentTerms'){condition.minimumDepositBps??=0;condition.standardTerms??=null}
    if(condition.kind==='paymentTerms')need(Number.isSafeInteger(condition.minimumDepositBps)&&condition.minimumDepositBps>=0&&condition.minimumDepositBps<=10000&&(condition.standardTerms===null||typeof condition.standardTerms==='string'&&condition.standardTerms.length<=10000),'Choose current payment terms: a minimum deposit and optional exact standard terms')

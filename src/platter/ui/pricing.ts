@@ -2,7 +2,7 @@ import { ui, clientEnum } from '../locales'
 import { taxFields } from './taxes'
 import { recurrenceEditor } from './recurring'
 import { displayOptions } from '../discounts'
-import { escape, hidden, money } from './shared'
+import { currencyCode, escape, hidden, money } from './shared'
 
 const textInput = (label: string, key: string, value: unknown = '', extra = ''): string =>
   `<label>${escape(label)}<input data-pricing-field="${key}" value="${escape(value)}" ${extra}></label>`
@@ -12,13 +12,13 @@ function lineEditor(line: any = {}): string {
     <label>Description<textarea data-pricing-field="description" rows="3" maxlength="2000">${escape(line.description)}</textarea></label>
     ${textInput('Quantity', 'quantity', line.quantity ?? '1', 'required inputmode="decimal" pattern="(?=.*[1-9])[0-9]+([.][0-9]{1,3})?" title="Enter a positive quantity with up to three decimal places, at most 1000000."')}
     ${textInput('Unit', 'unit', line.unit, 'required maxlength="40" placeholder="e.g. hours, guests, items"')}
-    ${textInput('Unit price in USD', 'unitPrice', line.unitPrice, 'required inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" title="Enter a USD amount with up to two decimal places, at most 10000000."')}
+    ${textInput('Unit price in '+currencyCode(), 'unitPrice', line.unitPrice, 'required inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" title="Enter a '+escape(currencyCode())+' amount with up to two decimal places, at most 10000000."')}
     ${recurrenceEditor(line,'pricing')}${taxFields(line,'pricing')}
     ${textInput('Group (optional)', 'group', line.group, 'maxlength="200"')}
     ${textInput('Line discount (%)', 'discountPercent', (line.discountBps??0)/100, 'inputmode="decimal"')}
-    ${textInput('Line discount in USD', 'discountAmount', ((line.discountFixedCents??0)/100).toFixed(2), 'inputmode="decimal"')}
+    ${textInput('Line discount in '+currencyCode(), 'discountAmount', ((line.discountFixedCents??0)/100).toFixed(2), 'inputmode="decimal"')}
     ${textInput('Group discount (%) — enter once per group', 'groupDiscountPercent', (line.groupDiscountBps??0)/100, 'inputmode="decimal"')}
-    ${textInput('Group discount in USD — enter once per group', 'groupDiscountAmount', ((line.groupDiscountFixedCents??0)/100).toFixed(2), 'inputmode="decimal"')}
+    ${textInput('Group discount in '+currencyCode()+' — enter once per group', 'groupDiscountAmount', ((line.groupDiscountFixedCents??0)/100).toFixed(2), 'inputmode="decimal"')}
     <button type="button" class="secondary" data-pricing-action="remove-line">Remove line item</button></fieldset>`
 }
 

@@ -19,7 +19,8 @@ import { attachmentList } from './attachments'
 import { clientSuggestions } from './suggestions'
 import { changes } from './history'
 import { acceptanceMethod } from './paper'
-import { date, escape, field, hidden, inZone, money, optionPair, panel, type Feedback } from './shared'
+import { date, escape, field, hidden, inCurrency, inZone, money, optionPair, panel, type Feedback } from './shared'
+import { firstRelease, pricesSentence } from '../currency'
 import { document } from './shell'
 import { hostedPath } from '../hosted-session'
 import branding from '#platter-branding'
@@ -28,7 +29,7 @@ import branding from '#platter-branding'
 export function renderClient(view: any, token: string, feedback?: Feedback): Response {
   view={...view,clientLocale:view.clientLocale??clientLocale(view)}
   feedback=feedback?{...feedback,...(feedback.error?{error:clientText(feedback.error,view.clientLocale??'en')}:{}),...(feedback.message?{message:clientText(feedback.message,view.clientLocale??'en')}:{})}:feedback
-  const response=inClientLocale(view.clientLocale??'en',()=>inZone(view.timeZone, () => view.verificationRequired&&!view.verified?(view.hosted?hostedVerification(view,feedback):recipientVerification(view,token,feedback)):clientDocument(view, token, feedback)))
+  const response=inClientLocale(view.clientLocale??'en',()=>inCurrency(view.currency??'AUD',()=>inZone(view.timeZone, () => view.verificationRequired&&!view.verified?(view.hosted?hostedVerification(view,feedback):recipientVerification(view,token,feedback)):clientDocument(view, token, feedback))))
   if(view.embedOrigin)response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("frame-ancestors 'none'",'frame-ancestors '+view.embedOrigin))
   if(view.verified&&!view.preview)response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("img-src 'self'","img-src 'self' data:"))
   return response
@@ -75,7 +76,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   const acceptanceLabel=signingDecision(view)
   const hostedChoice=view.hosted&&view.recipientProgress?.choice
   const expanded=hasExpandedSelection(options),conditional=!unpriced&&(Boolean(paymentTerms(view))||Boolean(view.documentConditional)||expanded||Object.keys(sectionConditions(view.section_conditions)).length>0)
-  const pricing = currency === 'AUD' ? ui('All prices are GST-free in AUD.') : options.some((o:any)=>o.tax)?ui('All prices are in USD. Package prices exclude tax; your selection includes sales tax.'):ui('All prices are in USD. Sales tax is not calculated.')
+  const pricing = firstRelease(currency, view.workspaceCurrency) ? ui('All prices are GST-free in AUD.') : ui(pricesSentence(currency, options.some((o:any)=>o.tax), true))
   let html = view.preview ? previewBanner(view) : view.hosted?hostedIntro(view):''
   if (branding.clientIntro && view.status !== 'accepted') html += '<p>' + escape(branding.clientIntro) + '</p>'
   if(!view.hosted)html+=panel(ui('View privacy'),view.tracking?.enabled?ui('<p>Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ')+escape(view.tracking.retention_days)+ui(' days, unless held, and the firm can erase it.</p>'):ui('<p>View measurement is off for this proposal. No third-party trackers are used.</p>'))

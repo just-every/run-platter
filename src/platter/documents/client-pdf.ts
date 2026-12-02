@@ -1,4 +1,5 @@
 import { mediaBytes } from './media'
+import { workspaceCurrency } from '../currency-setting'
 import { selectionItems, documentSelection } from '../selection'
 import type { Bindings } from '../../auth.server'
 import { commit, exact, fail, need, proposal, type Actor } from '../model'
@@ -32,7 +33,7 @@ export async function clientPdf(env: Bindings, context: any, optionId: string, i
  need(await pdfEnabled(env.DB, context.row.id), 'Client PDF downloads are disabled for this proposal', 403)
  const items=selectionItems(input),selection=documentSelection(context.row,optionId,items)
  const view = selection ? recipientContent(context.row, context.progress) : context.row
- const bytes = await offerPdf(view, optionId, await pdfFonts(env,context.row),items,id=>mediaBytes(env.DB,context.row,id),id=>env.AUTH_ORIGIN+'/p/'+encodeURIComponent(context.token)+'/media/'+encodeURIComponent(id)), at = Date.now()
+ const bytes = await offerPdf({...view,workspaceCurrency:await workspaceCurrency(env.DB)}, optionId, await pdfFonts(env,context.row),items,id=>mediaBytes(env.DB,context.row,id),id=>env.AUTH_ORIGIN+'/p/'+encodeURIComponent(context.token)+'/media/'+encodeURIComponent(id)), at = Date.now()
  try {
   await env.DB.batch([
    env.DB.prepare("INSERT INTO p_guard(ok) VALUES(EXISTS(SELECT 1 FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id WHERE s.token=? AND s.session_hash=? AND s.session_expires>? AND s.revision=p.revision AND p.revision=? AND p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_pdf_settings d WHERE d.proposal_id=p.id AND d.enabled=0)))").bind(context.token, context.share.session_hash, at, context.row.revision),

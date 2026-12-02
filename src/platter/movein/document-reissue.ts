@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { currencyGuard, workspaceCurrency } from '../currency-setting'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import { prepareAttachment } from '../attachments'
 import { commit, dollars, need, snapshot, text, type Actor } from '../model'
@@ -26,14 +27,14 @@ export async function documentReissue(db:D1Database,actor:Actor,name:string,inpu
  need(file?.original.status==='retained','Original file unavailable',409)
  const bytes=Buffer.from(file.original.base64,'base64');need(sha256(bytes)===document.sha256,'Original integrity check failed',409)
  const retained=await prepareAttachment(db,{filename:'imported-original.pdf',mediaType:'application/pdf',bytes}),id=crypto.randomUUID(),at=Date.now(),options=[{id:'imported',label:'New reviewed price',cents}],content={version:1,blocks:[],fixedPdf:{fileId:retained.attachment.id,pages:document.pages}}
- const row={id,client_id:client.id,title:document.title,scope,terms:'',revision:1,deposit_bps:Math.round(deposit*100),options,currency:'USD',document:content}
+ const row={id,client_id:client.id,title:document.title,scope,terms:'',revision:1,deposit_bps:Math.round(deposit*100),options,currency:await workspaceCurrency(db),document:content}
  await commit(db,actor,[...retained.writes,
-  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?)").bind(id,client.id,row.title,scope,'',row.deposit_bps,JSON.stringify(options),actor.email,at,'USD',actor.id,actor.email,JSON.stringify(content)),
-  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id,JSON.stringify(snapshot(row)),actor.email,at,'USD'),
+  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?)").bind(id,client.id,row.title,scope,'',row.deposit_bps,JSON.stringify(options),actor.email,at,row.currency,actor.id,actor.email,JSON.stringify(content)),
+  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id,JSON.stringify(snapshot(row)),actor.email,at,row.currency),
   db.prepare('INSERT INTO p_document_media(proposal_id,file_id) VALUES(?,?)').bind(id,retained.attachment.id),
   db.prepare('INSERT INTO p_imported_document_links(document_id,proposal_id) VALUES(?,?)').bind(documentId,id),
   db.prepare('INSERT INTO p_document_reissues(document_id,proposal_id,fingerprint,created_at) VALUES(?,?,?,?)').bind(documentId,id,fingerprint,at),
   ...(document.folderIds?.length?[db.prepare('INSERT INTO p_proposal_filing(proposal_id,folder_id) VALUES(?,?)').bind(id,document.folderIds[0])]:[]),
- ],false,{sql:"EXISTS(SELECT 1 FROM p_clients WHERE id=? AND version=? AND name=? AND email=?) AND EXISTS(SELECT 1 FROM p_imported_documents WHERE id=? AND data_json=? AND revision=?) AND EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state='completed')",values:[client.id,client.version,client.name,client.email,documentId,source.data_json,source.revision,move.job_id]})
+ ],false,{sql:"EXISTS(SELECT 1 FROM p_clients WHERE id=? AND version=? AND name=? AND email=?) AND EXISTS(SELECT 1 FROM p_imported_documents WHERE id=? AND data_json=? AND revision=?) AND EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state='completed') AND "+currencyGuard(row.currency).sql,values:[client.id,client.version,client.name,client.email,documentId,source.data_json,source.revision,move.job_id,row.currency]})
  return {id,documentId}
 }

@@ -1,4 +1,5 @@
-import { escape } from './shared'
+import { currencyCode, escape } from './shared'
+import { moneyText } from '../currency'
 
 // The catalog shelf over the composer: the firm's imported catalog items with their retained prices.
 // Prices here are imported metadata for reference; proposals carry their own option prices.
@@ -26,7 +27,7 @@ const glyph = (item: any) => {
 const price = (item: any) => {
   const raw = String(item.price ?? '').trim()
   if (!raw) return 'No price'
-  const shown = /^\d+(\.\d+)?$/.test(raw) ? `$${Number(raw).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : raw
+  const shown = /^\d+(\.\d+)?$/.test(raw) ? moneyText(Math.round(Number(raw) * 100), currencyCode()) : raw
   const unit = String(item.unit_name ?? '').trim()
   return escape(shown) + (unit ? `<span class="unit">/${escape(unit)}</span>` : '')
 }

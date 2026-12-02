@@ -1,4 +1,5 @@
 import { catalogValues, type BundleComponent } from './catalog'
+import { workspaceCurrency } from './currency-setting'
 import { commit, hash, need, text, type Actor } from './model'
 import { businessDestination } from './movein/business-model'
 
@@ -29,11 +30,11 @@ export async function promoteCatalog(db:D1Database,a:Actor,p:Record<string,any>,
  const componentIds=[...new Set(records.flatMap(({record})=>(record.bundle_components??[]).map((component:SourceComponent)=>component.catalog_id)))].filter(Boolean)
  const componentRows=componentIds.length?await sourceRows(db,componentIds):[]
  const componentsById=new Map(componentRows.map(source=>[source.id,JSON.parse(source.data_json)]))
- const reviewed=[]
+ const reviewed=[],workspace=await workspaceCurrency(db)
  for(const {source,record} of records){
   const bundle=record.package===true
   need(bundle||!record.images?.length,'Promote image-free items only. Imported image items remain review only.',409)
-  need(!record.currency||(bundle?record.currency.toUpperCase():record.currency)==='USD','Only USD imported prices can be promoted',409)
+  need(!record.currency||String(record.currency).toUpperCase()===workspace,'Only imported prices in the workspace currency ('+workspace+') can be promoted',409)
   need(!record.price_type||['amount','fixed'].includes(record.price_type.toLowerCase()),'Only fixed imported prices can be promoted',409)
   need(!record.min_price&&!record.max_price&&!record.billing_mode,'Variable or provider billing needs explicit native pricing',409)
   const interval=String(record.billing_frequency||'one-off').trim().toLowerCase()

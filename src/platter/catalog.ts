@@ -1,4 +1,5 @@
 import { recurrenceInput, catalogInterval } from './recurring'
+import { workspaceCurrency } from './currency-setting'
 import { taxFlags } from './taxes'
 import { costReaders, flatCostKey, tableCostKey, type CostPatch } from './internal-pricing'
 import { permitted } from './permissions'
@@ -59,7 +60,7 @@ export function catalogLine(item:any,quantity:unknown) {
 }
 export async function catalogInsertion(db:D1Database,a:Actor,p:Record<string,unknown>){
  const original=await permitted(db,a,p.id,'edit');exact(original,p)
- const row=negotiatedView(original,await pendingNegotiation(db,original.id));need(['draft','approved'].includes(row.status),'Add catalog items to an unsent draft',409);need(row.currency==='USD','USD catalog prices do not convert historical agreements',409)
+ const row=negotiatedView(original,await pendingNegotiation(db,original.id));need(['draft','approved'].includes(row.status),'Add catalog items to an unsent draft',409);need(row.currency===await workspaceCurrency(db),'Catalog prices are in the workspace currency and do not convert historical agreements',409)
  const item=await db.prepare('SELECT * FROM p_priced_catalog WHERE id=?').bind(text(p.catalogId,'a catalog item')).first<any>();need(item,'Catalog item not found',404);need(item.version===Number(p.catalogVersion),'Catalog item changed. Reload before choosing its price.',409)
  const publicOffer=snapshot(row),options=publicOffer.options,tables=pricingInput(options)
  const fields={id:row.id,version:original.version,clientId:row.client_id,title:row.title,scope:row.scope,terms:row.terms??'',sectionConditions:publicOffer.section_conditions??{},depositPercent:row.deposit_bps/100,packages:editablePackages(options),pricingTables:tables}

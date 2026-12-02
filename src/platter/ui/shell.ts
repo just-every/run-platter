@@ -3,6 +3,7 @@ import { embedFrameSources } from '../documents/embeds'
 import { createHash } from 'node:crypto'
 import { fontHead } from '../../base/font-head'
 import { escape, notices, type Feedback } from './shared'
+import branding from '../../branding.json'
 
 // The app's one frame (owner pick A): a white top bar with the mark and serif wordmark, the tabs with the
 // gradient underline on the current one, the installation's clock and the person's initials.
@@ -34,9 +35,9 @@ export function document(title: string, contents: string, options: FrameOptions 
   const styleHash=options.styles?createHash('sha256').update(options.styles).digest('base64'):''
   const style=options.styles?`<style>${options.styles}</style>`:''
   const responsePolicy=options.collection?policy.replace("script-src 'self'","script-src 'self' https://js.stripe.com https://*.js.stripe.com").replace("connect-src 'self'","connect-src 'self' https://api.stripe.com").replace("frame-src 'self'","frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com"):policy
-  const html = `<!doctype html><html lang="${renderingLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Platter</title>${icons}${fontHead}<link rel="stylesheet" href="/rer-theme.css">${parts}${style}<script src="/platter.js" defer></script></head>`
+  const html = `<!doctype html><html lang="${renderingLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(branding.name)}</title>${icons}${fontHead}<link rel="stylesheet" href="/rer-theme.css">${parts}${style}<script src="/platter.js" defer></script></head>`
     + ui`<body${actor ? ` data-draft-scope="${escape(actor.id)}"` : ''}${!feedback?.error && (feedback?.message || feedback?.result) ? ' data-action-success="true"' : ''}><a class="skip" href="#main">Skip to content</a>`
-    + `<header class="topbar${actor ? ' topbar-staff' : ''}"><a class="brand" href="${client ? '#' : '/app'}"><img src="/brand/mark-32.svg" width="40" height="40" alt=""><span data-rer-name>Platter</span></a>${headerDetails}</header>`
+    + `<header class="topbar${actor ? ' topbar-staff' : ''}"><a class="brand" href="${client ? '#' : '/app'}"><img src="/brand/mark-32.svg" width="40" height="40" alt=""><span data-rer-name>${escape(branding.name)}</span></a>${headerDetails}</header>`
     + `<main id="main" class="${client ? 'client-page' : 'app-page'}${options.layout ? ' ' + escape(options.layout) : ''}"${client ? ' tabindex="-1"' : ''}>${options.beforeTitle ?? ''}${options.eyebrow ?? ''}<h1>${escape(title)}</h1>${options.inlineNotices ? '' : notices(feedback, client)}${contents}</main></body></html>`
   return new Response(html, { status: options.status ?? 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'strict-origin', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': options.styles?responsePolicy.replace("style-src 'self'","style-src 'self' 'sha256-"+styleHash+"'"):responsePolicy } })
 }

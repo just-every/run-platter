@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "2223c2efbf353db738bb7aac6fd7dc4bdda588f0a877c9b4c9a0f74598cd83b8",
+      "sha256": "85a56b2047df66830b3c18fc4147902c427a236de1d0a03ad2c124c309e546da",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "35a67029c23f4928d1a259b440febeddf517b28ec33a4bc0953a4291d8e33172",
+      "sha256": "48804c532ffac12364f17c746899bb47a5f4b5a4e307c2370445bbb58f1317b5",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -734,7 +734,7 @@
       "executable": false
     },
     "migrations/core/0121_company_profile.sql": {
-      "sha256": "69aebdde272c06dc96d6afb59f658db6f504d782e8e40c97af4fbc3083fdeaef",
+      "sha256": "cf04483004e3e70d55ed77a13faa48805ba540b8861e3dd62214d6cbae173e9a",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1394,7 +1394,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "bb3562050f85301f28bcfd49cf2a58167e23346a2f76ad0f92b29cbd307f450b",
+      "sha256": "8903ef1d214eec4a017df53396f902d6bdf574cb6296320dd50ab60eba6c9b0c",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1554,7 +1554,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "ccb268793141af6bfd7499c18559f577db8a870642a29a46babed731e2cc9b35",
+      "sha256": "8ea68bf359ad2d02f4b539fd95e507c7e89a043d6218c5b23c0fe80337eaa523",
       "executable": false
     },
     "scripts/installer/seed.mjs": {
@@ -2826,7 +2826,7 @@
       "executable": false
     },
     "src/platter/first-run.ts": {
-      "sha256": "a81037df417dead17f59eaf6d60acbe0159428c363a15f6e6a4a7df45107ce84",
+      "sha256": "4247427c1de45f03a7292adb740cb3462ea26c56e4c426be64db3944c7513302",
       "executable": false
     },
     "src/platter/folders.ts": {
@@ -3546,7 +3546,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "d345b6f3ae4f4f87f873ee4e8cfec37f6a6ad2032c6e85deafda9f648d44e8d7",
+      "sha256": "85d9e33f4d6cd40c299cc52a3d7260900015642d08f6bc2523a5a5315a1a2435",
       "executable": false
     },
     "src/site/docs.ts": {
@@ -3746,7 +3746,7 @@
       "executable": false
     },
     "tests/demo.test.mjs": {
-      "sha256": "c263a9e26829d029ef9519a0af77faf290eab8e5567845a8590d7a200a576cea",
+      "sha256": "26b61d6d9e12245a9d3341425dcc297b520752272c51978cfc902bf1676aa9ee",
       "executable": false
     },
     "tests/document-fixture.mjs": {
@@ -3798,7 +3798,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "9d16ec9a0187fcdcfda7f47a44d07ba1adb966135cadeae0b62d6b034a5538e0",
+      "sha256": "6f71fb09547ff8854af3230d2a5da616d67914fcb2d1f89874aca2730840f320",
       "executable": false
     },
     "tests/hubspot-archive.mjs": {

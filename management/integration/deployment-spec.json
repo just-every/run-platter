@@ -730,8 +730,8 @@
     {
       "binding": "DB",
       "name": "0121_company_profile.sql",
-      "sha256": "69aebdde272c06dc96d6afb59f658db6f504d782e8e40c97af4fbc3083fdeaef",
-      "sql": "-- The public proposal welcome and its company setup receipt travel with the installation.\nCREATE TABLE p_company_profile (\n singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\n about TEXT NOT NULL,\n services TEXT NOT NULL,\n email TEXT NOT NULL,\n website TEXT NOT NULL\n);\n"
+      "sha256": "cf04483004e3e70d55ed77a13faa48805ba540b8861e3dd62214d6cbae173e9a",
+      "sql": "-- The public proposal welcome and its company setup receipt travel with the installation.\nCREATE TABLE p_company_profile (\n singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\n name TEXT NOT NULL,\n about TEXT NOT NULL,\n services TEXT NOT NULL,\n email TEXT NOT NULL,\n website TEXT NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

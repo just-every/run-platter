@@ -37,6 +37,8 @@ Open the restored installation's private **RER_OPEN** link, finish setup as need
 
 Other staff identities retain their roles and team records. Access is suspended until the owner issues a new native invitation using each person's saved native role (`POST /auth/invite` through account administration). Accepting it with fresh mailbox proof reconnects them to the retained identity.
 
+When company setup populated the public welcome, the archive carries its company name, introduction, service names and public contact links together.
+
 ## Restore older data after an erasure
 
 When restoring an older backup after a client erasure, always supply a newer backup containing the erasure journal. The pinned runner requires the journal to be a private file inside the destination checkout; `--journal ../latest.rer` is refused before the journal is read.

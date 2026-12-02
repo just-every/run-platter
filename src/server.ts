@@ -83,7 +83,15 @@ async function readyWorker(env: Bindings) {
 
 export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
-    return (await readyWorker(env)).fetch(request, env, execution)
+    const handler = await readyWorker(env)
+    const response = await handler.fetch(request, env, execution)
+    // A fresh setup stops its temporary Worker as soon as bootstrap returns.
+    // Finish the company writes on that request, after native auth claims the owner.
+    if (handler === worker && content && env.RER_DEMO !== '1' && request.method === 'POST' && response.status < 400
+      && ['/auth/bootstrap', '/auth/owner-claim'].includes(new URL(request.url).pathname)) {
+      await applyFirstRun(env, content)
+    }
+    return response
   },
   async scheduled(controller, env) {
     await (await readyWorker(env)).scheduled(controller, env)

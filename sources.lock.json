@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "c934890768d97c4313e33e647766a33431de0cfe69f8ad5c4462e6f9e00535d4",
+      "sha256": "174887bfc104e34db090e2df0968f38ccdcc34d4127f363ada63799fd2b5626c",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -2982,7 +2982,7 @@
       "executable": false
     },
     "src/platter/movein/index.ts": {
-      "sha256": "5177d49e5e5576d0c62c8d20419092542121c57a48da087f7430eed350d08f0c",
+      "sha256": "b2ec7ce872d0d2e2de0619d3de57c4dafc78bc8c65efcbd5b86c1ea5029a81a7",
       "executable": false
     },
     "src/platter/movein/pandadoc-content.ts": {
@@ -3878,7 +3878,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "3a34ec0431da92c7ce45dfbc6461e7f0e3c6ee51c55d7facf40ffe20734d45ce",
+      "sha256": "316e18c6f67e8a559e18eda25de33593e4d3fefb97611577f2512aedc5f7ef99",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

@@ -403,6 +403,36 @@ test('import undo preserves clients with dependent proposals; owner erasure fenc
  const{client}=await draft(h);await h.cmd('client.erase',{id:client.id,confirmName:'Northstar Coffee'},h.owner,409)
  const other=await h.cmd('client.save',{name:'Temporary enquiry',email:'temporary@studio.example'});await h.cmd('client.erase',{id:other.id,confirmName:'Wrong'},h.owner,400);await h.cmd('client.erase',{id:other.id,confirmName:'Temporary enquiry'});assert.ok(!(await h.state()).clients.some(c=>c.id===other.id));const csv='client_id,name,email\nimported,Longhouse Studio,hello@longhouse.example';const preview=await h.cmd('import.preview',{csv});const applied=await h.cmd('import.apply',{csv,fingerprint:preview.fingerprint});await h.cmd('proposal.prepare',{...offer,clientId:'imported'});await h.cmd('import.undo',{id:applied.job.id},h.owner,409);assert.ok((await h.state()).clients.some(c=>c.id==='imported'))
 }))
+test('Client CSV recovery preview refuses a file used by an undone recovery',()=>run(async h=>{
+ const original='client_id,name,email\nrestored,Harborline Studio,hello@harborline.example'
+ const firstRecovery=original.replace('restored,','"restored",')
+ for(const csv of [original,firstRecovery]){
+  const preview=await h.cmd('import.preview',{csv})
+  assert.equal(preview.canApply,true)
+  const {job}=await h.cmd('import.apply',{csv,fingerprint:preview.fingerprint})
+  assert.equal(job.state,'completed')
+  assert.equal((await h.cmd('import.undo',{id:job.id})).job.state,'undone')
+ }
+ const later=await h.cmd('client.save',{name:'Later client',email:'later@studio.example'})
+ const proposal=await h.cmd('proposal.prepare',{...offer,clientId:later.id})
+ const replay=await h.cmd('import.preview',{csv:firstRecovery})
+ assert.equal(replay.counts.input,1)
+ assert.deepEqual(replay.conflicts,[])
+ await h.cmd('import.apply',{csv:firstRecovery,fingerprint:replay.fingerprint},h.owner,409)
+ assert.equal(replay.canApply,false,'preview must block a file that cannot be applied')
+ assert.ok(replay.diagnostics.some(note=>note.code==='import_already_reversed'))
+
+ const csv=firstRecovery.replace('Harborline Studio','"Harborline Studio"')
+ const preview=await h.cmd('import.preview',{csv})
+ assert.equal(preview.canApply,true)
+ const recovered=await h.cmd('import.apply',{csv,fingerprint:preview.fingerprint})
+ assert.equal(recovered.job.state,'completed')
+ assert.equal((await h.cmd('import.apply',{csv,fingerprint:preview.fingerprint})).job.id,recovered.job.id)
+ const after=await h.state()
+ assert.deepEqual(after.clients.map(client=>client.id).sort(),[later.id,'restored'].sort())
+ assert.equal(after.clients.find(client=>client.id==='restored').email,'hello@harborline.example')
+ assert.equal(after.proposals.find(row=>row.id===proposal.id).client_id,later.id)
+}))
 test('COLLAB-003 every saved revision has an author/time, comparisons highlight changes, restore creates unapproved revision four',()=>run(async h=>{
  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'});assert.equal(setup.status,303)
  const {client,p}=await draft(h)

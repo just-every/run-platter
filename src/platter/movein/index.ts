@@ -46,19 +46,22 @@ export async function importCommand(db: D1Database, who: Actor, name: string, in
   try {
     if (name === 'import.preview' || name === 'import.apply') {
       const plan = await planD1Import(clientSource(input.csv), mapping, kit)
+      const prior = await db.prepare('SELECT state FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
+        .bind(destination, who.id, plan.fingerprint).first<{ state: string }>()
       if (name === 'import.preview') {
         const existing = await conflicts(db, plan)
+        const reversed = prior && ['undoing', 'undone', 'rolling_back', 'rolled_back'].includes(prior.state)
+        const diagnostics = [...plan.diagnostics, ...existing.map(c => ({ severity: 'error' as const, code: 'existing_client',
+          message: c.message, sourceId: c.clientId }))]
+        if (reversed) diagnostics.push({ severity: 'error', code: 'import_already_reversed',
+          message: 'This exact CSV already has an undo or rollback in its import history. To recover missing clients, preview a fresh CSV with their original IDs and values.' })
         await owner(db, who)
         return { kit: 'Client CSV', fingerprint: plan.fingerprint, counts: plan.counts,
-          diagnostics: [...plan.diagnostics, ...existing.map(c => ({ severity: 'error' as const, code: 'existing_client',
-            message: c.message, sourceId: c.clientId }))],
-          clients: clients(plan), conflicts: existing, canApply: existing.length === 0 }
+          diagnostics, clients: clients(plan), conflicts: existing, canApply: !reversed && existing.length === 0 }
       }
       const reviewedFingerprint = requiredText(input.fingerprint, 'fingerprint')
       if (reviewedFingerprint !== plan.fingerprint) fail('review_fingerprint_mismatch', 409, 'Preview this exact CSV again before applying')
       // Same reviewed CSV resumes the same journal; new imports reject native duplicates.
-      const prior = await db.prepare('SELECT id FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
-        .bind(destination, who.id, plan.fingerprint).first()
       if (!prior) {
         const existing = await conflicts(db, plan)
         if (existing.length) fail('existing_client', 409, 'Client IDs and emails must be new', existing)

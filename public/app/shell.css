@@ -18,6 +18,10 @@ a{color:inherit;text-underline-offset:.2em;text-decoration-thickness:1px}a:hover
  padding-block:14px 4px;
 }
 .topbar-staff .brand{grid-area:brand;justify-self:start;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.topbar-staff .brand img{flex:none}
+/* The client's bar wraps a long installation name the same way, never past the screen. */
+.topbar:not(.topbar-staff) .brand{flex:0 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.topbar:not(.topbar-staff) .brand img{flex:none}
 .topbar nav{grid-area:nav;display:flex;flex-wrap:wrap;gap:2px 30px}
 .topbar nav a{position:relative;display:flex;align-items:center;padding:8px 2px 12px;font-size:17px;color:var(--pl-ink-soft);text-decoration:none;white-space:nowrap}
 .topbar nav a:hover{color:var(--pl-ink)}

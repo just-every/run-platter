@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "4afb54aff4bb60a05f902e67bb9b20f8478c2d6cb76819ce8e17f142224c25b8"
+    "sha256": "9d3d2c3da185c87145cf5c4be73407cef3c62a260c352e25545b53d2cfec01de"
   },
   "components": [
     {
@@ -250,7 +250,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "d40df5be3bc0fc69133328523f99faebc369869d1ff918a0ea4cff791523698c",
+      "sha256": "35a67029c23f4928d1a259b440febeddf517b28ec33a4bc0953a4291d8e33172",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -733,6 +733,10 @@
       "sha256": "1ba25936a9749556dec43e74ea64a70fc326aef9e1caaacbf087d947c989ce46",
       "executable": false
     },
+    "migrations/core/0121_company_profile.sql": {
+      "sha256": "69aebdde272c06dc96d6afb59f658db6f504d782e8e40c97af4fbc3083fdeaef",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "8c4d952c03ae738703fe6d612110f94defd1e0244918e89edb794d8fe67e1eb3",
       "executable": false
@@ -746,7 +750,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "f3a5118fbc10a604b4792aec7a60ff0156e34b52255b4a0a9ee6aa6385d5b3d2",
+      "sha256": "ffbc689f4fcf910c453ed390c4fd224b77868ba87b49e2c5cbc282e8c3cecff8",
       "executable": false
     },
     "packaging.json": {
@@ -754,7 +758,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "9a424b36f92397be95e0bc3b26c2b353dd645be264202608db576a0dad430ff2",
+      "sha256": "964987211ada0117f2ef4bdaf2b1dc6a03106f24a5b990d078b7e93e51dbd29b",
       "executable": false
     },
     "public/app/composer.css": {
@@ -1390,7 +1394,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "957483efa56a5ea8831668daadeac4d0f42e607fa6de0be261d8987a7c70af71",
+      "sha256": "bb3562050f85301f28bcfd49cf2a58167e23346a2f76ad0f92b29cbd307f450b",
       "executable": false
     },
     "release-history/0.1.0.json": {
@@ -1711,6 +1715,10 @@
     },
     "src/family/proposals/README.md": {
       "sha256": "84abac66e4a87409fe44223296a73279af8284cc6921e072ad751f1b8927e4c8",
+      "executable": false
+    },
+    "src/first-run.json": {
+      "sha256": "259be345ebd3cc1fce2ead7cd9676cb8489cb639e667c64551789d88f04f7ca7",
       "executable": false
     },
     "src/identity.ts": {
@@ -2586,7 +2594,7 @@
       "executable": false
     },
     "src/platter/archive-policy.mjs": {
-      "sha256": "3d98dce0920404c8e9b66aa83fe299141cf79ed9634d0bfc68df1f3d0c72c801",
+      "sha256": "f24e396ffbc5e705eb59f698a0787f2b979f8be6e8677a883a27216695d05fd0",
       "executable": false
     },
     "src/platter/archiving/google-drive.ts": {
@@ -2815,6 +2823,10 @@
     },
     "src/platter/expiry.ts": {
       "sha256": "a72764cf9ca6b4d664fd57992d60ceeea56c20e3152bd2bafa1888b3adced5e5",
+      "executable": false
+    },
+    "src/platter/first-run.ts": {
+      "sha256": "a81037df417dead17f59eaf6d60acbe0159428c363a15f6e6a4a7df45107ce84",
       "executable": false
     },
     "src/platter/folders.ts": {
@@ -3250,7 +3262,7 @@
       "executable": false
     },
     "src/platter/ui/audit.ts": {
-      "sha256": "2ae5b7edfc9978d5039071fc5fa218a518db1b53b13af8a189eaa52b55567111",
+      "sha256": "3fdda4df530ae056c967323f9138592fee89f60c944c07eb7aa12b457f2068b8",
       "executable": false
     },
     "src/platter/ui/blocks.ts": {
@@ -3414,7 +3426,7 @@
       "executable": false
     },
     "src/platter/ui/proposals.ts": {
-      "sha256": "d41bd4929d19a4abad6e9416633b694ed22affbcc530751d1ac2d62dc59e23ac",
+      "sha256": "cdc01d43ae84044d7e0ce58f989ec6aaff9930c8ca1efbbbca145d4fee26e2f1",
       "executable": false
     },
     "src/platter/ui/questions.ts": {
@@ -3534,7 +3546,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "023a72ac87953503f38bc9ddd7679588b8092d8960f4a14ee1731ee875f2b8c0",
+      "sha256": "d345b6f3ae4f4f87f873ee4e8cfec37f6a6ad2032c6e85deafda9f648d44e8d7",
       "executable": false
     },
     "src/site/docs.ts": {

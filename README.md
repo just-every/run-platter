@@ -28,6 +28,12 @@ For a real owner's local install, install rer as above, then run `rer setup just
 
 The run site is live at https://run-platter.com, with the run page at https://run-platter.com/run. Locally, the address printed as `RER_SITE` has the same marketing homepage, `/run` and [the docs](docs/README.md). The installed app’s `/` is the Lobby.
 
+## Set up with company details
+
+An installer can pass a private JSON answers file in the checkout to `rer setup --answers .rer/company.json --non-interactive`. Set `OWNER_EMAIL` for the designated owner and include a `company` object. Use `name`, `timeZone`, `about`, `email`, `website` and `offers` where known. Each offer can supply a `name` and `description`. The company introduction, service names and contact links are public.
+
+On the first start after the owner is claimed, the signed-out homepage gives customers the company's contact details and explains how to open a private proposal. Staff go directly to **Proposals** and can use the company introduction and service descriptions from the shared content library. Add a client and enter the actual scope, two prices and deposit when preparing an offer. New proposals use USD. The installer records its changes in **Audit log**, keeps existing library content and time zone settings, and applies the company content once.
+
 ## Send and accept an offer
 
 1. Open **Clients**, add your client's name and email, then return to **Proposals**.

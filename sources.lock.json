@@ -50,7 +50,7 @@
   ],
   "files": {
     ".github/workflows/journey.yml": {
-      "sha256": "7868818d225f14d9dfb0356181263c5c1ab3a5b9cbd0a8ff8bf4991c915137f6",
+      "sha256": "fef2bd27894559db5e5236203540446068707cecb4ba31eb27cf682a660fb921",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -90,7 +90,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "db4fb6d97fe9c1d760eda0eead73a2893217ee90f4484a8e5247a49608626df4",
+      "sha256": "43db9067605d98d49f695170d33153e007c9cb9eaf81c90c980e1fdb84063304",
       "executable": false
     },
     "composition.lock.json": {
@@ -814,7 +814,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d837c44dfc1d50a303ac4b71f58b36eb2cc91ea47ea5ce41a6b506b4d9bb6d6c",
+      "sha256": "7da3d4d7596e4d83bef8f5735fdbd3949d084381661df516b1360916dc965263",
       "executable": false
     },
     "packaging.json": {
@@ -822,7 +822,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "8a030046d59bd11aec9b3644ff19842a8abd946e66b17de45358d480d6b5c845",
+      "sha256": "064298f7d36d4d6477bcd0516d168995c95c7216cbc101b328fff88da080e1ba",
       "executable": false
     },
     "public/app/composer.css": {
@@ -1465,8 +1465,12 @@
       "sha256": "b0cdb73f2811353e3a6e8593d43da59259f48a005e6b46070e5724ac5c520ec9",
       "executable": false
     },
-    "RELEASE.json": {
+    "release-history/0.1.0.json": {
       "sha256": "2d25218254800d79a5d474affd199424a33a072113191d84ba4e55380aad9d91",
+      "executable": false
+    },
+    "RELEASE.json": {
+      "sha256": "f43cecb00e567d3a4bdabe2f792a26f4097a5ef43c554d06ab436ce5373590a4",
       "executable": false
     },
     "rer-project.json": {
@@ -1654,7 +1658,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "1175b76fe70422068aea4eaa3de32d9e991dbc26c47438c8da9259d017201abc",
+      "sha256": "9f0632429b6ffae6b8cbce0aaf0ecff4b7cfe5250859a4f8a41bd7e7e97064f1",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -3210,7 +3214,7 @@
       "executable": false
     },
     "src/platter/question-replies.ts": {
-      "sha256": "f209dc45f62c6dbdd9c7af177e8a235a915b475e5317a5ccaf9f585924b03101",
+      "sha256": "fa57a4bf9d3f451b4ee41d9f65603621787dd07ba1e53a88f1c5513d378bab7c",
       "executable": false
     },
     "src/platter/question-reply-mail.ts": {

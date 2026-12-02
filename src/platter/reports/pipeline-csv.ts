@@ -1,10 +1,11 @@
 import { revenueKeys, revenueLabels } from './recorded-revenue'
 import { cell } from '../invoices'
+import { moneyText } from '../currency'
 import { nextActions } from '../pipeline'
 
 type Report = { rows: any[]; count: number; totals: { currency: string; count: number; valueCents: number }[]; generatedAt: number }
 const decimal = (cents: number) => (cents / 100).toFixed(2)
-const shown = (cents: number, currency: string) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`
+const shown = (cents: number, currency: string) => moneyText(cents, currency, true)
 
 /** REPORT-005: the pipeline exactly as filtered and sorted on screen, then per-currency totals. */
 export function pipelineCsv(report: Report & {view?:string}) {

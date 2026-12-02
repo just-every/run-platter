@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { workspaceCurrency } from '../currency-setting'
 import { canonicalJson, sha256, readD1ImportOriginals, type D1ImportContext } from '../../modules/import-kit/src/d1/index.ts'
 import { fail } from './errors'
 import { prepareAttachment } from '../attachments'
@@ -57,7 +58,7 @@ export async function proposifyTemplateCommand(db:D1Database,actor:Actor,name:st
  need(state?.state==='completed','Finish applying the move-in before using its template',409)
  const row=await proposal(db,input.proposalId)
  exact(row,input)
- need(row.status==='draft'&&row.currency==='USD','Choose an unsent USD draft with owner-supplied prices',409)
+ need(row.status==='draft'&&row.currency===await workspaceCurrency(db),'Choose an unsent draft in the workspace currency with owner-supplied prices',409)
  need(!await db.prepare('SELECT 1 FROM p_negotiations WHERE proposal_id=?').bind(row.id).first(),'Choose a draft without a pending negotiation',409)
  need(!await db.prepare('SELECT 1 FROM p_collection_policy WHERE proposal_id=?').bind(row.id).first(),'Turn off collection before applying fixed pages',409)
  need(!await db.prepare('SELECT 1 FROM p_proposal_locks WHERE proposal_id=? UNION ALL SELECT 1 FROM p_proposal_block_locks WHERE proposal_id=?').bind(row.id,row.id).first(),'Use a draft without locked sections',409)
@@ -82,7 +83,7 @@ export async function proposifyTemplateCommand(db:D1Database,actor:Actor,name:st
  await commit(db,actor,[...prepared.writes,
   db.prepare('INSERT INTO p_document_media(proposal_id,file_id) VALUES(?,?)').bind(row.id,prepared.attachment.id),
   db.prepare("UPDATE p_proposals SET document=?,version=version+1,revision=?,status='draft',approved_by=NULL,approved_at=NULL,prepared_by=? WHERE id=?").bind(JSON.stringify(document),revision,actor.email,row.id),
-  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,?,?,?,?,?)').bind(row.id,revision,JSON.stringify(snapshot(updated)),actor.email,at,'USD'),
+  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,?,?,?,?,?)').bind(row.id,revision,JSON.stringify(snapshot(updated)),actor.email,at,row.currency),
   copyCosts(db,row.id,row.revision,row.id,revision),...template.writes,
   db.prepare('INSERT INTO p_imported_document_links(document_id,proposal_id) VALUES(?,?)').bind(source.id,row.id),
   db.prepare('INSERT INTO p_proposify_applications(id,movein_id,document_id,proposal_id,template_id,fingerprint,source_sha256,previous_document,applied_document,applied_version,applied_revision,template_snapshot,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(applicationId,movein.id,source.id,row.id,template.id,fingerprint,source.sha256,JSON.stringify(previous),JSON.stringify(document),version,revision,canonicalJson({content:template.snapshot,review}),at),
@@ -101,7 +102,7 @@ async function undoTemplate(db:D1Database,actor:Actor,input:Record<string,unknow
  const writes=['p_template_document_media','p_template_defaults','p_template_costs'].map(table=>db.prepare('DELETE FROM '+table+' WHERE template_id=?').bind(template.id))
  await commit(db,actor,[...writes,db.prepare('DELETE FROM p_personal_templates WHERE id=?').bind(template.id),
   db.prepare('UPDATE p_proposals SET document=?,version=version+1,revision=?,prepared_by=? WHERE id=?').bind(application.previous_document,revision,actor.email,row.id),
-  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,?,?,?,?,?)').bind(row.id,revision,JSON.stringify(snapshot(updated)),actor.email,at,'USD'),
+  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,?,?,?,?,?)').bind(row.id,revision,JSON.stringify(snapshot(updated)),actor.email,at,row.currency),
   copyCosts(db,row.id,row.revision,row.id,revision),
   db.prepare('DELETE FROM p_imported_document_links WHERE document_id=? AND proposal_id=?').bind(application.document_id,row.id),
   db.prepare('UPDATE p_proposify_applications SET reversed_at=? WHERE id=?').bind(at,application.id),

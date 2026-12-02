@@ -3,7 +3,7 @@ import { date, empty, escape, field, form, hidden, money, ownerOnly, panel, prop
 // The client cards (owner pick A's dense, cared-for screen): each client's proposals, the value still open and
 // the last thing that happened. Erase sits behind a quiet disclosure, offered only where client.erase can succeed.
 const open = ['draft', 'approved', 'sent']
-const shown = (cents: number, currency: string) => money(cents, currency === 'AUD' ? currency : undefined)
+const shown = (cents: number, currency: string) => money(cents, currency === 'USD' ? undefined : currency)
 
 function lastActivity(state: any, proposals: any[]): [number, string] | undefined {
   const events: [number, string][] = []

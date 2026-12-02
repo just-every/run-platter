@@ -1,4 +1,5 @@
 import { catalogValues } from './catalog'
+import { workspaceCurrency } from './currency-setting'
 import { commit, hash, need, text, type Actor } from './model'
 
 /** Promotion is a second, explicit review of native pricing, never an import side effect. */
@@ -9,12 +10,12 @@ export async function promoteCatalog(db:D1Database,a:Actor,p:Record<string,any>,
  const ids=selected.map(id=>text(id,'an imported item')).sort()
  const sources=(await db.prepare('SELECT * FROM p_catalog_items WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(JSON.stringify(ids)).all<any>()).results
  need(sources.length===ids.length,'Imported item no longer exists',409)
- const reviewed=[]
+ const reviewed=[],workspace=await workspaceCurrency(db)
  for(const source of sources){
   const record=JSON.parse(source.data_json)
   need(!record.images?.length,'Promote image-free records only. Imported image records remain review only.',409)
   need(!record.package&&!record.bundle_components?.length,'Bundle promotion is not supported. Create its priced items explicitly.',409)
-  need(!record.currency||record.currency==='USD','Only USD imported prices can be promoted',409)
+  need(!record.currency||String(record.currency).toUpperCase()===workspace,'Only imported prices in the workspace currency ('+workspace+') can be promoted',409)
   need(!record.price_type||['amount','fixed'].includes(record.price_type.toLowerCase()),'Only fixed imported prices can be promoted',409)
   need(!record.min_price&&!record.max_price&&!record.billing_mode,'Variable or provider billing needs explicit native pricing',409)
   const interval=String(record.billing_frequency||'one-off').trim().toLowerCase()

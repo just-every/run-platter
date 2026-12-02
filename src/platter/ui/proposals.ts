@@ -1,4 +1,5 @@
 import { failureHistoryPanel } from './collection'
+import { firstRelease, pricesSentence } from '../currency'
 import { renewalNoticePanel } from './renewal-notices'
 import { expiryNoticePanel } from './expiry-notices'
 import { smsPanel } from './sms'
@@ -84,8 +85,8 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const owner = state.actor?.role === 'owner'
   const person = Boolean(p.canEdit)
   const frozen = p.status === 'sent' || p.status === 'accepted' || p.status === 'expired' || p.status === 'withdrawn'
-  const pricing = p.currency === 'AUD' ? 'All prices are GST-free in AUD.' : p.options?.some((o:any)=>o.tax)?'All prices are in USD. Package prices exclude tax; the selected total includes sales tax.':'All prices are in USD. Sales tax is not calculated.'
-  const sum = receiptSum(p.options ?? [], Number(p.deposit_bps), p.currency, p.acceptance?.optionId,p)
+  const pricing = firstRelease(p.currency, state.workspaceCurrency) ? 'All prices are GST-free in AUD.' : pricesSentence(p.currency, Boolean(p.options?.some((o:any)=>o.tax)))
+  const sum = receiptSum(p.options ?? [], Number(p.deposit_bps), p.currency, p.acceptance?.optionId,p,state.workspaceCurrency)
   const withdrawn = p.withdrawals?.some((w: any) => w.revision === p.sentRevision)
   const clientView = owner && p.shareToken && !withdrawn ? `<div class="band-actions"><a class="button-link secondary" href="/p/${encodeURIComponent(p.shareToken)}">Open revision ${escape(p.sentRevision)} as ${escape(p.clientName)} sees it</a></div>` : ''
   const negotiated = p.negotiating ? `<div class="band caution" role="note"><p><strong>Negotiated draft · revision ${escape(p.sentRevision)} is still with ${escape(p.clientName)}.</strong> ${withdrawn ? 'The previous offer remains withdrawn.' : 'Revision ' + escape(p.sentRevision) + ' remains available to the client until'} this revision is approved and sent. If the client accepts it first, this draft cannot be sent.</p>${clientView}</div>` : ''

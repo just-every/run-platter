@@ -1,4 +1,6 @@
 import { libraryBlock, libraryMatches as matches, libraryKind } from './library-content'
+import { firstRelease } from './currency'
+import { workspaceCurrency } from './currency-setting'
 import { pricedOptions, pricingInput, editablePackages, packageInputs } from './pricing'
 import { documentOf, proposalDocument } from './documents/blocks'
 import { copyCosts } from './internal-pricing'
@@ -40,7 +42,7 @@ export async function insertLibrary(db:D1Database,a:Actor,p:Record<string,unknow
  const optionId=String(p.optionId??options[0].id),option=options.find((o:any)=>o.id===optionId)
  let nextOptions
  if(item.kind==='pricing'){
-  need(row.currency==='USD'&&option,'Choose a USD package for the library table')
+  need(!firstRelease(row.currency,await workspaceCurrency(db))&&option,'Choose a package in a current proposal for the library table')
   const tables=pricingInput(options),saved=JSON.parse(item.content).table
   tables.push({optionId,...saved});nextOptions=pricedOptions(packageInputs(editablePackages(options),tables),tables)
  }

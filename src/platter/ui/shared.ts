@@ -1,8 +1,18 @@
 import { ui, renderingLocale } from '../locales'
 import { depositCents } from '../payment-terms'
+import { moneyText } from '../currency'
 export type Feedback = { message?: string; error?: string; result?: any; status?: number; field?: string; command?: string; input?: Record<string, unknown> }
 export const escape = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
-export const money = (cents: number, currency?: string): string => `$${(Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${currency ? ' ' + escape(currency) : ''}`
+// Amounts without an explicit currency read in the page's currency: the workspace's on staff pages
+// (renderApp), the proposal's on the client page (renderClient). An explicit currency is always labelled.
+let pageCurrency = 'USD'
+export function inCurrency<T>(code: string | undefined, render: () => T): T {
+  const previous = pageCurrency
+  pageCurrency = code || 'USD'
+  try { return render() } finally { pageCurrency = previous }
+}
+export const currencyCode = (): string => pageCurrency
+export const money = (cents: number, currency?: string): string => escape(moneyText(cents, currency || pageCurrency, Boolean(currency)))
 // Times read in the installation's time zone while a page renders (renderApp and renderClient set it).
 let zone = 'UTC'
 export function inZone<T>(name: string | undefined, render: () => T): T {

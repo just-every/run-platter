@@ -1,4 +1,5 @@
 import { taxEditor, taxFields } from './taxes'
+import { currencySign, firstRelease } from '../currency'
 import { variableCondition } from '../variables'
 import { depositCents, paymentTerms } from '../payment-terms'
 import { scheduleEditor } from './payment-terms'
@@ -13,7 +14,7 @@ import { area, date, escape, field, form, hidden, money, proposalPath, type Feed
 // the proposal's details under them, and a receipt that sums what the client will choose between.
 export type ComposerMode = 'prepare' | 'revise' | 'negotiate'
 
-const depositOf = (option: any, bps: number, currency?: string,terms?:any) => option ? money(depositCents(option.cents,bps,terms), currency === 'AUD' ? currency : undefined) : '—'
+const depositOf = (option: any, bps: number, currency?: string,terms?:any) => option ? money(depositCents(option.cents,bps,terms), currency === 'USD' ? undefined : currency) : '—'
 
 // The tier figure is set as text over its field ("$4,200.00"); focusing the field shows the editable value.
 const figure = (option: any) => option?.cents ? money(option.cents) : ''
@@ -24,13 +25,13 @@ function tier(option: any, index: number, currency: string, bps: number | undefi
   const id = option?.id ?? '', suffix = id === 'one' ? 'One' : id === 'two' ? 'Two' : ''
   const legend = index < 0 ? 'New package' : `Option ${ordinal[index] ?? index + 1}`
   const deposit = option?.cents && bps !== undefined ? depositCents(option.cents,bps,terms) : undefined
-  const shown = (cents?: number) => cents === undefined ? '—' : money(cents, currency === 'AUD' ? currency : undefined)
+  const shown = (cents?: number) => cents === undefined ? '—' : money(cents, currency === 'USD' ? undefined : currency)
   const named = (field: string) => `${suffix ? ` name="${field}${suffix}"` : ''}${packages ? ` data-package-field="${field === 'option' ? 'label' : 'price'}"` : ''}`
   const extras = packages ? `<div class="tier-extras" data-optional-items>${(option?.optionalItems ?? []).map(optionalEditor).join('')}</div><div class="tier-actions"><button type="button" class="quiet" data-package-action="add-item">Add optional item</button><button type="button" class="quiet" data-package-action="remove-package">Remove package</button></div>` : ''
   return `<fieldset class="tier${raised ? ' raised' : ''}" data-tier="${escape(id)}"${packages ? ` data-package-id="${escape(id)}"` : ''}><legend>${legend}</legend>`
     + `<label class="tier-name">Option label<input${named('option')} value="${escape(option?.label)}" required maxlength="200" autocomplete="off"></label>`
-    + `<label class="tier-price">Price${(Number(option?.discountPercent??0)>0||Number(option?.discountAmount??0)>0)?' before discount':''} in ${escape(currency)}<span class="money-field"><span class="money-sign" aria-hidden="true">$</span><input${id ? ` id="${escape(formId)}-price-${escape(id)}"` : ''}${named('price')} value="${escape(option?.price ?? '')}" required inputmode="decimal" placeholder="0.00" autocomplete="off"><span class="money-figure" aria-hidden="true">${figure((Number(option?.discountPercent??0)>0||Number(option?.discountAmount??0)>0)?{...option,cents:Math.round(Number(option.price)*100)}:option)}</span></span></label>`
-    + (packages?`<label>Package discount (%)<input data-package-field="discountPercent" value="${escape(option?.discountPercent??'0')}" inputmode="decimal" aria-label="Package discount (%)"></label><label>Package discount in USD<input data-package-field="discountAmount" value="${escape(option?.discountAmount??'0')}" inputmode="decimal"></label><label>Show discounts to client<select data-package-field="showDiscount"><option value="yes"${option?.showDiscount!=='no'?' selected':''}>Show discounts</option><option value="no"${option?.showDiscount==='no'?' selected':''}>Show net prices only</option></select></label><label>Discount expiry date (UTC)<input type="date" data-package-field="discountExpiresOn" value="${escape(option?.discountExpiresOn??'')}"></label>`:'')
+    + `<label class="tier-price">Price${(Number(option?.discountPercent??0)>0||Number(option?.discountAmount??0)>0)?' before discount':''} in ${escape(currency)}<span class="money-field"><span class="money-sign" aria-hidden="true">${escape(currencySign(currency))}</span><input${id ? ` id="${escape(formId)}-price-${escape(id)}"` : ''}${named('price')} value="${escape(option?.price ?? '')}" required inputmode="decimal" placeholder="0.00" autocomplete="off"><span class="money-figure" aria-hidden="true">${figure((Number(option?.discountPercent??0)>0||Number(option?.discountAmount??0)>0)?{...option,cents:Math.round(Number(option.price)*100)}:option)}</span></span></label>`
+    + (packages?`<label>Package discount (%)<input data-package-field="discountPercent" value="${escape(option?.discountPercent??'0')}" inputmode="decimal" aria-label="Package discount (%)"></label><label>Package discount in ${escape(currency)}<input data-package-field="discountAmount" value="${escape(option?.discountAmount??'0')}" inputmode="decimal"></label><label>Show discounts to client<select data-package-field="showDiscount"><option value="yes"${option?.showDiscount!=='no'?' selected':''}>Show discounts</option><option value="no"${option?.showDiscount==='no'?' selected':''}>Show net prices only</option></select></label><label>Discount expiry date (UTC)<input type="date" data-package-field="discountExpiresOn" value="${escape(option?.discountExpiresOn??'')}"></label>`:'')
     + (packages?taxFields(option):'')
     + `<dl class="tier-lines"><dt>Deposit at acceptance</dt><dd data-line="deposit">${shown(deposit)}</dd><dt>Balance after the deposit</dt><dd data-line="balance">${shown(deposit === undefined ? undefined : option.cents - deposit)}</dd></dl>`
     + `<p class="chip sage tier-deposit"><span class="tick" aria-hidden="true"></span><span><output data-line="percent">${paymentTerms(terms)?.depositFixedCents!=null?'Fixed':bps === undefined ? '—' : escape(bps / 100)}</output>${paymentTerms(terms)?.depositFixedCents!=null?' deposit':'% deposit'}</span></p>${extras}</fieldset>`
@@ -38,14 +39,14 @@ function tier(option: any, index: number, currency: string, bps: number | undefi
 
 export function composerForm(state: any, proposal: any, mode: ComposerMode, id: string, inlineButton?: string): string {
   const options = proposal?.options ?? []
-  const currency = proposal?.currency ?? 'USD'
+  const currency = proposal?.currency ?? state.workspaceCurrency ?? 'USD'
   const bps = proposal ? Number(proposal.deposit_bps) : undefined
   // The option names the client; its email shows under the field so nothing is cut at the chevron.
   const list = state.clients ?? [], shared = (name: string) => list.filter((c: any) => c.name === name).length > 1
   const clients = list.map((client: any) => `<option value="${escape(client.id)}" data-email="${escape(client.email)}"${client.id === proposal?.client_id ? ' selected' : ''}>${escape(client.name)}${shared(client.name) ? ` — ${escape(client.email)}` : ''}</option>`).join('')
   const chosen = list.find((c: any) => c.id === proposal?.client_id)
   const conditions = sectionConditions(proposal?.section_conditions)
-  const packages = currency === 'USD'
+  const packages = !firstRelease(currency, state.workspaceCurrency ?? 'USD')
   const shown = (packages ? (options.length ? editablePackages(options).map((o, i) => ({ ...o, cents: options[i].cents })) : [{ id: 'one' }, { id: 'two' }]) : [0, 1].map(i => options[i] ? { ...options[i], price: (options[i].cents / 100).toFixed(2) } : { id: ['one', 'two'][i] }))
   // An optional item offered by several packages under one id is one condition: shown while the client adds it.
   const extras = [...new Map(shown.flatMap((o: any) => (o.optionalItems ?? []).map((x: any) => [x.id, x.label]))).entries()]
@@ -61,16 +62,16 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
     + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '', 'inputmode="decimal" placeholder="25"') + '</div>'
   const command = mode === 'negotiate' ? 'proposal.negotiate' : mode === 'revise' ? 'proposal.revise' : 'proposal.prepare'
-  const body = (proposal ? hidden('id', proposal.id) + hidden('version', proposal.version) : '') + tiers + `<h2 class="shelf-title">Details</h2>` + details + (currency==='USD'&&state.actor?.role==='owner'?taxEditor(options):'') + (['owner','admin','manager'].includes(state.actor?.role)?scheduleEditor(proposal):'<fieldset disabled><legend>Payment schedule (owner, admin or team manager)</legend>'+scheduleEditor(proposal)+'</fieldset>') + (currency === 'USD' ? `<div class="itemised">${pricingEditor(options)}</div>` : '') + (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')
+  const body = (proposal ? hidden('id', proposal.id) + hidden('version', proposal.version) : hidden('currency', currency)) + tiers + `<h2 class="shelf-title">Details</h2>` + details + (currency==='USD'&&state.actor?.role==='owner'?taxEditor(options):'') + (['owner','admin','manager'].includes(state.actor?.role)?scheduleEditor(proposal):'<fieldset disabled><legend>Payment schedule (owner, admin or team manager)</legend>'+scheduleEditor(proposal)+'</fieldset>') + (packages ? `<div class="itemised">${pricingEditor(options)}</div>` : '') + (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')
   return form(command, proposal ? proposalPath(proposal.id) : '/app', body, proposal ? `proposal-${proposal.id}-${proposal.version}` : 'proposal-new')
-    .replace('<form ', `<form id="${escape(id)}" class="composer" `)
+    .replace('<form ', `<form id="${escape(id)}" class="composer" data-currency="${escape(currency)}" `)
 }
 
 /** What the client chooses between, priced the way acceptance prices it. */
-export function receiptSum(options: any[], bps: number, currency: string, chosen?: string,terms?:any): string {
-  const named = options.map((o: any) => `<span class="${o.id === chosen ? 'picked' : ''}"><strong class="serif">${escape(o.label)}</strong> <span data-sum-price="${escape(o.id)}">${money(o.cents, currency === 'AUD' ? currency : undefined)}</span></span>`).join(' <span class="muted">or</span> ')
+export function receiptSum(options: any[], bps: number, currency: string, chosen?: string,terms?:any,workspace?:string): string {
+  const named = options.map((o: any) => `<span class="${o.id === chosen ? 'picked' : ''}"><strong class="serif">${escape(o.label)}</strong> <span data-sum-price="${escape(o.id)}">${money(o.cents, currency === 'USD' ? undefined : currency)}</span></span>`).join(' <span class="muted">or</span> ')
   const deposits = options.map((o: any) => `<span data-sum-deposit="${escape(o.id)}">${depositOf(o, bps, currency,terms)}</span>`).join(' or ')
-  return `<p class="receipt-sum">${named} <span class="sep">·</span> <span data-sum-percent>${paymentTerms(terms)?.depositFixedCents!=null?'Fixed':escape(bps / 100)}</span>${paymentTerms(terms)?.depositFixedCents!=null?' deposit':'% deposit'} ${deposits}<span class="currency-note"> <span class="sep">·</span> <span class="muted">${currency === 'AUD' ? 'GST-free in AUD' : options.some(o=>o.tax)?'USD · selection includes sales tax':'USD · sales tax not calculated'}</span></span></p>`
+  return `<p class="receipt-sum">${named} <span class="sep">·</span> <span data-sum-percent>${paymentTerms(terms)?.depositFixedCents!=null?'Fixed':escape(bps / 100)}</span>${paymentTerms(terms)?.depositFixedCents!=null?' deposit':'% deposit'} ${deposits}<span class="currency-note"> <span class="sep">·</span> <span class="muted">${firstRelease(currency, workspace) ? 'GST-free in AUD' : currency !== 'USD' ? escape(currency) : options.some(o=>o.tax)?'USD · selection includes sales tax':'USD · sales tax not calculated'}</span></span></p>`
 }
 
 export function receipt(sum: string, actions: string, note = ''): string {

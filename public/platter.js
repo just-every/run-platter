@@ -60,8 +60,16 @@ window.platterRevisionSaved=(id,previous,result)=>{
     const net = Number((BigInt(gross) * BigInt(10000 - bps) + 5000n) / 10000n) - fixed;
     return net > 0 ? net : null;
   };
-  const show = value => value === null ? '—' : '$' + (value / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // The same amount text as the server (src/platter/currency.ts moneyText): € and £, else $ with the code
+  // after it outside USD.
+  const show = (value, currency = 'USD') => {
+    if (value === null) return '—';
+    const amount = (value / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const sign = { EUR: '€', GBP: '£' }[currency];
+    return sign ? sign + amount : '$' + amount + (currency === 'USD' ? '' : ' ' + currency);
+  };
   for (const form of document.querySelectorAll('form.composer')) {
+    const currency = form.dataset.currency || 'USD';
     const page = form.closest('.composer-page');
     const update = () => {
       const percent = Number(form.elements.depositPercent?.value);
@@ -74,15 +82,15 @@ window.platterRevisionSaved=(id,previous,result)=>{
         const gross = cents(field.value), price = netPrice(tier, gross);
         field.classList.toggle('invalid', field.value.trim() !== '' && price === null);
         const figure = tier.querySelector('.money-figure');
-        if (figure) figure.textContent = gross === null ? field.value.trim() : show(gross);
+        if (figure) figure.textContent = gross === null ? field.value.trim() : show(gross, currency);
         const deposit = price === null || !valid ? null : fixed ? fixedAmount : Math.round(price * percent * 100 / 10000);
-        tier.querySelector('[data-line="deposit"]').textContent = show(deposit);
-        tier.querySelector('[data-line="balance"]').textContent = show(deposit === null ? null : price - deposit);
+        tier.querySelector('[data-line="deposit"]').textContent = show(deposit, currency);
+        tier.querySelector('[data-line="balance"]').textContent = show(deposit === null ? null : price - deposit, currency);
         if (valid) { const output=tier.querySelector('[data-line="percent"]'); output.textContent = fixed ? 'Fixed' : String(percent); if(output.nextSibling)output.nextSibling.textContent=fixed?' deposit':'% deposit'; }
         if (!page || !id) continue;
         const sum = page.querySelector(`[data-sum-price="${id}"]`), part = page.querySelector(`[data-sum-deposit="${id}"]`);
-        if (sum) { sum.textContent = show(price); sum.classList.toggle('invalid', price === null); }
-        if (part) part.textContent = show(deposit);
+        if (sum) { sum.textContent = show(price, currency); sum.classList.toggle('invalid', price === null); }
+        if (part) part.textContent = show(deposit, currency);
         const label = sum?.previousElementSibling, typed = tier.querySelector('.tier-name input')?.value.trim();
         if (label && typed) label.textContent = typed;
       }

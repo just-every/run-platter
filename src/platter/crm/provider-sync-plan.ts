@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { workspaceCurrency } from '../currency-setting'
 import { providerCredential, providerJson } from '../connections'
 import { need, text, hash, snapshot, type Actor } from '../model'
 import { administrators, permitted } from '../permissions'
@@ -18,7 +19,8 @@ const field = (value: unknown) => {
 export async function providerProposal(env: Bindings, actor: Actor, id: unknown, provider: CrmProvider) {
  need(administrators.includes(actor.role), 'Only owner and admins review CRM writes', 403)
  const row = await permitted(env.DB, actor, id, 'send')
- need(row.currency === 'USD' && ['sent', 'accepted', 'withdrawn'].includes(row.status), 'Send an approved USD revision before reviewing CRM writes', 409)
+ const workspace = await workspaceCurrency(env.DB)
+ need(row.currency === workspace && ['sent', 'accepted', 'withdrawn'].includes(row.status), 'Send an approved '+workspace+' revision before reviewing CRM writes', 409)
  need(!await env.DB.prepare('SELECT 1 FROM p_negotiations WHERE proposal_id=?').bind(row.id).first(), 'Finish the negotiated revision before reviewing CRM writes', 409)
  const source = await env.DB.prepare('SELECT * FROM p_crm_draft_sources WHERE proposal_id=?').bind(row.id).first<any>()
  need(source?.provider === provider, 'Start from a reviewed deal for this provider before synchronizing', 409)

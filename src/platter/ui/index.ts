@@ -21,8 +21,9 @@ import { vendorSettings } from './attachments'
 import { accessPage, importPage } from './admin'
 import { clientsPage } from './clients'
 import { proposalEyebrow, proposalPage, proposalsPage } from './proposals'
-import { escape, inZone, panel, type Feedback } from './shared'
+import { escape, inCurrency, inZone, panel, type Feedback } from './shared'
 import { document } from './shell'
+import { currencyPanel } from './currency'
 export { renderClient } from './client'
 
 export function renderMissing(): Response {
@@ -36,7 +37,7 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
   const zone = state.personalTimeZone ?? state.timeZone ?? 'UTC'
   // A refused composer save is shown in the composer's own band, not over the page.
   const composerRefusal = feedback?.error && /^package:/.test(feedback.field ?? '') ? feedback : undefined
-  return inZone(zone, () => {
+  return inCurrency(state.workspaceCurrency, () => inZone(zone, () => {
     let content: string | null
     let title: string
     let above = ''
@@ -46,7 +47,7 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
       case '/app/library': title='Content library'; content=libraryPage(state,url.searchParams); break
       case '/app/team': title='Team'; content=teamPage(state)+foldersPanel(state)+connectionsPanel(state,true); break
       case '/app/approvals': title='Approvals'; content=approvalsPage(state); break
-      case '/app/settings': title = 'Vendor documents'; above = eyebrow('Settings · defaults for new proposals'); content = failureNoticesSettings(state)+expiryNoticeDefaults(state)+clientLanguageSettings(state)+trackingPanel(state)+vendorSettings(state)+workspacePanel(state)+connectionsPanel(state,false)+notificationSettings(state)+archivePanel(state)+xeroAccounting(state,feedback)+collaborationSettings(state)+crmSettings(state,feedback); break
+      case '/app/settings': title = 'Vendor documents'; above = eyebrow('Settings · defaults for new proposals'); content = currencyPanel(state)+failureNoticesSettings(state)+expiryNoticeDefaults(state)+clientLanguageSettings(state)+trackingPanel(state)+vendorSettings(state)+workspacePanel(state)+connectionsPanel(state,false)+notificationSettings(state)+archivePanel(state)+xeroAccounting(state,feedback)+collaborationSettings(state)+crmSettings(state,feedback); break
       case '/app/crm-card': title='HubSpot deal'; content=crmCardPage(state,url.searchParams,feedback)+crmStartPanel(state,feedback,url.searchParams); break
       case '/app': title = 'Proposals'; above = eyebrow(`Pipeline · ${count((state.proposals ?? []).length, 'proposal')} · ${count((state.clients ?? []).length, 'client')}`); layout = 'proposals-page'; content = proposalsPage(state, url.searchParams, composerRefusal)+crmStartPanel(state,feedback); break
       case '/app/proposal': {
@@ -67,5 +68,5 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
     const name = (state.reportPeople ?? []).find((person: any) => person.email === state.actor?.email)?.name
     content=trackingNotices(state)+(content??'')
     return document(title, content, { styles:url.pathname==='/app/proposal'?documentBrandCss(state.proposals?.find((p:any)=>p.id===url.searchParams.get('id'))??{}):undefined,status: feedback?.status, actor: state.actor, path, feedback, zone, name, layout, eyebrow: above, inlineNotices: url.pathname === '/app/proposal' || Boolean(url.pathname === '/app' && composerRefusal), beforeTitle: url.pathname === '/app/proposal' ? '<p class="breadcrumb"><a href="/app">All proposals</a></p>' : undefined })
-  })
+  }))
 }

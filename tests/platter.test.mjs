@@ -374,6 +374,8 @@ test('HTTP-001 complete authorized domain dispatch journey and native auth, CSRF
  const invite=await h.send('/auth/invite',{email:memberEmail,displayName:'Studio colleague',role:'member',returnTo:'/app'},h.owner);assert.equal(invite.status,202,invite.text)
  const member=await h.signIn(memberEmail)
  await h.cmd('proposal.approve',{id:'anything',version:1,revision:1},member,403)
+ // Nobody takes the reserved address by changing their own sign-in email.
+ const taken=await h.send('/auth/email',{email:'Operator@RER.invalid'},member);assert.deepEqual([taken.status,taken.value.error],[403,'email_reserved'])
  // rer's operator (the member account `rer signin --as operator` adds to sign-in) joins as a viewer, not the default sales role, and cannot write.
  await h.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('rer-operator','operator@rer.invalid','rer operator','member','active',?)").bind(Date.now()).run()
  const operator=await h.signIn('operator@rer.invalid')

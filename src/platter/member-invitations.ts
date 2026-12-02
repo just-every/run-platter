@@ -66,6 +66,7 @@ export async function directInviteBoundary(request:Request,env:Bindings,auth:Ret
  return null
 }
 export async function memberAuthHandler(request:Request,env:Bindings,auth:ReturnType<typeof operatorAuth>){
+ if(await reservedEmailChange(request))return Response.json({error:'email_reserved'},{status:403,headers:{'cache-control':'no-store'}})
  const response=await directInviteBoundary(request,env,auth)??await createAuthHandler(auth)(request)
  if(new URL(request.url).pathname==='/auth/invite/cancel'&&response?.ok)await syncInvitationRevocations(env.DB)
  return response
@@ -88,4 +89,13 @@ export async function inviteMember(env:Bindings,a:Actor,p:Record<string,unknown>
   const bound=await db.prepare("UPDATE p_member_invitations SET token_id=(SELECT t.id FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id WHERE o.email=? AND t.kind='invite' AND t.issuer_id=? AND t.revoked_at IS NULL AND t.consumed_at IS NULL AND t.operator_version=o.version AND o.status='invited' ORDER BY t.created_at DESC,t.id DESC LIMIT 1) WHERE email=? AND request_id=? AND revoked_at IS NULL AND status='pending' RETURNING token_id").bind(address,a.id,address,requestId).first<any>();need(bound?.token_id,'Invitation binding changed',409)
   return {id:requestId,status:'invited',expiresAt}}
  catch{return {id:requestId,status:'needs_review',message:'The invitation request is recorded, but delivery was not confirmed. Ask the owner to review it before retrying.'}}
+}
+/** rer keeps operator@rer.invalid for its own operator account: a self email change never takes a @rer.invalid address.
+ *  Reads the body as Base's readInput does (JSON or a urlencoded form; Base refuses duplicate fields), so it sees the email the route would. */
+async function reservedEmailChange(request: Request) {
+ if (new URL(request.url).pathname !== '/auth/email' || request.method !== 'POST') return false
+ const type = request.headers.get('content-type')?.split(';')[0], text = await request.clone().text().catch(() => '')
+ let email: unknown
+ try { email = type === 'application/json' ? (JSON.parse(text) as { email?: unknown })?.email : type === 'application/x-www-form-urlencoded' ? new URLSearchParams(text).get('email') : undefined } catch { return false }
+ return typeof email === 'string' && email.trim().toLowerCase().endsWith('@rer.invalid')
 }

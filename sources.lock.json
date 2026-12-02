@@ -90,7 +90,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "7e0720fac6003d4ee8c4d45bc6a3169d361d7abd12ba093fc2648ac9c30a133d",
+      "sha256": "ee849413acee14eec0a72b3f6dd7ce053e23dfda6a0420fe79ad55bc21999013",
       "executable": false
     },
     "composition.lock.json": {
@@ -2746,7 +2746,7 @@
       "executable": false
     },
     "src/platter/credentials.ts": {
-      "sha256": "5f77e865d838ebfa51f755ebd00c41155cace633195b9723ef9c399c69929c57",
+      "sha256": "a06c17497d8745e292fdede709f1934033edd0008a9b10c0842e14986649ccbf",
       "executable": false
     },
     "src/platter/crm/hubspot-card.ts": {
@@ -3010,7 +3010,7 @@
       "executable": false
     },
     "src/platter/member-invitations.ts": {
-      "sha256": "c480132d2e0842c35b884fb2cbc5721eaaf7a962e3b9a5fe38b2ba8207a5832f",
+      "sha256": "0dd0725e098231621601ef92c10e75baaf7b297c428fc7d1518d774bff4a9121",
       "executable": false
     },
     "src/platter/model.ts": {
@@ -4022,7 +4022,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "72d7a7254274f783cdb204f72b7b545bb5338ca78635c14dd6a61b479a8ce5de",
+      "sha256": "95d8f371efb788fbd06d619e083c4a03850d3be2750bd702b195d1b70bc582cb",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

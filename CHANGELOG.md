@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- rer's operator account (operator@rer.invalid, signed in by `rer signin --as operator`) joins as a Viewer on its first sign-in instead of taking the default Sales role, so it can look but not edit or send. No migrations.
+- rer's operator account (operator@rer.invalid, signed in by `rer signin --as operator`) joins as a Viewer on its first sign-in instead of taking the default Sales role, so it can look but not edit or send. No member can change their own sign-in email to a @rer.invalid address. No migrations.
 
 ## 0.1.2 (2 Dec 2026)
 

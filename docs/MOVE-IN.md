@@ -3,6 +3,72 @@
 Bring an existing client list into Platter with a reviewed CSV import. Open
 **Import** in your installed app as the owner.
 
+## Move a PandaDoc workspace from saved files
+
+Run the agent script against a Platter installation using the importing owner's
+authenticated session. Place the session's Cookie header value in a private
+mode-0600 file outside the checkout. The script connects only to the supplied
+Platter origin and uses the same owner and Origin requirements as the import page.
+
+```sh
+node scripts/move-in-pandadoc.mjs \
+  --origin http://127.0.0.1:8787 --cookie-file /private/platter-owner-session \
+  --documents /exports/documents-01.zip --documents /exports/documents-02.zip \
+  --report /exports/document-activity.csv --catalog /exports/catalog.csv \
+  --contacts /exports/contacts.json --members /exports/members.json \
+  --omit-url-images
+```
+
+The first run stages the files and prints the proposed counts, reasons and
+timing. Review the receipt, retain a backup of any existing installation, then
+repeat the command with `--apply`. The same file set resumes interrupted uploads
+and applies each reviewed stage once. Repeat it after a lost response to get the
+same result. Run one workspace move-in at a time. Previously retained records
+with conflicting source IDs or email addresses require review.
+
+- Download the documents in PandaDoc as bulk PDF ZIPs. Save the document activity
+  CSV from Reporting with **Document name** and **Created date (UTC+0)**. A unique
+  title on both sides associates the report with the original. When either side
+  repeats the title, the default keeps the PDFs and leaves the report rows
+  unmatched. To review a specific association, supply `--choices` with a JSON
+  object mapping the report row ID to the original's PDF SHA-256 or `"unmapped"`.
+  The Import journal shows the candidates, retained facts and original downloads.
+- Supply the unchanged JSON responses from the PandaDoc List Contacts and List
+  Members APIs. Each file has a `results` array. Use a complete response for the
+  workspace, up to 500 records and 500,000 bytes per file. Each contact keeps
+  its source ID, exact fields and company label. A company label alone carries no
+  company identity. Duplicate email identities are reported for review.
+- The roster matches the existing owner by verified email. Verified active
+  members become active Platter users with the corresponding sales, manager or
+  admin role. Inactive members remain inactive. Unverified active members and
+  custom roles are reported. The source responses remain in the owner-reviewed
+  receipt. Existing accounts keep their current permissions. The workspace name
+  in the roster describes each person's active workspace and is retained as a
+  source field. The import creates no invitations, sessions, or mail.
+- The PandaDoc catalog CSV keeps source decimal prices, bundle definitions and
+  custom columns as metadata. `--omit-url-images` explicitly accepts missing
+  image bytes while keeping the URL metadata. The door makes no provider calls.
+- Report rows carry historical facts, including status, dates, amounts and
+  recipients. The importer retains completed PDFs as read-only agreements and
+  open PDFs as read-only originals. PandaDoc excludes attached and collected
+  files from bulk ZIPs. Old links and recipient access are reported per row with
+  those fields. The export carries no transferable private-access credentials,
+  signing links, active payment authorizations, or editable open drafts.
+
+Source formats: [PandaDoc bulk downloads](https://support.pandadoc.com/en/articles/9714835-manage-your-documents-templates-and-content-library-items),
+[activity CSV](https://support.pandadoc.com/en/articles/9714828-reporting),
+[catalog CSV](https://support.pandadoc.com/en/articles/9714700-import-and-export-your-catalog-via-csv),
+[List Contacts](https://developers.pandadoc.com/reference/list-contacts) and
+[List Members](https://developers.pandadoc.com/mc/reference/list-members).
+
+The script calls `POST /api/platter/pandadoc-movein` with JSON
+`{operation,input}`. It uses `documents.create`, `documents.status`,
+`documents.upload-start`, `documents.upload-chunk`, `documents.upload-finish`,
+`documents.preview`, `documents.apply`, `documents.continue`, and the
+`people.preview` / `people.apply` and `catalog.preview` / `catalog.apply` pairs.
+Use the preview fingerprint for each apply. The ordinary draft agent key has
+no access to this route.
+
 ## Reviewed PandaDoc move-in (`MIG-001`)
 
 Choose **PandaDoc Word or fixed PDF templates** or **PandaDoc Word library sections**

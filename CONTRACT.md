@@ -2177,8 +2177,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 14 | 91 | 46 | 151 |
-| All | 15 | 102 | 46 | 163 |
+| Target and push further | 14 | 92 | 45 | 151 |
+| All | 15 | 103 | 45 | 163 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2316,7 +2316,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `TEAM-003` | Multiple brands and workspaces | target | missing |  | One workspace and brand. |
 | `TEAM-004` | Audit log | target | partial | `src/platter/audit.ts`; `src/platter/auth-audit.ts`; `tests/platter.test.mjs` — “TEAM-004 current person, agent, invitation, signature, native, import and invoice actions have searchable/exportable actors and times”; `tests/site.test.mjs` — “TEAM-004 owner searches audit actions and downloads the same filtered activity at desktop and phone widths” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences” | The named journey covers this descendant through its called helpers. The prior partial floor is retained pending a fresh ct judgment; this fix round does not promote it. |
 | `TEAM-005` | Security review pack for procurement | target | missing |  | No security page, questionnaire answers, DPA, subprocessor list or audit report. |
-| `MIG-001` | PandaDoc move-in | target | missing |  | No PandaDoc import. |
+| `MIG-001` | PandaDoc move-in | target | partial | `tests/platter.test.mjs` — “MIG-001 PandaDoc activity export and offline roster move in without sends or duplicate writes”. | Owner-authenticated bulk PDFs, activity report, contacts and roster API snapshots and catalog CSV preview and apply offline with a counted receipt. PDF originals, historical facts and covered team states are retained. Live recipient access, attachments outside the files, custom roles, editable open documents and the full enrichment journey remain open. |
 | `MIG-002` | Proposify move-in | target | missing |  | No Proposify import. |
 | `MIG-003` | Better Proposals move-in | target | missing | `migrations/core/0102_betterproposals_export.sql`; `tests/platter.test.mjs` — “MIG-003 and MIG-007 exported document move-in resumes across sessions, holds ambiguous report matches and guards originals and undo” (30 downloaded PDFs and a contacts CSV, exact supplied company and contact facts, explicit column mappings and bindings, held identities, original bytes and signature-page evidence, changed-review refusals, replay, concurrent resume, demotion and dependency-safe undo); `tests/site.test.mjs` loads `tests/site-documents.mjs` — “MIG-003 and MIG-007 owner uploads exported ZIPs, reviews report ambiguity, downloads read-only originals and undoes the move-in” (compiled review, contact bindings, exact downloads, journal and undo at 1440, screens at 1440 and 390); `tests/archive.test.mjs` — “MIG-003, MIG-006 and MIG-007 public CLI archives imported business records, exported documents, original CSV and image bytes with undo custody” (exact restored PDFs, contacts CSV, bindings, source-specific provenance, counts and working combined undo). | No Better Proposals import. |
 | `MIG-004` | Qwilr and Ignition move-in | target | missing |  | No Qwilr or Ignition import. |

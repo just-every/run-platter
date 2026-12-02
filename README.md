@@ -55,6 +55,9 @@ POST /api/platter/agent/command
 
 ## Move in and preserve data
 
+For a PandaDoc workspace, an agent with the importing owner’s session can preview
+and apply the [bulk PDF, activity, contact, roster and catalog import](docs/MOVE-IN.md#move-a-pandadoc-workspace-from-saved-files).
+
 Open **Import**, paste [fixtures/clients.csv](fixtures/clients.csv), and click **Preview import**. Review the names, emails and conflicts, then **Apply reviewed import**. **View journal** shows retained originals and changes; **Undo import** removes only unchanged clients with no dependent proposals. Larger imports may need **Resume reviewed import** or **Continue undo**. See [Client CSV shape and limits](docs/MOVE-IN.md).
 
 Clients without proposals or import history can be erased in **Clients** by typing their exact name. Accepted business agreements remain retained. Undo an unused import before attempting to erase its records.

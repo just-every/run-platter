@@ -58,6 +58,7 @@ import { runtimeBindings,type Bindings } from '../auth.server'
 import { principal,credentialCommand } from './credentials'
 import { command } from './commands'
 import { importCommand, documentImportCommand, importedOriginal } from './movein'
+import { pandaDocMoveIn } from './movein/pandadoc-door'
 import { state } from './state'
 import { pipeline } from './pipeline'
 import { pipelineCsv } from './reports/pipeline-csv'
@@ -94,6 +95,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)
   actor=await principal(request,env,isAgent)
+  if(path==='/api/platter/pandadoc-movein')return json(await pandaDocMoveIn(env.DB,actor,request))
   if(path==='/api/platter/drive/authorize'){
    need(request.method==='POST'&&request.headers.get('origin')===env.AUTH_ORIGIN,'Authorize from this installation',403)
    const result=await driveAuthorize(env,actor,await body(request))

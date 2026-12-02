@@ -4787,3 +4787,12 @@ test('AGENT-007 owner compares 200 distinct decided proposals at exact revisions
  console.log('PROBE AGENT-007 1: public comparison -> 100 decided per cohort; 30% and 70%; 200 exact sources; only revision three counted for revised sources')
  console.log('PROBE AGENT-007 2: capture and replay -> complete templates, prices, proposals, catalog and approvals unchanged; admin and agent refused; no apply door')
 }))
+
+test('MIG-001 PandaDoc activity export and offline roster move in without sends or duplicate writes', {timeout:240000}, async () => {
+ const { rehearsePandaDoc } = await import('./pandadoc-movein.mjs')
+ const h = await harness({ auth: { OWNER_EMAIL: 'jordan@example.com' } })
+ try {
+  const result = await rehearsePandaDoc(h.origin, h.owner, { db: h.db })
+  console.log('PROBE PandaDoc move-in', JSON.stringify(result))
+ } finally { await h.close() }
+})

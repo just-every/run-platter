@@ -53,16 +53,24 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
  await documentOwner(db,actor)
  try {
   if (name==='document-import.create') {
-   const id=randomUUID(),kind=String(input.contentKind??input.kind??'documents'),label=String(input.label??'Document move-in').trim(),sourceKind=String(input.sourceKind??(input.provider==='betterproposals'?'betterproposals':'documents'))
+   const kind=String(input.contentKind??input.kind??'documents'),label=String(input.label??'Document move-in').trim(),sourceKind=String(input.sourceKind??(input.provider==='betterproposals'?'betterproposals':'documents'))
    if(!['documents','betterproposals'].includes(sourceKind))fail('invalid_input',400,'Choose an available exported-file source')
    if (!label || label.length>150) fail('invalid_input',400,'Name the move-in in 150 characters or fewer')
    const provider=String(input.provider==='betterproposals'?'generic':input.provider??'generic')
    if(!['generic','proposify'].includes(provider))fail('invalid_import_provider',400)
+   const replayKey=input.replayKey
+   if (replayKey!==undefined && (kind!=='pandadoc-documents' || provider!=='generic' || sourceKind!=='documents' || typeof replayKey!=='string' || !/^[a-f0-9]{64}$/.test(replayKey))) fail('invalid_replay_key',400)
+   const id=replayKey ? 'pandadoc-'+sha256(actor.id+':'+replayKey) : randomUUID()
    await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' THEN 1 ELSE 0 END').bind(actor.id),
-    db.prepare('INSERT INTO p_document_moveins(id,owner_id,label,provider,source_kind,kind) VALUES(?,?,?,?,?,?)').bind(id,actor.id,label,provider,sourceKind,[...contentKinds,'pandadoc-documents'].includes(kind)?kind:'documents')])
+    db.prepare('INSERT INTO p_document_moveins(id,owner_id,label,provider,source_kind,kind) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,actor.id,label,provider,sourceKind,[...contentKinds,'pandadoc-documents'].includes(kind)?kind:'documents')])
    return {id}
   }
   const movein=await session(db,actor,input.id),id=movein.id
+  if (name==='document-import.status') {
+   if (movein.kind!=='pandadoc-documents') fail('unknown_import_command',400)
+   const status=await db.prepare('SELECT state,checkpoint,total FROM ik_jobs WHERE id=?').bind(movein.job_id).first()
+   return {id,fingerprint:movein.fingerprint,choices:JSON.parse(movein.choices_json),job:status,report:JSON.parse(movein.report_json)}
+  }
   if (name==='document-import.upload-start') {
    if (movein.fingerprint) fail('import_frozen',409,'This reviewed move-in is frozen. Start another move-in for additional files')
    const hash=String(input.sha256),size=Number(input.size),filename=String(input.filename)

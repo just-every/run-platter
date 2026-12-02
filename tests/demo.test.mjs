@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { cp, mkdtemp, readFile, rm, stat, symlink } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -35,16 +35,31 @@ test('hosting preflight refuses incomplete account access before any build or de
   const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}
   const inputs=JSON.parse(await readFile('OPERATIONS.json','utf8')).requiredEnvironment
   for(const key of [...inputs,'RER_LOCAL_OPERATION','RER_LOCAL_STATE_PATH'])delete env[key]
-  // rer 0.2.143's dry run is local and credential-free; a real deploy still refuses first.
-  for(const args of [['deploy','--non-interactive']]){
-   let result
-   try{result=await promisify(execFile)(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),...args,'--no-queue'],{cwd:directory,env,maxBuffer:2e6})}catch(error){result=error}
-   assert.equal(result.code,3,result.stdout+' '+result.stderr)
-   const output=result.stdout+' '+result.stderr
-   for(const name of inputs)assert.ok(output.split('\n').some(line=>line.includes(name)&&line.length>name.length+12),'the preflight explains each absent account input: '+output)
-   assert.match(output,/rer deploy --dry-run/,'the refusal gives a command that can check the completed configuration without uploading')
-   assert.ok(!await stat(join(directory,'dist')).catch(()=>null),'missing inputs stop before the build')
+  const preflight = async () => {
+   try {
+    return await promisify(execFile)(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),'deploy','--non-interactive','--no-queue'],{cwd:directory,env,maxBuffer:2e6})
+   } catch (error) {
+    return error
+   }
+  }
+  const noEffects = async () => {
+   assert.ok(!await stat(join(directory,'dist')).catch(()=>null),'refusal stops before the build')
    assert.ok(!await stat(join(directory,'.rer/deploy')).catch(()=>null),'no deployment record or private deployment secrets were created')
   }
+  const defaults = await preflight()
+  assert.equal(defaults.code,4,defaults.stdout+' '+defaults.stderr)
+  assert.match(defaults.stdout+' '+defaults.stderr,/the seed's own defaults/)
+  await noEffects()
+
+  const brandingPath = join(directory,'src/branding.json'), firstRunPath = join(directory,'src/first-run.json')
+  const branding = JSON.parse(await readFile(brandingPath,'utf8')), firstRun = JSON.parse(await readFile(firstRunPath,'utf8'))
+  await writeFile(brandingPath,JSON.stringify({...branding,name:'Northstar Studio'}))
+  await writeFile(firstRunPath,JSON.stringify({...firstRun,content:{about:'Photography for retailers',offers:[{name:'Product photography'}]}}))
+  const result = await preflight()
+  const output = result.stdout+' '+result.stderr
+  assert.equal(result.code,3,output)
+  for(const name of inputs)assert.ok(output.split('\n').some(line=>line.includes(name)&&line.length>name.length+12),'the preflight explains each absent account input: '+output)
+  assert.match(output,/rer deploy --dry-run/,'the refusal gives a command that can check the completed configuration without uploading')
+  await noEffects()
  }finally{await rm(directory,{recursive:true,force:true})}
 })

@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "72c2265ebc20175e4fc5c8cef01e99eb3a43cde836ec9ac4f561ba3df67a8043",
+      "sha256": "2223c2efbf353db738bb7aac6fd7dc4bdda588f0a877c9b4c9a0f74598cd83b8",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -3650,7 +3650,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e4f84dfba9a52445054fce2e20d07b1fa23e4b3b0cd220e5d8ab34f50a4cc582",
+      "sha256": "ea674f76fa18cc8b990e5a4c33433306bf81464c9c6f37e2781604897efbd6af",
       "executable": false
     },
     "tests/browser-edge.mjs": {

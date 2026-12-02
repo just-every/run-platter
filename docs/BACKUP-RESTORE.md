@@ -35,6 +35,8 @@ Import requires empty local D1 and a valid archive. It refuses a nonempty destin
 
 Open the restored installation's private **RER_OPEN** link, finish setup as needed and inspect your clients, proposals, approvals, accepted agreements and retained invoices. Configure the private hosting and mail settings again before using a deployment.
 
+Other staff identities retain their roles and team records. Access is suspended until the owner issues a new native invitation using each person's saved native role (`POST /auth/invite` through account administration). Accepting it with fresh mailbox proof reconnects them to the retained identity.
+
 ## Restore older data after an erasure
 
 When restoring an older backup after a client erasure, always supply a newer backup containing the erasure journal. The pinned runner requires the journal to be a private file inside the destination checkout; `--journal ../latest.rer` is refused before the journal is read.

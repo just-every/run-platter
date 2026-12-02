@@ -1,8 +1,15 @@
 # Changes
 
-## Unreleased
+## 0.1.3 (2 Dec 2026)
 
-- rer's operator account (operator@rer.invalid, signed in by `rer signin --as operator`) joins as a Viewer on its first sign-in instead of taking the default Sales role, so it can look but not edit or send. No member can change their own sign-in email to a @rer.invalid address. No migrations.
+- Owners can choose USD, EUR, GBP, AUD, NZD or CAD for new proposals before creating their first priced records. Existing agreements and invoices keep their original currency and amounts.
+- For new agreements, deposit invoice exports, card deposits, Xero invoices and owner-configured sales tax require USD.
+- RER 0.2.179 restores older archives through the currency migration. Deployment health reports the installed release version.
+- The Lobby credits Platter and keeps the installation name in the browser tab.
+- The RER operator joins Platter as a Viewer on first sign-in. Members cannot change their own email to a reserved `@rer.invalid` address.
+- After an archive restore, the recovery owner sends fresh invitations to staff. Staff keep their original identities and archived history when they accept.
+- This release also includes catalog packages, change orders, delivery planning, deposit recovery, follow-up drafts, proposal references, question resolution and expanded signing workflows.
+- Back up before updating. `RELEASE.json` lists the 13 new migrations.
 
 ## 0.1.2 (2 Dec 2026)
 

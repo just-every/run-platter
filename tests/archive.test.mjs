@@ -39,6 +39,20 @@ const template=archiveTemplate()
 before(()=>template.prepare(),{timeout:180_000})
 after(()=>template.close())
 const checkout=(root,options)=>template.checkout(root,options)
+
+async function returnRestoredMember(h, owner, { email, id }) {
+ const held = await h.db.prepare('SELECT display_name, status FROM oa_operators WHERE id=?').bind(id).first()
+ assert.equal(held.status, 'inactive')
+ const mailboxSize = async () => (await h.db.prepare('SELECT count(*) AS n FROM rer_mail_development_outbox').first()).n
+ const before = await mailboxSize()
+ assert.equal((await h.send('/auth/magic-link', { email })).status, 202)
+ assert.equal(await mailboxSize(), before, 'restored staff cannot receive a sign-in link before a fresh invitation')
+ assert.equal((await h.send('/auth/invite', { email, displayName: held.display_name, role: 'member', returnTo: '/app' }, owner)).status, 202)
+ const cookie = await h.confirmMail(email)
+ assert.equal((await h.state(cookie)).actor.id, id, 'accepting again restores access to the original operator identity')
+ return cookie
+}
+
 test('SEND-009 public CLI retains public submission and signed agreement history without restoring publication authority',{timeout:240000},async()=>{
  const temporary=await mkdtemp(join(tmpdir(),'platter-public-signing-')),source=join(temporary,'source'),target=join(temporary,'target')
  let h
@@ -1295,7 +1309,9 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   const restoredCalls=[]
   h=await harness({root:restored,unclaimed:true,outboundService:async request=>{restoredCalls.push(new URL(request.url).hostname);throw new Error('Restore must not call a provider')}})
   const owner=await h.signIn(h.auth.OWNER_EMAIL),after=await h.state(owner)
-  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_member_invitations').first()).n,0,'pending delegated authority is excluded from archives');assert.equal((await h.db.prepare('SELECT status FROM oa_operators WHERE email=?').bind('unjoined@synthetic-platter.example').first()).status,'invited');assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_connection_secrets').first()).n,0);assert.ok(after.connections.every(c=>c.status==='needs_reconnection'));assert.deepEqual(after.paymentRecords,before.paymentRecords);assert.equal((await h.cmd('payment.refund',refund,owner)).status,'succeeded','restored historical refund retries never issue another provider call');assert.doesNotMatch(JSON.stringify(after),/synthetic-platter-(2301|4121|2803|2804)/);assert.equal(after.connections.find(c=>c.provider==='hubspot').status,'needs_reconnection')
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_member_invitations').first()).n,0,'pending delegated authority is excluded from archives')
+  assert.equal((await h.db.prepare('SELECT status FROM oa_operators WHERE email=?').bind('unjoined@synthetic-platter.example').first()).status,'inactive','a pending source invitation conveys no destination authority')
+  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_connection_secrets').first()).n,0);assert.ok(after.connections.every(c=>c.status==='needs_reconnection'));assert.deepEqual(after.paymentRecords,before.paymentRecords);assert.equal((await h.cmd('payment.refund',refund,owner)).status,'succeeded','restored historical refund retries never issue another provider call');assert.doesNotMatch(JSON.stringify(after),/synthetic-platter-(2301|4121|2803|2804)/);assert.equal(after.connections.find(c=>c.provider==='hubspot').status,'needs_reconnection')
   assert.deepEqual(after.paymentAllocations,before.paymentAllocations);assert.deepEqual(after.paymentSchedules,before.paymentSchedules)
   assert.deepEqual(after.offlineAccounting,before.offlineAccounting);assert.deepEqual(after.offlineInvoices,before.offlineInvoices.map(x=>({...x,authorized:0,clientVisible:0})))
   assert.equal((await h.db.prepare('SELECT count(*) n FROM p_offline_invoice_authority').first()).n,0)
@@ -1345,7 +1361,9 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   assert.deepEqual(after.templates.find(t=>t.id===deliveryTemplate.id).deliveryDefaults.paymentMethods,['card','ach'])
   const restoredPaymentDraft=await h.cmd('template.start',{id:deliveryTemplate.id,version:2,clientId:client.id},owner)
   assert.deepEqual((await h.state(owner)).proposals.find(p=>p.id===restoredPaymentDraft.id).collectionPolicy,{enabled:false,completion:'off',methods:['card','ach']})
-  const sales=await h.signIn(people.sales.email),manager=await h.signIn(people.manager.email),other=await h.signIn(people.other.email)
+  const sales=await returnRestoredMember(h,owner,people.sales)
+  const manager=await returnRestoredMember(h,owner,people.manager)
+  const other=await returnRestoredMember(h,owner,people.other)
   assert.deepEqual((await h.state(sales)).proposals.find(r=>r.id===lockedCopy.id).lockedSections,['block:columns','block:terms','terms']);await h.cmd('proposal.revise',{id:lockedCopy.id,version:1,clientId:client.id,title:'Archive routed offer',scope:'An audited scope',optionOne:'First',priceOne:'28000',optionTwo:'Second',priceTwo:'30000',depositPercent:'25',terms:'Changed locked terms'},sales,403)
   const restoredLocked=(await h.state(sales)).proposals.find(r=>r.id===lockedCopy.id)
   assert.deepEqual(restoredLocked.document,before.proposals.find(r=>r.id===lockedCopy.id).document)
@@ -1545,9 +1563,9 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_sms_authority').first()).n,0,'restored SMS consent never restores sending authority')
   assert.equal((await h.send(smsPath+'/action?name=code.verify',{code:smsCode},smsVerification.cookie)).status,404,'restored history cannot verify an old code')
   const restoredSms=(await h.state(restoredOwner)).proposals.find(p=>p.id===expiry.id)
-  // The later manager policy invalidates the earlier owner decision. Fresh
-  // sign-in and a current approval are required before issuing a new link.
-  const restoredManager=await h.signIn(previewed.manager.email)
+  // The later manager policy invalidates the earlier owner decision. The
+  // restored manager must accept a fresh staff invitation and approve again.
+  const restoredManager=await returnRestoredMember(h,restoredOwner,previewed.manager)
   await h.cmd('proposal.approve',{id:expiry.id,version:restoredSms.version,revision:restoredSms.revision},restoredManager)
   const newInvitation=await h.cmd('proposal.send',{id:expiry.id,version:restoredSms.version+1},restoredOwner),newPath=new URL(newInvitation.shareUrl).pathname
   assert.equal((await h.send(newPath+'/action?name=code.request',{})).status,409,'a new invitation cannot reactivate restored SMS assent')

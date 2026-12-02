@@ -6,6 +6,7 @@
 
 .document-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:16px}.document-embed iframe{display:block;width:100%;min-height:420px;border:0}.document-embed [data-external-embed]>img{max-height:320px;object-fit:contain}
 .fixed-pdf-page{display:block;width:100%;height:auto;margin:16px 0;border:1px solid var(--pl-rule);border-radius:8px}
+#platter-acceptance,#platter-acceptance fieldset{grid-template-columns:minmax(0,1fr)}
 [data-signature-controls][hidden],[data-signature-controls] [hidden]{display:none}
 .signature-pad{display:block;width:min(100%,640px);height:auto;margin:8px 0;border:1px solid var(--pl-field);border-radius:6px;background:white;touch-action:none}
 .signature-mark{display:block;width:auto;max-width:min(100%,320px);max-height:120px;object-fit:contain;background:white}

@@ -31,11 +31,12 @@ test('hosting preflight refuses incomplete account access before any build or de
  const directory=await mkdtemp(join(tmpdir(),'platter-preflight-'))
  try{
   for(const name of ['package.json','pnpm-lock.yaml','OPERATIONS.json','RUN-LOCALLY.md','ACCEPTANCE.md','SEED-COMMAND-CONTRACT.md','OPERATIONS.md','.node-version','wrangler.jsonc','deploy.json','rer-setup.json','scripts','src','migrations'])await cp(name,join(directory,name),{recursive:true})
+  await cp('examples/northwind-freight/branding.json',join(directory,'src/branding.json'))
   await symlink(resolve('node_modules'),join(directory,'node_modules'),'dir')
   const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}
   const inputs=JSON.parse(await readFile('OPERATIONS.json','utf8')).requiredEnvironment
   for(const key of [...inputs,'RER_LOCAL_OPERATION','RER_LOCAL_STATE_PATH'])delete env[key]
-  // rer 0.2.143's dry run is local and credential-free; a real deploy still refuses first.
+  // With the company name configured, a real deploy must still refuse without account access.
   for(const args of [['deploy','--non-interactive']]){
    let result
    try{result=await promisify(execFile)(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),...args,'--no-queue'],{cwd:directory,env,maxBuffer:2e6})}catch(error){result=error}

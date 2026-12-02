@@ -6,7 +6,7 @@ import branding from '#platter-branding'
 import site from '../deploy-site.json'
 
 export const identity: EditionIdentity = {
-  product: branding.name,
+  product: "Platter",
   deployment: branding.name,
   purpose: "{deployment}’s proposals: two prices, a client’s yes and the deposit invoice, in one private place.",
   tagline: 'Offer two prices. Your client picks one, accepts online, and the deposit invoice is ready. Free and open source.',

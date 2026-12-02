@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { currencyGuard, workspaceCurrency } from '../currency-setting'
 import { providerCredential, providerJson } from '../connections'
 import { proposalFields } from '../commands'
 import { currentTime } from '../expiry-time'
@@ -30,7 +31,7 @@ export async function readDeal(env: Bindings, input: Record<string, unknown>) {
  const { connection, secret } = await providerCredential(env, connectionId)
  need(!connection.broken_at, 'Reconnect HubSpot before reading deals', 409)
  need(input.accountId === undefined || input.accountId === connection.account_id, 'This card belongs to another HubSpot account', 409)
- const dealId = identifier(input.dealId)
+ const dealId = identifier(input.dealId), workspace = await workspaceCurrency(env.DB)
  const deal = await providerJson(base + 'deals/' + encodeURIComponent(dealId) + '?properties=dealname,description,amount,deal_currency_code&associations=companies,contacts,line_items', secret.token)
  need(String(deal.id) === dealId && !deal.archived && deal.properties, 'The provider did not confirm this deal', 409)
  const companies = associations(deal, 'companies'), contacts = associations(deal, 'contacts'), lineIds = associations(deal, 'line_items')
@@ -41,10 +42,10 @@ export async function readDeal(env: Bindings, input: Record<string, unknown>) {
  const company = companyRows.find(r => String(r.id) === identifier(input.companyId)), contact = contactRows.find(r => String(r.id) === identifier(input.contactId))
  need(company && contact, 'Select a company and contact associated with this deal', 409)
  const cp = contact.properties, dp = deal.properties
- need(dp.deal_currency_code === 'USD', 'Only explicitly USD deals can start a draft', 409)
+ need(dp.deal_currency_code === workspace, 'Only explicitly '+workspace+' deals can start a draft', 409)
  const lines = await Promise.all(lineIds.map(async id => {
   const row = await sourceRecord('line_items', id, 'name,description,quantity,price,amount,discount,hs_discount_percentage,recurringbillingfrequency,hs_recurring_billing_period,hs_line_item_currency_code,hs_tax_rate', secret.token), p = row.properties
-  need(!p.hs_line_item_currency_code || p.hs_line_item_currency_code === 'USD', 'Only USD line items can start a draft', 409)
+  need(!p.hs_line_item_currency_code || p.hs_line_item_currency_code === workspace, 'Only '+workspace+' line items can start a draft', 409)
   need([p.discount, p.hs_discount_percentage, p.hs_tax_rate].every(v => v == null || v === '' || Number(v) === 0) && [p.recurringbillingfrequency, p.hs_recurring_billing_period].every(v => v == null || v === '' || v === 'one_time'), 'Discounted, taxed or recurring source items need manual preparation', 409)
   need(typeof p.quantity === 'string' && /^\d{1,7}(\.\d{1,3})?$/.test(p.quantity) && Number(p.quantity) > 0, 'The source quantity is missing or unsupported', 409)
   need(typeof p.price === 'string' && /^\d{1,8}(\.\d{1,2})?$/.test(p.price) && Number(p.price) > 0, 'The source unit price is missing or unsupported', 409)
@@ -52,7 +53,7 @@ export async function readDeal(env: Bindings, input: Record<string, unknown>) {
  }))
  const source = {
   provider: 'hubspot', accountId: connection.account_id, dealId, updatedAt: optional(deal.updatedAt),
-  name: string(dp.dealname, 'a deal name'), description: optional(dp.description, 10000), currency: 'USD', amount: string(dp.amount, 'the deal amount'),
+  name: string(dp.dealname, 'a deal name'), description: optional(dp.description, 10000), currency: workspace, amount: string(dp.amount, 'the deal amount'),
   company: { id: String(company.id), updatedAt: optional(company.updatedAt), name: string(company.properties.name, 'a company name'), address: ['address', 'city', 'state', 'zip', 'country'].map(k => optional(company.properties[k])).filter(Boolean).join(', ') },
   contact: { id: String(contact.id), updatedAt: optional(contact.updatedAt), firstName: optional(cp.firstname), lastName: optional(cp.lastname), name: string([cp.firstname, cp.lastname].filter(Boolean).join(' '), 'a contact name'), email: email(cp.email), title: optional(cp.jobtitle) }, lines,
  }
@@ -101,16 +102,18 @@ export async function reviewedDraftCommand(env: Bindings, actor: Actor, name: st
  const fresh = await reader(env, { dealId: source.dealId, companyId: source.company.id, contactId: source.contact.id, quoteId: source.quoteId, scope: content.scope })
  need(canonical(fresh.source) === review.source_json, 'The deal changed after review; read it again', 409)
  const client = review.client_json ? JSON.parse(review.client_json) : null
- const id = crypto.randomUUID(), clientId = client?.id ?? crypto.randomUUID(), row = { ...content, id, client_id: clientId, revision: 1, currency: 'USD' }
+ const id = crypto.randomUUID(), clientId = client?.id ?? crypto.randomUUID(), row = { ...content, id, client_id: clientId, revision: 1, currency: source.currency }
  const guard = connectionGuard(connection, provider)
  guard.sql += ' AND EXISTS(SELECT 1 FROM p_crm_draft_reviews WHERE id=? AND digest=? AND applied_proposal_id IS NULL)'
  guard.values.push(review.id, review.digest)
  guard.sql += client ? ' AND EXISTS(SELECT 1 FROM p_clients WHERE id=? AND name=? AND email=? AND variable_fields=? AND version=?)' : ' AND NOT EXISTS(SELECT 1 FROM p_clients WHERE email=?)'
  guard.values.push(...(client ? [client.id, client.name, client.email, client.variable_fields, client.version] : [source.contact.email]))
+ guard.sql += ' AND ' + currencyGuard(source.currency).sql
+ guard.values.push(source.currency)
  await commit(db, actor, [
   ...(client ? [] : [db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(clientId, source.company.name, source.contact.email, JSON.stringify(copiedContactFields(source.contact, source.company.address)))]),
-  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document,section_conditions) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,'{}')").bind(id, clientId, row.title, row.scope, row.terms, row.deposit_bps, JSON.stringify(row.options), actor.email, at, 'USD', actor.id, actor.email, JSON.stringify(row.document)),
-  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id, JSON.stringify(snapshot(row)), actor.email, at, 'USD'),
+  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document,section_conditions) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,'{}')").bind(id, clientId, row.title, row.scope, row.terms, row.deposit_bps, JSON.stringify(row.options), actor.email, at, row.currency, actor.id, actor.email, JSON.stringify(row.document)),
+  db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id, JSON.stringify(snapshot(row)), actor.email, at, row.currency),
   ...await defaultStatements(db, id),
   db.prepare('INSERT INTO p_crm_draft_sources(proposal_id,provider,account_id,connection_version,deal_id,company_id,contact_id,source_json,digest,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id, provider, review.account_id, review.connection_version, source.dealId, source.company.id, source.contact.id, review.source_json, review.digest, actor.id, review.created_at),
   db.prepare('UPDATE p_crm_draft_reviews SET applied_proposal_id=? WHERE id=?').bind(id, review.id),

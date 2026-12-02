@@ -4,6 +4,7 @@ const methods = [['card', 'Card'], ['ach', 'ACH bank payment'], ['apple_pay', 'A
 
 export function collectionPolicyPanel(proposal: any): string {
  if (!['draft', 'approved'].includes(proposal.status)) return ''
+ if (proposal.currency !== 'USD') return panel('Deposit collection', '<p>Card and ACH deposit collection works for USD proposals only. Collect this deposit separately.</p>')
  const policy = proposal.collectionPolicy, completion = policy?.enabled ? policy.completion : 'off'
  const labels = { off: 'Off — collect payment separately', required: 'Required — collect the deposit before acceptance completes', due: 'Due — allow acceptance with the deposit still due' }
  const policyField = proposal.collectionPolicyEditable === false

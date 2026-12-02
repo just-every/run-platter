@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { workspaceCurrency } from '../currency-setting'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import { businessSource } from './business-source'
 import { wordContent } from '../documents/import-export'
@@ -81,7 +82,7 @@ async function prepare(db:D1Database,move:any,uploads:UploadedDocument[],actor:A
    const options=tables.length?pricedOptions([{id:optionId,label:'Imported quote',cents:1}],tables):[]
    const merge=variableNames(document).length?{patterns:{},values:{}}:undefined
    document=proposalDocument({...document,importReport:report,...(merge?{merge}:{})},options)
-   const id=stable(upload.sha256,mode),snapshot={importedContent:true,title,scope:'',terms:'',deposit_bps:0,options,document,currency:'USD',recipient_plan:[]}
+   const id=stable(upload.sha256,mode),snapshot={importedContent:true,title,scope:'',terms:'',deposit_bps:0,options,document,currency:await workspaceCurrency(db),recipient_plan:[]}
    outputs.push({kind:'template',id,name:title,snapshot,media,fixed:Boolean(document.fixedPdf),needsPrice:options.length===0})
    source.outputIds.push(id)
   }

@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { workspaceCurrency } from '../currency-setting'
 import { providerCredential } from '../connections'
 import { email, need, text, type Actor } from '../model'
 import { contentFor, reviewedDraftCommand } from './hubspot-draft'
@@ -16,7 +17,7 @@ export const sourceCents = (value: unknown) => {
  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
 }
 export async function readZohoDeal(env: Bindings, input: Record<string, unknown>) {
- const { connection, secret } = await providerCredential(env, 'workspace:zoho')
+ const { connection, secret } = await providerCredential(env, 'workspace:zoho'), workspace = await workspaceCurrency(env.DB)
  need(!connection.broken_at, 'Reconnect Zoho before reading deals', 409)
  await verifyZoho(secret.token, connection.account_id)
  const dealId = zohoId(input.dealId), deal = await zohoRecord('Deals', dealId, secret.token)
@@ -28,7 +29,7 @@ export async function readZohoDeal(env: Bindings, input: Record<string, unknown>
  const choices = { dealId, quoteId, companies: [{ id: companyId, name: optional(company.Account_Name) }], contacts: [{ id: contactId, name: optional(contact.Full_Name), email: '' }] }
  if (!input.companyId || !input.contactId) return { connection, choices }
  need(zohoId(input.companyId) === companyId && zohoId(input.contactId) === contactId, 'Select the account and contact associated with this deal', 409)
- need(deal.Currency === 'USD' && quote.Currency === 'USD', 'Only explicitly USD deals and quotes can start a draft', 409)
+ need(deal.Currency === workspace && quote.Currency === workspace, 'Only explicitly '+workspace+' deals and quotes can start a draft', 409)
  need(sourceCents(quote.Discount) === 0 && sourceCents(quote.Tax) === 0 && sourceCents(quote.Adjustment) === 0, 'Adjusted, discounted or taxed quotes need manual preparation', 409)
  need(Array.isArray(quote.Product_Details) && quote.Product_Details.length > 0 && quote.Product_Details.length <= 50, 'The quote needs a complete product table', 409)
  const lines = await Promise.all(quote.Product_Details.map(async (line: any) => {
@@ -40,7 +41,7 @@ export async function readZohoDeal(env: Bindings, input: Record<string, unknown>
   return { id: zohoId(line.id), productId, updatedAt: optional(product.Modified_Time), name: text(product.Product_Name, 'a product name', 200), description: optional(line.product_description), code: optional(product.Product_Code), quantity, unitPrice, amount: sourceDecimal(line.total) }
  }))
  need(new Set(lines.map(line => line.id)).size === lines.length, 'The quote has ambiguous product rows', 409)
- const source = { provider: 'zoho', accountId: connection.account_id, dealId, quoteId, quoteUpdatedAt: optional(quote.Modified_Time), updatedAt: optional(deal.Modified_Time), name: text(deal.Deal_Name, 'a deal name', 200), description: optional(deal.Description, 10000), currency: 'USD', amount: sourceDecimal(deal.Amount),
+ const source = { provider: 'zoho', accountId: connection.account_id, dealId, quoteId, quoteUpdatedAt: optional(quote.Modified_Time), updatedAt: optional(deal.Modified_Time), name: text(deal.Deal_Name, 'a deal name', 200), description: optional(deal.Description, 10000), currency: workspace, amount: sourceDecimal(deal.Amount),
   company: { id: companyId, updatedAt: optional(company.Modified_Time), name: text(company.Account_Name, 'an account name', 200), address: ['Billing_Street', 'Billing_City', 'Billing_State', 'Billing_Code', 'Billing_Country'].map(k => optional(company[k])).filter(Boolean).join(', ') },
   contact: { id: contactId, updatedAt: optional(contact.Modified_Time), name: text(contact.Full_Name, 'a contact name', 200), firstName: optional(contact.First_Name), lastName: optional(contact.Last_Name), email: email(contact.Email), title: optional(contact.Title) }, lines }
  choices.contacts[0].email = source.contact.email

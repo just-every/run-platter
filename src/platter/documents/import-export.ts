@@ -1,4 +1,5 @@
 import fontkit from '@pdf-lib/fontkit'
+import { workspaceCurrency } from '../currency-setting'
 import { document as htmlDocument } from '../ui/shell'
 import { escape } from '../ui/shared'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
@@ -98,7 +99,7 @@ export async function exportDocument(env:Bindings,a:Actor,id:string,format:strin
    for(const encoded of rendered.images){need(typeof encoded==='string'&&/^[A-Za-z0-9+/]*={0,2}$/.test(encoded),'Provide rendered PNG pages');const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));total+=bytes.length;need(total<=20*1024*1024,'Rendered pages exceed the 20 MiB export limit',413);const probe=await PDFDocument.create();try{const image=await probe.embedPng(bytes);need(image.width*image.height<=16000000,'Rendered page dimensions are too large')}catch{need(false,'A rendered page is not a readable PNG')}images.push(bytes)}
   }
   bytes=await writeWord(view,file=>mediaBytes(env.DB,row,file),images);type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
- else{bytes=await offerPdf({...view,paperSize:size},optionId||view.options[0]?.id||'',await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
+ else{bytes=await offerPdf({...view,paperSize:size,workspaceCurrency:await workspaceCurrency(env.DB)},optionId||view.options[0]?.id||'',await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
  return new Response(bytes.buffer as ArrayBuffer,{headers:{'content-type':type,'content-disposition':'attachment; filename="proposal-revision-'+row.revision+'.'+format+'"','cache-control':'no-store','x-content-type-options':'nosniff'}})
 }
 /** Preserve the original artifact separately; composed downloads mark every original page unsigned. */

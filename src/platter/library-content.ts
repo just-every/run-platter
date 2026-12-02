@@ -1,4 +1,6 @@
 import { documentOf, type ProposalBlock } from './documents/blocks'
+import { firstRelease } from './currency'
+import { workspaceCurrency } from './currency-setting'
 import { mediaFiles, validateDocumentMedia } from './documents/media'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { permitted } from './permissions'
@@ -28,7 +30,7 @@ export async function captureLibraryContent(db:D1Database,a:Actor,p:Record<strin
  await validateDocumentMedia(db,{version:1,blocks:[block]},id)
  const {id:ignored,title,condition,optionId,tableIndex,...data}=block
  const table=kind==='pricing'?snapshot(row).options.find((o:any)=>o.id===optionId)?.tables?.[tableIndex!]:undefined
- if(kind==='pricing'){need(row.currency==='USD'&&table,'Choose a USD pricing table')}
+ if(kind==='pricing'){need(!firstRelease(row.currency,await workspaceCurrency(db))&&table,'Choose a pricing table from a current proposal')}
  const ids=[block.assetId,block.posterId].filter(Boolean),files=(await mediaFiles(db,id)).filter(f=>ids.includes(f.id)).map(f=>f.id)
  return {content:JSON.stringify({block:data,...(table?{table}:{})}),files,guard:{sql:'EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=?)',values:[id,source.version]}}
 }

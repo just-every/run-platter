@@ -1,4 +1,5 @@
 import { clientLocale, browserLocale } from './locales'
+import { workspaceCurrency } from './currency-setting'
 import { recipientPlan, recipientContent } from './recipients'
 import { trackingSettings } from './tracking'
 import { workspaceDefaults } from './workspace'
@@ -48,7 +49,7 @@ export async function previewResponse(request:Request,env:Bindings) {
  if(url.pathname==='/app/preview')return previewFrame(row,width,optionId,query)
  const expiry=await expiryFor(env.DB,row)
  const tracking=await trackingSettings(env.DB)
- const view={recipientProgress:progress,tracking,externalContentEnabled:!tracking.enabled&&Boolean((await workspaceDefaults(env.DB)).externalContentEnabled),...recipientContent(selected,progress),selectedOptionId:optionId,selection,...await suggestionState(env.DB,row.id,row.revision),status:'sent',verified:true,timeZone:await installationZone(env.DB),clientEmail:row.clientEmail,preview:{query:query.toString(),recipient:row.clientName,selection},previous:pending?selectedContent(snapshot(original),optionId,selection?.items??[]):undefined,pdfDownloadsEnabled:await pdfEnabled(env.DB,row.id),expiry:{...expiry,date:expiry.mode==='days'?null:expiry.date,expired:false,sentAt:null,deadlineAt:null,reopenRequests:[]}}
+ const view={recipientProgress:progress,tracking,externalContentEnabled:!tracking.enabled&&Boolean((await workspaceDefaults(env.DB)).externalContentEnabled),...recipientContent(selected,progress),selectedOptionId:optionId,selection,...await suggestionState(env.DB,row.id,row.revision),status:'sent',verified:true,timeZone:await installationZone(env.DB),workspaceCurrency:await workspaceCurrency(env.DB),clientEmail:row.clientEmail,preview:{query:query.toString(),recipient:row.clientName,selection},previous:pending?selectedContent(snapshot(original),optionId,selection?.items??[]):undefined,pdfDownloadsEnabled:await pdfEnabled(env.DB,row.id),expiry:{...expiry,date:expiry.mode==='days'?null:expiry.date,expired:false,sentAt:null,deadlineAt:null,reopenRequests:[]}}
  const response=renderClient(view,'')
  // Only this member-only document may be framed by its own authenticated wrapper.
  response.headers.set('Content-Security-Policy',response.headers.get('Content-Security-Policy')!.replace("frame-ancestors 'none'","frame-ancestors 'self'"))

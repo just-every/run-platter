@@ -1,12 +1,14 @@
 import { optionTax } from '../taxes'
-import { escape, field, form, hidden, panel } from './shared'
+import { currencyCode, escape, field, form, hidden, panel } from './shared'
 
 export function taxRatePanel(s:any){
  if(s.actor?.role!=='owner'||!s.taxSettings)return ''
  const settings=s.taxSettings
  return panel('Sales tax rates','<p>Owner-configured rates for one-off USD offers. Enter the applicable jurisdictions explicitly; Platter does not look up addresses or determine tax obligations. Future effective rates apply only when a new tax snapshot is requested. Stripe Tax, AvaTax, certificates and accounting tax exports are not supported.</p>'+ (settings.rates.length?'<ul>'+settings.rates.map((r:any)=>'<li>'+escape(r.region)+' · '+escape(r.jurisdiction)+' · '+escape(r.level)+' · '+escape(r.bps/100)+'% from '+escape(r.startsOn)+'</li>').join('')+'</ul>':'<p>No tax rates configured.</p>')+form('tax.rate','/app/settings',hidden('version',settings.version)+'<label>Jurisdiction component<select name="level"><option value="state">State</option><option value="county">County</option><option value="city">City</option><option value="district">Special district</option></select></label>'+field('State code','region','','required maxlength="2" placeholder="TX"')+field('Jurisdiction name','jurisdiction','','maxlength="100"')+field('Tax rate (%)','percent','','required inputmode="decimal"')+field('Effective from','startsOn','','required type="date"')+'<button>Save tax rate</button>'))
 }
+// Owner sales-tax rates are US-only: other workspace currencies carry inert non-taxable values.
 export function taxFields(value:any={},kind='package'){
+ if(currencyCode()!=='USD')return `<input type="hidden" data-${kind}-field="taxable" value="no"><input type="hidden" data-${kind}-field="taxCode" value="">`
  return `<label>Tax treatment<select data-${kind}-field="taxable"><option value="no"${!value.taxable?' selected':''}>Non-taxable</option><option value="yes"${value.taxable?' selected':''}>Taxable</option></select></label><label>Tax code<input data-${kind}-field="taxCode" value="${escape(value.taxCode??'')}" maxlength="80"></label>`
 }
 export function taxEditor(options:any[]){

@@ -1,4 +1,5 @@
 import { localeNames, type ClientLocale } from '../locales'
+import { workspaceCurrency } from '../currency-setting'
 import { collectionView } from '../collection'
 import type { Bindings } from '../../auth.server'
 import { commit, isUnpriced, need, type Actor } from '../model'
@@ -29,7 +30,7 @@ export async function agreementArtifact(env:Bindings,id:string,kind:string,autho
  let saved=await db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(id).first<any>()
  if(!saved){
   const frozen=JSON.parse(a.snapshot),fonts=await pdfFonts(env,frozen),signer={...(frozen.electronicRecords?.disclosure?{disclosure:frozen.electronicRecords.disclosure}:{}),...(a.context?JSON.parse(a.context):{}),name:a.name,email:a.email,method:a.method,verifiedAt:a.verified_at,acceptedAt:a.accepted_at,consent:a.consent,...(a.language?{language:a.language}:{})}
-  const bytes=await offerPdf(frozen,a.option_id,fonts,frozen.selection?.items??[],asset=>mediaBytes(db,frozen,asset),undefined,signer)
+  const bytes=await offerPdf({...frozen,workspaceCurrency:await workspaceCurrency(db)},a.option_id,fonts,frozen.selection?.items??[],asset=>mediaBytes(db,frozen,asset),undefined,signer)
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer as ArrayBuffer)),b=>b.toString(16).padStart(2,'0')).join('')
   const replacements=(await db.prepare('SELECT revision,old_recipient,new_recipient,actor_id,actor_email,replaced_at,reason,signing_position,required_method FROM p_signer_replacements WHERE proposal_id=? AND revision=? ORDER BY replaced_at,id').bind(id,a.revision).all<any>()).results
   const signers=frozen.signatures?.map(({signatureMark,...s}:any)=>({...s,acceptedAt:s.signedAt}))??[signer]

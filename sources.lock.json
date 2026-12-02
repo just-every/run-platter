@@ -3942,7 +3942,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "3246a49948bcbe0e658428152ea3232ab07f9adc07254f35dacf711e40c29c52",
+      "sha256": "7b44f642bc080f765feef39766c400f3daaa18649ff2f1722189c40ba64b26e3",
       "executable": false
     },
     "tests/hosted-signing-browser.mjs": {

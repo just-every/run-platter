@@ -117,6 +117,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='tax.rate')return saveTaxRate(db,a,p)
  if(name==='workspace.currency')return saveWorkspaceCurrency(db,a,p)
  let tax:TaxSnapshot|undefined
+ const workspace=(preparing||name==='proposal.revise'||name==='proposal.negotiate'||name==='proposal.change-order')?await workspaceCurrency(db):'USD'
  if(preparing||name==='proposal.revise'||name==='proposal.negotiate'){
   const current=preparing?null:negotiatedView(await proposal(db,p.id),await pendingNegotiation(db,String(p.id)))
   const existing=current?optionTax(snapshot(current).options):undefined
@@ -127,7 +128,6 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
    p={...p,documentType}
   }
   const request=taxRequest(p);if(restoredTax!==undefined)need(a.role==='owner'||JSON.stringify(restoredTax??undefined)===JSON.stringify(existing),'Only the owner restores changed tax settings',403);tax=restoredTax!==undefined?restoredTax??undefined:request!==undefined?await resolveTax(db,a,request,at):existing
-  const workspace=await workspaceCurrency(db)
   need(!tax||!current||!firstRelease(current.currency,workspace),'Historical AUD proposals keep their original GST-free form',409)
   need(!tax||(current?.currency??workspace)==='USD','Owner sales tax rates apply to USD proposals only',409)
   need(!tax||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'Supply explicit tax addresses for the new client',409)
@@ -216,7 +216,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   const portability=await createPortability({db,policy:archivePolicy});await commit(db,a,[...await portability.erasureStatements('p_clients',{id}),...await portability.invalidateTransfersStatements(),db.prepare("DELETE FROM p_crm_draft_reviews WHERE json_extract(source_json,'$.contact.email')=? OR json_extract(client_json,'$.id')=?").bind(c.email,id),db.prepare('DELETE FROM p_clients WHERE id=?').bind(id)],true,{sql:unused,values:[id,id]});return{erased:true}
  }
  if(name==='proposal.negotiate'||name==='proposal.revise'){
-  const current=await proposal(db,p.id),historical=firstRelease(current.currency,await workspaceCurrency(db))
+  const current=await proposal(db,p.id),historical=firstRelease(current.currency,workspace)
   if(!isUnpriced(current)&&p.pricingTables!==undefined&&tableInputs(p.pricingTables).length)need(!historical,'Historical AUD proposals keep their original pricing form',409)
   if(!isUnpriced(current)&&p.packages!==undefined&&historical){const requested=packageInputs(p.packages,[]);need(requested.length===2&&requested.every((o:any,i:number)=>o.id===['one','two'][i]&&!o.optionalItems?.length&&!o.discountBps&&!o.discountFixedCents&&!o.concealDiscount&&!o.discountExpiresOn),'Historical AUD proposals keep their original pricing form',409)}
   if(!isUnpriced(current)&&p.packages===undefined){const pending=await pendingNegotiation(db,current.id);const content=pending?JSON.parse(pending.snapshot):current;const options=typeof content.options==='string'?JSON.parse(content.options):content.options;if(options.length!==2||options.some((o:any,i:number)=>o.taxable||o.taxCode||o.id!==['one','two'][i]||o.optionalItems?.length||o.discount||o.concealDiscount||o.discountExpiresOn))p={...p,packages:editablePackages(options).map(o=>{const suffix=o.id==='one'?'One':o.id==='two'?'Two':null;return suffix?{...o,...(p['option'+suffix]!==undefined?{label:p['option'+suffix]}:{}),...(p['price'+suffix]!==undefined?{price:p['price'+suffix]}:{})}:o})}}
@@ -244,7 +244,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
    if(f.client_id!==old.client_id)need(!await isChangeOrder(db,old.id),'A change order stays with the signed agreement’s client',409)
   }
   if(p.recipientPlan!==undefined&&JSON.stringify(p.recipientPlan)!==JSON.stringify(JSON.parse(old?.recipient_plan??'[]')))need(a.role==='owner','Only the current owner changes recipient role slots',403)
-  const id=old?.id??crypto.randomUUID(),revision=(old?.revision??0)+1,currency=old?.currency??await workspaceCurrency(db),attachments=old?restoredAttachments??JSON.parse(old.attachments):await vendorDocuments(db),row={id,...f,recipient_plan:p.recipientPlan===undefined?old?.recipient_plan??'[]':JSON.stringify(Array.isArray(p.recipientPlan)&&!p.recipientPlan.length?[]:recipientInput(p.recipientPlan,a)),revision,currency,attachments};const writes:D1PreparedStatement[]=[]
+  const id=old?.id??crypto.randomUUID(),revision=(old?.revision??0)+1,currency=old?.currency??workspace,attachments=old?restoredAttachments??JSON.parse(old.attachments):await vendorDocuments(db),row={id,...f,recipient_plan:p.recipientPlan===undefined?old?.recipient_plan??'[]':JSON.stringify(Array.isArray(p.recipientPlan)&&!p.recipientPlan.length?[]:recipientInput(p.recipientPlan,a)),revision,currency,attachments};const writes:D1PreparedStatement[]=[]
   if(old){writes.push(db.prepare("UPDATE p_proposals SET client_id=?,title=?,scope=?,terms=?,attachments=?,version=version+1,revision=?,status='draft',deposit_bps=?,options=?,prepared_by=?,approved_by=NULL,approved_at=NULL WHERE id=?").bind(f.client_id,f.title,f.scope,f.terms,JSON.stringify(attachments),revision,f.deposit_bps,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(id))}
   else writes.push(db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,terms,attachments) VALUES(?,?,?,?,1,?,'draft',?,?,?,?,?,?,?,?,?)").bind(id,f.client_id,f.title,f.scope,revision,f.deposit_bps,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,a.id,a.email,f.terms,JSON.stringify(attachments)))
   writes.push(db.prepare('UPDATE p_proposals SET recipient_plan=? WHERE id=?').bind(row.recipient_plan,id))

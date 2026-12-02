@@ -1,5 +1,14 @@
 # Changes
 
+## 0.1.3 (2 Dec 2026)
+
+- Owners can choose USD, EUR, GBP, AUD, NZD or CAD for new proposals before creating their first priced records. Existing agreements and invoices keep their original currency and amounts.
+- For new agreements, deposit invoice exports, card deposits, Xero invoices and owner-configured sales tax require USD.
+- RER 0.2.179 restores older archives through the currency migration. Deployment health reports the installed release version.
+- The Lobby credits Platter and keeps the installation name in the browser tab.
+- This release also includes catalog packages, change orders, delivery planning, deposit recovery, follow-up drafts, proposal references, question resolution and expanded signing workflows.
+- Back up before updating. `RELEASE.json` lists the 13 new migrations.
+
 ## 0.1.2 (2 Dec 2026)
 
 - The page title and the top bar show the installation's name from setup (src/branding.json) for staff and clients, not "Platter".

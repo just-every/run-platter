@@ -1,0 +1,10 @@
+{
+  "version": "0.1.2",
+  "publicReleaseNotes": "The name chosen at setup now reaches the page title and the top bar on every page, for staff and for clients, instead of \"Platter\". On the client's proposal page a long name wraps below the mark instead of pushing the page sideways on a phone. No migrations.",
+  "migrations": [],
+  "breaking": false,
+  "agentUpdateInstructions": "Back up first. Install the frozen dependencies with RER CLI 0.2.161 and run the normal deployment update; there are no migrations and nothing to edit in deploy.json or the env file. The name comes from src/branding.json, which setup writes; keep your installation's copy when updating.",
+  "contractChanges": {},
+  "extensionPointChanges": [],
+  "previousVersion": "0.1.1"
+}

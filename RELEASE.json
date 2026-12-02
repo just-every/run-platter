@@ -1,10 +1,24 @@
 {
-  "version": "0.1.2",
-  "publicReleaseNotes": "The name chosen at setup now reaches the page title and the top bar on every page, for staff and for clients, instead of \"Platter\". On the client's proposal page a long name wraps below the mark instead of pushing the page sideways on a phone. No migrations.",
-  "migrations": [],
+  "version": "0.1.3",
+  "publicReleaseNotes": "Owners can choose USD, EUR, GBP, AUD, NZD or CAD for new proposals before creating their first priced records. Existing agreements and invoices keep their original currency and amounts. For new agreements, deposit invoice exports, card deposits, Xero invoices and owner-configured sales tax require USD. RER 0.2.179 restores older archives through the currency migration. Deployment health reports the installed release version. The Lobby credits Platter and keeps the installation name in the browser tab. This release also includes catalog packages, change orders, delivery planning, deposit recovery, follow-up drafts, proposal references, question resolution and expanded signing workflows.",
+  "migrations": [
+    "0121_catalog_packages.sql",
+    "0121_change_orders.sql",
+    "0121_delivery_feasibility.sql",
+    "0121_deposit_recovery.sql",
+    "0121_discovery_notes.sql",
+    "0121_followup_drafts.sql",
+    "0121_hosted_signing.sql",
+    "0121_proposal_reference.sql",
+    "0121_public_signing.sql",
+    "0121_question_resolution.sql",
+    "0122_deposit_recovery_delivery.sql",
+    "0122_hosted_recipient_sms.sql",
+    "0123_workspace_currency.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Install the frozen dependencies with RER CLI 0.2.161 and run the normal deployment update; there are no migrations and nothing to edit in deploy.json or the env file. The name comes from src/branding.json, which setup writes; keep your installation's copy when updating.",
+  "agentUpdateInstructions": "Back up first. Install the frozen dependencies with RER CLI 0.2.179 and run the normal deployment update to apply the listed migrations. Keep your installation's src/branding.json. When restoring an older archive, use RER 0.2.179 so it can apply the currency migration while preserving archived amounts and currencies.",
   "contractChanges": {},
   "extensionPointChanges": [],
-  "previousVersion": "0.1.1"
+  "previousVersion": "0.1.2"
 }

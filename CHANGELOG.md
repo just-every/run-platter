@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- rer's operator account (operator@rer.invalid, signed in by `rer signin --as operator`) joins as a Viewer on its first sign-in instead of taking the default Sales role, so it can look but not edit or send. No migrations.
+
 ## 0.1.2 (2 Dec 2026)
 
 - The page title and the top bar show the installation's name from setup (src/branding.json) for staff and clients, not "Platter".

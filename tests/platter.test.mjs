@@ -374,6 +374,11 @@ test('HTTP-001 complete authorized domain dispatch journey and native auth, CSRF
  const invite=await h.send('/auth/invite',{email:memberEmail,displayName:'Studio colleague',role:'member',returnTo:'/app'},h.owner);assert.equal(invite.status,202,invite.text)
  const member=await h.signIn(memberEmail)
  await h.cmd('proposal.approve',{id:'anything',version:1,revision:1},member,403)
+ // rer's operator (the member account `rer signin --as operator` adds to sign-in) joins as a viewer, not the default sales role, and cannot write.
+ await h.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('rer-operator','operator@rer.invalid','rer operator','member','active',?)").bind(Date.now()).run()
+ const operator=await h.signIn('operator@rer.invalid')
+ assert.deepEqual([(await h.state(operator)).actor.role,(await h.state(member)).actor.role],['viewer','sales'])
+ await h.cmd('client.save',{name:'Operator write',email:'operator-write@studio.example'},operator,403)
 
  const {p}=await draft(h)
  await h.cmd('payment.collection',{id:p.id,version:1,completion:'off'})

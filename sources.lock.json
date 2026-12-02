@@ -90,7 +90,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "0b61c6a9dce26b7e2a94fe12edd0cbbdac9e0134c990d1f320111c846a3c1d0f",
+      "sha256": "7e0720fac6003d4ee8c4d45bc6a3169d361d7abd12ba093fc2648ac9c30a133d",
       "executable": false
     },
     "composition.lock.json": {
@@ -2746,7 +2746,7 @@
       "executable": false
     },
     "src/platter/credentials.ts": {
-      "sha256": "963fc65de67330ab6408ce6fde8279f2d15a4dcab7be801002e9356769e035a5",
+      "sha256": "5f77e865d838ebfa51f755ebd00c41155cace633195b9723ef9c399c69929c57",
       "executable": false
     },
     "src/platter/crm/hubspot-card.ts": {
@@ -4022,7 +4022,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "c81f31f650d2c190404036c8d2bc5b49b7fb88e2755cae20f62cdef2a06b36a6",
+      "sha256": "72d7a7254274f783cdb204f72b7b545bb5338ca78635c14dd6a61b479a8ce5de",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

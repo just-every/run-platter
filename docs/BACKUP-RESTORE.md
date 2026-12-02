@@ -58,6 +58,15 @@ rm .rer/recovery/latest.rer
 
 Remove the temporary journal only after the restore finishes. Keep the original newer backup with the erasure history whenever you retain older backups, then continue with the owner setup and access checks above. Accepted agreements and invoice amounts remain retained.
 
+## Recover clients removed by an accidental import undo
+
+If someone chose **Undo import** on the wrong batch, recover the missing clients into the current installation so that later proposals, agreements and client changes stay in place.
+
+1. Pause changes and export the current installation for undo. Restore the pre-undo backup in a separate, empty checkout at its recorded source commit. If a client erasure occurred after that backup, follow the [erasure journal steps above](#restore-older-data-after-an-erasure). Keep deliberate erasures excluded.
+2. Compare the clients in both copies and make a fresh [client CSV](MOVE-IN.md#original-client-csv-kit) with only the missing rows from the accidental undo. Keep their original `client_id`, name and email. Importing the identical CSV addresses the undone job and fails. Use **View journal** to compare with the original download. To make a new import with the same rows, quote a previously unquoted field or change the row order while keeping the values. In **Preview import**, confirm the row count and check for conflicts.
+3. Restore the current archive into another empty copy and rehearse **Apply reviewed import** there. Check that all recovered client IDs and later records are present, the original undo remains in the journal, and existing agreements and invoice exports still match.
+4. As the owner, preview and apply that CSV on the current installation. Repeat the checks at its usual address before reopening it for normal work. The recovery has its own import journal entry.
+
 ## Reconnect access
 
 For each restored sent proposal, open it as the owner and choose **Send fresh client link**. This issues new access while keeping its frozen terms. Create replacement credentials in **Agent access** for agents that still need them. See [proposals](PROPOSALS.md) and [agent access](AGENT-ACCESS.md).

@@ -1,0 +1,10 @@
+{
+  "version": "0.1.1",
+  "publicReleaseNotes": "A long business name no longer pushes Platter's staff navigation off the page: the navigation wraps below the installation brand. The release is on RER 0.2.161, whose build and deploy start no longer fail on a long temporary-directory path, and which reconciles Worker schedules on deploy. No migrations.",
+  "migrations": [],
+  "breaking": false,
+  "agentUpdateInstructions": "Back up first. Install the frozen dependencies with RER CLI 0.2.161 and run the normal deployment update; there are no migrations and nothing to edit in deploy.json or the env file.",
+  "contractChanges": {},
+  "extensionPointChanges": [],
+  "previousVersion": "0.1.0"
+}

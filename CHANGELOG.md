@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.2 (2 Dec 2026)
+
+- The page title and the top bar show the installation's name from setup (src/branding.json) for staff and clients, not "Platter".
+- A long name wraps in the client proposal page's top bar instead of scrolling the page sideways on a phone.
+- No migrations.
+
 ## 0.1.1 (2 Dec 2026)
 
 - A long business name no longer pushes the staff navigation off the page: it wraps below the installation brand.

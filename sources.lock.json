@@ -90,7 +90,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "43db9067605d98d49f695170d33153e007c9cb9eaf81c90c980e1fdb84063304",
+      "sha256": "0b61c6a9dce26b7e2a94fe12edd0cbbdac9e0134c990d1f320111c846a3c1d0f",
       "executable": false
     },
     "composition.lock.json": {
@@ -746,7 +746,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "e6c83de2dae97a0d7484adec081c0745ac8714e44cf0f54c2ab993f547119d49",
+      "sha256": "f3a5118fbc10a604b4792aec7a60ff0156e34b52255b4a0a9ee6aa6385d5b3d2",
       "executable": false
     },
     "packaging.json": {
@@ -778,7 +778,7 @@
       "executable": false
     },
     "public/app/shell.css": {
-      "sha256": "95c9eca5fadc63291707038115fe5e7732d9673f457ec65e82bdf7b89c1ad249",
+      "sha256": "77e23eb8688b131fd76c95fbfae1eb240d31f0703eddf801fe6ea4aee0f213c8",
       "executable": false
     },
     "public/brand/apple-touch-icon.png": {
@@ -1393,8 +1393,16 @@
       "sha256": "957483efa56a5ea8831668daadeac4d0f42e607fa6de0be261d8987a7c70af71",
       "executable": false
     },
-    "RELEASE.json": {
+    "release-history/0.1.0.json": {
+      "sha256": "2d25218254800d79a5d474affd199424a33a072113191d84ba4e55380aad9d91",
+      "executable": false
+    },
+    "release-history/0.1.1.json": {
       "sha256": "f43cecb00e567d3a4bdabe2f792a26f4097a5ef43c554d06ab436ce5373590a4",
+      "executable": false
+    },
+    "RELEASE.json": {
+      "sha256": "0eadfdce0ae87e87875d4392f05417d9d24ca628fe12f4f3eda6762562a82dbc",
       "executable": false
     },
     "rer-project.json": {
@@ -1578,7 +1586,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "9f0632429b6ffae6b8cbce0aaf0ecff4b7cfe5250859a4f8a41bd7e7e97064f1",
+      "sha256": "81b4a7d04809259e9e5931246af331cb60349435817612e7fffe2010c1e88048",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -3446,7 +3454,7 @@
       "executable": false
     },
     "src/platter/ui/shell.ts": {
-      "sha256": "102ed5e9d055348f1e1a9d667e1065bfb9cff27b1d8be466fea7a8bb33f8cb52",
+      "sha256": "badc80aa3e00ae85101f344dc420f337e361626b7b39b24365a6606ddd9fc803",
       "executable": false
     },
     "src/platter/ui/sms.ts": {

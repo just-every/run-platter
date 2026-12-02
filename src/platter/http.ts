@@ -184,6 +184,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if((path==='/app/attachment'||path==='/app/document-media'||path==='/app/paper-acceptance')&&actor){const response=renderApp(await state(env,actor),back,{error:message});return new Response(response.body,{status,headers:response.headers})}
   if(path==='/app/action'&&actor)return renderApp(await state(env,actor),back,{error:message,status,field:(error as any)?.field,command:url.searchParams.get('name')??undefined,input:submitted})
   if(pages.has(path)&&status===401)return new Response(null,{status:303,headers:{...headers,location:'/signin?returnTo='+encodeURIComponent(path+url.search)}})
+  if(path==='/api/platter/pandadoc-movein' && status<500 && typeof (error as any)?.code==='string')return json({error:message,code:(error as any).code},status)
   return json({error:message},status)
  }
 }

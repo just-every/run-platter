@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtemp,rm } from 'node:fs/promises'
+import { mkdtemp,readFile,rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join,resolve } from 'node:path'
 import { harness } from './harness.mjs'
 import { integratedPandaFixture,applyPandaContent,bulkPandaFixture,applyPandaBulk } from './document-import-fixture.mjs'
+import { pandaDocDoor } from '../scripts/move-in-pandadoc.mjs'
 import { hash } from './document-movein-fixture.mjs'
 
 export async function pandaReissueArchive({checkout,command,exec}){
@@ -16,10 +17,19 @@ export async function pandaReissueArchive({checkout,command,exec}){
   const files=await integratedPandaFixture(),content=await applyPandaContent(h,'pandadoc-template',[files.catalog,files.quote]),contentJournal=await h.cmd('document-import.journal',{id:content.id})
   const bulkFiles=await bulkPandaFixture([2],2000),bulk=await applyPandaBulk(h,bulkFiles),client=await h.cmd('client.save',{name:'Synthetic restored new draft',email:h.auth.OWNER_EMAIL})
   const choices={id:bulk.id,documentId:hash(bulkFiles.originals[0].bytes),clientId:client.id,scope:'Synthetic reviewed restored scope',price:'75',depositPercent:'25'},review=await h.cmd('document-import.reissue-preview',choices),draft=await h.cmd('document-import.reissue',{...choices,fingerprint:review.fingerprint,confirmVoid:'yes'})
+  const roster = {members:await readFile('fixtures/pandadoc/members.json','utf8')}
+  const importPeople = pandaDocDoor(h.origin,h.owner)
+  const reviewPeople = await importPeople('people.preview',roster)
+  await importPeople('people.apply',{...roster,fingerprint:reviewPeople.fingerprint})
   const before=await h.state(),bulkJournal=await h.cmd('document-import.journal',{id:bulk.id}),identity={auth:h.auth,owner:h.owner}
   await h.close();h=null
   const archive=join(temporary,'panda.rer');await command(source,['export','--output',archive,'--no-queue']);await command(restored,['import','--input',archive,'--yes','--no-queue'])
   h=await harness({root:restored,...identity});const cookie=await h.signIn(identity.auth.OWNER_EMAIL),after=await h.state(cookie)
+  const replay = await pandaDocDoor(h.origin,cookie)('people.apply',{...roster,fingerprint:reviewPeople.fingerprint})
+  assert.equal(replay.alreadyApplied,true)
+  assert.deepEqual(replay.outputs,reviewPeople.outputs)
+  assert.deepEqual(after.teamPeople,before.teamPeople)
+  assert.equal((await h.db.prepare('SELECT members_json FROM p_pandadoc_people_moves').first()).members_json,roster.members)
   assert.deepEqual(after.businessRecords,before.businessRecords);assert.deepEqual(after.templates,before.templates);assert.deepEqual(after.importedDocuments,before.importedDocuments)
   assert.deepEqual(after.resourceFolders,before.resourceFolders);assert.deepEqual(after.proposals.map(p=>({id:p.id,document:p.document,options:p.options,status:p.status})),before.proposals.map(p=>({id:p.id,document:p.document,options:p.options,status:p.status})))
   assert.deepEqual(await h.cmd('document-import.journal',{id:content.id},cookie),contentJournal);assert.deepEqual(await h.cmd('document-import.journal',{id:bulk.id},cookie),bulkJournal)

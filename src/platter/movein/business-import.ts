@@ -1,7 +1,7 @@
 import {
   planD1Import, createD1ImportJob, applyD1ImportBatches, undoD1Import,
   readD1ImportJob, readD1ImportOriginals, d1RequestContext,
-  type D1ImportContext, type ImportMapping, type ImportPlan,
+  type D1ImportContext, type D1TargetAdapter, type ImportMapping, type ImportPlan,
 } from '../../modules/import-kit/src/d1/index.ts'
 import { businessSource } from './business-source.ts'
 import { businessTargets } from './business-targets.ts'
@@ -16,9 +16,38 @@ async function owner(db: D1Database, who: Actor) {
   if (who.role !== 'owner') fail('owner_required', 403, 'Only an owner can import business records')
   if (!await db.prepare(`SELECT 1 WHERE ${ownerSql}`).bind(who.id).first()) fail('owner_required', 403)
 }
-function context(db: D1Database, who: Actor): D1ImportContext {
+// PandaDoc identifies catalog products by SKU, even when a re-export changes
+// the file-local row ID. Recheck in the same D1 batch that inserts the price.
+const pandaDocCatalogTargets: D1TargetAdapter = {
+  ...businessTargets,
+  write(row) {
+    const sku = (row.value as {sku?: string}).sku
+    const writes = businessTargets.write(row)
+    if (!sku || row.targetKind !== 'catalog') return writes
+    return [{sql: `INSERT INTO ik_d1_assertions(ok) SELECT NOT EXISTS(
+      SELECT 1 FROM p_catalog_items WHERE json_extract(data_json,'$.sku')=?)`, params:[sku]}, ...writes]
+  }
+}
+async function catalogSkuConflicts(db: D1Database, items: {id:string; sku?:unknown}[]) {
+  const bySku = new Map<string,string>(), conflicts = new Set<string>()
+  for (const {id,sku} of items) {
+    if (typeof sku !== 'string' || !sku) continue
+    if (bySku.has(sku)) conflicts.add(sku)
+    bySku.set(sku,id)
+  }
+  const skus = [...bySku.keys()]
+  for (let start=0; start<skus.length; start+=50) {
+    const part=skus.slice(start,start+50)
+    const rows=await db.prepare(`SELECT id,json_extract(data_json,'$.sku') AS sku FROM p_catalog_items
+      WHERE json_extract(data_json,'$.sku') IN (${part.map(()=>'?').join(',')})`).bind(...part).all<{id:string;sku:string}>()
+    for (const row of rows.results) if (row.id!==bySku.get(row.sku)) conflicts.add(row.sku)
+  }
+  return items.filter(item=>typeof item.sku==='string' && conflicts.has(item.sku))
+    .map(item=>({kind:'catalog',id:item.id,reason:'conflicting_catalog_sku'}))
+}
+function context(db: D1Database, who: Actor, guardSku = false): D1ImportContext {
   return d1RequestContext({ destination: businessDestination, namespace: businessNamespace, mappingVersion: businessMappingVersion,
-    storage: { database: db, targets: businessTargets }, batchSize: 10, maxBatches: 1,
+    storage: { database: db, targets: guardSku ? pandaDocCatalogTargets : businessTargets }, batchSize: 10, maxBatches: 1,
     authorization: { principalId: who.id, predicate: () => ({ sql: ownerSql, params: [who.id] }) } })
 }
 const mapping: ImportMapping = {
@@ -66,9 +95,9 @@ export async function businessImportConflicts(db: D1ImportContext['storage']['da
 
 /** Native authenticated caller only. Image acquisition remains a separate server
  * boundary; exact acquired bytes are reviewed and retained by the real D1 kit. */
-export async function businessImportCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, images: BusinessImageInput = {}) {
+export async function businessImportCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, images: BusinessImageInput = {}, guardSku = false) {
   await owner(db, who)
-  const kit = context(db, who)
+  const kit = context(db, who, guardSku)
   try {
     if (name === 'business-import.preview' || name === 'business-import.apply') {
       const prepared = businessSource(input, images)
@@ -76,8 +105,9 @@ export async function businessImportCommand(db: D1Database, who: Actor, name: st
       const prior = await kit.storage.database.prepare('SELECT id FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
         .bind(businessDestination, who.id, plan.fingerprint).first<{ id: string }>()
       const existing = await businessImportConflicts(kit.storage.database, plan, Boolean(prior))
+      if (guardSku) existing.push(...await catalogSkuConflicts(db, prepared.catalog))
       const diagnostics = [...plan.diagnostics, ...existing.map(conflict => ({ severity: 'error' as const, code: conflict.reason,
-        message: conflict.reason === 'missing_company' ? `Company ID ${conflict.id} does not exist` : `${conflict.kind} ID ${conflict.id} already exists; records are never merged implicitly`, kind: conflict.kind, sourceId: conflict.id }))]
+        message: conflict.reason === 'conflicting_catalog_sku' ? 'A catalog item with this SKU already exists in the installation or export' : conflict.reason === 'missing_company' ? `Company ID ${conflict.id} does not exist` : `${conflict.kind} ID ${conflict.id} already exists; records are never merged implicitly`, kind: conflict.kind, sourceId: conflict.id }))]
       const canApply = !diagnostics.some(diagnostic => diagnostic.severity === 'error')
       if (name === 'business-import.preview') {
         await owner(db, who)

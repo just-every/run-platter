@@ -37,7 +37,9 @@ const guard = (db: D1Database, condition: string, ...params: string[]) =>
 
 export async function pandaDocPeople(db: D1Database, actor: Actor, apply: boolean, input: Record<string, unknown>) {
  await documentOwner(db, actor)
- const contacts = parse(input.contacts, 'contacts'), members = parse(input.members, 'members')
+ need(input.contacts !== undefined || input.members !== undefined, 'Supply a contacts or members response')
+ const contacts = input.contacts === undefined ? {raw:'', rows:[]} : parse(input.contacts, 'contacts')
+ const members = input.members === undefined ? {raw:'', rows:[]} : parse(input.members, 'members')
  const sourceHash = sha256(canonicalJson({ contacts: sha256(contacts.raw), members: sha256(members.raw) }))
  const prior = await db.prepare(`SELECT fingerprint, receipt_json FROM p_pandadoc_people_moves
   WHERE owner_id=? AND json_extract(receipt_json,'$.sourceHash')=?`).bind(actor.id, sourceHash)
@@ -58,6 +60,7 @@ export async function pandaDocPeople(db: D1Database, actor: Actor, apply: boolea
  const duplicateContacts = repeated(contacts.rows, r => field(r, 'id'))
  const duplicateContactEmails = repeated(contacts.rows, mailbox)
  const duplicateMemberships = repeated(members.rows, r => field(r, 'membership_id'))
+ const duplicateUsers = repeated(members.rows, r => field(r, 'user_id'))
  const duplicateMembers = repeated(members.rows, mailbox)
 
  for (const [index, row] of contacts.rows.entries()) {
@@ -87,8 +90,10 @@ export async function pandaDocPeople(db: D1Database, actor: Actor, apply: boolea
   const active = row.is_active === true, existing = accountByEmail.get(address), created = Date.parse(field(row, 'date_created'))
   const boundOwner = role === 'owner' && existing?.id === actor.id && active && verified
   const reason = !validId(id) ? 'invalid_membership_id' : duplicateMemberships.has(id) ? 'duplicate_membership_id'
+   : !validId(field(row, 'user_id')) ? 'invalid_user_id' : duplicateUsers.has(field(row, 'user_id')) ? 'duplicate_user_id'
    : !validEmail(address) ? 'invalid_member_email' : duplicateMembers.has(address) ? 'duplicate_member_email'
    : typeof row.is_active !== 'boolean' ? 'missing_member_status' : !role ? 'unsupported_workspace_role'
+   : field(row, 'user_license') !== 'Full' ? 'unsupported_member_license'
    : active && !verified ? 'unverified_active_member' : role === 'owner' && !boundOwner ? 'owner_identity_mismatch'
    : !boundOwner && (existing || accountsById.has(nativeId) || invitations.has(address)) ? 'existing_operator_or_invitation'
    : !Number.isFinite(created) ? 'invalid_member_creation_date' : ''

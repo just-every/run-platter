@@ -19,34 +19,46 @@ node scripts/move-in-pandadoc.mjs \
   --omit-url-images
 ```
 
+Supply the files you have. A bulk ZIP or catalog CSV can move by itself.
+A saved contacts or members response is optional. For a contacts CSV supplied
+by PandaDoc Support, use the Business CSV import and its reviewed column mapping
+described below. Member activation requires the roster's membership, role,
+license, verification and status fields.
+
 The first run stages the files and prints the proposed counts, reasons and
 timing. Review the receipt, retain a backup of any existing installation, then
 repeat the command with `--apply`. The same file set resumes interrupted uploads
 and applies each reviewed stage once. Repeat it after a lost response to get the
 same result. Run one workspace move-in at a time. Previously retained records
-with conflicting source IDs or email addresses require review.
+with conflicting source IDs or email addresses require review. A blocked run
+reports zero carried for this invocation, with grouped findings counted by
+`quantity`. An applicable preview reports projected counts. An applied receipt
+covers the completed stages, including stages resumed from a previous run.
 
 - Download the documents in PandaDoc as bulk PDF ZIPs. Save the document activity
-  CSV from Reporting with **Document name** and **Created date (UTC+0)**. A unique
-  title on both sides associates the report with the original. When either side
-  repeats the title, the default keeps the PDFs and leaves the report rows
-  unmatched. To review a specific association, supply `--choices` with a JSON
+  CSV from Reporting for one workspace with **Document name** and **Created date
+  (UTC+0)**. Automatic matching requires a unique title on both sides and the
+  same email addresses in the report and the PDF's labeled recipient lines.
+  If the report supplies a total or currency, both must match a labeled PDF
+  total exactly.
+  Rows with insufficient evidence stay unmatched by default. To review a specific association, supply `--choices` with a JSON
   object mapping the report row ID to the original's PDF SHA-256 or `"unmapped"`.
-  The Import journal shows the candidates, retained facts and original downloads.
+  Call `documents.preview` with the staged move-in ID to inspect candidates
+  before applying. The journal retains the reviewed matches and originals.
 - Supply the unchanged JSON responses from the PandaDoc List Contacts and List
   Members APIs. Each file has a `results` array. Use a complete response for the
   workspace, up to 500 records and 500,000 bytes per file. Each contact keeps
   its source ID, exact fields and company label. A company label alone carries no
   company identity. Duplicate email identities are reported for review.
 - The roster matches the existing owner by verified email. Verified active
-  members become active Platter users with the corresponding sales, manager or
+  Full-license members become active Platter users with the corresponding sales, manager or
   admin role. Inactive members remain inactive. Unverified active members and
-  custom roles are reported. The source responses remain in the owner-reviewed
+  custom roles, unsupported licenses and duplicate user identities are reported. The source responses remain in the owner-reviewed
   receipt. Existing accounts keep their current permissions. The workspace name
   in the roster describes each person's active workspace and is retained as a
   source field. The import creates no invitations, sessions, or mail.
 - The PandaDoc catalog CSV keeps source decimal prices, bundle definitions and
-  custom columns as metadata. `--omit-url-images` explicitly accepts missing
+  custom columns as metadata. Conflicting SKUs block the batch. `--omit-url-images` explicitly accepts missing
   image bytes while keeping the URL metadata. The door makes no provider calls.
 - Report rows carry historical facts, including status, dates, amounts and
   recipients. The importer retains completed PDFs as read-only agreements and
@@ -59,7 +71,7 @@ Source formats: [PandaDoc bulk downloads](https://support.pandadoc.com/en/articl
 [activity CSV](https://support.pandadoc.com/en/articles/9714828-reporting),
 [catalog CSV](https://support.pandadoc.com/en/articles/9714700-import-and-export-your-catalog-via-csv),
 [List Contacts](https://developers.pandadoc.com/reference/list-contacts) and
-[List Members](https://developers.pandadoc.com/mc/reference/list-members).
+[List Members](https://developers.pandadoc.com/reference/list-members).
 
 The script calls `POST /api/platter/pandadoc-movein` with JSON
 `{operation,input}`. It uses `documents.create`, `documents.status`,

@@ -21,7 +21,7 @@ export async function pandaDocMoveIn(db: D1Database, actor: Actor, request: Requ
  }
  if (operation === 'catalog.preview' || operation === 'catalog.apply') {
   return businessImportCommand(db, actor, 'business-import.' + operation.split('.')[1],
-   { ...input, kind: 'catalog', format: 'pandadoc' }, { allowUnfetched: input.omitUnfetchedImages === true })
+   { ...input, kind: 'catalog', format: 'pandadoc' }, { allowUnfetched: input.omitUnfetchedImages === true }, true)
  }
  if (operation === 'documents.create') {
   need(typeof input.replayKey === 'string', 'Supply the SHA-256 of the source file manifest')

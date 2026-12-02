@@ -4796,3 +4796,9 @@ test('MIG-001 PandaDoc activity export and offline roster move in without sends 
   console.log('PROBE PandaDoc move-in', JSON.stringify(result))
  } finally { await h.close() }
 })
+
+test('MIG-001 PandaDoc import boundaries and reconciliation', {timeout:240000}, async t => {
+ const { reviewPandaDoc } = await import('./pandadoc-movein.mjs')
+ const h = await harness()
+ try { await reviewPandaDoc(h, t) } finally { await h.close() }
+})

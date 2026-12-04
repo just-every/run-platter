@@ -1690,7 +1690,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "8921eb6abb687dd31ab62f42df3c583c98b8b53221f0271147973a1b4a748819",
+      "sha256": "98ad7a6208dde7bd332e63e6f8a62ae076f112a37df7cf76f0c942d0336de4c3",
       "executable": false
     },
     "src/auth.server.ts": {

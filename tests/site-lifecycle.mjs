@@ -928,7 +928,7 @@ test('SIGN-006 SMS-code verification and SIGN-005 signed downloads work in the c
     await page.getByRole('heading',{name:'Agreement downloads',exact:true}).waitFor()
     assert.equal(texts.length,2,'the explicitly consented completion follows SMS signing once')
     assert.ok(texts[1].Body.includes(sent.shareUrl))
-    assert.ok((await page.locator('main').innerText()).includes('Platter e-signature after text-code verification'))
+    assert.ok((await page.locator('main').innerText()).includes('E-signature after text-code verification'))
     const download=page.waitForEvent('download');await page.getByRole('link',{name:'Signed agreement PDF',exact:true}).click();const file=await download;assert.equal(file.suggestedFilename(),'agreement.pdf')
     const certificateDownload=page.waitForEvent('download');await page.getByRole('link',{name:'Certificate of completion',exact:true}).click();assert.equal((await certificateDownload).suggestedFilename(),'certificate.pdf')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true)
@@ -936,7 +936,7 @@ test('SIGN-006 SMS-code verification and SIGN-005 signed downloads work in the c
     for(const button of await page.locator('button').all())assert.ok((await button.innerText()).trim(),'client controls have visible labels')
     if(process.env.PLATTER_SCREENSHOTS)await page.screenshot({path:join(process.env.PLATTER_SCREENSHOTS,`SIGN-006-complete-${width}.png`),fullPage:true})
     const ownerContext=await browser.newContext({viewport:{width,height:900},ignoreHTTPSErrors:true})
-    try{await ownerContext.addCookies([{name:h.owner.split('=')[0],value:h.owner.slice(h.owner.indexOf('=')+1),url:h.origin}]);const ownerPage=await ownerContext.newPage();await ownerPage.goto(h.origin+'/app/proposal?id='+p.id);await ownerPage.getByText('Inspect SMS consent and texts',{exact:true}).click();assert.match(await ownerPage.locator('main').innerText(),/completion · accepted/);assert.ok((await ownerPage.locator('main').innerText()).includes('Platter e-signature after text-code verification'));assert.equal(await ownerPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);if(process.env.PLATTER_SCREENSHOTS)await ownerPage.screenshot({path:join(process.env.PLATTER_SCREENSHOTS,`SIGN-006-owner-${width}.png`),fullPage:true})}finally{await ownerContext.close()}
+    try{await ownerContext.addCookies([{name:h.owner.split('=')[0],value:h.owner.slice(h.owner.indexOf('=')+1),url:h.origin}]);const ownerPage=await ownerContext.newPage();await ownerPage.goto(h.origin+'/app/proposal?id='+p.id);await ownerPage.getByText('Inspect SMS consent and texts',{exact:true}).click();assert.match(await ownerPage.locator('main').innerText(),/completion · accepted/);assert.ok((await ownerPage.locator('main').innerText()).includes('E-signature after text-code verification'));assert.equal(await ownerPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);if(process.env.PLATTER_SCREENSHOTS)await ownerPage.screenshot({path:join(process.env.PLATTER_SCREENSHOTS,`SIGN-006-owner-${width}.png`),fullPage:true})}finally{await ownerContext.close()}
     const completed=await h.cmd('proposal.prepare',{clientId:client.id,title:'Mailbox completion attachments',scope:'Exact retained scope',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'})
     await h.cmd('proposal.approve',{id:completed.id,version:1,revision:1})
     const completionShare=await h.cmd('proposal.send',{id:completed.id,version:2})

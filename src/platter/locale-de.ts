@@ -88,7 +88,7 @@ export default {
  "Deposit due": "Fällige Anzahlung",
  "Accepted at": "Angenommen am",
  "Acceptance method": "Annahmemethode",
- "Platter e-signature after ": "Elektronische Platter-Signatur nach ",
+ "E-signature after ": "Elektronische Signatur nach ",
  "mailbox verification": "Bestätigung der E-Mail-Adresse",
  "This proposal has already been accepted. Its agreement cannot be changed.": "Dieses Angebot wurde bereits angenommen. Der Vertrag kann nicht geändert werden.",
  "Verify your email": "Bestätigen Sie Ihre E-Mail-Adresse",

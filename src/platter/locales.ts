@@ -128,7 +128,7 @@ export const spanish: Record<string, string> = {
  'Deposit due': 'Anticipo pendiente',
  'Accepted at': 'Aceptado el',
  'Acceptance method': 'Método de aceptación',
- 'Platter e-signature after ': 'Firma electrónica de Platter tras ',
+ 'E-signature after ': 'Firma electrónica tras ',
  'mailbox verification': 'la verificación del correo electrónico',
  'This proposal has already been accepted. Its agreement cannot be changed.': 'Esta propuesta ya se ha aceptado. Su acuerdo no se puede modificar.',
  'Verify your email': 'Verifique su correo electrónico',

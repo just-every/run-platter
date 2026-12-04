@@ -1622,6 +1622,7 @@ test('Northwind Freight profile brands customer pages and carries the internal l
   const agreement = await h.send(path, undefined, verified.cookie)
   assert.equal(agreement.status, 200)
   assert.ok(!agreement.text.includes(lane) && !agreement.text.includes(profile.clientIntro))
+  assert.match(agreement.text, /<dt>Acceptance method<\/dt><dd>E-signature after mailbox verification<\/dd>/)
   const invoice = await h.cmd('invoice.export', { id: draft.id })
   assert.ok(!invoice.csv.includes(lane))
  } finally {

@@ -88,7 +88,7 @@ export default {
  "Deposit due": "Acompte dû",
  "Accepted at": "Accepté le",
  "Acceptance method": "Méthode d’acceptation",
- "Platter e-signature after ": "Signature électronique Platter après ",
+ "E-signature after ": "Signature électronique après ",
  "mailbox verification": "vérification de l’adresse e-mail",
  "This proposal has already been accepted. Its agreement cannot be changed.": "Cette proposition a déjà été acceptée. Son accord ne peut plus être modifié.",
  "Verify your email": "Vérifiez votre adresse e-mail",

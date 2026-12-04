@@ -3,6 +3,7 @@
 ## 0.1.4 (4 Dec 2026)
 
 - RER 0.2.191 is the exact runtime pin. Deployment smoke checks report owner mail acceptance or that mail is off.
+- Linked sign-in uses the installation's sealed identity key.
 - Company answers can add a branded welcome and reusable introduction and service descriptions to a new installation.
 - The shared MCP door lets authorized agents list proposals and templates.
 - Updated agent instructions cover company setup, adaptation and taking later releases.

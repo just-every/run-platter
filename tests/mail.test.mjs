@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL, mailProofSignature } from '@runeditrun/rer/internal/modules/operator-auth/mail-proof.mjs'
+import { pinStatement } from '@runeditrun/rer/internal/modules/dependencies/authority.mjs'
 import { harness } from './harness.mjs'
 
 const offer = {
@@ -400,6 +401,31 @@ test('MAIL-001 deployment owner-mail proof sends once through the configured rel
   assert.equal(messages.length,1)
   assert.deepEqual([messages[0].to,messages[0].subject,messages[0].messageKey],
    [h.auth.OWNER_EMAIL,'Run Edit Run mail check',`rer-mail-proof:${nonce}`])
+ } finally { await h.close() }
+})
+
+test('MAIL-001 deployed sign-in opens with an existing sealed identity link', async () => {
+ const issuer='https://identity.example.invalid',clientId='platter-fixture-client'
+ const h=await harness({entry:'src/server.ts',origin:'https://platter.example',unclaimed:true,
+  auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'none',INSTALLATION_KEY:randomBytes(32).toString('hex')}})
+ try {
+  const unlinked=await h.send('/signin')
+  assert.equal(unlinked.status,200)
+  assert.doesNotMatch(unlinked.text,/\/auth\/oidc\/auth\/start/)
+  const jwks=await h.send('/.well-known/rer-link/jwks')
+  assert.equal(jwks.status,200,'the native dependency route provisions a sealed installation key')
+  assert.equal(jwks.value.keys.length,1)
+  const metadata={issuer,jwks:issuer+'/jwks',authorization:issuer+'/authorize',token:issuer+'/token',
+   algorithms:['ES256'],responseIssuer:false,interfaceVersion:'1.0.0'}
+  const now=Date.now()
+  await h.db.batch([
+   h.db.prepare('INSERT INTO rer_dependency_link(interface,issuer,client_id,metadata,linked_at) VALUES(?,?,?,?,?)')
+    .bind('oidc-provider@1',issuer,clientId,JSON.stringify(metadata),now),
+   pinStatement(h.db,clientId,metadata,now),
+  ])
+  const linked=await h.send('/signin')
+  assert.equal(linked.status,200)
+  assert.match(linked.text,/\/auth\/oidc\/auth\/start/)
  } finally { await h.close() }
 })
 

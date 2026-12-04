@@ -18,7 +18,7 @@ const referenceField = proposalReferenceLabel ? { proposalReference: { type: 'st
 const fields = {
  ...referenceField,
  clientId: string, title: string, scope: { ...string, maxLength: 10000 },
- depositPercent: { type: 'number', exclusiveMinimum: 0, maximum: 100 },
+ depositPercent: { type: 'number', minimum: 0, maximum: 100 },
  optionOne: string, priceOne: { type: ['string', 'number'] },
  optionTwo: string, priceTwo: { type: ['string', 'number'] },
 }

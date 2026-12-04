@@ -5,6 +5,13 @@ export function paymentTerms(row:any):any {
  const value=row?.payment_terms
  return typeof value==='string'?JSON.parse(value):value??null
 }
+export function depositBasisPoints(value: unknown, message = 'Enter a deposit from 0 to 100 percent with up to two decimals', status = 400) {
+ const percent = typeof value === 'number' || typeof value === 'string' && value.trim() ? Number(value) : NaN
+ const basisPoints = Math.round(percent * 100)
+ need(percent >= 0 && percent <= 100 && basisPoints / 100 === percent, message, status)
+ return basisPoints
+}
+
 const bps=(v:unknown)=>{const s=String(v??'');need(/^\d+(\.\d{1,2})?$/.test(s),'Enter a percentage with at most two decimals');const n=Math.round(Number(s)*100);need(n>0&&n<=10000,'Percentage must be above zero and at most 100');return n}
 const day=(v:unknown)=>{const s=String(v??'');need(/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s&&s>='0100-01-01'&&s<='9998-12-31','Enter a valid schedule date');return s}
 export function scheduleInput(p:Record<string,any>):any {

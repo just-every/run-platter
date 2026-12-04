@@ -23,6 +23,37 @@ async function audited(h,action,actor,role,subject){const query=new URLSearchPar
 async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
 async function sent(h){const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}
 async function verified(h,path){let r=await h.send(path+'/action?name=code.request',{});assert.equal(r.status,200,r.text);const mail=(await h.state()).outbox.find(x=>x.subject.includes('verification code'));const code=mail.body.match(/\b\d{6}\b/)[0];r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);assert.ok(r.cookie);return r.cookie}
+test('PAY-001 accepts a zero-deposit proposal after upgrading existing agreements',async()=>{
+ const h=await harness({migrateThrough:'0125_agent_door.sql'})
+ try{
+  const {client,p,path}=await sent(h)
+  const priorCookie=await verified(h,path)
+  assert.equal((await h.send(path+'/action?name=accept',{name:'Existing signer',optionId:'one',consent:true},priorCookie)).status,200)
+  const acceptance=await h.db.prepare('SELECT snapshot,deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(p.id).first()
+  const sql=unstable_splitSqlQuery(await readFile('migrations/core/0126_zero_deposit.sql','utf8'))
+  await h.db.batch(sql.map(statement=>h.db.prepare(statement)))
+  assert.equal((await h.db.prepare('SELECT deposit_bps FROM p_proposals WHERE id=?').bind(p.id).first()).deposit_bps,2500)
+  assert.deepEqual(await h.db.prepare('SELECT snapshot,deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(p.id).first(),acceptance)
+  await assert.rejects(h.db.prepare('UPDATE p_proposals SET deposit_bps=0 WHERE id=?').bind(p.id).run(),/Accepted proposals are frozen/)
+
+  const input={...offer,title:'No deposit required',clientId:client.id,depositPercent:0}
+  for(const invalid of ['',null,-1,100.01,0.001])await h.cmd('proposal.prepare',{...input,depositPercent:invalid},h.owner,400)
+  const draft=await h.cmd('proposal.prepare',input)
+  await h.cmd('payment.collection',{id:draft.id,version:1,completion:'required',paymentMethods:['card']})
+  await h.cmd('proposal.approve',{id:draft.id,version:2,revision:1})
+  const preview=await h.cmd('proposal.send',{id:draft.id,version:3})
+  const invitation=new URL(preview.shareUrl).pathname
+  const cookie=await verified(h,invitation)
+  const signed=await h.send(invitation+'/action?name=accept',{name:'New signer',optionId:'one',consent:true},cookie)
+  assert.equal(signed.status,200)
+  const record=(await h.state()).proposals.find(row=>row.id===draft.id)
+  assert.equal(record.acceptance.depositCents,0)
+  assert.equal(record.acceptance.totalCents,240000)
+  assert.equal(record.collection.agreementState,'complete')
+  await h.cmd('invoice.export',{id:draft.id},h.owner,409)
+  assert.equal((await h.db.prepare('SELECT count(*) AS count FROM p_collection_intents WHERE proposal_id=?').bind(draft.id).first()).count,0)
+ }finally{await h.close()}
+})
 test('SEND-009 a single-signer public submission keeps its own identity and copies template delivery defaults',()=>run(async h=>{
  const {p,client}=await draft(h)
  const saved=await h.cmd('template.save',{id:p.id,version:1,name:'Public studio package'})

@@ -1,3 +1,4 @@
+import { depositBasisPoints } from './payment-terms'
 import { templateNotices, saveTemplateNotices, editTemplateNotices, noticeSnapshots } from './notifications/settings'
 import { currencyGuard, workspaceCurrency } from './currency-setting'
 import { withoutTaxAddresses } from './taxes'
@@ -163,7 +164,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const workspace = await workspaceCurrency(db)
  let content = starter ? { ...starter.content, currency: workspace, attachments: await vendorDocuments(db) } : JSON.parse(personal.snapshot)
  const countersigner=await templateCountersigner(db,recipientPlan(content))
- if(content.importedContent){const percent=Number(input.depositPercent);need(input.depositPercent!==undefined&&Number.isFinite(percent)&&percent>=0.01&&percent<=100,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:Math.round(percent*100)}}
+ if(content.importedContent){const deposit=depositBasisPoints(input.depositPercent,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:deposit}}
  if(!content.options?.length&&content.documentType!=='unpriced'){need(input.price!==undefined&&input.price!=='','This content has no source price. Enter a new proposal price before starting a draft',409);content={...content,options:[{id:'imported',label:'Reviewed content',cents:dollars(input.price)}]}}
  if(documentOf(content).merge){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{})},true);content={...content,...proposalFields(fill.fields),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
  if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>r.role==='countersigner'?{...r,email:r.id===countersigner?.id?countersigner.email:null}:r)

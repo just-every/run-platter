@@ -72,10 +72,11 @@ window.platterRevisionSaved=(id,previous,result)=>{
     const currency = form.dataset.currency || 'USD';
     const page = form.closest('.composer-page');
     const update = () => {
-      const percent = Number(form.elements.depositPercent?.value);
+      const percentage = form.elements.depositPercent?.value.trim();
+      const percent = Number(percentage);
       const fixed = form.elements.scheduleEnabled?.value === 'yes' && form.elements.depositKind?.value === 'fixed';
       const fixedAmount = cents(form.elements.depositAmount?.value ?? '');
-      const valid = Number.isFinite(percent) && percent > 0 && percent <= 100;
+      const valid = fixed || Boolean(percentage) && percent >= 0 && percent <= 100 && Math.round(percent * 100) / 100 === percent;
       for (const tier of form.querySelectorAll('.tier[data-tier]')) {
         const id = tier.dataset.tier, field = tier.querySelector('.tier-price input');
         if (!field) continue;

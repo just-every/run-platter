@@ -20,7 +20,8 @@ export async function packagesJourney() {
    const cmd=async(name,input)=>{const r=await context.request.post(app.origin+'/api/platter/command',{headers,data:{name,input}});assert.equal(r.status(),200,await r.text());return r.json()}
    const client=await cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
    await page.goto(app.origin+'/app');await page.locator('[name=clientId]').selectOption(client.id)
-   for(const [name,value]of Object.entries({title:'Northstar package choices',scope:'Brand strategy and delivery.',terms:'Complete package includes priority support.',optionOne:'Essential',priceOne:'1000',optionTwo:'Growth',priceTwo:'2000',depositPercent:'30'}))await page.locator(`[name=${name}]`).fill(value)
+   const longLabel='Essential production, consulting, accessibility review and continued support for the regional campaign'
+   for(const [name,value]of Object.entries({title:'Northstar package choices',scope:'Brand strategy and delivery.',terms:'Complete package includes priority support.',optionOne:longLabel,priceOne:'1000',optionTwo:'Growth',priceTwo:'2000',depositPercent:'30'}))await page.locator(`[name=${name}]`).fill(value)
    await page.getByLabel('Include schedule',{exact:true}).selectOption('yes');for(const [name,value]of Object.entries({milestoneLabel1:'Design approved',milestonePercent1:'50',milestoneWhen1:'Design approval',milestoneLabel2:'Final delivery',milestonePercent2:'50',milestoneWhen2:'2099-03-01',retainerPercent:'10',retainerStartsOn:'2099-01-31',retainerMonths:'2'}))await page.locator(`[name=${name}]`).fill(value);await page.getByLabel('Milestone 1 timing',{exact:true}).selectOption('event')
    await page.getByRole('button',{name:'Add package',exact:true}).click()
    const third=page.locator('[data-package-id]').last(),thirdId=await third.getAttribute('data-package-id')
@@ -35,8 +36,18 @@ export async function packagesJourney() {
    const capture=async(target,name)=>{await target.waitForLoadState('load');assert.ok(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${name} fits ${width}`);for(const control of await target.locator('button,a[role=button]').all()){const label=(await control.innerText()).trim();if(label&&!/[A-Za-z0-9]/.test(label)&&await control.isVisible()){const id=await control.getAttribute('aria-describedby');assert.ok(id,'Icon-only control has a tooltip');const tip=target.locator('#'+id);await control.focus();assert.equal(await tip.isVisible(),true,'Tooltip appears on focus');await control.hover();await tip.waitFor({state:'visible'})}}if(screenshots)await target.screenshot({path:join(screenshots,`PRICE-002-${name}-${width}.png`),fullPage:true})}
    await capture(page,'editor')
    await page.getByRole('button',{name:'Prepare proposal',exact:true}).click();await page.getByRole('link',{name:'Northstar package choices',exact:true}).click()
-   const state=await(await context.request.get(app.origin+'/api/platter/state')).json(),p=state.proposals.find(p=>p.title==='Northstar package choices');assert.equal(p.options.length,3);assert.equal(p.options[1].optionalItems.length,2)
+   const state=await(await context.request.get(app.origin+'/api/platter/state')).json(),p=state.proposals.find(p=>p.title==='Northstar package choices');assert.equal(p.options.length,3);assert.equal(p.options[1].optionalItems.length,2);assert.equal(p.options[0].label,longLabel)
    await page.reload();assert.equal(await page.getByLabel('Include schedule',{exact:true}).inputValue(),'yes');assert.equal(await page.getByLabel('Milestone 1 date or event',{exact:true}).inputValue(),'Design approval');assert.equal(await page.locator('[data-package-id]').count(),3);assert.equal(await page.locator('[data-optional-item]').count(),2);await capture(page,'saved')
+   const label=page.getByRole('textbox',{name:'Option label',exact:true}).first()
+   await page.evaluate(()=>document.fonts.ready)
+   assert.equal(await label.inputValue(),longLabel)
+   const editor=await label.evaluate(field=>({
+    height:field.clientHeight,lineHeight:parseFloat(getComputedStyle(field).lineHeight),
+    verticalOverflow:field.scrollHeight-field.clientHeight,horizontalOverflow:field.scrollWidth-field.clientWidth,
+   }))
+   assert.ok(editor.height>editor.lineHeight*1.5&&editor.verticalOverflow<=1&&editor.horizontalOverflow<=1,
+    `Option label wraps in its editor at ${width}px: ${JSON.stringify(editor)}`)
+   assert.equal((await page.getByRole('button',{name:'Approve this revision',exact:true}).innerText()).trim(),'Approve this revision')
    await page.getByRole('link',{name:'Preview client page',exact:true}).click()
    if(width===390){await page.getByLabel('Preview width').selectOption('390');await page.getByRole('button',{name:'Change preview width'}).click()}
    const frame=page.frameLocator('iframe'),updatePreview=async()=>{const navigating=page.waitForEvent('framenavigated',{predicate:f=>f.url().includes('/app/preview/client?')});await frame.getByRole('button',{name:'Update preview selection'}).click();await(await navigating).waitForLoadState('load')};await frame.getByLabel('Choose one option',{exact:true}).selectOption('two');await updatePreview()

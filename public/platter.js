@@ -91,7 +91,7 @@ window.platterRevisionSaved=(id,previous,result)=>{
         const sum = page.querySelector(`[data-sum-price="${id}"]`), part = page.querySelector(`[data-sum-deposit="${id}"]`);
         if (sum) { sum.textContent = show(price, currency); sum.classList.toggle('invalid', price === null); }
         if (part) part.textContent = show(deposit, currency);
-        const label = sum?.previousElementSibling, typed = tier.querySelector('.tier-name input')?.value.trim();
+        const label = sum?.previousElementSibling, typed = tier.querySelector('.tier-name textarea')?.value.trim();
         if (label && typed) label.textContent = typed;
       }
       const shown = page?.querySelector('[data-sum-percent]');

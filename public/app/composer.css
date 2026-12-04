@@ -25,10 +25,10 @@ summary.shelf-title{list-style:none;cursor:default;min-height:28px;display:flex;
 .tier.raised{background:linear-gradient(135deg,var(--pl-butter-wash),var(--pl-surface) 180%);border-color:var(--pl-butter-edge);box-shadow:var(--pl-shadow-card);transform:translateY(-10px)}
 .tier.raised .tier-legend,.tier.raised legend{color:#7A5A00}
 .tier-name,.tier-price{gap:2px;font-size:12px;font-weight:400;letter-spacing:.01em;color:var(--pl-muted)}
-.tier-name input{min-height:0;padding:2px 6px;margin-left:-7px;width:calc(100% + 7px);border-color:transparent;background:transparent;font:900 40px/1.05 var(--pl-serif);font-variation-settings:'opsz' 60;letter-spacing:-.03em;color:var(--pl-ink)}
+.tier-name textarea{min-height:0;field-sizing:content;resize:none;overflow-wrap:anywhere;padding:2px 6px;margin-left:-7px;width:calc(100% + 7px);border-color:transparent;background:transparent;font:900 40px/1.05 var(--pl-serif);font-variation-settings:'opsz' 60;letter-spacing:-.03em;color:var(--pl-ink)}
 .tier-price input{min-height:0;padding:2px 6px;margin-left:-7px;width:calc(100% + 7px);border-color:transparent;background:transparent;font:800 26px/1.25 var(--pl-sans);letter-spacing:-.01em;color:var(--pl-ink)}
-.tier-name input:hover,.tier-price input:hover{border-color:var(--pl-field)}
-.tier-title{font:900 40px/1.05 var(--pl-serif);font-variation-settings:'opsz' 60;letter-spacing:-.03em;margin:0}
+.tier-name textarea:hover,.tier-price input:hover{border-color:var(--pl-field)}
+.tier-title{overflow-wrap:anywhere;font:900 40px/1.05 var(--pl-serif);font-variation-settings:'opsz' 60;letter-spacing:-.03em;margin:0}
 .tier-amount{margin:0;font:800 26px/1.25 var(--pl-sans);letter-spacing:-.01em}
 .tier .chip{margin-top:auto}
 .tier-deposit output{font-weight:600}
@@ -42,7 +42,7 @@ summary.shelf-title{list-style:none;cursor:default;min-height:28px;display:flex;
 .money-field:has(input.invalid) .money-figure{color:var(--pl-red)}
 .money-field:has(input[readonly]) .money-figure{color:var(--pl-ink-soft)}
 .tier-name,.tier-price{min-width:0}
-.tier-name input{min-width:0}
+.tier-name textarea{min-width:0}
 .tier-lines{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;margin:4px 0 6px;font-size:15px}
 .tier-lines dt,.tier-lines dd{padding:9px 0;border-top:1px solid var(--pl-rule)}
 .tier-lines dt{color:var(--pl-ink-soft);font-size:15px}
@@ -62,7 +62,7 @@ summary.shelf-title{list-style:none;cursor:default;min-height:28px;display:flex;
 .composer-page>.notice,.composer-page>.band{margin:16px 0 0}
 .receipt{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:7px 20px;margin:16px -32px 0;padding:10px 32px 12px;background:rgb(255 255 255 / .97);border-top:1px solid var(--pl-rule);box-shadow:0 -8px 20px rgb(28 28 36 / .04)}
 .frozen .receipt{position:static}
-.receipt-sum{flex:1 1 520px;margin:0;font-size:18px;line-height:1.45;color:var(--pl-ink)}
+.receipt-sum{flex:1 1 520px;min-width:0;overflow-wrap:anywhere;margin:0;font-size:18px;line-height:1.45;color:var(--pl-ink)}
 .receipt-sum .serif{font-size:21px}
 .receipt-sum .picked{background:var(--pl-butter-wash);border-radius:6px;padding:1px 6px}
 .receipt-sum .sep{color:var(--pl-muted);margin:0 2px}
@@ -73,7 +73,7 @@ summary.shelf-title{list-style:none;cursor:default;min-height:28px;display:flex;
 .prepare{margin-top:40px;padding-top:28px;border-top:1px solid var(--pl-rule)}
 .prepare>h2{font:850 40px/1.1 var(--pl-serif);font-variation-settings:'opsz' 60;letter-spacing:-.03em;margin:0 0 18px}
 .prepare .receipt{position:static;margin:18px 0 0;padding:14px 0 0;background:none;box-shadow:none}
-@media(max-width:1100px){.tier-name input,.tier-title{font-size:32px}}
+@media(max-width:1100px){.tier-name textarea,.tier-title{font-size:32px}}
 @media(max-width:900px){.receipt{margin:18px -24px 0;padding:12px 24px 14px}}
 @media(max-width:700px){
  .tiers{grid-template-columns:1fr;gap:16px}
@@ -93,14 +93,13 @@ summary.shelf-title{list-style:none;cursor:default;min-height:28px;display:flex;
  .tile-name{min-height:0;display:block;font-size:14px}
  .tile-price{font-size:13px}
  .tier{padding:16px}
- .tier-name input,.tier-title{font-size:30px}
+ .tier-name textarea,.tier-title{font-size:30px}
  .tier-price input,.tier-amount,.money-field{font-size:22px}
  .receipt{margin:16px -16px 0;padding:10px 16px 12px;gap:8px}
  .receipt-sum{flex-basis:100%;font-size:14px;line-height:1.45}.receipt-sum .serif{font-size:16px}
  .receipt-sum .currency-note,.composer-page:not(.frozen) .receipt-note{display:none}
  .receipt-actions{width:100%;margin:0;gap:8px;flex-wrap:wrap}
  .receipt-actions>*{flex:1 0 auto;width:auto;min-width:0}
- .receipt-actions button,.receipt-actions .button-link{white-space:nowrap}
  .receipt-actions form button{width:100%}
  .receipt-actions button,.receipt-actions .button-link{min-height:44px;padding:8px 10px;font-size:14px}
  .prepare>h2{font-size:30px}

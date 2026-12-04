@@ -5,6 +5,8 @@ import { approvalRequestInput } from './approval-request.mjs'
 import { inboundMailFixture } from './inbound-mail-fixture.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { MAIL_PROOF_PATH, MAIL_PROOF_PROTOCOL, mailProofSignature } from '@runeditrun/rer/internal/modules/operator-auth/mail-proof.mjs'
 import { harness } from './harness.mjs'
 
 const offer = {
@@ -371,6 +373,34 @@ test('MAIL-001 mail off refuses proposal and sign-in email without provider cont
     assert.equal(signIn.status, 503, signIn.text)
     assert.deepEqual(calls, [])
   } finally { await h.close() }
+})
+
+test('MAIL-001 deployment owner-mail proof sends once through the configured relay', async () => {
+ const origin='https://platter.example',relay='https://127.0.0.1:24443/api/managed-mail/send'
+ const fingerprint='f'.repeat(64),versionId='fixture-version',version='1.0.0'
+ const messageId='<platter-proof@recorder.invalid>',messages=[]
+ const h=await harness({entry:'src/server.ts',origin,auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'rer',MAIL_RELAY_URL:relay,
+  MAIL_API_KEY:randomBytes(32).toString('hex'),RER_DEPLOY_FINGERPRINT:fingerprint,RER_VERSION:{id:versionId},RER_DEPLOY_VERSION:version},
+  outboundService:async request=>{
+   assert.equal(request.url,relay)
+   const message=await request.json();messages.push(message)
+   return Response.json({messageId},{status:202})
+  },
+ })
+ try {
+  const nonce=randomBytes(32).toString('base64url'),expiresAt=Date.now()+45_000
+  const signature=await mailProofSignature(h.auth.SESSION_SECRET,{origin,fingerprint,versionId,nonce,expiresAt})
+  const proof={nonce,expiresAt,signature},headers={'rer-mail-proof':MAIL_PROOF_PROTOCOL}
+  assert.equal((await h.send(MAIL_PROOF_PATH,{...proof,signature:'0'.repeat(64)},'',headers)).status,403)
+  assert.equal(messages.length,0)
+  const sent=await h.send(MAIL_PROOF_PATH,proof,'',headers)
+  assert.equal(sent.status,200)
+  assert.deepEqual(sent.value,{protocol:MAIL_PROOF_PROTOCOL,versionId,version,status:'accepted',mode:'recorder',providerMessageId:messageId})
+  assert.equal((await h.send(MAIL_PROOF_PATH,proof,'',headers)).status,403)
+  assert.equal(messages.length,1)
+  assert.deepEqual([messages[0].to,messages[0].subject,messages[0].messageKey],
+   [h.auth.OWNER_EMAIL,'Run Edit Run mail check',`rer-mail-proof:${nonce}`])
+ } finally { await h.close() }
 })
 
 test('MAIL-001 hosted mail commits and claims before provider acceptance; timeout is uncertain and never resent', { timeout: 60000 }, async () => {

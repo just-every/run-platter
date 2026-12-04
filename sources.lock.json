@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "3aae0151097531470467da142f7ead1207d547a97c92a00631cac0b891b7f096"
+    "sha256": "cff8799694e7f910e548629e94a14af12f2cdf4eeb2a94e6d946d28c5a0c4137"
   },
   "components": [
     {
@@ -90,11 +90,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "190c7c9bbaeb997f38b45bd76013e909fab1ac75f649ba7b6799c4c11faf86ed",
+      "sha256": "fae2fa66b11adfbe30b3c616124a0d8f9bfae42ee82477db5439e31df38a1dd4",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "f601f0b70848110d5b7b3b28438cc43faa3c91ea64f39b164a85cfd1eae0dd29",
+      "sha256": "6cf2d76fb7162095259f348b9c0537206c8a63948fcba714ff7244ff1948be75",
       "executable": false
     },
     "composition.lock.json": {
@@ -838,7 +838,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "bf3ab739bc56530e48dedb7d30093431cbe54df693f48cdad9a7b109cd598c42",
+      "sha256": "4bcf563aab53a5f4bd907ce0931e1d3731ffa72f53d699722b8853d22a1e0b9e",
       "executable": false
     },
     "packaging.json": {
@@ -846,7 +846,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "95fe08db47e328e8d0e3ccc8d0b85b5aad0164c45dd72b848df922de3e792d0a",
+      "sha256": "95c6b389e5e2db32c902602d57ec32dd632925437390d9f21b0ff18ce8978208",
       "executable": false
     },
     "public/app/composer.css": {
@@ -1502,7 +1502,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "896241ae7e560d3a76cf461d092876084d1e11f2751f96d1e7d7e16ffea60863",
+      "sha256": "0516dcef783ebc88b9ae37c690e6b10464ab91a5d7b34c037b931b399188d962",
       "executable": false
     },
     "rer-project.json": {
@@ -1694,7 +1694,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "76560fb00200a5048e30c811eb003f1d1f43e595697ced26b37df6bc30a19ec8",
+      "sha256": "d75ac41af842b2034d3a3c3059150f6bc6414559b970b2fc34f11bf23f48d711",
       "executable": false
     },
     "src/base/contract-docs.mjs": {
@@ -4462,7 +4462,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "f9f4dacf57bdc79d2d63b83e438c1a99f4ebe0e850291eda000f6e4c596a94be",
+      "sha256": "539712ee263b06e22e40e7690f35af9ce90a91266953c2b999f7b41faee35af3",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

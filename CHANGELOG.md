@@ -2,11 +2,11 @@
 
 ## 0.1.4 (4 Dec 2026)
 
-- RER 0.2.190 is the exact runtime pin.
+- RER 0.2.191 is the exact runtime pin. Deployment smoke checks report owner mail acceptance or that mail is off.
 - Company answers can add a branded welcome and reusable introduction and service descriptions to a new installation.
 - The shared MCP door lets authorized agents list proposals and templates.
 - Updated agent instructions cover company setup, adaptation and taking later releases.
-- Apply both migrations in [RELEASE.json](RELEASE.json) after backing up.
+- Apply the migrations in [RELEASE.json](RELEASE.json) after backing up.
 
 ## 0.1.3 (2 Dec 2026)
 

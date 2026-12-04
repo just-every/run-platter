@@ -1,12 +1,13 @@
 {
   "version": "0.1.4",
-  "publicReleaseNotes": "Platter uses RER 0.2.190. Company answers populate an optional public welcome and reusable proposal content. The shared agent door lists proposals and templates according to current grants and company policy. Updated agent instructions cover setup, adaptation and release updates.",
+  "publicReleaseNotes": "Platter uses RER 0.2.191. Deployment smoke checks can verify the configured owner mail sender or report that mail is off. Company answers populate an optional public welcome and reusable proposal content. The shared agent door lists proposals and templates according to current grants and company policy. Updated agent instructions cover setup, adaptation and release updates.",
   "migrations": [
     "0124_company_profile.sql",
-    "0125_agent_door.sql"
+    "0125_agent_door.sql",
+    "0126_zero_deposit.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and keep its src/branding.json and any company content in src/first-run.json. Install the frozen dependencies with RER 0.2.190 and apply both migrations through the regular deployment update. Confirm sign-in and prior proposals, then verify agent discovery with a current grant if using MCP.",
+  "agentUpdateInstructions": "Back up the installation and keep its src/branding.json and any company content in src/first-run.json. Install the frozen dependencies with RER 0.2.191 and apply the listed migrations through the regular deployment update. Confirm sign-in and prior proposals, then verify agent discovery with a current grant if using MCP.",
   "contractChanges": {},
   "extensionPointChanges": [],
   "previousVersion": "0.1.3"

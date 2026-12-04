@@ -66,7 +66,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "e33a522790c7524458fc2711dbb219fa7528b633b650c287348f9d96e2ac2be0",
+      "sha256": "55b813f491b3f9506487ffaf0f13d777b085207f6a9e129281522f92051b83fd",
       "executable": false
     },
     ".gitignore": {
@@ -130,7 +130,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "37ca6dbeb2f5dfe94dd2e9b6dec97ed637deb9539e14031ec0d8924eac8e828e",
+      "sha256": "23d1bab3a646dbc525de3ecb98ea34d4b94dc91c914a9aaf29c2c6987b1b2a95",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -4258,7 +4258,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "e965b62c5f1c5f62c8d860ea89202d718d55b5eacf7723263a7772ffd2057d17",
+      "sha256": "d3d8727b7829c69f66b33a900e23331bfa41b461e2bc2bf6e1cd6a027087b3ce",
       "executable": false
     },
     "tests/browser-edge.mjs": {

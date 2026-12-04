@@ -97,6 +97,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Fetch the revision that exported the first-release AUD fixture
+        if: matrix.shard == 'archive_custody'
+        run: git fetch --no-tags --depth=1 origin aad5bec7885d1f4767e99af9da6418952c259f54
       - uses: pnpm/action-setup@v4
         with:
           version: 10.12.4

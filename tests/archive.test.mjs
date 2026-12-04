@@ -19,15 +19,15 @@ import { getPlatformProxy } from 'wrangler'
 import { harness } from './harness.mjs'
 import { archiveTemplate } from './archive-template.mjs'
 const exec = promisify(execFile)
-const cli = resolve('node_modules/@runeditrun/rer/global/rer.mjs')
+const cli = 'node_modules/@runeditrun/rer/global/rer.mjs'
 const command = async (cwd, args, expected = 0) => {
   let result
   const started=performance.now()
   // These commands own a separate checkout, not the parent verify operation.
-  const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' }
+  const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false' }
   delete env.RER_LOCAL_OPERATION
   delete env.RER_LOCAL_STATE_PATH
-  try { result = { ...await exec(process.execPath, [cli, ...args], { cwd, env, maxBuffer: 2e6 }), code: 0 } }
+  try { result = { ...await exec(process.execPath, [resolve(cwd, cli), ...args], { cwd, env, maxBuffer: 2e6 }), code: 0 } }
   catch (error) { result = error }
   console.log('Archive CLI '+args[0]+' completed in '+Math.round(performance.now()-started)+' ms')
   assert.equal(result.code, expected, `${args[0]}: ${result.stdout ?? ''} ${result.stderr ?? ''}`)
@@ -768,27 +768,53 @@ describe('PORT-001 public CLI refuses corrupt and pre-erasure archives and retai
  })
 })
 
-test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-exported first-release AUD bytes and new proposals and acceptances use USD without conversion', { timeout: 180_000 }, async () => {
- const temporary=await mkdtemp(join(tmpdir(),'platter-currency-')),target=join(temporary,'target')
- let h
+test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-exported first-release AUD bytes and new proposals and acceptances use USD without conversion', { timeout: 360_000 }, async () => {
+ const temporary=await mkdtemp(join(tmpdir(),'platter-currency-')),target=join(temporary,'target'),refused=join(temporary,'refused')
+ let h,worktreeAdded=false
  try {
   const input=join(temporary,'first-release-aud.rer'),records=text=>text.split('\n').filter(Boolean).map(JSON.parse).filter(item=>item.kind==='part').flatMap(part=>part.items).filter(item=>item.kind==='row')
   await writeFile(input,await readFile('fixtures/first-release-aud.ndjson'),{mode:0o600})
   // Keep the original business-row expectations separate from the fresh archive inventory.
   const legacy=JSON.parse(await readFile('fixtures/first-release-aud-rows.json','utf8')),accepted=legacy.find(item=>item.table==='p_acceptances').row,invoice=legacy.find(item=>item.table==='p_invoices').row,oldProposal=legacy.find(item=>item.table==='p_proposals').row
-  const ownerEmail=legacy.find(item=>item.table==='oa_operators').row.email
-  await checkout(target,{migrated:false})
+  const originalOwner=legacy.find(item=>item.table==='oa_operators').row,ownerEmail=originalOwner.email
+  await checkout(refused,{migrated:false})
+  const refusal=await command(refused,['import','--input',input,'--yes','--no-queue'],4)
+  assert.match(refusal.stdout+refusal.stderr,/schema_mismatch:migration_data.*0069_payment_terms\.sql/)
+  const empty=await getPlatformProxy({configPath:join(refused,'wrangler.jsonc'),persist:{path:join(refused,'.wrangler/state/v3')},remoteBindings:false})
+  try {
+   for(const table of ['oa_operators','p_clients','p_proposals','p_acceptances','p_invoices'])
+    assert.equal((await empty.env.DB.prepare(`SELECT count(*) AS n FROM ${table}`).first()).n,0,`Refused import left ${table} empty`)
+  } finally {await empty.dispose()}
+
+  // Restore the same bytes against the revision that wrote the archive, then
+  // take the normal update in place so every migration sees the restored rows.
+  const archiveRevision='aad5bec7885d1f4767e99af9da6418952c259f54'
+  const {stdout:targetRevision}=await exec('git',['rev-parse','HEAD'])
+  await exec('git',['worktree','add','--quiet','--detach',target,archiveRevision])
+  worktreeAdded=true
+  const install=()=>exec('pnpm',['install','--frozen-lockfile'],{cwd:target,env:{...process.env,CI:'true'}})
+  await install()
   await command(target,['import','--input',input,'--yes','--no-queue'])
+  await exec('git',['switch','--quiet','--detach',targetRevision.trim()],{cwd:target})
+  await install()
+  await command(target,['setup','--owner-email',ownerEmail,'--non-interactive','--no-queue'])
+
   h=await harness({root:target,unclaimed:true,auth:{OWNER_EMAIL:ownerEmail}})
+  const migrations=(await h.db.prepare('SELECT name FROM d1_migrations ORDER BY id').all()).results.map(({name})=>name)
+  for(const name of ['0069_payment_terms.sql','0125_agent_door.sql','0126_zero_deposit.sql'])
+   assert.ok(migrations.includes(name),`Upgrade applied ${name} to the recovered database`)
   const cookie=await h.signIn(ownerEmail),cmd=(name,input)=>h.cmd(name,input,cookie)
-  const restored=(await h.state(cookie)).proposals.find(p=>p.id===accepted.proposal_id)
+  const restoredState=await h.state(cookie),restored=restoredState.proposals.find(p=>p.id===accepted.proposal_id)
+  assert.equal(restoredState.actor.id,originalOwner.id,'Recovery setup uses the archived owner identity')
+  assert.equal(restoredState.actor.role,'owner')
   assert.equal(restored.currency,'AUD');assert.equal(restored.acceptance.currency,'AUD')
   assert.equal(restored.acceptance.totalCents,accepted.total_cents);assert.equal(restored.acceptance.depositCents,accepted.deposit_cents)
   const retained=await cmd('invoice.export',{id:restored.id});assert.equal(retained.id,invoice.id);assert.equal(retained.currency,'AUD')
   assert.equal((await h.send('/api/platter/invoices/'+invoice.id+'.csv',undefined,cookie)).text,invoice.csv)
   const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'});assert.equal(setup.status,303)
   const agreement=await h.send('/app/proposal?id='+restored.id,undefined,cookie);assert.equal(agreement.status,200);assert.match(agreement.text,/GST-free in AUD/);assert.match(agreement.text,/\$4,200\.00 AUD/);assert.match(agreement.text,/\$1,050\.00 AUD/)
-  const created=await cmd('proposal.prepare',{clientId:oldProposal.client_id,title:'New USD campaign',scope:'One US campaign.',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'})
+  const paymentTerms={netDays:15,milestones:[{label:'Handoff',event:'Delivery',percent:100}]}
+  const created=await cmd('proposal.prepare',{clientId:oldProposal.client_id,title:'New USD campaign',scope:'One US campaign.',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25',paymentTerms})
   await cmd('proposal.revise',{clientId:oldProposal.client_id,id:created.id,version:1,title:'New USD campaign',scope:'One US campaign and handoff.',optionOne:'Studio',priceOne:'2400',optionTwo:'Campaign',priceTwo:'4200',depositPercent:'25'})
   await cmd('proposal.approve',{id:created.id,version:2,revision:2})
   const shared=await cmd('proposal.send',{id:created.id,version:3}),path=new URL(shared.shareUrl).pathname
@@ -798,6 +824,10 @@ test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-expor
   const verified=await h.send(path+'/action?name=code.verify',{code});assert.equal(verified.status,200)
   response=await h.send(path+'/action?name=accept',{name:'Avery Chen',optionId:'two',consent:true},verified.cookie);assert.equal(response.status,200);assert.match(response.text,/\$4,200\.00 USD/);assert.match(response.text,/\$1,050\.00 USD/)
   const current=(await h.state(cookie)).proposals.find(p=>p.id===created.id);assert.equal(current.currency,'USD');assert.equal(current.acceptance.currency,'USD');assert.equal(current.acceptance.totalCents,420000);assert.equal(current.acceptance.depositCents,105000)
+  assert.deepEqual(current.acceptance.paymentSchedule,{netDays:15,rows:[
+   {kind:'deposit',label:'Deposit',event:'Acceptance',amountCents:105000,netDays:0},
+   {kind:'milestone',label:'Handoff',event:'Delivery',amountCents:315000,netDays:15},
+  ]})
   const pipeline=await h.send('/api/platter/pipeline',undefined,cookie);assert.equal(pipeline.status,200)
   assert.equal(pipeline.value.rows.find(p=>p.id===oldProposal.id).ownerId,null);assert.equal(pipeline.value.rows.find(p=>p.id===oldProposal.id).owner,'Not recorded')
   assert.equal(pipeline.value.totals.find(t=>t.currency==='AUD').valueCents,accepted.total_cents);assert.equal(pipeline.value.totals.find(t=>t.currency==='USD').valueCents,420000)
@@ -811,6 +841,12 @@ test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-expor
   await h.close();h=undefined
   const output=join(temporary,'after.rer');await command(target,['export','--output',output,'--no-queue'])
   const after=records(await readFile(output,'utf8'))
+  for(const {table,row} of legacy.filter(item=>['oa_bootstrap','oa_operators','p_clients','p_approvals'].includes(item.table))){
+   const key=Object.hasOwn(row,'id')?'id':'singleton'
+   const matches=after.filter(item=>item.table===table&&item.row[key]===row[key])
+   assert.equal(matches.length,1,`${table} retained exactly once`)
+   assert.deepEqual(Object.fromEntries(Object.keys(row).map(column=>[column,matches[0].row[column]])),row,`${table} retained its original data`)
+  }
   for(const original of legacy.filter(item=>['p_proposals','p_revisions','p_acceptances','p_invoices'].includes(item.table))){
    const matches=after.filter(item=>item.table===original.table&&(Object.hasOwn(original.row,'id')
     ? item.row.id===original.row.id
@@ -822,7 +858,11 @@ test('PRICE-002 / EDIT-012 / REPORT-001 / PRICE-008 public CLI restores re-expor
    if(original.table==='p_revisions')assert.equal(discovery_notes,null,'Legacy revisions gain no discovery source')
    assert.equal(currency,'AUD');assert.deepEqual(unchanged,original.row,original.table+' first-release bytes and amounts unchanged')
   }
- } finally {await h?.close();await rm(temporary,{recursive:true,force:true})}
+ } finally {
+  await h?.close()
+  if(worktreeAdded)await exec('git',['worktree','remove',target])
+  await rm(temporary,{recursive:true,force:true})
+ }
 })
 
 test('SEND-002 public CLI preserves bounce follow-ups and logged action without provider events or invitation credentials', {timeout:180000}, async()=>{

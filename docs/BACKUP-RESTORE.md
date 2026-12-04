@@ -11,7 +11,7 @@ rer dev --stop
 rer export --output "$HOME/platter-backup.rer"
 ```
 
-If you ran preview, stop it with `rer preview --stop` too. Keep the archive in a private, backed-up location outside served folders. It contains client and agreement data. Choose a new filename when keeping another dated copy.
+If you ran preview, stop it with `rer preview --stop` too. Keep the archive in a private, backed-up location outside served folders. It contains client and agreement data. Keep the source commit of the exporting checkout alongside the backup so you can recover with the same code and migrations. Choose a new filename when keeping another dated copy.
 
 ## What travels
 
@@ -36,6 +36,24 @@ Import requires empty local D1 and a valid archive. It refuses a nonempty destin
 Open the restored installation's private **RER_OPEN** link, finish setup as needed and inspect your clients, proposals, approvals, accepted agreements and retained invoices. Configure the private hosting and mail settings again before using a deployment.
 
 When company setup populated the public welcome, the archive carries its company name, introduction and service names. Reconnect Business policy and issue fresh agent keys after restore.
+
+## Recover when a later migration blocks import
+
+RER permits direct imports across migrations whose changes it can safely carry forward. If import reports `schema_mismatch:migration_data`, recover in an empty clone checked out at the backed-up installation's source commit, or use a newer backup whose migration history the destination accepts. Keep the refused destination and the original backup separate from this recovery clone.
+
+Run the first import before setup, with the runner pinned by the backup's checkout. Then switch that same checkout to the intended update and run setup with the original owner email. The upgrade applies pending migrations to the restored rows in place. Keep `.wrangler/state` through the switch.
+
+```sh
+git switch --detach "$backup_commit"
+pnpm install --frozen-lockfile
+pnpm exec rer import --input "$backup_file" --yes
+git switch --detach "$update_commit"
+pnpm install --frozen-lockfile
+pnpm exec rer setup --owner-email "$original_owner_email" --non-interactive
+pnpm exec rer export --output "$upgraded_backup_file"
+```
+
+Use absolute paths to the private archives and a new path for the export. Review the recovered owner, proposals, agreements and invoices before using the upgraded copy. If an erasure occurred after the backup, follow the journal requirements below before restoring; if the recovery revision cannot verify that journal, use the newer backup.
 
 ## Restore older data after an erasure
 

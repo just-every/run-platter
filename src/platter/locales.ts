@@ -42,7 +42,7 @@ export function inClientLocale<T>(locale: ClientLocale, render: () => T): T {
 export const spanish: Record<string, string> = {
  'Your proposal: ': 'Su propuesta: ',
  'Review your proposal and verify your email before accepting:': 'Revise su propuesta y verifique su correo electrónico antes de aceptarla:',
- 'Your Platter verification code': 'Su código de verificación de Platter',
+ 'Your {brand} verification code': 'Su código de verificación de {brand}',
  'Your verification code is ': 'Su código de verificación es ',
  '. It expires in 10 minutes.': '. Caduca en 10 minutos.',
  'Proposal: ': 'Propuesta: ',
@@ -1149,11 +1149,11 @@ const paymentTranslations:Record<string,string[]> = {
   "SMS-Code",
   "código SMS"
  ],
- "Your Platter verification code is ": [
-  "Su código de verificación de Platter es ",
-  "Votre code de vérification Platter est ",
-  "Ihr Platter-Bestätigungscode lautet ",
-  "Seu código de verificação do Platter é "
+ "Your {brand} verification code is ": [
+  "Su código de verificación de {brand} es ",
+  "Votre code de vérification {brand} est ",
+  "Ihr {brand}-Bestätigungscode lautet ",
+  "Seu código de verificação do {brand} é "
  ],
  ". It expires in 10 minutes. Reply STOP to stop. HELP for help.": [
   ". Caduca en 10 minutos. Responda STOP para detener los SMS. HELP para obtener ayuda.",

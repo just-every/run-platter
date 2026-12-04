@@ -1609,9 +1609,12 @@ test('Northwind Freight profile brands customer pages and carries the internal l
   assert.ok(clientPage.headers.get('content-security-policy').includes('sha256-' + createHash('sha256').update(styles).digest('base64')))
   assert.ok((await h.state()).outbox.some(mail => mail.body.startsWith(profile.invitationIntro) && !mail.body.includes(lane)))
   assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
-  const code = (await h.state()).outbox.find(mail => mail.proposal_id === draft.id && mail.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
+  const verificationMail = (await h.state()).outbox.find(mail => mail.proposal_id === draft.id && mail.subject.includes('verification code'))
+  assert.equal(verificationMail.subject, 'Your Northwind Freight verification code')
+  const code = verificationMail.body.match(/\b\d{6}\b/)[0]
   const verified = await h.send(path + '/action?name=code.verify', { code })
   assert.equal(verified.status, 200)
+  assert.equal((await h.db.prepare('SELECT body FROM p_mail WHERE id=?').bind(verificationMail.id).first()).body, 'Verification code consumed')
   const data = await h.send(path + '/data.json', undefined, verified.cookie)
   assert.equal(data.status, 200)
   assert.ok(!data.text.includes(lane) && !data.text.includes('proposal_reference'))

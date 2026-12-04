@@ -2,7 +2,7 @@
 export default {
  "Your proposal: ": "Sua proposta: ",
  "Review your proposal and verify your email before accepting:": "Revise sua proposta e verifique seu e-mail antes de aceitar:",
- "Your Platter verification code": "Seu código de verificação do Platter",
+ "Your {brand} verification code": "Seu código de verificação do {brand}",
  "Your verification code is ": "Seu código de verificação é ",
  ". It expires in 10 minutes.": ". Ele expira em 10 minutos.",
  "Proposal: ": "Proposta: ",

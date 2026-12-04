@@ -2,7 +2,7 @@
 export default {
  "Your proposal: ": "Ihr Angebot: ",
  "Review your proposal and verify your email before accepting:": "Prüfen Sie Ihr Angebot und bestätigen Sie Ihre E-Mail-Adresse, bevor Sie es annehmen:",
- "Your Platter verification code": "Ihr Platter-Bestätigungscode",
+ "Your {brand} verification code": "Ihr {brand}-Bestätigungscode",
  "Your verification code is ": "Ihr Bestätigungscode lautet ",
  ". It expires in 10 minutes.": ". Er läuft in 10 Minuten ab.",
  "Proposal: ": "Angebot: ",

@@ -4,7 +4,7 @@ import {harness} from './harness.mjs'
 
 export async function smsReenableJourney(){
  const texts=[];let emailCalls=0
- const h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9900',TWILIO_ACCOUNT_SID:'synthetic-platter-9901',TWILIO_AUTH_TOKEN:'synthetic-platter-9902',TWILIO_FROM:'+15005550006'},outboundService:async request=>{
+ const h=await harness({alias:{'#platter-branding':'./examples/northwind-freight/branding.json'},origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9900',TWILIO_ACCOUNT_SID:'synthetic-platter-9901',TWILIO_AUTH_TOKEN:'synthetic-platter-9902',TWILIO_FROM:'+15005550006'},outboundService:async request=>{
   if(new URL(request.url).hostname==='api.twilio.com'){texts.push(Object.fromEntries(new URLSearchParams(await request.text())));return Response.json({sid:'synthetic-platter-'+(9903+texts.length)},{status:201})}
   emailCalls++;return Response.json({id:'synthetic-platter-9910'})
  }})
@@ -21,15 +21,18 @@ export async function smsReenableJourney(){
   const consent={recipient,phone:'+12025550148',firm:'Synthetic Platter firm',purposes:['invitation','reminder','identity','completion'],disclosure:'Selected proposal texts from Synthetic Platter firm. Reply STOP to stop all texts.',assentedAt:'2030-06-01T11:55:00Z',method:'Recipient signed instruction',evidence:'synthetic-platter-9911',timeZone:'Etc/UTC',consent:true}
   for(let i=0;i<2;i++){
    const p=await h.cmd('proposal.prepare',{clientId:client.id,title:'Synthetic re-enablement',scope:'Exact scope',optionOne:'One',priceOne:'100',optionTwo:'Two',priceTwo:'200',depositPercent:'25'})
-   await h.cmd('proposal.approve',{id:p.id,version:1,revision:1})
-   await h.cmd('proposal.send',{id:p.id,version:2,delivery:'unsupported'},h.owner,400)
-   const sent=await h.cmd('proposal.send',{id:p.id,version:2,delivery:'sms'})
+   if(i===1)await h.cmd('proposal.locale',{id:p.id,version:1,locale:'de'})
+   const version=i===1?2:1
+   await h.cmd('proposal.approve',{id:p.id,version,revision:1})
+   await h.cmd('proposal.send',{id:p.id,version:version+1,delivery:'unsupported'},h.owner,400)
+   const sent=await h.cmd('proposal.send',{id:p.id,version:version+1,delivery:'sms'})
    assert.equal(emailCalls,0,'text-only preparation never queues or transports an email');assert.equal(texts.length,0)
-   await h.cmd('sms.configure',{...consent,id:p.id,version:3});proposals.push({...p,path:new URL(sent.shareUrl).pathname})
+   await h.cmd('sms.configure',{...consent,id:p.id,version:version+2});proposals.push({...p,version:version+2,path:new URL(sent.shareUrl).pathname})
   }
   const [first,other]=proposals,original=(await history(first.id)).assents
-  await h.cmd('signer.method',{id:other.id,version:3,method:'SMS code'})
+  await h.cmd('signer.method',{id:other.id,version:other.version,method:'SMS code'})
   assert.equal((await h.send(other.path+'/action?name=code.request',{})).status,200)
+  assert.match(texts[0].Body,/^Ihr Northwind Freight-Bestätigungscode lautet \d{6}\./)
   const verified=await h.send(other.path+'/action?name=code.verify',{code:texts[0].Body.match(/\b\d{6}\b/)[0]});assert.equal(verified.status,200)
   assert.equal(await callback({Body:'STOP'}),200)
   await tick('2030-06-01T12:02:00Z')

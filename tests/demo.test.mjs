@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -157,33 +157,64 @@ test('the demo opens on a lived-in studio and a send completes as mocked success
 })
 
 
-test('hosting preflight refuses incomplete account access before any build or deployment', {timeout:30000},async()=>{
+test('hosting preflight uses the selected Worker for first-setup guidance and keeps dry run offline', {timeout:90000},async()=>{
  const directory=await mkdtemp(join(tmpdir(),'platter-preflight-'))
  try{
-  for(const name of ['package.json','pnpm-lock.yaml','OPERATIONS.json','RUN-LOCALLY.md','ACCEPTANCE.md','SEED-COMMAND-CONTRACT.md','OPERATIONS.md','.node-version','wrangler.jsonc','deploy.json','rer-setup.json','scripts','src','migrations'])await cp(name,join(directory,name),{recursive:true})
+  const files=['package.json','pnpm-lock.yaml','OPERATIONS.json','RUN-LOCALLY.md','ACCEPTANCE.md','SEED-COMMAND-CONTRACT.md','OPERATIONS.md','.node-version','wrangler.jsonc','vite.config.ts','tsconfig.json','deploy.json','deploy-site.json','agent-surface.json','rer-setup.json','scripts','src','migrations','public']
+  for(const name of files)await cp(name,join(directory,name),{recursive:true})
   await cp('examples/northwind-freight/branding.json',join(directory,'src/branding.json'))
   await symlink(resolve('node_modules'),join(directory,'node_modules'),'dir')
-  const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}
-  const inputs=JSON.parse(await readFile('OPERATIONS.json','utf8')).requiredEnvironment
-  for(const key of [...inputs,'RER_LOCAL_OPERATION','RER_LOCAL_STATE_PATH'])delete env[key]
-  const runPreflight=()=>promisify(execFile)(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),'deploy','--non-interactive','--no-queue'],{cwd:directory,env,maxBuffer:2e6})
-  await assert.rejects(runPreflight(),error=>{
+  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!/^(?:CLOUDFLARE_|CF_|RER_|MAIL_|OWNER_EMAIL$|FIRST_PROPOSAL$)/.test(key)))
+  Object.assign(env,{CI:'true',WRANGLER_SEND_METRICS:'false'})
+  const edge=join(directory,'provider-edge.mjs')
+  await writeFile(edge,`
+   globalThis.fetch = async (input, init = {}) => {
+    const {origin,pathname} = new URL(input)
+    if (process.env.FIXTURE_OFFLINE || origin !== 'https://api.cloudflare.com' || (init.method ?? 'GET') !== 'GET')
+     throw Error('Unexpected provider call')
+    if (pathname.endsWith('/workers/scripts/platter-fixture/settings'))
+     return process.env.FIXTURE_EXISTING
+      ? Response.json({success:true,errors:[],result:{bindings:[]}})
+      : Response.json({success:false,errors:[{code:100,message:'missing'}]},{status:404})
+    if (pathname.endsWith('/workers/scripts/platter-fixture/secrets') && process.env.FIXTURE_EXISTING)
+     return Response.json({success:true,errors:[],result:[{name:'OWNER_EMAIL',type:'secret_text'}]})
+    if (pathname.endsWith('/workers/subdomain'))
+     return Response.json({success:true,errors:[],result:{subdomain:'fixture-account'}})
+    throw Error('Unexpected provider read')
+   }
+  `)
+  const run=(flags=[],bindings={})=>promisify(execFile)(process.execPath,['--import',edge,resolve('node_modules/@runeditrun/rer/global/rer.mjs'),
+   'deploy','--environment','fixture','--non-interactive','--no-queue',...flags],{cwd:directory,env:{...env,...bindings},maxBuffer:2e6})
+
+  await assert.rejects(run(),error=>{
+   assert.equal(error.code,3)
+   const output=error.stdout+'\n'+error.stderr
+   for(const name of ['CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN'])assert.ok(output.includes(name))
+   assert.match(output,/rer deploy --dry-run/)
+   assert.doesNotMatch(output,/run rer setup --answers first/)
+   return true
+  })
+  const account={CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),CLOUDFLARE_API_TOKEN:'fixture-only'}
+  await assert.rejects(run([],account),error=>{
    assert.equal(error.code,3)
    assert.ok((error.stdout+'\n'+error.stderr).split('\n').includes('run rer setup --answers first'))
    return true
   })
-  const installer=join(directory,'.seed','installer')
-  await mkdir(installer,{recursive:true,mode:0o700})
-  await writeFile(join(installer,'setup-answers.json'),'{}\n',{mode:0o600})
-  // With setup recorded, the hook still explains absent account input before building.
-  await assert.rejects(runPreflight(),result=>{
-   assert.equal(result.code,3,result.stdout+' '+result.stderr)
-   const output=result.stdout+' '+result.stderr
-   for(const name of inputs)assert.ok(output.split('\n').some(line=>line.includes(name)&&line.length>name.length+12),'the preflight explains each absent account input: '+output)
-   assert.match(output,/rer deploy --dry-run/,'the refusal gives a command that can check the completed configuration without uploading')
+  // An existing Worker gets as far as the normal driver's committed-source
+  // check. This fixture deliberately has no Git commit or local setup.
+  await assert.rejects(run([],{...account,FIXTURE_EXISTING:'yes',MAIL_PROVIDER:'none'}),error=>{
+   assert.equal(error.code,4)
+   const output=error.stdout+'\n'+error.stderr
+   assert.match(output,/this checkout has none\. Commit the source with Git/)
+   assert.doesNotMatch(output,/run rer setup --answers first/)
    return true
   })
-  assert.ok(!await stat(join(directory,'dist')).catch(()=>null),'missing inputs stop before the build')
-  assert.ok(!await stat(join(directory,'.rer/deploy')).catch(()=>null),'no deployment record or private deployment secrets were created')
+  assert.ok(!await stat(join(directory,'dist')).catch(()=>null),'real preflight refusals precede the build')
+  assert.ok(!await stat(join(directory,'.rer/deploy')).catch(()=>null),'preflight does not create deployment state')
+
+  const {stdout,stderr}=await run(['--dry-run'],{...account,FIXTURE_OFFLINE:'yes'})
+  assert.match(stdout+stderr,/local dry run complete/)
+  assert.doesNotMatch(stdout+stderr,/run rer setup --answers first/)
+  assert.ok(!await stat(join(directory,'.seed/installer/setup-answers.json')).catch(()=>null))
  }finally{await rm(directory,{recursive:true,force:true})}
 })

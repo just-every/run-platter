@@ -261,9 +261,11 @@ After import, run setup to establish the owner and local configuration. Auth,
 private settings and transient runtime state are excluded. Remote
 transfer is unsupported by the maintained references and fails visibly.
 
-Run `rer setup --answers PATH --non-interactive` before deploying Platter.
-The deploy hook reads the saved setup state from this checkout. Real
-deployment uses the owner-account procedure and its private credentials.
+For a first deploy that needs an owner email from setup, run
+`rer setup --answers PATH --non-interactive`. Use that command to prepare an
+optional private starter draft as well. To redeploy an existing installation
+from a fresh checkout, use the original environment's owned deployment record
+and private credentials. The local setup receipt is optional for redeploys.
 `rer deploy --dry-run` validates and builds locally without a
 provider request. The default environment is `production`; select another with
 `--environment NAME`. Local validation does not establish provider acceptance,

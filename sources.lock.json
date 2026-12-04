@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/ADAPT.md": {
-      "sha256": "5e922125460987aaf4e3c866d09b951a0117bc41e60dd360438ed4810bd11d71",
+      "sha256": "422fa7a7e6b51cec53a4481a160d954a19cae35a357a0648dbc7ccfb5d0267b3",
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
@@ -1514,7 +1514,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "aa521d1172aabb8bbe42171cc4d482906f31ea85eb51fc5b13f855907a9663a3",
+      "sha256": "98f14f4dcfa744f852ab1f58bacc69c452dd54e55b563afb6a9f543d8655bc1e",
       "executable": false
     },
     "scripts/agent-docs.mjs": {
@@ -1646,7 +1646,7 @@
       "executable": false
     },
     "scripts/installer/deploy.mjs": {
-      "sha256": "4e7a61f34e368ea56fe9d678d617ae8e7d4df8a55b9f975027d78a1616037557",
+      "sha256": "f673097c3f662b4c99a4ff88ea8a393dca8db36ae0941a577568175c4ddd982b",
       "executable": false
     },
     "scripts/installer/local.mjs": {
@@ -4358,7 +4358,7 @@
       "executable": false
     },
     "tests/demo.test.mjs": {
-      "sha256": "8c5d916d9615ec20c81e272ae95158b044c16dd5022670a6d64a51a27f595567",
+      "sha256": "39486cec6f07f83b1a6d33e23095b0507b5bf25bf66feccb813b9684a692b773",
       "executable": false
     },
     "tests/document-fixture.mjs": {

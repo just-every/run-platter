@@ -24,7 +24,9 @@ The foundation edition owns:
   copy and proposal reference label. See [Adapt Platter](docs/ADAPT.md).
 
 The current manifest collects `APP_NAME`, `PRIMARY_COLOR`, `OWNER_EMAIL`,
-`SESSION_SECRET` and `SETUP_TOKEN`. The owner email is required; the local CLI
+`SESSION_SECRET` and `SETUP_TOKEN`. An optional `FIRST_PROPOSAL` JSON string adds an unsent draft during first run.
+Keep it in the private setup answers file. See [Adapt Platter](docs/ADAPT.md#prepare-a-private-first-proposal).
+The owner email is required. The local CLI
 may prompt for it or accept the documented owner-email flag. Managed secrets
 are kept private. The branding hook writes application values before the real
 build; the owner-claim step uses the declared owner and setup-token fields.

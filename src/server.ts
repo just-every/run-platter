@@ -7,6 +7,7 @@ import { runNotifications } from './platter/notifications/scheduled'
 import firstRun from './first-run.json'
 import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import { applyFirstRun, companyWelcome } from './platter/first-run'
+import { applyFirstProposal } from './platter/first-proposal'
 import { withDemo } from '@runeditrun/rer/internal/modules/demo/index.mjs'
 import { platterResponse } from './platter/http'
 import { runReminders } from './platter/reminders'
@@ -75,24 +76,33 @@ const worker = {
 
 const content = (firstRun as { content?: FirstRunContent }).content
 const initialized = withFirstRun<Bindings, typeof worker>(worker, { content, apply: applyFirstRun })
+// Record private draft writes through the first-run door without adding client
+// details to its content marker. There is no HTTP route for this receipt.
+const firstProposal = withFirstRun<Bindings, {fetch: (request: Request, env: Bindings) => Promise<void>}>({
+  async fetch() {},
+}, { content: { firstProposal: true }, apply: applyFirstProposal })
+
 let ownerClaimed = false
-async function readyWorker(env: Bindings) {
+async function readyWorker(env: Bindings, request?: Request) {
   // Setup probes health before native bootstrap. Wait for that claim before
   // recording the first-run receipt or writing rows that reference the owner.
-  if (!content || env.RER_DEMO === '1') return worker
+  if ((!content && !env.FIRST_PROPOSAL) || env.RER_DEMO === '1') return worker
   ownerClaimed ||= await baseOwnerClaim(env.DB)
+  if (ownerClaimed && request && env.FIRST_PROPOSAL) await firstProposal.fetch(request, env)
   return ownerClaimed ? initialized : worker
 }
 
 export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
-    const handler = await readyWorker(env)
+    const handler = await readyWorker(env, request)
+    const wasClaimed = ownerClaimed
     const response = await handler.fetch(request, env, execution)
     // A fresh setup stops its temporary Worker as soon as bootstrap returns.
     // Finish the company writes on that request, after native auth claims the owner.
-    if (handler === worker && content && env.RER_DEMO !== '1' && request.method === 'POST' && response.status < 400
+    if (!wasClaimed && env.RER_DEMO !== '1' && request.method === 'POST' && response.status < 400
       && ['/auth/bootstrap', '/auth/owner-claim'].includes(new URL(request.url).pathname)) {
-      await applyFirstRun(env, content)
+      if (content) await applyFirstRun(env, content)
+      if (env.FIRST_PROPOSAL && await baseOwnerClaim(env.DB)) await firstProposal.fetch(request, env)
     }
     return response
   },

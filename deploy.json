@@ -32,6 +32,11 @@
       "environment": "SETUP_TOKEN"
     },
     {
+      "binding": "FIRST_PROPOSAL",
+      "environment": "FIRST_PROPOSAL",
+      "optional": true
+    },
+    {
       "binding": "MAIL_PROVIDER",
       "environment": "MAIL_PROVIDER",
       "optional": true,

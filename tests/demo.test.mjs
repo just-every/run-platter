@@ -18,14 +18,50 @@ const company = {
  ],
 }
 
-test('company setup writes durable content before returning from the native claim', async () => {
- const h = await harness({ entry: 'src/server.ts', firstRun: company, unclaimed: true })
+test('company setup writes durable content and a private draft before returning from the native claim', async () => {
+ const draft = {
+  client: { name: 'Alder Retail', email: 'purchasing@alder.example' },
+  title: 'Alder spring catalogue',
+  scope: 'Photograph the new product range.',
+  depositPercent: 0,
+  packages: [{ id: 'studio', label: 'Studio package' }],
+  pricingTables: [{ optionId: 'studio', name: 'Production', lines: [
+   { name: 'Studio photography', quantity: '2', unit: 'day', unitPrice: '650.00' },
+   { name: 'Editing', quantity: '1', unit: 'project', unitPrice: '300.00' },
+  ] }],
+ }
+ const h = await harness({ entry: 'src/server.ts', firstRun: company, unclaimed: true,
+  auth: { FIRST_PROPOSAL: Buffer.from(JSON.stringify(draft)).toString('base64url') } })
  try {
   const profileCount = async () => (await h.db.prepare('SELECT count(*) AS n FROM p_company_profile').first()).n
   assert.equal((await h.send('/health')).status, 200)
   assert.equal(await profileCount(), 0)
-  assert.equal((await h.send('/auth/bootstrap', { token: h.auth.SETUP_TOKEN, displayName: 'Local owner' })).status, 303)
+  const claim = await h.send('/auth/bootstrap', { token: h.auth.SETUP_TOKEN, displayName: 'Local owner' })
+  assert.equal(claim.status, 303)
   assert.equal(await profileCount(), 1, 'setup must finish before its temporary Worker stops')
+  const saved = await h.db.prepare('SELECT * FROM p_proposals').first()
+  assert.equal(saved.title, draft.title)
+  assert.equal(saved.status, 'draft')
+  assert.equal(saved.deposit_bps, 0)
+  const [option] = JSON.parse(saved.options)
+  assert.equal(option.cents, 160000)
+  assert.deepEqual(option.tables[0].lines.map(line => line.name), ['Studio photography', 'Editing'])
+  for (const table of ['p_shares', 'p_public_signing_links', 'p_mail']) {
+   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM '+table).first()).n, 0)
+  }
+  const welcome = await h.send('/')
+  assert.ok(!welcome.text.includes(draft.title) && !welcome.text.includes(draft.client.email))
+  assert.equal((await h.send('/api/platter/state')).status, 401)
+  const owner = claim.cookie
+  assert.ok(owner)
+  const loaded = (await h.state(owner)).proposals.find(proposal => proposal.id === saved.id)
+  assert.equal(loaded.clientName, draft.client.name)
+  assert.equal(loaded.shareToken, undefined)
+  await h.cmd('proposal.revise', { ...draft, id: saved.id, clientId: loaded.client_id, version: 1, title: 'Updated private draft' }, owner)
+  await h.send('/health')
+  assert.deepEqual((await h.db.prepare('SELECT title,status FROM p_proposals').all()).results,
+   [{ title: 'Updated private draft', status: 'draft' }])
+
  } finally {
   await h.close()
  }

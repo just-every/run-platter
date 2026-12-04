@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readSettings } from '@runeditrun/rer/adapter-settings';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { missing } from '@runeditrun/rer/errors';
 
@@ -32,6 +33,13 @@ export function platterDeploy(lifecycle) {
     'Next, supply the missing account inputs and run rer deploy --dry-run again with the same --environment and --env-file options.',
    ].join('\n'));
   }
-  return deploy(context);
+  const saved = context.options.dryRun || process.env.FIRST_PROPOSAL !== undefined
+   ? undefined
+   : (await readSettings(root, lifecycle.hooks.secrets)).values.FIRST_PROPOSAL;
+  if (!saved) return deploy(context);
+  context.store.addSecrets?.([saved]);
+  process.env.FIRST_PROPOSAL = saved;
+  try { return await deploy(context); }
+  finally { delete process.env.FIRST_PROPOSAL; }
  }, { declaration: deploy.declaration, managesHostedOwner: deploy.managesHostedOwner });
 }

@@ -23,6 +23,46 @@ app. Restart dev after changing it and rebuild for a production install. The
 hosted Platter run site and documents describe the seed. The installed app
 frames and proposal wording are the business customizations in this recipe.
 
+## Prepare a private first proposal
+
+Add `FIRST_PROPOSAL` to the private answers file for a fresh setup. Its value
+is a JSON **string**. For example, an agent can build the value with
+`JSON.stringify` from this proposal:
+
+```json
+{
+  "client": { "name": "Lake Erie Components", "email": "shipping@example.test" },
+  "title": "Tuesday pallet shipment",
+  "scope": "Move 16 dry-van pallets.",
+  "depositPercent": 0,
+  "packages": [{ "id": "standard", "label": "Standard pickup" }],
+  "pricingTables": [{
+    "optionId": "standard",
+    "name": "Freight services",
+    "lines": [
+      { "name": "Pallet transport", "quantity": "16", "unit": "pallet", "unitPrice": "50.00" },
+      { "name": "Handling", "quantity": "1", "unit": "shipment", "unitPrice": "150.00" }
+    ]
+  }]
+}
+```
+
+For a flat-price package, give the package a `price` and leave out its
+pricing table. Set the deposit percentage to `0` when the agreement calls
+for no deposit. Review the client, line prices and currency in the draft
+at `/app`. The first run records one proposal. The owner can revise it,
+approve it and send a private link. Public submissions require their own
+authorization.
+
+Keep the input file at mode 0600 and keep the quote out of the public
+`company` object. Setup holds the draft input in private local settings,
+and the deploy hook passes it as an optional Worker secret. The public
+welcome and Git-tracked company profile contain the public company copy.
+The proposal becomes a private workspace record and is included in
+installation backups.
+
+## Carry an internal proposal reference
+
 The proposal reference is persisted with the proposal and included in
 installation backups. Use `rer export` and `rer import` for a round trip. The
 pipeline CSV is a report and has no proposal import command. With the field

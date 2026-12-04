@@ -22,6 +22,7 @@ export interface Bindings {
  RER_VERSION?: { id: string }
  IDENTITY_PROVIDER?: string
  AUTH_ORIGIN: string
+ FIRST_PROPOSAL?: string
  AUTH_LOCAL?: string
  RER_DEV_ORIGIN?: string
  /** Local runtimes only: the checkout's key gate and dev identity switch. Deploy refuses both. */

@@ -34,6 +34,16 @@
       "group": "application"
     },
     {
+      "name": "FIRST_PROPOSAL",
+      "label": "Private starter proposal",
+      "help": "Optional. Supply the draft as a JSON string in the private answers file. See Adapt Platter for its fields.",
+      "kind": "secret",
+      "input": "entered",
+      "ownerVisible": true,
+      "required": false,
+      "group": "application"
+    },
+    {
       "name": "OWNER_EMAIL",
       "label": "Owner email",
       "help": "The owner account for this installation. Local development opens signed in; no email is sent.",

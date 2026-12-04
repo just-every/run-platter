@@ -1,8 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Buffer } from 'node:buffer';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
 import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter';
+import { readSettings, replaceSavedSetting } from '@runeditrun/rer/adapter-settings';
 import { platterDeploy } from './deploy.mjs';
 import { localPortability } from '@runeditrun/rer/portability';
 import * as model from './ui/seed.mjs';
@@ -11,6 +13,17 @@ export { selectLocalState };
 const lifecycle = operatorInstaller({
  database: 'foundation', features: model.features,
  async prepare({ root, input, store }) {
+  if (input.FIRST_PROPOSAL) {
+   // Keep JSON quotes and Unicode intact through RER's single-line dotenv settings.
+   const encoded = Buffer.from(input.FIRST_PROPOSAL, 'utf8').toString('base64url');
+   const settings = lifecycle.hooks.secrets;
+   const saved = (await readSettings(root, settings)).values.FIRST_PROPOSAL;
+   store.addSecrets?.([input.FIRST_PROPOSAL, encoded, saved].filter(Boolean));
+   // Allow an explicit correction after a failed setup. The draft is inserted
+   // once in D1, so changing the answer cannot overwrite an existing proposal.
+   if (saved && saved !== encoded) await replaceSavedSetting(root, settings, 'FIRST_PROPOSAL', encoded);
+   input.FIRST_PROPOSAL = encoded;
+  }
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');

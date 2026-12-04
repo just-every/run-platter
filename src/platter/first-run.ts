@@ -17,13 +17,15 @@ function serviceSections(value: unknown) {
  })
 }
 
+export const firstRunOwner = (db: D1Database) => db.prepare(`SELECT o.id,o.email FROM oa_operators o JOIN oa_bootstrap b ON b.singleton=1
+ WHERE o.role='owner' AND o.status='active'
+ ORDER BY o.id<>b.claim_id, o.created_at, o.id LIMIT 1`).first<{ id: string; email: string }>()
+
 // The native bootstrap owns the account. The installer only finishes the separate
 // app setup and fills empty content/settings. A single D1 transaction both records
 // those writes and makes retries or simultaneous Worker starts safe.
 export async function applyFirstRun({ DB: db }: { DB: D1Database }, content: FirstRunContent) {
- const owner = await db.prepare(`SELECT o.id FROM oa_operators o JOIN oa_bootstrap b ON b.singleton=1
-  WHERE o.role='owner' AND o.status='active'
-  ORDER BY o.id<>b.claim_id, o.created_at, o.id LIMIT 1`).first<{ id: string }>()
+ const owner = await firstRunOwner(db)
  if (!owner) return
  const pending = 'NOT EXISTS (SELECT 1 FROM p_company_profile WHERE singleton=1)'
  const name = text(content.name, 120) || identity.deployment

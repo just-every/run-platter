@@ -1,0 +1,35 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "platter",
+  "specialist": "proposal coordinator",
+  "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "tools": [
+    {
+      "name": "platter.proposals.list",
+      "description": "List recent proposals visible to the sponsor with status, revision and version.",
+      "scope": "proposals:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["EDIT-016", "AI-003"]
+    },
+    {
+      "name": "platter.templates.list",
+      "description": "List built-in starters and proposal templates available to the sponsor.",
+      "scope": "proposals:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["EDIT-002", "AI-003"]
+    }
+  ],
+  "notTools": [
+    { "clauses": ["EDIT-005", "EDIT-019"], "reason": "import-door" },
+    { "clauses": ["SEND-003", "SIGN-001", "SIGN-002"], "reason": "screen" },
+    { "clauses": ["PORT-001"], "reason": "installation" }
+  ],
+  "resources": [],
+  "journey": [
+    { "id": "proposals", "tool": "platter.proposals.list", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "templates", "tool": "platter.templates.list", "args": {}, "expect": [{ "class": "standard" }] }
+  ],
+  "witness": { "tool": "platter.proposals.list", "args": {} }
+}

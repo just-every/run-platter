@@ -19,6 +19,7 @@ The foundation edition owns:
   migration, start, health, owner, sign-in, deployment and portability behavior;
 - `scripts/installer/ui/seed.mjs` and its background artwork, which describe
   the product presentation for setup surfaces;
+- `src/first-run.json`, which declares the optional company introduction and service descriptions;
 - `src/branding.json`, which stores the app name, colour and optional business
   copy and proposal reference label. See [Adapt Platter](docs/ADAPT.md).
 

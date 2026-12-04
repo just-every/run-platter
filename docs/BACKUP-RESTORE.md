@@ -35,6 +35,8 @@ Import requires empty local D1 and a valid archive. It refuses a nonempty destin
 
 Open the restored installation's private **RER_OPEN** link, finish setup as needed and inspect your clients, proposals, approvals, accepted agreements and retained invoices. Configure the private hosting and mail settings again before using a deployment.
 
+When company setup populated the public welcome, the archive carries its company name, introduction and service names. Reconnect Business policy and issue fresh agent keys after restore.
+
 ## Restore older data after an erasure
 
 When restoring an older backup after a client erasure, always supply a newer backup containing the erasure journal. The pinned runner requires the journal to be a private file inside the destination checkout; `--journal ../latest.rer` is refused before the journal is read.

@@ -1762,6 +1762,8 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 
 Inherits BASE-AGENT-001 to BASE-AGENT-013. The company’s policy decides every call.
 
+The shared `/mcp` door offers `platter.proposals.list` and `platter.templates.list` under `proposals:read`. These standard-class reads use the sponsor's native view and return summaries. [The agent declaration](agent-surface.json) and [agent guide](docs/agents.md) describe this slice.
+
 **How Platter computes each class.**
 
 - standard: reversible draft, text, pricing, queue and internal-record changes, measured in proposals, rows or items.

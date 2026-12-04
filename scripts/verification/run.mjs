@@ -59,7 +59,7 @@ const teamPattern='^MOB-001 / TEAM-001 / APPROVE-003'
 const documentCommand=(filter,pattern=documentPattern)=>`PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 ${filter}='${pattern}' tests/site.test.mjs`
 const lifecycleBrowser='PLATTER_BROWSER_SHARD=lifecycle node --test --test-concurrency=1 tests/site.test.mjs'
 const tasks={
- core:['node src/base/contract-docs.mjs check','pnpm build','pnpm exec rer build --site','pnpm typecheck'],
+ core:['node src/base/contract-docs.mjs check','node scripts/agent-docs.mjs --check','node --test tests/agent-door.test.mjs','pnpm build','pnpm exec rer build --site','pnpm typecheck'],
  runtime:[lifecycleBrowser,business.drive,business.tracking],
  browser_documents_all:['PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 tests/site.test.mjs'],
  browser_documents:[documentCommand('--test-name-pattern'),business.templates,archive.bounce,business.migration],

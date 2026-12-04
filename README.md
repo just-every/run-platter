@@ -30,6 +30,12 @@ For a real owner's local install, install rer as above, then run `rer setup just
 
 The run site is live at https://run-platter.com, with the run page at https://run-platter.com/run. Locally, the address printed as `RER_SITE` has the same marketing homepage, `/run` and [the docs](docs/README.md). The installed app’s `/` is the Lobby.
 
+## Set up with company details
+
+An installer can pass a private JSON answers file in the checkout to `rer setup --answers .rer/company.json --non-interactive`. Set `OWNER_EMAIL` for the designated owner and include a `company` object. Use `name`, `timeZone`, `about` and `offers` where known. Each offer can supply a `name` and `description`. The company introduction and service names are public.
+
+Once setup claims the owner, the signed-out homepage introduces the company and explains how to open a private proposal. Staff go directly to **Proposals** and can use the company introduction and service descriptions from the shared content library. Add a client and enter the actual scope, prices and deposit when preparing an offer. The installer records its changes in **Audit log**, keeps existing library content and time zone settings, and applies the company content once.
+
 ## Send and accept an offer
 
 1. Open **Clients**, add your client's name and email, then return to **Proposals**.
@@ -102,4 +108,4 @@ The checkout uses its own pinned `@runeditrun/rer` package and Node 22.20.0. Aft
 rer verify
 ```
 
-Full verification builds the Worker and run site, typechecks, and runs browser, Worker/D1 business-flow and archive suites. It can take well over ten minutes. For a shorter local loop, run `rer check` for the command contract, then `PLATTER_VERIFY_SHARD=core rer verify` for generated contract docs, builds and types. Run the tests for the behavior you changed as well. See [the verification workflow](VERIFY-WORKFLOW.md) and [source reuse](docs/SOURCE.md).
+Full verification builds the Worker and run site, typechecks, and runs browser, Worker/D1 business-flow and archive suites. It can take well over ten minutes. For a shorter local loop, run `rer check` for the command contract, then `PLATTER_VERIFY_SHARD=core rer verify` for generated contract docs, builds and types. Run the tests for the behavior you changed as well. See [the verification workflow](.github/workflows/verify.yml) and [source reuse](docs/SOURCE.md).

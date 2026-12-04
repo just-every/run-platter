@@ -4,6 +4,9 @@ import { runWebhooks } from './platter/api/webhooks'
 import { purgeTracking } from './platter/tracking'
 import { runSms } from './platter/sms'
 import { runNotifications } from './platter/notifications/scheduled'
+import firstRun from './first-run.json'
+import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
+import { applyFirstRun, companyWelcome } from './platter/first-run'
 import { withDemo } from '@runeditrun/rer/internal/modules/demo/index.mjs'
 import { platterResponse } from './platter/http'
 import { runReminders } from './platter/reminders'
@@ -17,9 +20,10 @@ import { dispatch } from './base/dispatch'
 import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 import { lobbyResponse } from './base/lobby'
-import { setupStateResponse } from './base/setup-state'
+import { baseOwnerClaim, setupStateResponse } from './base/setup-state'
 import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
+import { agentResponse } from './platter/agent/index'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
@@ -33,10 +37,12 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
-  async fetch(request, env, execution) {
+const worker = {
+  async fetch(request: Request, env: Bindings, execution: ExecutionContext) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const agent = await agentResponse(request, runtimeBindings(env))
+    if (agent) return agent
     const auth = await authResponse(request, env)
     if (auth) return auth
     const platter = await platterResponse(request, env)
@@ -45,12 +51,16 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
+    if (env.RER_DEMO !== '1') {
+      const welcome = await companyWelcome(request, runtimeBindings(env))
+      if (welcome) return welcome
+    }
     const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request))))
   },
   // REPORT-006 scheduled report email, built as of the trigger's own time.
-  async scheduled(controller, env) {
+  async scheduled(controller: ScheduledController, env: Bindings) {
     await purgeTracking(env.DB,controller.scheduledTime)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
     await runReminders(runtimeBindings(env), controller.scheduledTime)
@@ -61,4 +71,32 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await runArchives(runtimeBindings(env))
     await runCompletionMail(runtimeBindings(env))
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>
+
+const content = (firstRun as { content?: FirstRunContent }).content
+const initialized = withFirstRun<Bindings, typeof worker>(worker, { content, apply: applyFirstRun })
+let ownerClaimed = false
+async function readyWorker(env: Bindings) {
+  // Setup probes health before native bootstrap. Wait for that claim before
+  // recording the first-run receipt or writing rows that reference the owner.
+  if (!content || env.RER_DEMO === '1') return worker
+  ownerClaimed ||= await baseOwnerClaim(env.DB)
+  return ownerClaimed ? initialized : worker
+}
+
+export default withDemo<Bindings, ExportedHandler<Bindings>>({
+  async fetch(request, env, execution) {
+    const handler = await readyWorker(env)
+    const response = await handler.fetch(request, env, execution)
+    // A fresh setup stops its temporary Worker as soon as bootstrap returns.
+    // Finish the company writes on that request, after native auth claims the owner.
+    if (handler === worker && content && env.RER_DEMO !== '1' && request.method === 'POST' && response.status < 400
+      && ['/auth/bootstrap', '/auth/owner-claim'].includes(new URL(request.url).pathname)) {
+      await applyFirstRun(env, content)
+    }
+    return response
+  },
+  async scheduled(controller, env) {
+    await (await readyWorker(env)).scheduled(controller, env)
+  },
+}, { seed: seedDemo })

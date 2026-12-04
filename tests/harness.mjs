@@ -26,8 +26,24 @@ const migratedD1 = d1Template(async root => {
 
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
-  const bundleKey=entry+JSON.stringify(options.alias??{})
-  const bundle = bundles[bundleKey] ??= await build({ alias:options.alias??{}, entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' })
+  const bundleKey=entry+JSON.stringify({alias:options.alias,firstRun:options.firstRun})
+  const plugins = entry === 'src/server.ts' ? [{
+    name: 'company-answers',
+    setup(build) {
+      if (options.firstRun) build.onLoad({ filter: /\/src\/first-run\.json$/ }, () => ({
+        contents: JSON.stringify({ content: options.firstRun }), loader: 'json',
+      }))
+      // Vite supplies the Start entry's virtual imports in production. These
+      // tests only exercise paths owned by the Worker before it calls Start.
+      build.onResolve({ filter: /^@tanstack\/react-start\/server-entry$/ }, () => ({
+        path: 'start', namespace: 'company-answers',
+      }))
+      build.onLoad({ filter: /^start$/, namespace: 'company-answers' }, () => ({
+        contents: 'export default { fetch() { throw new Error("Unexpected Start request") } }',
+      }))
+    },
+  }] : []
+  const bundle = bundles[bundleKey] ??= await build({ alias:options.alias??{}, plugins, entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' })
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'platter-test-'))
   let mf
   try {

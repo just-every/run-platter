@@ -21,3 +21,5 @@ Generated from the committed Base foundation, then converted to the published RE
 - Satchel, Barrow and Lanyard mains: package-mode installer/runtime integration examples.
 
 The interactive proposal page, deposit rules and schema are Platter-owned. Upstream MIT and font licences are retained.
+
+The release history records earlier product rulings and approval context. [Platter 0.1.3 rulings](https://github.com/just-every/run-platter/blob/v0.1.3/RULINGS.md)

@@ -1,3 +1,4 @@
+import { companyContent } from '../first-run'
 import { recipientPlan } from '../recipients'
 import { failureHistoryPanel } from './collection'
 import { firstRelease, pricesSentence } from '../currency'
@@ -54,13 +55,15 @@ export function proposalsPage(state: any, selection = new URLSearchParams(), fee
   const owner = ['owner','admin','manager','sales','viewer'].includes(state.actor?.role)||(state.actor?.role==='billing'&&selection.get('view')==='recorded-revenue')
   // Exceptions appear only when there is one, above the line they interrupt (owner pick A).
   const exceptions = (state.openQuestions?.length ? openQuestionsPanel(state) : '') + ((state.bounceNotices?.length || state.replyCapNotices?.length) ? bounceInbox(state) : '')
+  const sections = canPrepare ? (state.libraryItems ?? []).filter((item: { tags: string[] }) => item.tags.includes(companyContent)) : []
+  const company = sections.length ? panel('Company proposal content', '<ul>' + sections.map((item: { title: string }) => '<li>' + escape(item.title) + '</li>').join('') + '</ul><a href="/app/library">Open the content library</a>') : ''
   const unpricedComposer = selection.get('compose') === 'document'
   const prepare = canPrepare ? `<section class="prepare" aria-labelledby="prepare-title"><h2 id="prepare-title">${unpricedComposer ? 'Prepare a signing document' : 'Prepare a proposal'}</h2>` + (state.clients?.length
     ? (unpricedComposer
       ? '<p>Write an NDA or other agreement here, or create a draft to upload a fixed-page PDF.</p><p><a href="/app#prepare-title">Prepare a priced proposal</a></p>' + composerForm(state, undefined, 'prepare', 'composer-document', 'Prepare signing document', true)
       : '<p><a href="/app?compose=document#prepare-title">Prepare a document without pricing</a></p>' + discoveryComposer(state, feedback) + composerShelf(state) + composerForm(state, undefined, 'prepare', 'composer-new') + (exceptionBand(state, undefined, feedback, 'composer-new') ?? '') + receipt('<p class="receipt-sum muted">The client chooses one of the two options and pays the deposit percentage of it.</p>', '<button form="composer-new">Prepare proposal</button>'))
     : '<p>Add a client before preparing a proposal.</p>' + (owner ? '<a href="/app/clients">Manage clients</a>' : '<p>Ask the owner to add a client.</p>')) + '</section>' : ''
-  return (exceptions ? `<div class="exceptions">${exceptions}</div>` : '') + (['owner','admin','manager','sales','viewer','billing'].includes(state.actor?.role)?panel('Report views','<a href="/app?view=recorded-revenue">Recorded revenue</a>'+(state.actor?.role==='owner'?' · <a href="/app/template-learning">Template learning</a>':'')+ (state.actor?.role!=='billing'?' · <a href="/app">Proposal pipeline</a>':'')):'') + followupQueuePanel(state, selection.get('owner')) + (owner ? pipelinePanel(proposals, selection, state.followups) + reportSchedulesPanel(state, selection) : panel('Your proposals', list)) + personalTemplates(state,selection.get('q')??'',selection) + starterTemplatesPanel(state) + prepare
+  return company + (exceptions ? `<div class="exceptions">${exceptions}</div>` : '') + (['owner','admin','manager','sales','viewer','billing'].includes(state.actor?.role)?panel('Report views','<a href="/app?view=recorded-revenue">Recorded revenue</a>'+(state.actor?.role==='owner'?' · <a href="/app/template-learning">Template learning</a>':'')+ (state.actor?.role!=='billing'?' · <a href="/app">Proposal pipeline</a>':'')):'') + followupQueuePanel(state, selection.get('owner')) + (owner ? pipelinePanel(proposals, selection, state.followups) + reportSchedulesPanel(state, selection) : panel('Your proposals', list)) + personalTemplates(state,selection.get('q')??'',selection) + starterTemplatesPanel(state) + prepare
 }
 
 /** The tracked-caps line over the heading: stage, status, revision and client. */

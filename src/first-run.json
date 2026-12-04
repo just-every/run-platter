@@ -1,0 +1,7 @@
+{
+  "opens": "a public proposal welcome at / and the staff workspace with reusable company content at /app",
+  "takes": {
+    "about": { "label": "public company introduction", "optional": true },
+    "offers": { "label": "service names and descriptions for the proposal library", "optional": true }
+  }
+}

@@ -11,6 +11,11 @@ walks through an actual quote.
 | An internal proposal field | Set `proposalReferenceLabel` in the same file to enable one optional, single-line reference up to 120 characters. | Create a blank or template-based draft, revise it before sending, search by the reference in the proposal pipeline, and download the filtered pipeline CSV. |
 | Default workflow | As owner or admin, go to **Vendor documents → Workspace defaults** at `/app/settings`. Set the desired expiry period and save. | Prepare a blank draft and inspect its expiry. Drafts copy the current setting. Templates can have their own overrides. |
 
+Prepare the setup state before deploying this checkout. Pass the private
+answers file with
+`rer setup --answers /path/to/answers.json --non-interactive`. Then run
+`rer deploy --dry-run` to validate the deployment plan.
+
 Setup preserves the extra branding properties when it saves its name and
 colour answers. A previously installed checkout can have saved setup answers,
 so start with the business profile before setup. Branding is bundled with the

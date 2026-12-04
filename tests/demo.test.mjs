@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { cp, mkdtemp, readFile, rm, stat, symlink } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -130,16 +130,24 @@ test('hosting preflight refuses incomplete account access before any build or de
   const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false'}
   const inputs=JSON.parse(await readFile('OPERATIONS.json','utf8')).requiredEnvironment
   for(const key of [...inputs,'RER_LOCAL_OPERATION','RER_LOCAL_STATE_PATH'])delete env[key]
-  // With the company name configured, a real deploy must still refuse without account access.
-  for(const args of [['deploy','--non-interactive']]){
-   let result
-   try{result=await promisify(execFile)(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),...args,'--no-queue'],{cwd:directory,env,maxBuffer:2e6})}catch(error){result=error}
+  const runPreflight=()=>promisify(execFile)(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),'deploy','--non-interactive','--no-queue'],{cwd:directory,env,maxBuffer:2e6})
+  await assert.rejects(runPreflight(),error=>{
+   assert.equal(error.code,3)
+   assert.ok((error.stdout+'\n'+error.stderr).split('\n').includes('run rer setup --answers first'))
+   return true
+  })
+  const installer=join(directory,'.seed','installer')
+  await mkdir(installer,{recursive:true,mode:0o700})
+  await writeFile(join(installer,'setup-answers.json'),'{}\n',{mode:0o600})
+  // With setup recorded, the hook still explains absent account input before building.
+  await assert.rejects(runPreflight(),result=>{
    assert.equal(result.code,3,result.stdout+' '+result.stderr)
    const output=result.stdout+' '+result.stderr
    for(const name of inputs)assert.ok(output.split('\n').some(line=>line.includes(name)&&line.length>name.length+12),'the preflight explains each absent account input: '+output)
    assert.match(output,/rer deploy --dry-run/,'the refusal gives a command that can check the completed configuration without uploading')
-   assert.ok(!await stat(join(directory,'dist')).catch(()=>null),'missing inputs stop before the build')
-   assert.ok(!await stat(join(directory,'.rer/deploy')).catch(()=>null),'no deployment record or private deployment secrets were created')
-  }
+   return true
+  })
+  assert.ok(!await stat(join(directory,'dist')).catch(()=>null),'missing inputs stop before the build')
+  assert.ok(!await stat(join(directory,'.rer/deploy')).catch(()=>null),'no deployment record or private deployment secrets were created')
  }finally{await rm(directory,{recursive:true,force:true})}
 })

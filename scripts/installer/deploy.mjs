@@ -1,3 +1,5 @@
+import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { missing } from '@runeditrun/rer/errors';
 
@@ -6,7 +8,12 @@ import { missing } from '@runeditrun/rer/errors';
 export function platterDeploy(lifecycle) {
  const deploy = ownerDeploy('deploy.json', lifecycle);
  return Object.assign(async context => {
-  const { options, root } = context;
+  const { root } = context;
+  // RER saves the answer receipt after successful local setup.
+  const setup = await lstat(join(root, '.seed', 'installer', 'setup-answers.json')).catch(error => {
+   if (error.code !== 'ENOENT') throw error;
+  });
+  if (!setup?.isFile()) throw missing('run rer setup --answers first');
   const credentials = [
    ['CLOUDFLARE_ACCOUNT_ID', 'selects your Cloudflare account; copy its account ID from the dashboard'],
    ['CLOUDFLARE_API_TOKEN', 'authorizes Worker uploads and D1 creation and migrations; create an account token with Workers Scripts: Edit and D1: Edit'],

@@ -2,6 +2,7 @@ name: Verify
 on:
   push:
     branches: [main, 'cloud/**', 'sx/**', 'hotfix/**']
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read

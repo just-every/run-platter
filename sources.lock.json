@@ -50,7 +50,7 @@
   ],
   "files": {
     ".github/workflows/journey.yml": {
-      "sha256": "bae0ac2cdaa4b417ea58f456235cbb0e7094f232e32735b766391ec1e36f9f00",
+      "sha256": "526cbf8a836922f788a25908f0d0b52cc324f78465454a45934f394c536b0b61",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -66,7 +66,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "e33a522790c7524458fc2711dbb219fa7528b633b650c287348f9d96e2ac2be0",
+      "sha256": "33f956c2870842d842438d2f22fb814ac79f00a1262e915ca4e8e85fe8ba17cc",
       "executable": false
     },
     ".gitignore": {
@@ -86,11 +86,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "435a8503f685a3d5b7e01274f537bcc907cc5b5d846a76c0912d01096690ec6a",
+      "sha256": "70c6ba62605252da3e0a55f21999d9d5b18b4839f6342999b9aafbf9c00ad850",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "678eb5961f9f86385b0d89c149a17418161d83f3105e03b3f623356b67827111",
+      "sha256": "1c419db02a57185b44d47f2231927f974ef3463da0ca3d0d6be2100e574dbd22",
       "executable": false
     },
     "composition.lock.json": {
@@ -818,7 +818,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d95402c1ff9b3e56e084f8bf2aa87475ef6090a3389af437f8717b8d3292be90",
+      "sha256": "b42fa723b121def1ffadab088b5ac16db3a73a7a9715295b15b76acc64668909",
       "executable": false
     },
     "packaging.json": {
@@ -826,7 +826,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "8469502f5c86a863c649b6f8840b7fa282b39f54d527502ae832f44cdb78aae0",
+      "sha256": "82dbdca71dfd99be56678d1c97d1f082c3c59c974f77be8563e6281c1d5b8f58",
       "executable": false
     },
     "public/app/composer.css": {
@@ -1486,7 +1486,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "066949b45f36193d9f2e2538d01199cef4326692969b3b483c19bdcde01a63a9",
+      "sha256": "c949d9014e2d349a340a86add5552fac8a9ef00d0f14090b31fc429eabdf5f78",
       "executable": false
     },
     "rer-project.json": {
@@ -3982,7 +3982,7 @@
       "executable": false
     },
     "tests/demo.test.mjs": {
-      "sha256": "8ac9575c1af6127460622c70bffd645b02fb8073a3b2e034601b693d3e945eb1",
+      "sha256": "1b99a37b36dfb91accff1b6ba2fd40f758831124f79fef4e152db08e35b850bd",
       "executable": false
     },
     "tests/document-fixture.mjs": {

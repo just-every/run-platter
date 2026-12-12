@@ -10,29 +10,12 @@ import { templateClients, variableTemplateFields } from './template-variables-fi
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { getPlatformProxy } from 'wrangler'
 import { harness } from './harness.mjs'
-import { archiveTemplate } from './archive-template.mjs'
-const exec = promisify(execFile)
-const cli = resolve('node_modules/@runeditrun/rer/global/rer.mjs')
-const command = async (cwd, args, expected = 0) => {
-  let result
-  const started=performance.now()
-  // These commands own a separate checkout, not the parent verify operation.
-  const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' }
-  delete env.RER_LOCAL_OPERATION
-  delete env.RER_LOCAL_STATE_PATH
-  try { result = { ...await exec(process.execPath, [cli, ...args], { cwd, env, maxBuffer: 2e6 }), code: 0 } }
-  catch (error) { result = error }
-  console.log('Archive CLI '+args[0]+' completed in '+Math.round(performance.now()-started)+' ms')
-  assert.equal(result.code, expected, `${args[0]}: ${result.stdout ?? ''} ${result.stderr ?? ''}`)
-  return result
-}
+import { archiveTemplate, archiveCommand as command } from './archive-template.mjs'
 // Only migration-seeded data is shared. Each journey gets independent files,
 // sessions, business records and a real CLI import into its own empty schema.
 const template=archiveTemplate()

@@ -1,3 +1,4 @@
+import { memberRecovery } from './member-recovery.mjs'
 import { duplicatePackagesJourney } from './packages-journey.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
 import { localeBrowser } from './locale-browser.mjs'
@@ -333,6 +334,7 @@ test('EDIT-002 desktop and phone personalize variables in independent drafts and
 
 
 describe('MOB-001 / TEAM-001 / APPROVE-003 sales templates, sends, answers and queues with manager approval at desktop and phone widths',()=>{
+ test('Owner hands off a fresh invitation and recovers a restored viewer at both widths',{timeout:420000},memberRecovery)
  test('Sales workflow at desktop width',{timeout:180000},()=>salesApprovalJourney(1440))
  test('Sales workflow at phone width',{timeout:180000},()=>salesApprovalJourney(390))
 })

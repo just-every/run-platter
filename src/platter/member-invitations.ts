@@ -71,6 +71,21 @@ export async function memberAuthHandler(request:Request,env:Bindings,auth:Return
  if(new URL(request.url).pathname==='/auth/invite/cancel'&&response?.ok)await syncInvitationRevocations(env.DB)
  return response
 }
+// Base returns the live capability only to the native owner when delivery fails.
+// Its current declaration describes development delivery but omits this response.
+function invitationResult(id:string, actor:Actor, address:string, native:{delivery?:string; inviteUrl?:string; expiresAt?:number}, expiresAt?:number) {
+ const result={id,status:'invited',expiresAt}
+ if(native.delivery==='failed'){
+  if(actor.role==='owner'&&native.inviteUrl&&native.expiresAt){
+   return {...result,delivery:'failed',inviteUrl:native.inviteUrl,expiresAt:native.expiresAt,
+    message:`Email delivery failed. Copy this one-time link now and share it privately with ${address}. It won’t be shown again.`}
+  }
+  return {id,status:'needs_review',message:'Email delivery failed. Ask the owner to issue a fresh invitation.'}
+ }
+ if(native.delivery==='none')return {...result,delivery:'none',message:'Invitation created. This environment does not send email.'}
+ return {...result,message:'Invitation submitted for delivery. Access starts after acceptance.'}
+}
+
 export async function inviteMember(env:Bindings,a:Actor,p:Record<string,unknown>,request:Request){
  need(['owner','admin','manager'].includes(a.role),'Your role cannot invite members',403)
  const role=String(p.role);need((roles as readonly string[]).includes(role),'Choose a product role')
@@ -79,15 +94,32 @@ export async function inviteMember(env:Bindings,a:Actor,p:Record<string,unknown>
  const db=env.DB,address=email(p.email),displayName=text(p.displayName,'a member name',100),teams=Array.isArray(p.teams)?[...new Set(p.teams.map(String))]:Object.keys(p).filter(k=>k.startsWith('inviteTeam:')&&p[k]==='yes').map(k=>k.slice(11))
  need(teams.length<=50,'Choose at most 50 teams');if(a.role==='manager')need(teams.length,'Managers invite into their own teams',403)
  for(const team of teams){need(await db.prepare('SELECT id FROM p_teams WHERE id=?').bind(team).first(),'Team not found');if(a.role==='manager')need(await db.prepare('SELECT 1 FROM p_team_members WHERE operator_id=? AND team_id=?').bind(a.id,team).first(),'Invite only into your own teams',403)}
- const existing=await db.prepare('SELECT * FROM oa_operators WHERE email=?').bind(address).first<any>(),old=await db.prepare('SELECT * FROM p_member_invitations WHERE email=?').bind(address).first<any>()
- need(!existing||((existing.status==='invited'||(existing.status==='inactive'&&old?.revoked_at))&&existing.role==='member'&&(old?.status==='pending'||a.role==='owner')),'This account already exists. Manage its current membership instead.',409)
+ const existing=await db.prepare(`SELECT o.id,o.role,o.status,o.version,o.display_name,m.role AS member_role,c.operator_version AS hold_version
+  FROM oa_operators o LEFT JOIN p_members m ON m.operator_id=o.id
+  LEFT JOIN oa_invitation_cancellations c ON c.operator_id=o.id WHERE o.email=?`).bind(address)
+  .first<{id:string;role:string;status:string;version:number;display_name:string;member_role:string|null;hold_version:number|null}>()
+ const old=await db.prepare('SELECT * FROM p_member_invitations WHERE email=?').bind(address).first<any>()
+ const conflict='This account already exists. Manage its current membership instead.'
+ if(existing?.member_role){
+  // Restores retain membership and omit invitation grants. Base keeps the hold
+  // through reissue, then clears it atomically with fresh acceptance.
+  const held=existing.status==='inactive'&&existing.hold_version===existing.version
+  const pending=existing.status==='invited'&&existing.hold_version===existing.version-1
+  need(a.role==='owner'&&!old&&existing.role==='member'&&(held||pending),conflict,409)
+  const retained=(await db.prepare('SELECT team_id FROM p_team_members WHERE operator_id=?').bind(existing.id).all<{team_id:string}>()).results
+  need(role===existing.member_role&&retained.length===teams.length&&retained.every(t=>teams.includes(t.team_id)),
+   'Choose the restored member’s existing role and teams. You can change them after acceptance.',409)
+  const native=await operatorAuth(env).invite(request,{email:address,displayName:existing.display_name,role:'member',returnTo:'/app'})
+  return invitationResult(existing.id,a,address,native)
+ }
+ need(!existing||((existing.status==='invited'||(existing.status==='inactive'&&old?.revoked_at&&existing.hold_version===existing.version))&&existing.role==='member'&&(old?.status==='pending'||a.role==='owner')),conflict,409)
  if(old)need(old.status==='pending','Manage the joined member instead',409)
  const current=await issuer(db,a.id);need(current,'Active inviter required',403)
  const requestId=crypto.randomUUID(),expiresAt=Date.now()+7*86400000
  await commit(db,a,[db.prepare("INSERT INTO p_member_invitations(email,request_id,role,teams,issuer_id,issuer_native_version,issuer_member_version,expires_at,status,token_binding_pending) VALUES(?,?,?,?,?,?,?,?,'pending',1) ON CONFLICT(email) DO UPDATE SET request_id=excluded.request_id,role=excluded.role,teams=excluded.teams,issuer_id=excluded.issuer_id,issuer_native_version=excluded.issuer_native_version,issuer_member_version=excluded.issuer_member_version,expires_at=excluded.expires_at,status='pending',accepted_id=NULL,revoked_at=NULL,token_id=NULL,token_binding_pending=1").bind(address,requestId,role,JSON.stringify(teams),a.id,current.nativeVersion,current.memberVersion,expiresAt)],false,{sql:(existing?"EXISTS(SELECT 1 FROM oa_operators WHERE email=? AND status IN ('invited','inactive') AND role='member')":"NOT EXISTS(SELECT 1 FROM oa_operators WHERE email=?)")+(old?" AND EXISTS(SELECT 1 FROM p_member_invitations WHERE email=? AND request_id=? AND status='pending')":'')+(a.role==='manager'?' AND '+teams.map(()=>"EXISTS(SELECT 1 FROM p_team_members WHERE operator_id=? AND team_id=?)").join(' AND '):''),values:[address,...(old?[address,old.request_id]:[]),...(a.role==='manager'?teams.flatMap(t=>[a.id,t]):[])]})
- try{await operatorAuth(env).invite(request,{email:address,displayName,role:'member',returnTo:'/app'});
+ try{const native=await operatorAuth(env).invite(request,{email:address,displayName,role:'member',returnTo:'/app'});
   const bound=await db.prepare("UPDATE p_member_invitations SET token_id=(SELECT t.id FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id WHERE o.email=? AND t.kind='invite' AND t.issuer_id=? AND t.revoked_at IS NULL AND t.consumed_at IS NULL AND t.operator_version=o.version AND o.status='invited' ORDER BY t.created_at DESC,t.id DESC LIMIT 1) WHERE email=? AND request_id=? AND revoked_at IS NULL AND status='pending' RETURNING token_id").bind(address,a.id,address,requestId).first<any>();need(bound?.token_id,'Invitation binding changed',409)
-  return {id:requestId,status:'invited',expiresAt}}
+  return invitationResult(requestId,a,address,native,expiresAt)}
  catch{return {id:requestId,status:'needs_review',message:'The invitation request is recorded, but delivery was not confirmed. Ask the owner to review it before retrying.'}}
 }
 /** rer keeps operator@rer.invalid for its own operator account: a self email change never takes a @rer.invalid address.

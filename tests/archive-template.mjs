@@ -7,6 +7,21 @@ import { promisify } from 'node:util'
 import { getPlatformProxy } from 'wrangler'
 
 const exec=promisify(execFile)
+const cli = resolve('node_modules/@runeditrun/rer/global/rer.mjs')
+export const archiveCommand = async (cwd, args, expected = 0) => {
+  let result
+  const started=performance.now()
+  // These commands own a separate checkout, not the parent verify operation.
+  const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' }
+  delete env.RER_LOCAL_OPERATION
+  delete env.RER_LOCAL_STATE_PATH
+  try { result = { ...await exec(process.execPath, [cli, ...args], { cwd, env, maxBuffer: 2e6 }), code: 0 } }
+  catch (error) { result = error }
+  console.log('Archive CLI '+args[0]+' completed in '+Math.round(performance.now()-started)+' ms')
+  assert.equal(result.code, expected, `${args[0]}: ${result.stdout ?? ''} ${result.stderr ?? ''}`)
+  return result
+}
+
 async function checkoutFiles(root) {
  await mkdir(root)
  for(const name of ['package.json','pnpm-lock.yaml','OPERATIONS.json','RUN-LOCALLY.md','ACCEPTANCE.md','SEED-COMMAND-CONTRACT.md','OPERATIONS.md','.node-version','wrangler.jsonc','deploy.json','rer-setup.json','scripts','src','migrations'])await cp(name,join(root,name),{recursive:true})

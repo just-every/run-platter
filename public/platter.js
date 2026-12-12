@@ -1,3 +1,8 @@
+// Keep the one-time owner handoff out of restored pages and form resubmissions.
+if (document.querySelector('[data-member-handoff]')) {
+  window.addEventListener('pagehide', () => document.querySelector('[data-member-handoff]')?.remove(), { once: true });
+  history.replaceState(null, '', '/app/team');
+}
 // Serialize writes from this tab's document, pricing and details editors.
 (() => {const locks=new Map();window.platterWithSaveLock=async(id,write)=>{const previous=locks.get(id)??Promise.resolve();let release;const gate=new Promise(resolve=>release=resolve),tail=previous.then(()=>gate);locks.set(id,tail);await previous;try{return await write()}finally{release();if(locks.get(id)===tail)locks.delete(id)}}})();
 // Synchronize disjoint editors in this tab after a successful exact-version save.

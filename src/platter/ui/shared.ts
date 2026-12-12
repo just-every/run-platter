@@ -43,10 +43,12 @@ export function notices(feedback?: Feedback, focus = false): string {
   const focusTarget = focus ? ' tabindex="-1" autofocus' : ''
   const result = feedback.result
   let html = feedback.error ? ui`<div class="notice error" role="alert"${focusTarget}><strong>Could not complete this action</strong><p>${escape(feedback.error)}</p></div>` : ''
-  if (feedback.message) html += ui`<p class="notice" role="status"${feedback.error ? '' : focusTarget}>${escape(feedback.message)}</p>`
-  for (const key of ['shareUrl', 'inviteUrl']) {
-    const link = result && safeLink(result[key])
-    if (link) html += `<div class="notice"><p>${key === 'shareUrl' ? ui('Client proposal link') : 'Invitation link'}</p><a class="wrap" href="${escape(link)}">${escape(link)}</a></div>`
+  const handoff = result?.inviteUrl && result.delivery === 'failed'
+  if (feedback.message && !handoff) html += ui`<p class="notice" role="status"${feedback.error ? '' : focusTarget}>${escape(feedback.message)}</p>`
+  const share = safeLink(result?.shareUrl)
+  if (share) html += `<div class="notice"><p>${ui('Client proposal link')}</p><a class="wrap" href="${escape(share)}">${escape(share)}</a></div>`
+  if (handoff) {
+    html += `<div class="notice" data-member-handoff><p class="wrap" role="status">${escape(feedback.message)}</p><label>Invitation link<input readonly autocomplete="off" value="${escape(result.inviteUrl)}"></label><p>Expires ${date(result.expiresAt)}</p></div>`
   }
   const token = result && (result.token || result.apiKey || result.key)
   if (typeof token === 'string') html += ui`<div class="notice" role="status"><strong>Copy your agent key now</strong><p>This key is shown once. Store it securely.</p><code class="wrap">${escape(token)}</code></div>`

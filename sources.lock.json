@@ -50,7 +50,7 @@
   ],
   "files": {
     ".github/workflows/journey.yml": {
-      "sha256": "526cbf8a836922f788a25908f0d0b52cc324f78465454a45934f394c536b0b61",
+      "sha256": "0217c70f42ee5a6c7a5d2e795efa8aa34aed448b8271994c4d128f3229da5a13",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -86,11 +86,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "70c6ba62605252da3e0a55f21999d9d5b18b4839f6342999b9aafbf9c00ad850",
+      "sha256": "88d406fb3c9995d81d0cba6abd7699851d3cfcd9e8f1574c588a04ca6c5fbe17",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "1c419db02a57185b44d47f2231927f974ef3463da0ca3d0d6be2100e574dbd22",
+      "sha256": "f902725adbafa4a48cffc33b31e0405bb5695ceae0c443a85cf8e921735b2981",
       "executable": false
     },
     "composition.lock.json": {
@@ -818,7 +818,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "b42fa723b121def1ffadab088b5ac16db3a73a7a9715295b15b76acc64668909",
+      "sha256": "920959c735f9eb46322da21f6f362784a82848e1d6f3350637e76917672bd5d8",
       "executable": false
     },
     "packaging.json": {
@@ -826,7 +826,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "82dbdca71dfd99be56678d1c97d1f082c3c59c974f77be8563e6281c1d5b8f58",
+      "sha256": "06b2e3b5b9246409a7f6f7c90c57b835976b5e5837cdeaea41443afd6074f3e6",
       "executable": false
     },
     "public/app/composer.css": {
@@ -1486,7 +1486,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "c949d9014e2d349a340a86add5552fac8a9ef00d0f14090b31fc429eabdf5f78",
+      "sha256": "a5e0f8ec27dcdc9c950fd5d37cadf94a87ee1474392a5dce579e08112ffe015b",
       "executable": false
     },
     "rer-project.json": {

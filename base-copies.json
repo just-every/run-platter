@@ -736,7 +736,7 @@
     {
       "path": "src/modules/demo",
       "originPath": "modules/demo",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/demo/declaration.mjs": "5ae8b487b46ac8483594fa96bd93b3ff1bfdaf8bec6c2d6c8ea945b21cd78c3d",
         "src/modules/demo/effects.mjs": "e74d46fec165fdb5eafc62e53d6691e3064d5b9b5257c53f3cd6dd9a40386226",
@@ -1210,7 +1210,7 @@
     {
       "path": "src/modules/operator-auth/crypto.mjs",
       "originPath": "modules/operator-auth/crypto.mjs",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/operator-auth/crypto.mjs": "c9a843518d9223ec91698060bacd5a44cd0c4361adaa6b09c05be69f11a828b8"
       },
@@ -1224,7 +1224,7 @@
     {
       "path": "src/modules/operator-auth/csp.mjs",
       "originPath": "modules/operator-auth/csp.mjs",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/operator-auth/csp.mjs": "7cf7cca59410434708213945cb762f6a9fa302b5eaf7575b903ca3f171264d8d"
       },
@@ -1238,7 +1238,7 @@
     {
       "path": "src/modules/operator-auth/errors.mjs",
       "originPath": "modules/operator-auth/errors.mjs",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/operator-auth/errors.mjs": "393de2f6a068fc32d0904e238e88d6fae90576b197cca463da8d7dfabef36f47"
       },
@@ -1252,7 +1252,7 @@
     {
       "path": "src/modules/operator-auth/http.mjs",
       "originPath": "modules/operator-auth/http.mjs",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/operator-auth/http.mjs": "caf5ddf8b50070b1339afd6f19e3ef3c73677cc7726a355fbac5cda371f09b53"
       },
@@ -1266,7 +1266,7 @@
     {
       "path": "src/modules/operator-auth/loopback.mjs",
       "originPath": "modules/operator-auth/loopback.mjs",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/operator-auth/loopback.mjs": "13b32a076bce23a3124be1745202c18eda553f298fad3d9f5cb93ac61aee3115"
       },
@@ -1280,7 +1280,7 @@
     {
       "path": "src/modules/owner-claim/verify.mjs",
       "originPath": "modules/owner-claim/verify.mjs",
-      "revision": "7c07ea7b0a570b375516c37516dd96bbc85e5aec",
+      "revision": "a42ed233352a547f547abe4cd92c08898c6a5161",
       "files": {
         "src/modules/owner-claim/verify.mjs": "12624275593def7bc0e7bf5a705c9e4f480a1d3340e2c9163ef51580c90d9e23"
       },

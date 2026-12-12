@@ -4,7 +4,7 @@
 
 A paired Business can verify the active Platter owner before opening the app. Unsigned requests cannot read owner details.
 
-Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.242 and use the normal update procedure. No database migration is needed.
+Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.243 and use the normal update procedure. No database migration is needed.
 
 ## 0.1.3 (2 Dec 2026)
 

@@ -41,6 +41,7 @@ export async function harness(options = {}) {
     await new Promise(resolve => socket.close(resolve))
     const origin = options.origin ?? `${options.https?'https':'http'}://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
     const auth = { AUTH_LOCAL: 'true', OWNER_EMAIL: 'owner@studio.example', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development', MAIL_FROM: 'auth@studio.example', ...options.auth, AUTH_ORIGIN: origin }
+    if (auth.SETUP_TOKEN === undefined) delete auth.SETUP_TOKEN
     const runtimeOptions = () => ({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases, bindings: auth, ...(options.origin ? { upstream: options.origin } : {}), ...(options.outboundService ? { outboundService: options.outboundService } : {}), ...(options.assetsDirectory ? { serviceBindings: { ASSETS: async request => {
       const root=resolve(options.assetsDirectory), file=resolve(root,'.'+new URL(request.url).pathname)
       if(!file.startsWith(root+sep))return new Response(null,{status:404})

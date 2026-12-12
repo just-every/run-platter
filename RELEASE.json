@@ -1,9 +1,9 @@
 {
   "version": "0.1.4",
-  "publicReleaseNotes": "A paired Business can verify the active Platter owner before opening the app. Unsigned requests cannot read owner details.",
+  "publicReleaseNotes": "A paired Business can verify the active Platter owner before opening the app. Unsigned requests cannot read owner details. Preview and demo Open take the owner into Platter. After restoring a backup, the owner can reissue staff invitations while preserving their roles and teams.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.243 and use the normal update procedure. No database migration is needed.",
+  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.245 and use the normal update procedure. No database migration is needed.",
   "contractChanges": {},
   "extensionPointChanges": [],
   "previousVersion": "0.1.3"

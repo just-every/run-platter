@@ -90,7 +90,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "28d0a32b0863ddb4582429b92a79cc21aaad2a8ad9556a5ca6beb360fd660245",
+      "sha256": "a1460afa7184d269bddb201a7c8deddbd69eb24066ee99743972f94b3b2cbd95",
       "executable": false
     },
     "composition.lock.json": {
@@ -818,7 +818,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "57a3341f813c0ac85eb1a0649ccbe95d3370a1c97d6f7372a8d695f607afe8b0",
+      "sha256": "9a1af1ecca53d0f5df43eb5ac71ad5f5c67728a1c46ff39f1d94cb5c9021af14",
       "executable": false
     },
     "packaging.json": {
@@ -826,7 +826,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "2cd221bbe96cf1e9fe8bbcb7f9a5a314216e83618e70a2a1e98618baa6e0750e",
+      "sha256": "0e0382f2f76bd0add75637dd798b2a5e80e522e3d15a41d51e9c7d361f5bc5fa",
       "executable": false
     },
     "public/app/composer.css": {
@@ -1486,7 +1486,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "701e07ff540baa584ac7600bf4d84743927a3c8758d996a4017432148f56c1bd",
+      "sha256": "103c01cc33a39dcdb2a68d7a52060da72d5a444f0eaa8b89161f494a65445510",
       "executable": false
     },
     "rer-project.json": {
@@ -4034,7 +4034,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "7b44f642bc080f765feef39766c400f3daaa18649ff2f1722189c40ba64b26e3",
+      "sha256": "3ee846ab785ba0d9d5d4ed5559e34d10193484769bf3045f0e2cfbbd16ac32b6",
       "executable": false
     },
     "tests/hosted-signing-browser.mjs": {
@@ -4111,6 +4111,10 @@
     },
     "tests/offline-accounting-fixture.mjs": {
       "sha256": "37c0ce37134d37f94f234cb2e0e0b079d9fa5cff91b4803ca55d5dc254e6390c",
+      "executable": false
+    },
+    "tests/owner-claim-status.mjs": {
+      "sha256": "e611f1bd86dd7ce73e8712371eb86bb7a21a641f3e1092b4ab05b1876abf66a7",
       "executable": false
     },
     "tests/packages-fixture.mjs": {
@@ -4214,7 +4218,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "c8a9a86d137dc02dace7e8a754edeb59cc10a9491727a379487d4bbae48e5398",
+      "sha256": "bc45e1a2087117567cfcfec8cfe89cd774bb849751dacae08026b0d0aeee290d",
       "executable": false
     },
     "tests/site.test.mjs": {

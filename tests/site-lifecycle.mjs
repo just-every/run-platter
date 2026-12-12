@@ -1,3 +1,4 @@
+import './owner-claim-status.mjs'
 import { publicSigningBrowser } from './public-signing-browser.mjs'
 import { followupBoundaryJourney } from './followup-journey.mjs'
 import {smsReenableBrowser} from './sms-reenable-browser.mjs'

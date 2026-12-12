@@ -4078,7 +4078,7 @@
       "executable": false
     },
     "tests/locale-browser.mjs": {
-      "sha256": "49c8a3e4f6f9f0874897c48413f0b299bb69096031283070edb384f53de08bc0",
+      "sha256": "d4114c8378c451150fd72a27366723345f943b52ed1e299ed7b7f71621fffaf6",
       "executable": false
     },
     "tests/locale-providers.mjs": {

@@ -35,6 +35,8 @@ export async function localeBrowser(width=1440) {
   const screenshots=process.env.PLATTER_SCREENSHOTS
   if(screenshots)await mkdir(screenshots,{recursive:true})
   const capture=async name=>{
+   // A form post can resolve fonts.ready before the document stylesheets have loaded.
+   await page.waitForLoadState('load')
    await page.evaluate(()=>document.fonts.ready)
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'client document fits the viewport')
    if(screenshots)await page.screenshot({path:join(screenshots,'EDIT-017-'+name+'-'+width+'.png'),fullPage:true})

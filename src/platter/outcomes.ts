@@ -1,4 +1,4 @@
-import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import { demoEffect } from '../modules/demo/index.mjs'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { providerCredential, connectedJson, providerFetch } from './connections'

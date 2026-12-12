@@ -1,6 +1,6 @@
 import { activeWatcher } from './watchers'
 import type { Bindings } from '../../auth.server'
-import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import { demoEffect } from '../../modules/demo/index.mjs'
 import { operatorMail } from '../../mail.server.mjs'
 import { capturesMail } from '../mail'
 import { providerCredential, providerFetch, type ProviderCredential } from '../connections'

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.4 (12 Dec 2026)
+
+A paired Business can verify the active Platter owner before opening the app. Unsigned requests cannot read owner details.
+
+Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.238 and use the normal update procedure. No database migration is needed.
+
 ## 0.1.3 (2 Dec 2026)
 
 - Owners can choose USD, EUR, GBP, AUD, NZD or CAD for new proposals before creating their first priced records. Existing agreements and invoices keep their original currency and amounts.

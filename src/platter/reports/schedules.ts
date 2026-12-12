@@ -1,7 +1,7 @@
 import { actorById } from '../credentials'
 import type { Bindings } from '../../auth.server'
 import { operatorMail } from '../../mail.server.mjs'
-import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import { demoEffect } from '../../modules/demo/index.mjs'
 import { capturesMail } from '../mail'
 import { commit, fail, need, text, type Actor } from '../model'
 import { pipeline } from '../pipeline'

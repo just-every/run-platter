@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server'
-import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import { demoEffect } from '../../modules/demo/index.mjs'
 import { actorById } from '../credentials'
 import { providerCredential } from '../connections'
 import { currentTime } from '../expiry-time'

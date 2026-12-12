@@ -6,7 +6,7 @@ import { sendingActor, memberMailbox, sendMailbox, recordSender } from './mailbo
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { openReplyAddress, type SealedReplyAddress } from './mail-reply-address'
-import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import { demoEffect } from '../modules/demo/index.mjs'
 import branding from '#platter-branding'
 // Local development captures mail for the outbox; a demo sends it through the demo guard instead.
 export const capturesMail=(env:Bindings)=>env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'

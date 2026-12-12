@@ -3,7 +3,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { demoSockets } from '@runeditrun/rer/modules/demo/vite'
+import { demoSockets } from './src/modules/demo/vite.mjs'
 import { archiveOutputGuard } from '@runeditrun/rer/archive-output'
 
 // Only `vite dev` loads the local-only entry and the checkout's dev key; a build

@@ -1,6 +1,6 @@
 import { clientText, type ClientLocale } from './locales'
 import { recipientPlan, requiredRecipient } from './recipients'
-import { demoEffect } from '@runeditrun/rer/internal/modules/demo/index.mjs'
+import { demoEffect } from '../modules/demo/index.mjs'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { currentTime, localDate } from './expiry-time'

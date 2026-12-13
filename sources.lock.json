@@ -3926,7 +3926,7 @@
       "executable": false
     },
     "tests/conditional-browser.mjs": {
-      "sha256": "4a5a11cc49737b2860471b1a6d0347e17b2d69e6b2996c33fef66c3b53bf9d34",
+      "sha256": "2399d2a4de1948388c4984f2a07b2f945fc47f3d3540739d4bca11317a9d120e",
       "executable": false
     },
     "tests/conditional-journey.mjs": {

@@ -7,6 +7,8 @@ import { regionalFields, regionalTerms, regionalScope } from './conditional-jour
 // Reuse the compiled editor, variable controls and actual mailbox client flow.
 export async function regionalBrowser({page,context,origin,command,width,screenshots}){
  const capture=async name=>{
+  // After a form post, fonts.ready can resolve before the local outbox has its wrapping styles.
+  await page.waitForLoadState('load')
   await page.evaluate(async()=>{await document.fonts.ready})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   if(screenshots){await mkdir(screenshots,{recursive:true});await page.screenshot({path:join(screenshots,`EDIT-009-variable-${name}-${width}.png`),fullPage:true})}

@@ -114,10 +114,13 @@ export async function publicSigningBrowser() {
     await active.locator('input[name="add.print"]').check()
     await active.getByRole('button',{name:'Review package',exact:true}).click()
    }
+   // Let the deferred signature controls finish hiding image adoption for typed signatures.
+   await active.waitForLoadState('domcontentloaded')
    await active.getByLabel('Project reference',{exact:true}).fill('Reference '+i)
    const signing=active.locator('#platter-acceptance')
    await signing.getByRole('radio').first().check()
-   await signing.getByRole('checkbox').check()
+   assert.equal(await signing.getByRole('checkbox').count(),1)
+   await signing.locator('input[type="checkbox"][name="consent"]').check()
    await signing.getByRole('button',{name:'Accept proposal',exact:true}).click()
    assert.match(await active.locator('main').innerText(),/Waiting for the remaining recipients/)
    const assigned=await invite(ownerEmail,invitation.id)

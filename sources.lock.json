@@ -4158,11 +4158,11 @@
       "executable": false
     },
     "tests/public-signing-browser.mjs": {
-      "sha256": "058254f4f2bdd2545136dad88cc75fbbf97ac6d20038afe4bb5d0534bdfec54a",
+      "sha256": "d88e1d1feb623bdb5d2be3823fa7d760879ec39692e325f2af14621973c9866c",
       "executable": false
     },
     "tests/recipients-browser.mjs": {
-      "sha256": "62304e1293119c3c8a11dd8319f13932580ec58c6fd54fbadbaafc0a09c23c3d",
+      "sha256": "507a653e13bd27f37a74b24a135845dd6f57a7a3ace4152adb48c687a2398ef5",
       "executable": false
     },
     "tests/recipients-http.mjs": {
@@ -4210,7 +4210,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "cdf83fd3766c60909a9ea88995079b828fe8ca2adcc9fd737e7f9f5534f0452f",
+      "sha256": "97837ae4f15590d5ee48eaab13cbe87d94bb3749aec457295148fbee20ddfca5",
       "executable": false
     },
     "tests/site-harness.mjs": {
@@ -4218,7 +4218,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "bc45e1a2087117567cfcfec8cfe89cd774bb849751dacae08026b0d0aeee290d",
+      "sha256": "de885c7ac666123dd8795af09d9b5f90a183dbffab60c46c15626982ea2f4aa9",
       "executable": false
     },
     "tests/site.test.mjs": {

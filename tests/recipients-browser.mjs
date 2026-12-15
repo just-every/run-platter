@@ -77,6 +77,7 @@ export async function recipientsBrowser(width=1440){
   assert.match(await template.innerText(),/CFO reference/)
   assert.ok((await template.innerText()).includes(owner))
   await template.getByRole('button',{name:'Start from Leadership signing roles',exact:true}).click()
+  await page.waitForLoadState('domcontentloaded')
   assert.equal(await panel.getByText('Mailbox not assigned',{exact:true}).count(),4)
   assert.ok((await panel.innerText()).includes(owner))
   await page.goto(app.origin+'/app/proposal?id='+p.id)

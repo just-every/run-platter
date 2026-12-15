@@ -1671,6 +1671,7 @@ test('EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it
   await upload.getByLabel('Source PDF').setInputFiles({name:'mutual-nda.pdf',mimeType:'application/pdf',buffer:Buffer.from(await source.save())})
   await upload.getByRole('checkbox').check()
   await upload.getByRole('button',{name:'Upload PDF',exact:true}).click()
+  await page.waitForLoadState('domcontentloaded')
   assert.equal(await page.getByText(/2 fixed PDF pages/).count(),1)
 
   for(const [name,email] of [['Avery Chen','avery@example.test'],['Morgan Lee','morgan@example.test']]){

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.5 (15 Dec 2026)
+
+Draft revision comparisons now highlight the edited line in a pricing table and leave unchanged lines unmarked. The table name and line number identify the edit.
+
+Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.245 and use the normal update procedure. No database migration is needed.
+
 ## 0.1.4 (12 Dec 2026)
 
 A paired Business can verify the active Platter owner before opening the app. Unsigned requests cannot read owner details. Preview and demo Open take the owner into Platter. After restoring a backup, the owner can reissue staff invitations while preserving their roles and teams.

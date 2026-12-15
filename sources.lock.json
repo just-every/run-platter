@@ -90,7 +90,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a1460afa7184d269bddb201a7c8deddbd69eb24066ee99743972f94b3b2cbd95",
+      "sha256": "3e590c7e151004dfb470e39f2d13a00a9cdf0736906acca1a9c780a3a6fb3012",
       "executable": false
     },
     "composition.lock.json": {
@@ -818,7 +818,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "9a1af1ecca53d0f5df43eb5ac71ad5f5c67728a1c46ff39f1d94cb5c9021af14",
+      "sha256": "5cf28f7dc472f68acd1665c544123f6b3d331bbc6ca4ae6aa298cce1d0d52fbc",
       "executable": false
     },
     "packaging.json": {
@@ -1486,7 +1486,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "103c01cc33a39dcdb2a68d7a52060da72d5a444f0eaa8b89161f494a65445510",
+      "sha256": "582d991b0d9dc486900fd06db2c1798076fa592a913ba13dacd4b9b5314a36d2",
       "executable": false
     },
     "rer-project.json": {
@@ -3594,7 +3594,7 @@
       "executable": false
     },
     "src/platter/ui/history.ts": {
-      "sha256": "ff759822e5fecb2d0c9137f5c05672bed0c0e9f5146eb6447a0195f74bbb0a9d",
+      "sha256": "9bbe9ad53f320209f3277000973dc1f16aee72660a71ecb076f1524ec0f8caad",
       "executable": false
     },
     "src/platter/ui/ignition-movein.ts": {

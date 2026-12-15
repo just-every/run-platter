@@ -1718,6 +1718,7 @@ test('EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it
     const code=state.outbox.find(m=>m.recipient===email&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0]
     await signingPage.getByLabel('Email verification code').fill(code)
     await signingPage.getByRole('button',{name:'Verify email',exact:true}).click()
+    await signingPage.waitForLoadState('domcontentloaded')
     await signingPage.getByLabel('Type your full name for '+name+' signature',{exact:true}).fill(name)
     await signingPage.getByLabel(name+' date',{exact:true}).fill('2026-11-30')
     assert.equal(await signingPage.getByLabel(other+' date',{exact:true}).count(),0)

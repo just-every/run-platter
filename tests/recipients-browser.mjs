@@ -208,6 +208,8 @@ export async function recipientsBrowser(width=1440){
   const embedMail=(await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your Platter verification code' ORDER BY rowid DESC LIMIT 1").bind(second.id,address(1009)).first()).body.match(/\b\d{6}\b/)[0]
   await embedded.getByLabel('Email verification code',{exact:true}).fill(embedMail);await embedded.getByRole('button',{name:'Verify email',exact:true}).click()
   await embedded.getByRole('heading',{name:'Revocable viewing agreement',exact:true}).waitFor()
+  const viewerFrame=await (await embedded.owner().elementHandle()).contentFrame()
+  await viewerFrame.waitForLoadState('domcontentloaded')
   assert.equal(await embedded.getByRole('button',{name:'Accept proposal',exact:true}).count(),0)
   if(screenshots)await host.screenshot({path:join(screenshots,'recipients-embedded-viewer-'+width+'.png'),fullPage:true})
   await capture('shared-viewer-owner')

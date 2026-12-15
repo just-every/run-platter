@@ -1702,6 +1702,7 @@ test('EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it
   await page.reload()
   await page.getByRole('button',{name:'Approve this revision'}).click()
   await page.getByRole('button',{name:'Send approved proposal'}).click()
+  await page.waitForLoadState('domcontentloaded')
   assert.equal(await page.getByRole('link',{name:'Open Avery Chen invitation'}).count(),1)
   assert.equal(await page.getByRole('link',{name:'Open Morgan Lee invitation'}).count(),1)
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
@@ -1723,6 +1724,7 @@ test('EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it
     await signingPage.getByLabel('Your full name',{exact:true}).fill(name)
     await signingPage.getByRole('checkbox',{name:'I agree to this document and sign this exact revision.'}).check()
     await signingPage.getByRole('button',{name:'Sign document',exact:true}).click()
+    await signingPage.waitForLoadState('domcontentloaded')
     if(name==='Avery Chen'){
      assert.equal(await signingPage.getByRole('link',{name:'Signed agreement PDF'}).count(),0)
      assert.match(await signingPage.locator('main').innerText(),/Waiting for the remaining recipients/)

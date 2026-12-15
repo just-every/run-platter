@@ -1,5 +1,5 @@
 {
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publicReleaseNotes": "Draft revision comparisons now highlight the edited line in a pricing table and leave unchanged lines unmarked. The table name and line number identify the edit.",
   "migrations": [],
   "breaking": false,

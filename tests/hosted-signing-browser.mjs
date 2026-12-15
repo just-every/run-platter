@@ -114,7 +114,9 @@ export async function hostedSigningBrowser(){
   await expect(page.getByRole('heading',{name:title})).toBeVisible()
   await noOverflow()
   const acceptance=page.locator('#platter-acceptance')
-  const consent=acceptance.getByRole('checkbox')
+  const consent=acceptance.getByRole('checkbox',{
+   name:'I accept the scope of work, chosen option, total price, and deposit shown above.',exact:true,
+  })
   const disclosure=page.getByRole('heading',{name:'Electronic records and signatures'})
   await expect(disclosure).toBeVisible()
   await expect(consent).not.toBeChecked()
@@ -143,6 +145,7 @@ export async function hostedSigningBrowser(){
   await page.getByRole('button',{name:'Continue to signer'}).click()
   await verifySigner(signers[1])
   await expect(disclosure).toBeVisible()
+  await expect(consent).not.toBeChecked()
   await noOverflow()
   await expect(page.getByLabel('Avery reference')).toHaveCount(0)
   await expect(acceptance.getByRole('radio')).toHaveCount(1)

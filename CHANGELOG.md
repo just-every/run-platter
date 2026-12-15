@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.5 (15 Dec 2026)
+## 0.1.6 (15 Dec 2026)
 
 Draft revision comparisons now highlight the edited line in a pricing table and leave unchanged lines unmarked. The table name and line number identify the edit.
 

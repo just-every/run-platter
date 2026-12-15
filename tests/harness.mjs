@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { connect, createServer } from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -24,30 +25,63 @@ const migratedD1 = d1Template(async root => {
  }
 })
 
+// AUTH_ORIGIN is a binding, so it must be known before workerd starts. Keep
+// that address bound and pass TCP (including TLS) through to its own listener.
+async function listenForWorker() {
+  const host = '127.0.0.1', clients = new Set()
+  let port
+  const server = createServer(client => {
+    if (!port) return client.destroy()
+    const worker = connect(port, host)
+    clients.add(client)
+    client.on('close', () => { clients.delete(client); worker.destroy() })
+    client.on('error', () => worker.destroy())
+    worker.on('error', () => client.destroy())
+    worker.on('close', () => client.end())
+    client.pipe(worker).pipe(client)
+  })
+  server.listen(0, host)
+  await once(server, 'listening')
+  return {
+    port: server.address().port,
+    forwardTo(url) { port = Number(url.port) },
+    async close() {
+      const closed = once(server, 'close')
+      server.close()
+      for (const client of clients) client.destroy()
+      await closed
+    },
+  }
+}
+
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
   const bundleKey=entry+JSON.stringify(options.alias??{})
   const bundle = bundles[bundleKey] ??= await build({ alias:options.alias??{}, entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' })
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'platter-test-'))
-  let mf
+  let mf, listener
+  const close = async () => {
+    try {
+      await listener?.close()
+    } finally {
+      try { await mf?.dispose() }
+      finally { if (!options.root) await rm(dir, { recursive: true, force: true }) }
+    }
+  }
   try {
     if (!options.root && !options.migrateThrough) await migratedD1(dir)
-    const socket = createServer()
-    await new Promise((resolve, reject) => {
-      socket.once('error', reject)
-      socket.listen(0, '127.0.0.1', resolve)
-    })
-    const port = socket.address().port
-    await new Promise(resolve => socket.close(resolve))
-    const origin = options.origin ?? `${options.https?'https':'http'}://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
+    if (!options.origin) listener = await listenForWorker()
+    const origin = options.origin ?? `${options.https?'https':'http'}://127.0.0.1:${listener.port}`, setup = randomBytes(32).toString('hex')
     const auth = { AUTH_LOCAL: 'true', OWNER_EMAIL: 'owner@studio.example', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development', MAIL_FROM: 'auth@studio.example', ...options.auth, AUTH_ORIGIN: origin }
     if (auth.SETUP_TOKEN === undefined) delete auth.SETUP_TOKEN
-    const runtimeOptions = () => ({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases, bindings: auth, ...(options.origin ? { upstream: options.origin } : {}), ...(options.outboundService ? { outboundService: options.outboundService } : {}), ...(options.assetsDirectory ? { serviceBindings: { ASSETS: async request => {
+    // dispatchFetch also needs the public Host when workerd listens on a different port.
+    const runtimeOptions = () => ({ ...convertV4MiniflareOptions({ host: '127.0.0.1', port: 0, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases, bindings: auth, upstream: origin, ...(options.outboundService ? { outboundService: options.outboundService } : {}), ...(options.assetsDirectory ? { serviceBindings: { ASSETS: async request => {
       const root=resolve(options.assetsDirectory), file=resolve(root,'.'+new URL(request.url).pathname)
       if(!file.startsWith(root+sep))return new Response(null,{status:404})
       try{return new Response(await readFile(file),{headers:{'content-type':({'.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'})[extname(file)]??'application/octet-stream'}})}catch{return new Response(null,{status:404})}
     } } } : {}) }), resourcePersistencePath: dir })
     mf = new Miniflare({...runtimeOptions(),...(options.https?{https:true}:{}),...(options.cf===false?{cf:{}}:{})})
+    listener?.forwardTo(await mf.ready)
     const db = await mf.getD1Database('DB')
     if (!options.root && options.migrateThrough) await applyMigrations(db, options.migrateThrough)
     const send = async (path, body, cookie = '', headers = {}) => {
@@ -74,8 +108,8 @@ export async function harness(options = {}) {
       assert.equal(r.status, 303, JSON.stringify(r.value)); return r.cookie
     }
     const signIn = async email => { const response = await send('/auth/magic-link', {email}); assert.equal(response.status,202,response.text); return confirmMail(email) }
-    return { db, mf, origin, owner, auth, send, cmd, state, signIn, confirmMail, close: async () => { await mf.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }) } }
-  } catch (error) { await mf?.dispose(); if (!options.root) await rm(dir, { recursive: true, force: true }); throw error }
+    return { db, mf, origin, owner, auth, send, cmd, state, signIn, confirmMail, close }
+  } catch (error) { await close(); throw error }
 }
 
 export async function run(fn) { const h = await harness(); try { await fn(h) } finally { await h.close() } }

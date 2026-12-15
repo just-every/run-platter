@@ -1674,7 +1674,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "98ad7a6208dde7bd332e63e6f8a62ae076f112a37df7cf76f0c942d0336de4c3",
+      "sha256": "ee22d2b3950788ceb610a32087d47d1be4c1e8f4a1762b9b2a1658ca13d70fbb",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4034,7 +4034,7 @@
       "executable": false
     },
     "tests/harness.mjs": {
-      "sha256": "3ee846ab785ba0d9d5d4ed5559e34d10193484769bf3045f0e2cfbbd16ac32b6",
+      "sha256": "927ba4fb026735b1e8a65f1ce2a89a746ded29e37c5e966b911c15b88de00831",
       "executable": false
     },
     "tests/hosted-signing-browser.mjs": {

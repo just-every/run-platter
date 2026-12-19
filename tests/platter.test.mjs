@@ -1,4 +1,5 @@
 import { acceptRevenue } from './revenue-fixture.mjs'
+import { splitSettlement, linkedSettlement } from './settlement-journey.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
@@ -1058,13 +1059,15 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Platter acceptance MCP client',version:'1'}})
  assert.equal(initialized.protocolVersion,'2025-06-18');assert.ok(initialized.capabilities.tools)
  const notified=await h.send(endpoint,{jsonrpc:'2.0',method:'notifications/initialized'},'',{authorization:'Bearer '+key.token});assert.equal(notified.status,202);assert.equal(notified.text,'')
- const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['prepare_from_template','prepare_proposal','read_engagement','read_proposal','request_send','revise_proposal','search_proposals','search_templates'])
+ const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['prepare_from_template','prepare_proposal','read_engagement','read_proposal','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
+ assert.equal(listed.tools.find(t=>t.name==='read_settlements').annotations.readOnlyHint,true)
  const expectedMappings={
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],
   read_proposal:['platter.proposals.read',['HTTP-001','AI-003'],'state',null],
   read_engagement:['platter.proposals.read',['HTTP-001','AI-003'],'state',null],
+  read_settlements:['platter.report.manage_booked_billed_and_collected_revenue',['REPORT-004'],'readSettlements',null],
   prepare_proposal:['platter.drafts.prepare',['AI-001'],'proposal.prepare','proposal.created'],
   revise_proposal:['platter.drafts.prepare',['AI-001'],'proposal.revise','proposal.revised'],
   request_send:['platter.proposals.send',['PROP-002'],'requestSend',null],
@@ -3041,6 +3044,9 @@ test('TEAM-001 provider connections verify accounts, seal credentials, enforce a
  }finally{await h.close()}
 })
 
+test('REPORT-004 built MCP reconciles exported deposits and split receipts within the live folder scope', { timeout: 120000 }, splitSettlement)
+test('REPORT-004 built MCP and dated reports retain the Stripe receipt and later refund across restart', { timeout: 120000 }, linkedSettlement)
+
 test('TEAM-001 billing records received payments and refunds a verified Stripe deposit; sales cannot call Stripe and retries or uncertain outcomes cannot double refund',async()=>{
  const calls=[];let accepted,refunded=0,uncertain=false,providerHook
  const h=await harness({outboundService:async request=>{const url=new URL(request.url);assert.equal(url.hostname,'api.stripe.com');calls.push({path:url.pathname,method:request.method});if(providerHook){const response=await providerHook(request);if(response)return response}if(url.pathname==='/v1/account')return Response.json({id:'synthetic-platter-2400'});if(url.pathname==='/v1/charges/synthetic-platter-2401')return Response.json({id:'synthetic-platter-2401',paid:true,status:'succeeded',amount:accepted.deposit_cents,amount_refunded:refunded,currency:accepted.currency.toLowerCase(),metadata:{platter_proposal_id:accepted.proposal_id,platter_revision:String(accepted.revision)}});assert.equal(url.pathname,'/v1/refunds');assert.equal(request.method,'POST');assert.match(request.headers.get('idempotency-key'),/^platter-refund-/);const body=new URLSearchParams(await request.text());assert.equal(body.get('charge'),'synthetic-platter-2401');if(uncertain)return new Response(null,{status:503});const amount=Number(body.get('amount'));refunded+=amount;assert.ok(refunded<=accepted.deposit_cents);return Response.json({id:'synthetic-platter-'+(2500+calls.length),charge:'synthetic-platter-2401',amount,status:'succeeded'})}})
@@ -4082,7 +4088,8 @@ test('deposit signatures survive declines, required acceptance waits for Stripe 
  const edge=depositEdge(),h=await harness({assetsDirectory:'public',outboundService:edge.outboundService}),intents=edge.intents
  await h.cmd('provider.connect',{provider:'stripe',version:0,token:'synthetic-platter-1',publishableKey:'synthetic-platter-2',consent:true})
  try{
-  await collectionLifecycle(h,async(id,outcome)=>{const intent=intents.get(id);intent.status=outcome==='success'?'succeeded':'requires_payment_method';if(outcome==='success')intent.latest_charge={id:'synthetic-platter-charge-'+id,paid:true,status:'succeeded',amount:intent.amount,currency:intent.currency}})
+  await collectionLifecycle(h,async(id,outcome)=>{const intent=intents.get(id);intent.status=outcome==='success'?'succeeded':'requires_payment_method';if(outcome==='success')intent.latest_charge={id:'synthetic-platter-charge-'+id,paid:true,status:'succeeded',amount:intent.amount,currency:intent.currency,created:Date.parse('2026-01-31T23:59:59Z')/1000}})
+  assert.equal((await h.state()).paymentRecords[0].received_on,'2026-01-31')
   await failureNoticesJourney(h,edge)
  }finally{await h.close()}
 })

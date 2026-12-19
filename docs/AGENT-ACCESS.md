@@ -64,6 +64,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `search_proposals` | Searches title, scope and client, optionally by status; returns existing clients for drafting. |
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
+| `read_settlements` | Reconciles visible accepted agreements, deposit exports, receipts and refunds. Returns balances in cents by currency without client details. |
 | `prepare_proposal` | Prepares the current structured two-option draft for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
@@ -81,6 +82,39 @@ returns the same request. Editing the proposal makes the old request visibly sta
 The owner can dismiss it, or mark it fulfilled only after that same revision was
 actually sent. Requests and their opaque key provenance travel in business archives;
 the credentials themselves never do.
+
+## Reconcile accepted agreements
+
+After initialization, find `read_settlements` in `tools/list`. Call it with
+`{}` to list visible priced agreements and totals per currency. To check one
+agreement, use its returned proposal ID in the same tool.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": { "name": "read_settlements", "arguments": { "id": "<proposal id>" } }
+}
+```
+
+Read `agreements` and `totals` from the JSON in `result.content[0].text`.
+The key owner must have payment access, and the agent's current proposal folder
+visibility applies. A scoped REST key cannot call MCP.
+
+An exported invoice contributes no cash. Each receipt lists its method, amount,
+date and refunds. Only succeeded refunds reduce `netReceivedCents`. Review
+`uncertainRefundCents` separately. `outstandingCents` is the unpaid agreement
+price after crediting net receipts and excluding card surcharges.
+`depositShortfallCents` shows how much more cash would cover the deposit.
+It does not assign money to an invoice or installment. Overpayments stay with
+their own agreements.
+
+These are all-time recorded amounts. For a period, use the **Recorded revenue**
+report. The receipt range applies separately to each receipt and confirmed
+refund, including both endpoints. Stripe dates use UTC. A null date means the
+date is unknown. Undated amounts appear only with both receipt bounds empty.
+This read never contacts Stripe or changes a payment.
 
 ## Computed draft facts
 

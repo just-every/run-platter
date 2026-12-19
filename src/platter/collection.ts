@@ -1,5 +1,6 @@
 import { clientLocale, clientText } from './locales'
 import { recordPaymentFailure, failureHistory } from './payment-failure-notices'
+import { stripeEventDate } from './payment-evidence'
 import { depositRecoveryView } from './deposit-recovery'
 import { currentTime } from './expiry-time'
 import { queueReadyCompletionMail } from './completion-mail'
@@ -93,7 +94,11 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
   const charge=intent.latest_charge
   need(charge&&charge.paid===true&&charge.status==='succeeded'&&charge.amount===saved.cents&&charge.currency===saved.currency.toLowerCase(),'Stripe has not confirmed the deposit charge',409)
   const owner=await db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' LIMIT 1").first<{id:string}>();need(owner,'Payment reconciliation requires an active owner',409)
-  await db.prepare("INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,recorded_by,recorded_at) VALUES(?,?,?,?,?,'stripe',?,?,?,?) ON CONFLICT(provider_charge) DO NOTHING").bind(saved.id,accepted.proposal_id,accepted.revision,saved.currency,saved.cents,charge.id,saved.account_id,owner.id,Date.now()).run()
+  await db.prepare(`INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,received_on,recorded_by,recorded_at)
+   VALUES(?,?,?,?,?,'stripe',?,?,?,?,?)
+   ON CONFLICT(provider_charge) DO UPDATE SET received_on=excluded.received_on
+   WHERE p_payment_records.id=excluded.id AND p_payment_records.received_on IS NULL AND excluded.received_on IS NOT NULL`)
+   .bind(saved.id,accepted.proposal_id,accepted.revision,saved.currency,saved.cents,charge.id,saved.account_id,stripeEventDate(charge.created),owner.id,Date.now()).run()
  }
  await db.prepare('UPDATE p_collection_intents SET status=?,provider_mandate=COALESCE(?,provider_mandate),updated_at=? WHERE id=? AND (status!=\'succeeded\' OR ?=\'succeeded\')').bind(intent.status,typeof mandate==='string'?mandate:null,Date.now(),saved.id,intent.status).run()
  const status=(await db.prepare('SELECT status FROM p_collection_intents WHERE id=?').bind(saved.id).first<{status:string}>())!.status

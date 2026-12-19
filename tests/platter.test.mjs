@@ -1046,6 +1046,34 @@ test('TEAM-004 current person, agent, invitation, signature, native, import and 
  assert.equal((await h.send('/api/platter/audit',undefined,'')).status,401)
 }))
 
+test('FOLLOW-002 MCP follows visible sales actions until verified acceptance',()=>run(async h=>{
+ const {p,path,client}=await sent(h),key=await h.cmd('agent.create',{label:'Sales assistant'})
+ const list=(args={},token=key.token)=>h.send('/api/platter/agent/mcp',{
+  jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'platter.followups.list',arguments:args}
+ },'',{authorization:'Bearer '+token})
+ const queue=async args=>JSON.parse((await list(args)).value.result.content[0].text)
+ const {today,rows:[{ownerId}]}=(await h.state()).followups
+ const schedule=dueDate=>h.cmd('followup.schedule',{id:p.id,action:'Confirm scope',dueDate})
+ await schedule(new Date(Date.parse(today)+86400000).toISOString().slice(0,10))
+ assert.equal((await queue({period:'today'})).count,0)
+ await schedule(today)
+ const team=await h.cmd('team.create',{name:'Private sales'})
+ const folder=await h.cmd('folder.save',{kind:'proposal',name:'Private',teams:[team.id],shareConsent:true})
+ const hidden=await h.cmd('proposal.prepare',{...offer,clientId:client.id})
+ await h.cmd('proposal.folder',{id:hidden.id,version:hidden.version,folderId:folder.id,shareConsent:true})
+ const due=await queue({owner:ownerId,period:'today'})
+ assert.deepEqual(due.rows.map(r=>[r.id,r.dueDate,r.period]),[[p.id,today,'today']])
+ assert.deepEqual(due.totals,[{currency:'USD',count:1,valueCents:420000}])
+ assert.doesNotMatch(JSON.stringify(due),/@|shareToken|drafts|engagementReason/)
+ assert.equal((await queue({owner:'unrecorded'})).count,0)
+ assert.equal((await list({period:'invalid'})).value.error.code,-32602)
+ const cookie=await verified(h,path)
+ assert.equal((await h.send(path+'/action?name=accept',{name:'Synthetic signer',optionId:'two',consent:true},cookie)).status,200)
+ assert.deepEqual((await queue()).rows,[])
+ await h.cmd('agent.revoke',{id:key.id})
+ assert.equal((await list()).status,401)
+}))
+
 test('AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund',async()=>{
  const outbound=[],h=await harness({entry:'tests/mcp-discovery-worker.ts',outboundService:request=>{outbound.push(request.url);return new Response(null,{status:503})}})
  try{
@@ -1058,8 +1086,9 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Platter acceptance MCP client',version:'1'}})
  assert.equal(initialized.protocolVersion,'2025-06-18');assert.ok(initialized.capabilities.tools)
  const notified=await h.send(endpoint,{jsonrpc:'2.0',method:'notifications/initialized'},'',{authorization:'Bearer '+key.token});assert.equal(notified.status,202);assert.equal(notified.text,'')
- const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['prepare_from_template','prepare_proposal','read_engagement','read_proposal','request_send','revise_proposal','search_proposals','search_templates'])
+ const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['platter.followups.list','prepare_from_template','prepare_proposal','read_engagement','read_proposal','request_send','revise_proposal','search_proposals','search_templates'])
  const expectedMappings={
+  'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'state',null],
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],

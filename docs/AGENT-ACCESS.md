@@ -62,6 +62,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | Tool | What it does |
 | --- | --- |
 | `search_proposals` | Searches title, scope and client, optionally by status; returns existing clients for drafting. |
+| `platter.followups.list` | Lists open sales actions for visible proposals, optionally filtered by sales owner ID and due period. |
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `prepare_proposal` | Prepares the current structured two-option draft for an existing client. |
@@ -81,6 +82,26 @@ returns the same request. Editing the proposal makes the old request visibly sta
 The owner can dismiss it, or mark it fulfilled only after that same revision was
 actually sent. Requests and their opaque key provenance travel in business archives;
 the credentials themselves never do.
+
+## Find due follow-ups and confirm an acceptance
+
+Call `platter.followups.list` with `{}` for the ordered queue. To find work due
+through today, take the `overdue` and `today` rows. Each row uses the sales
+owner’s time zone. The top-level `today` uses the key owner’s time zone.
+For a narrower list, supply `{"period":"today","owner":"<sales owner ID>"}`.
+Both filters are optional. Use `upcoming` for future dates or `unrecorded`
+as the owner for unassigned proposals. Counts and currency totals reflect
+the filtered rows. Reading details and drafts stay private. An unavailable
+engagement reason tells you nothing about whether the client read the offer.
+
+Use a row’s `id` with `read_proposal` to inspect the offer. Acceptance closes
+the sales action. A later renewal can have its own action. To find accepted
+quotes again, call `search_proposals` with `{"status":"accepted"}` and read the
+proposal by ID. Use `acceptance.optionId`, `totalCents`, `currency` and
+`depositCents` from the saved acceptance. Queue totals estimate pipeline
+value. The owner can export the deposit invoice and see its ID again under
+`invoice`. Neither acceptance nor export proves payment. Check **Recorded
+revenue** for money received.
 
 ## Computed draft facts
 

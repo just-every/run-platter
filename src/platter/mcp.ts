@@ -1,7 +1,8 @@
 import type { Bindings } from '../auth.server'
 import { command } from './commands'
 import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
-import { state } from './state'
+import { readFollowups, state } from './state'
+import { currentTime } from './expiry-time'
 import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
@@ -27,6 +28,7 @@ const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const tools = [
  { name: 'search_proposals', description: 'Search current proposals by title, scope' + (proposalReferenceLabel ? ', client or ' + proposalReferenceLabel : ' or client') + '. Includes matching existing clients for preparing a draft; at most 100 results of each kind.', inputSchema: schema({ query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['draft', 'approved', 'sent', 'accepted'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }) },
+ { name: 'platter.followups.list', description: 'List open sales actions by proposal ID in due order. Filter by sales owner ID or unrecorded, and by period in each owner’s time zone. Value totals are pipeline estimates. For agreed amounts use read_proposal.acceptance. Neither proves payment.', inputSchema: schema({ owner: string, period: { type: 'string', enum: ['overdue', 'today', 'upcoming'] } }) },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
@@ -55,6 +57,12 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
  if (name === 'prepare_proposal' || name === 'revise_proposal') return command(env, actor, name === 'prepare_proposal' ? 'proposal.prepare' : 'proposal.revise', input)
  const current = await state(env, actor)
+ if (name === 'platter.followups.list') {
+  const queue = await readFollowups(env.DB, current.proposals, current.personalTimeZone, await currentTime(env.DB), { owner: input.owner, period: input.period })
+  const rows = queue.rows.map(({ id, revision, ownerId, action, reason, dueDate, period, timeZone, currency, valueCents }) =>
+   ({ id, revision, ownerId, action, reason, dueDate, period, timeZone, currency, valueCents }))
+  return { ...queue, rows }
+ }
  if (name === 'search_templates') {
   const query = (input.query ?? '').toLocaleLowerCase()
   return { templates: [...current.starterTemplates, ...current.templates].filter(t => t.name.toLocaleLowerCase().includes(query)).map(t => ({ id: t.id, name: t.name, version: t.version })) }

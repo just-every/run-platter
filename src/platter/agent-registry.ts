@@ -8,6 +8,7 @@ export const registryResource = {
 
 export const compatibilityTools = {
  search_proposals: { job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search projection', eventType: null },
+ 'platter.followups.list': { job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'state', result: 'Visible sales follow-ups and filtered pipeline totals by currency', eventType: null },
  search_templates: { job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
  prepare_from_template: { job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
  read_proposal: { job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal projection without invitation credentials', eventType: null },

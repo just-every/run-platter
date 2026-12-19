@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.7 (19 Dec 2026)
+
+Agents can use `platter.followups.list` to find open sales actions on visible proposals, filter by sales owner and due period, and see pipeline totals by currency. Accepted amounts and payments remain separate.
+
+Back up before updating. No migration is required. To roll back, reinstall 0.1.6 on the same stores.
+
 ## 0.1.6 (15 Dec 2026)
 
 Draft revision comparisons now highlight the edited line in a pricing table and leave unchanged lines unmarked. The table name and line number identify the edit.

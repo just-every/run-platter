@@ -1,10 +1,12 @@
 {
-  "version": "0.1.6",
-  "publicReleaseNotes": "Draft revision comparisons now highlight the edited line in a pricing table and leave unchanged lines unmarked. The table name and line number identify the edit.",
+  "version": "0.1.7",
+  "publicReleaseNotes": "Agents can use platter.followups.list to find open sales actions on visible proposals, filter by sales owner and due period, and see pipeline totals by currency. Accepted amounts and payments remain separate.",
   "migrations": [],
   "breaking": false,
   "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.245 and use the normal update procedure. No database migration is needed.",
-  "contractChanges": {},
+  "contractChanges": {
+    "FOLLOW-002": "Authorized MCP clients can read the visible follow-up queue by sales owner and due period."
+  },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.4"
+  "previousVersion": "0.1.6"
 }

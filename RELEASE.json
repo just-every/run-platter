@@ -1,14 +1,14 @@
 {
-  "version": "0.1.19",
-  "publicReleaseNotes": "Agents with `proposals.read` can use `read_agreement_renewals` to find visible accepted agreements even when renewal notices are off. Supply inclusive `renewalFrom` and `renewalTo` dates in YYYY-MM-DD form. Each distinct renewal date counts once per agreement. The report shows the preceding term end and the selected schedules frozen at signing.\n\nCheck `unresolved` for missing or inconsistent evidence. A review needs both dates to match. Closing it proves neither renewal nor churn. The tool creates no draft or reminder, changes no terms or prices and makes no inference about payment, collection or contact.",
+  "version": "0.1.20",
+  "publicReleaseNotes": "With `proposals.read`, call `platter.followups.list` with `{\"period\":\"due\"}` for visible overdue and current work in each sales owner's time zone. Waiting questions now appear in native priority order. Check the selected `id`, `revision` and `version` with `read_proposal`. Rediscover on 409 or 404. An ID alone reads the latest visible offer.\n\n**Update clients before use.** The queue omits saved action text and returns at most 50 rows by default, even for `{}`. A client that ignores `nextCursor` can miss work. Pass it as `cursor` with the same grant, filters and limit until null. On 409 discard all pages and restart. Count and currency totals cover the whole result on each page.\n\nThe queue grants no contact, scheduling, engagement tracking or settlement rights. Pipeline values are estimates. Agreement renewal and funded cohort reads keep their existing permissions.",
   "migrations": [],
-  "breaking": false,
-  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.18. To roll back, pause calls and retries, drain pending work, freeze writes and run signed 0.1.18 with the same stores and bindings. Keep migration 0126 and the ledger, keys, grants and revocations, operation keys, requests, approval history, revisions, signatures, delivery records, receipts, returns and audit. Reconcile uncertain results without resending. Check tools/list before resuming. The renewal report is unavailable on 0.1.18.",
+  "breaking": true,
+  "agentUpdateInstructions": "No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.\n\nDiscard cursors and check `tools/list` before resuming. Keep affected callers paused on 0.1.19. Its unpaged queue can return saved action text and miss waiting questions. It lacks `due` and cannot enforce revision or version guards. Never strip those guards to retry.",
   "contractChanges": {
-    "AI-003": "Renewal discovery and calls use proposals.read with current role and folder visibility. The funded cohort still requires both proposals.read and settlements.read.",
-    "RENEW-002": "Read distinct renewal dates from frozen selected fees, including when notices are off. Separate unverifiable terms and ambiguous reviews. Successor proposals remain unknown.",
-    "SURFACE-001": "The registry maps read_agreement_renewals to the read-only RENEW-002 query."
+    "AI-003": "Use proposals.read for paged follow-ups and optional revision and version checks on read_proposal. ID-only reads still return the latest visible proposal.",
+    "FOLLOW-002": "List visible overdue and current actions together by owner-local date, including waiting questions. Omit saved action text. Restart paging when the visible result or relevant day changes.",
+    "SURFACE-001": "The registry maps platter.followups.list to readAgentFollowups on proposals.read without a business event."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.18"
+  "previousVersion": "0.1.19"
 }

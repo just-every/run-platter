@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.20 (20 Dec 2026)
+
+With `proposals.read`, call `platter.followups.list` with `{"period":"due"}` for visible overdue and current work in each sales owner's time zone. Waiting questions now appear in native priority order. Check the selected `id`, `revision` and `version` with `read_proposal`. Rediscover on 409 or 404. An ID alone reads the latest visible offer.
+
+**Update clients before use.** The queue omits saved action text and returns at most 50 rows by default, even for `{}`. A client that ignores `nextCursor` can miss work. Pass it as `cursor` with the same grant, filters and limit until null. On 409 discard all pages and restart. Count and currency totals cover the whole result on each page.
+
+The queue grants no contact, scheduling, engagement tracking or settlement rights. Pipeline values are estimates. Agreement renewal and funded cohort reads keep their existing permissions.
+
+No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.
+
+Discard cursors and check `tools/list` before resuming. Keep affected callers paused on 0.1.19. Its unpaged queue can return saved action text and miss waiting questions. It lacks `due` and cannot enforce revision or version guards. Never strip those guards to retry.
+
 ## 0.1.19 (20 Dec 2026)
 
 Agents with `proposals.read` can use `read_agreement_renewals` to find visible accepted agreements even when renewal notices are off. Supply inclusive `renewalFrom` and `renewalTo` dates in YYYY-MM-DD form. Each distinct renewal date counts once per agreement. The report shows the preceding term end and the selected schedules frozen at signing.

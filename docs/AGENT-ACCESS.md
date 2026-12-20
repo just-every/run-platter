@@ -370,6 +370,9 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
   unavailable engagement. A question may have an answer awaiting acknowledgement.
   Agents have no reading evidence, even when staff have enabled tracking.
   No reason establishes delivery, reading or intent.
+* **Upgrading from 0.1.19?** Remove any reliance on the free-text `action`
+  field. Even `{}` now returns only the first page. A client that drops a
+  continuation silently misses work beyond that page.
 * The default page has up to 50 rows. Choose `limit` from 1 to 100.
   Pass `nextCursor` back as `cursor` under the same grant, filters and limit
   until null. On tool error 409 discard all pages and restart without a cursor.
@@ -430,12 +433,9 @@ Replay call 5 and expect 409. Repeat call 4 without a cursor. Only `today`
 remains, and the question is still in the seller's inbox. At Honolulu midnight
 `today` becomes overdue and `later` becomes due.
 
-**Retained-store undo.** Pause follow-up clients and revoke temporary access.
-Restore the previous Worker on the same store. Keep all history, staff decisions,
-revocations and the migration ledger. Discard cursors. The old list returns
-free-text actions, omits question evidence and has no pagination or `due`
-filter. It also lacks conditional proposal reads. Keep automated readers paused
-until the required schema and privacy checks are available again.
+**Retained-store undo.** No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.
+
+Discard cursors and check `tools/list` before resuming. Keep affected callers paused on 0.1.19. Its unpaged queue can return saved action text and miss waiting questions. It lacks `due` and cannot enforce revision or version guards. Never strip those guards to retry.
 
 For accepted quotes, search with `search_proposals` and `{"status":"accepted"}`
 and inspect a visible proposal by ID. Check `acceptance.optionId`, `totalCents`,

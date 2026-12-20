@@ -156,17 +156,17 @@ Results are live, so refresh if records change while paging.
    Keep it with the original arguments in private storage. The JSON-RPC ID
    only pairs a request with a response.
 2. Submit the four discovery fields and that operation key. Substitute a
-   real client ID and catalog SKU in this synthetic example.
+   real client ID, catalog SKU and your saved UUID for `example-op-1`.
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"prepare_from_notes","arguments":{"operationKey":"e7140b65-ec48-49ab-bdc7-2b9db2b68334","discoveryClientId":"client_1","discoveryTitle":"Studio","discoveryDeposit":25,"discoveryNotes":"[04:12] Requirement: 2 x DAY"}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"prepare_from_notes","arguments":{"operationKey":"example-op-1","discoveryClientId":"client_1","discoveryTitle":"Studio","discoveryDeposit":25,"discoveryNotes":"[04:12] Requirement: 2 x DAY"}}}
 ```
 
 3. If the response is lost, use the **same agent credential** on the same
    installation. Look up the receipt without creating a proposal or resending notes.
 
 ```json
-{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"prepare_from_notes","arguments":{"operationKey":"e7140b65-ec48-49ab-bdc7-2b9db2b68334","recoverOnly":true}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"prepare_from_notes","arguments":{"operationKey":"example-op-1","recoverOnly":true}}}
 ```
 
 4. On success parse `result.content[0].text` as JSON. Save the original
@@ -186,11 +186,18 @@ Use a new key only to intentionally create another proposal. Keys are
 case-sensitive, 1–128 ASCII letters, digits, hyphens or underscores, starting
 with a letter or digit. Never put notes or personal details in a key.
 
-The owner, issuing credential and live folder access matter. Expiry,
+The owner, issuing credential, original client and live folder access matter.
+Moving the proposal to a different client hides the receipt and keeps the
+operation key occupied. Expiry,
 revocation and Stop end recovery under that grant. A replacement credential
 has a separate namespace and can create another draft with the same operation
 key. Ask the owner to reconcile instead. A business export retains proposal
 history but omits local operation records and credentials.
+
+Pause submissions during an upgrade or rollback. Version 0.1.13 cannot
+recover receipts. Never retry through an older native command or drop the key.
+After a restore or a credential change, reconcile with the owner before
+preparing anything again.
 
 Without an operation key every submission creates a separate draft. After a
 timeout, search visible proposals and check with the owner before resubmitting.

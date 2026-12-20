@@ -1,10 +1,15 @@
 {
-  "version": "0.1.13",
-  "publicReleaseNotes": "Owners can grant separate access to catalog prices, client creation, notes-based drafting, review requests and settlement evidence. New keys stay valid until revoked unless you set an expiry. Existing deadlines remain in effect. New preparation keys need an explicit settlements.read grant to reconcile payments. Proposal reads omit submitted signer details.\n\nDrafts require review by default. A delegated writer can follow workspace policy when the owner selects it. Matching approval rules still apply. Only eligible people can approve, send or sign. Delegated access to restricted proposals and templates follows team membership. Broken proposal links now lead back to the proposal list.",
-  "migrations": [],
+  "version": "0.1.14",
+  "publicReleaseNotes": "Agents can recover a lost prepare_from_notes reply without creating a second proposal. Save a fresh operationKey before submitting. With the same credential, send only that key and recoverOnly: true to retrieve the original receipt. Current discovery access, folder visibility and the original client still apply. Agent receipts omit note text. Approval, sending, signature and settlement remain separate.\n\nFour-field calls still work. An unkeyed timeout is ambiguous. Reconcile with the owner before submitting again. Business archives keep private revision history and omit credentials and local operation records.",
+  "migrations": [
+    "0126_discovery_operations.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.12. To roll back, hold writes and key issuance, use Stop agent access for every issuing owner and confirm that all keys are revoked. Resolve pending requests separately. Version 0.1.12 applies older access and review rules. Keep integrations off and use the same stores, preserving migrations, approvals, audit, retired keys, booking history and receipts. Check open drafts after returning to 0.1.13 before issuing replacements.",
-  "contractChanges": {},
+  "agentUpdateInstructions": "Pause callers and back up the stores. Apply 0126_discovery_operations.sql after 0125. To roll back, keep callers paused and run 0.1.13 on the same stores. Keep the migration ledger, operation records, grants, revocations, approvals and receipts. Never resubmit uncertain work on 0.1.13. After returning to 0.1.14, check access and recover with the original credential and operation key. Reconcile unresolved calls with the owner.",
+  "contractChanges": {
+    "AI-003": "prepare_from_notes accepts keyed submissions and receipt lookups. Unmatched requests in agent receipts identify the timestamp, kind and reason without note text.",
+    "PORT-001": "Discovery operation records stay on the issuing installation."
+  },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.12"
+  "previousVersion": "0.1.13"
 }

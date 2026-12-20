@@ -35,6 +35,7 @@ export async function discoveryOperation(db: D1Database, actor: Actor, input: Re
    FROM p_discovery_operations d
    LEFT JOIN p_proposals p ON p.id=d.proposal_id AND (${visible.sql}) AND (${grant.sql})
    LEFT JOIN p_revisions r ON r.proposal_id=p.id AND r.revision=d.revision
+    AND json_extract(r.snapshot,'$.client_id')=p.client_id
    WHERE d.owner_id=? AND d.key_id=? AND d.operation_hash=?`)
    .bind(...visible.values,...grant.values,...identity).first<{input_hash:string;id:string;revision:number;version:number;discovery_notes:string|null}>()
   if (!row && !lookup) return

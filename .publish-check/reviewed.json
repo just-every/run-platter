@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "findings": [
+    {
+      "rule": "secret.assignment",
+      "path": "docs/AGENT-ACCESS.md",
+      "blob": "1b9deb694891b2da46e44726ef9faaf161483e77",
+      "reason": "Both matches in the historical MCP example are the same synthetic operation UUID. It correlates the example submission with its receipt lookup and grants no access. Both calls require a separate authenticated agent credential.",
+      "reviewer": "Run Edit Run fleet, Platter release builder",
+      "date": "2026-12-20"
+    }
+  ]
+}

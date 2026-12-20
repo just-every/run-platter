@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.14 (20 Dec 2026)
+
+Agents can recover a lost `prepare_from_notes` reply without creating a second proposal. Save a fresh `operationKey` before submitting. With the same credential, send only that key and `recoverOnly: true` to retrieve the original receipt. Current discovery access, folder visibility and the original client still apply. Agent receipts omit note text. Approval, sending, signature and settlement remain separate.
+
+Four-field calls still work. An unkeyed timeout is ambiguous. Reconcile with the owner before submitting again. Business archives keep private revision history and omit credentials and local operation records.
+
+Pause callers and back up the stores. Apply 0126_discovery_operations.sql after 0125. To roll back, keep callers paused and run 0.1.13 on the same stores. Keep the migration ledger, operation records, grants, revocations, approvals and receipts. Never resubmit uncertain work on 0.1.13. After returning to 0.1.14, check access and recover with the original credential and operation key. Reconcile unresolved calls with the owner.
+
+<!-- hosted-d1-upgrade -->
+
 ## 0.1.13 (20 Dec 2026)
 
 Owners can grant separate access to catalog prices, client creation, notes-based drafting, review requests and settlement evidence. New keys stay valid until revoked unless you set an expiry. Existing deadlines remain in effect. New preparation keys need an explicit settlements.read grant to reconcile payments. Proposal reads omit submitted signer details.

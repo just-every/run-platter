@@ -51,10 +51,10 @@ test('Built Worker MCP recovers a discovery receipt only within its current gran
   discoveryNotes:'[01:02] DAY\n[02:03] PRIVATE-MARKER'}
  const listed = await h.send(path,{jsonrpc:'2.0',id:1,method:'tools/list'},'',headers(key))
  const schema = listed.value.result.tools.find(t=>t.name==='prepare_from_notes').inputSchema
- assert.equal(schema.properties.operationKey.maxLength,128)
+ const oversized='a'.repeat(schema.properties.operationKey.maxLength+1)
  assert.equal(schema.properties.recoverOnly.type,'boolean')
  await call(key,lookup(input),/404/)
- for(const args of [{...input,operationKey:'bad key'}, {...input,operationKey:''}, {...input,recoverOnly:true}, {recoverOnly:true}]){
+ for(const args of [{...input,operationKey:oversized},{...lookup(input),recoverOnly:false},{...input,operationKey:'bad key'}, {...input,operationKey:''}, {...input,recoverOnly:true}, {recoverOnly:true}]){
   const r=await h.send(path,rpc(args),'',headers(key))
   assert.ok(r.value.error?.code===-32602 || r.value.result?.isError)
   assert.doesNotMatch(r.text,/PRIVATE-MARKER/)
@@ -72,7 +72,9 @@ test('Built Worker MCP recovers a discovery receipt only within its current gran
  const {id}=value(first)
  assert.deepEqual((await h.db.prepare('SELECT type,proposal_id,revision FROM p_webhook_events').all()).results,
   [{type:'proposal.created',proposal_id:id,revision:1}])
- assert.deepEqual(value(first),{id,revision:1,version:1,unmatchedRequests:[{timestamp:'02:03',kind:'requirement',unmatched:'No matching catalog item.'}]})
+ const source=JSON.parse(await h.db.prepare('SELECT discovery_notes FROM p_revisions WHERE proposal_id=?').bind(id).first('discovery_notes'))
+ assert.ok(source[1].unmatched)
+ assert.deepEqual(value(first),{id,revision:1,version:1,unmatchedRequests:[{timestamp:'02:03',kind:'requirement',unmatched:source[1].unmatched}]})
  assert.deepEqual(first._meta.classification.proposal,{id,revision:1,version:1})
  assert.equal(first._meta.classification.facts.pricedRowCount,2)
  assert.deepEqual(first._meta.companyPolicy,{evaluated:false,decision:null})
@@ -171,6 +173,14 @@ test('Built Worker MCP recovers a discovery receipt only within its current gran
  assert.notEqual(independent.id,id)
  assert.equal(value(await call(key,{id:independent.id},null,'read_proposal')).approval.required,false)
  await call(separate,{id},/403/,'read_proposal')
+ // The owner can move an offer to another client. Keep the old operation occupied.
+ await h.cmd('proposal.revise',{id:independent.id,clientId:other.id,version:1,title:'New client',scope:'New scope',optionOne:'Day',priceOne:'2400',optionTwo:'Week',priceTwo:'4200',depositPercent:25})
+ const moved=await totals()
+ for(const args of [lookup(input),input,{...input,discoveryClientId:other.id}]){
+  const denied=await call(separate,args,/404/)
+  assert.ok(!JSON.stringify(denied).includes(independent.id))
+ }
+ assert.deepEqual(await totals(),moved)
  await h.cmd('agent.revoke',{id:separate.id})
  await call(separate,lookup(input),null,undefined,401)
  await call(await issue({scopes:['proposals.read']}),lookup(input),/403/)

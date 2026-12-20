@@ -125,7 +125,11 @@ The key owner must have payment access, and the agent's current proposal folder
 visibility applies. A scoped REST key cannot call MCP.
 
 An exported invoice contributes no cash. Each receipt lists its method, amount,
-date and refunds. Only succeeded refunds reduce `netReceivedCents`. A second
+date and refunds. A [confirmed offline return](PROPOSALS.md#record-a-returned-check-wire-or-ach-credit)
+appears in that receipt's `refunds` with status `succeeded` and its actual date
+in `refundedOn`. Only a human finance operator can record one. Call
+`read_settlements` again with the same proposal ID to check the new balance.
+Only succeeded refunds reduce `netReceivedCents`. A second
 request with the same confirmed Stripe refund ID appears as `needs_review`.
 Review `uncertainRefundCents` separately. `outstandingCents` is the unpaid agreement
 price after crediting net receipts and excluding card surcharges.

@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "85483138713e1359aa5b78d9a4d295cf93f61fa2679634495ccc81477def97b5",
+      "sha256": "e09066c007b3034cfeddfbf582c6e20f4544c08aeec687b7afa0ee441cacc9c9",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -158,7 +158,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "122686f26eb6963f7f2b6c96feb3afe821b78cf186c7520191d6dfc127d49d4c",
+      "sha256": "94cc62beb89c9ee0b191d66d603a1bfb30aa262d3363d8e2afbf5f642cad750f",
       "executable": false
     },
     "docs/README.md": {
@@ -3054,7 +3054,7 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "97218e6c0435e9d44e5b2d1ca0d2827318ba96d1d477851bae6c24248e29aaa6",
+      "sha256": "c16f06859865e73828ac3f024e6e4358463ba314a4fe616ee1635cb0463ecc81",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
@@ -3290,7 +3290,7 @@
       "executable": false
     },
     "src/platter/payment-allocations.ts": {
-      "sha256": "85cf44e76392f7bbd6fd928516deb912f82a04c049a4a29e1081906c88ef8f03",
+      "sha256": "a525bb20086d969897a6b614e864f6450a9c391368a818487894ec745457d24f",
       "executable": false
     },
     "src/platter/payment-evidence.ts": {
@@ -3306,7 +3306,7 @@
       "executable": false
     },
     "src/platter/payments.ts": {
-      "sha256": "5aeba37b51827113b64246824c185d19f1bf28ba71267879a04682eb420e63dd",
+      "sha256": "1d85f29539f8b014d5dcd320dcca47fd5f70eedfce2afe77aad84e3dc3fe0592",
       "executable": false
     },
     "src/platter/permissions.ts": {
@@ -3490,7 +3490,7 @@
       "executable": false
     },
     "src/platter/ui/audit.ts": {
-      "sha256": "246c3698cdc774cdf6e5cc178168b5ae14c8454afd049028cb0f833fe2c98198",
+      "sha256": "185ed8270b238c00bc74f9af6dba3a24fda6d73918026f4c7a177ac2385206c9",
       "executable": false
     },
     "src/platter/ui/blocks.ts": {
@@ -3646,7 +3646,7 @@
       "executable": false
     },
     "src/platter/ui/payments.ts": {
-      "sha256": "5b913550a56abbac301da173b7dbc5e231ab714261b15eabd40393f1c6cd5f69",
+      "sha256": "2ea29e631295f0f3e2cb7fa931e7847e8c0f8229113e6efd2747af658e826aaf",
       "executable": false
     },
     "src/platter/ui/pipeline.ts": {
@@ -4150,7 +4150,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "c1427839301266abe2e736bb75549c335e20f4207f52d3a7f7dea4b4f3d3587f",
+      "sha256": "01063be444294e653658987bf4d4e850607c26c7a1a23f189a22f332e6ec7c98",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -4206,7 +4206,7 @@
       "executable": false
     },
     "tests/settlement-journey.mjs": {
-      "sha256": "6c2b857f6f8e3e306d087b8c9fc255f09040709eadfe469ffc12477813a92207",
+      "sha256": "4342380779b6c17334379225874d006d867ee3f6683b941f3a8e255a0920cb65",
       "executable": false
     },
     "tests/signature-marks-browser.mjs": {

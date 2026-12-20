@@ -85,12 +85,26 @@ export async function splitSettlement(t) {
  assert.equal((await call('read_settlements', {})).status, 401)
 }
 
+async function persistentWorker(t, outboundService, settings = {}) {
+ const root = await mkdtemp(join(tmpdir(), 'platter-settlement-'))
+ const options = { ...built, root, outboundService, ...settings }
+ let h
+ t.after(async () => { try { await h?.close() } finally { await rm(root, { recursive: true, force: true }) } })
+ h = await harness({ ...options, unclaimed: true })
+ await applyMigrations(h.db)
+ return async () => {
+  const session = h.owner ? { origin: h.origin, auth: h.auth, owner: h.owner } : {}
+  await h.close()
+  h = await harness({ ...options, ...session })
+  return h
+ }
+}
+
 export async function linkedSettlement(t) {
  let id, posts = 0, created = null, captured = false
  const confirmed = { id: 'synthetic-refund', currency: 'usd', status: 'succeeded', created: Date.parse('2099-03-01T00:00:00Z') / 1000 }
  let evidence = confirmed
- const root = await mkdtemp(join(tmpdir(), 'platter-settlement-'))
- const options = { ...built, root, outboundService: async request => {
+ const restart = await persistentWorker(t, async request => {
   const url = new URL(request.url)
   assert.equal(url.hostname, 'api.stripe.com')
   if (url.pathname === '/v1/account') return Response.json({ id: 'synthetic-account' })
@@ -104,13 +118,8 @@ export async function linkedSettlement(t) {
   assert.equal(form.get('charge'), 'synthetic-deposit')
   posts++
   return Response.json({ ...evidence, charge: form.get('charge'), amount: Number(form.get('amount')) })
- } }
- let h
- t.after(async () => { try { await h?.close() } finally { await rm(root, { recursive: true, force: true }) } })
- h = await harness({ ...options, unclaimed: true })
- await applyMigrations(h.db)
- await h.close()
- h = await harness(options)
+ })
+ let h = await restart()
  await advance(h, '2099-01-10')
  id = (await agreement(h, '2400')).id
  const control = await agreement(h, '800')
@@ -130,6 +139,8 @@ export async function linkedSettlement(t) {
  assert.equal((await report(h, '2000-01-01', '2100-01-01')).count, 0)
  created = Date.parse('2099-01-31T23:59:59Z') / 1000
  assert.equal((await h.cmd('payment.bind', link)).id, payment.id)
+ await h.cmd('payment.reverse', { id, revision: 1, currency: 'USD', paymentId: payment.id, requestId: crypto.randomUUID(),
+  amount: '100', reversedOn: '2099-02-10', reason: 'Synthetic return', consent: true }, h.owner, 409)
  const payments = await h.send('/api/platter/v1/payments', undefined, '', { authorization: 'Bearer ' + rest.value.token })
  assert.equal(payments.value[0].receivedOn, '2099-01-31')
  await h.cmd('payment.record', { ...receiptInput(id, 'wire', '1800'), receivedOn: '2099-02-05' })
@@ -142,8 +153,7 @@ export async function linkedSettlement(t) {
  assert.deepEqual(row.receipts.find(r => r.id === payment.id).refunds, [{ status: 'succeeded', amountCents: 10000, refundedOn: '2099-03-01' }])
  assert.deepEqual([unpaid.invoice, unpaid.receipts, unpaid.outstandingCents], [null,[],80000])
  assert.deepEqual([saved.totals[0].currency, saved.totals[0].totalCents, saved.totals[0].outstandingCents], ['USD',320000,90000])
- await h.close()
- h = await harness({ ...options, origin: h.origin, auth: h.auth, owner: h.owner })
+ h = await restart()
  assert.equal((await h.cmd('payment.refund', refund)).status, 'succeeded')
  assert.equal(posts, 1)
  assert.deepEqual(await agent(h, key).read(), saved)
@@ -179,4 +189,100 @@ export async function linkedSettlement(t) {
  for (const { totals } of [await report(h), await agent(h, key).read()]) {
   assert.deepEqual(totals.map(t => [t.currency, t.count, t.netReceivedCents]), [['AUD',1,70000], ['USD',2,230000]])
  }
+}
+
+export async function offlineReversal(t) {
+ const mail = []
+ let outbound = 0
+ const restart = await persistentWorker(t, async request => {
+  outbound++
+  assert.equal(new URL(request.url).hostname, 'api.resend.com')
+  mail.push(await request.json())
+  return Response.json({ id: 'synthetic-mail-' + mail.length })
+ }, { origin: 'https://platter.example', auth: { AUTH_LOCAL: 'false', MAIL_PROVIDER: 'resend', MAIL_API_KEY: crypto.randomUUID() } })
+ let h = await restart()
+ await advance(h, '2099-01-10')
+ const { id, clientId } = await agreement(h, '2400')
+ const invoice = await h.cmd('invoice.export', { id }), key = await h.cmd('agent.create', { label: 'Settlement reader' })
+ const { read, call, tool } = agent(h, key), accepted = await tool('read_proposal', { id })
+ const email = 'synthetic-operator@example.test'
+ assert.equal((await h.send('/auth/invite', { email, displayName: 'Operator', role: 'member' }, h.owner)).status, 202)
+ assert.equal((await h.send('/auth/magic-link', { email })).status, 202)
+ const link = mail.findLast(m => m.to.includes(email)).text.match(/https?:\/\/[^\s]+\/auth\/confirm\?token=[^\s]+/)[0]
+ const confirmed = await h.send('/auth/confirm', { token: new URL(link).searchParams.get('token') })
+ assert.equal(confirmed.status, 303)
+ const operator = confirmed.cookie, operatorId = (await h.state(operator)).actor.id
+ const wires = []
+ for (const [amount, receivedOn] of [['200','2099-01-15'], ['400','2099-01-20'], ['1800','2099-02-05']]) {
+  wires.push(await h.cmd('payment.record', { ...receiptInput(id, 'wire', amount), receivedOn, reference: 'Synthetic wire ' + amount }))
+ }
+ const [before] = (await read(id)).agreements
+ assert.deepEqual([before.netReceivedCents, before.outstandingCents, before.exportedDepositCents], [240000,0,60000])
+ await advance(h, '2099-04-01')
+ const sent = outbound
+ const name = 'payment.reverse', input = { id, paymentId: wires[2].id, currency: 'USD', revision: 1, requestId: crypto.randomUUID(),
+  amount: '100', reversedOn: '2099-03-01', reason: 'Synthetic wire return', consent: true }
+ await h.cmd('payment.refund', input, h.owner, 404)
+ await h.cmd(name, input, '', 401)
+ await h.cmd(name, input, operator, 403)
+ assert.equal((await call(name, input)).value.error.code, -32602)
+ assert.equal((await h.send('/api/platter/agent/command', { name, input }, '', { authorization: 'Bearer ' + key.token })).status, 403)
+ await h.cmd('member.set', { operatorId, role: 'billing', version: 0, teams: [] })
+ for (const change of [{ consent: false }, { amount: '0' }, { reversedOn: '2099-02-30' }, { reason: '' }])
+  await h.cmd(name, { ...input, ...change }, operator, 400)
+ for (const change of [{ revision: 2 }, { currency: 'AUD' }, { reversedOn: '2099-01-01' }, { reversedOn: '2099-04-02' }, { amount: '1800.01' }])
+  await h.cmd(name, { ...input, ...change }, operator, 409)
+ const page = await h.send('/app/proposal?id=' + id, undefined, operator)
+ assert.ok(page.text.includes('name=payment.reverse') && !page.text.includes('name=payment.refund'))
+ const form = page.text.match(/<form [^>]*name=payment\.reverse[^>]*>.*?<\/form>/gs).find(f => f.includes(input.paymentId))
+ const action = form.match(/action="([^"]+)"/)[1].replaceAll('&amp;', '&')
+ const fields = Object.fromEntries([...form.matchAll(/type="hidden" name="([^"]+)" value="([^"]+)"/g)].map(([, k, v]) => [k, v]))
+ input.requestId = fields.requestId
+ const saved = await h.mf.dispatchFetch(h.origin + action, {
+  method: 'POST', headers: { origin: h.origin, cookie: operator, 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ ...fields, amount: input.amount, reversedOn: input.reversedOn, reason: input.reason, consent: 'yes' }),
+ })
+ assert.equal(saved.status, 200)
+ assert.ok((await saved.text()).includes('Returned on 2099-03-01 · Synthetic wire return'))
+ for (const change of [{ amount: '101' }, { paymentId: wires[1].id }, { reason: 'Different' }, { requestId: crypto.randomUUID() }])
+  await h.cmd(name, { ...input, ...change }, operator, 409)
+ const [after] = (await read(id)).agreements
+ assert.deepEqual([after.receivedCents, after.refundedCents, after.netReceivedCents, after.outstandingCents, after.uncertainRefundCents], [240000,10000,230000,10000,0])
+ assert.deepEqual(after.receipts.find(r => r.id === input.paymentId).refunds, [{ status: 'succeeded', amountCents: 10000, refundedOn: input.reversedOn }])
+ assert.deepEqual(after.invoice, before.invoice)
+ assert.deepEqual((await tool('read_proposal', { id })).acceptance, accepted.acceptance)
+ assert.deepEqual(await h.cmd('invoice.export', { id }), invoice)
+ for (const [from, to, received, returned] of [['2099-01-01','2099-01-31',60000,0], ['2099-02-05','2099-02-05',180000,0], ['2099-03-01','2099-03-01',0,10000]]) {
+  const [period] = (await report(h, from, to)).totals
+  assert.deepEqual([period.exportedDepositCents, period.receivedCents, period.refundedCents, period.netReceivedCents], [0,received,returned,received-returned])
+ }
+ assert.equal((await report(h, '2099-04-01')).count, 0)
+ h = await restart()
+ assert.equal((await h.cmd(name, input, operator)).id, input.requestId)
+ assert.deepEqual((await agent(h, key).read(id)).agreements, [after])
+ const receipt = (await h.state(operator)).paymentRecords.find(r => r.id === input.paymentId)
+ assert.deepEqual([receipt.unallocatedCents, receipt.refunds[0].requested_by, receipt.refunds[0].provider_refund], [170000,operatorId,null])
+ const audit = await h.send('/api/platter/audit?action=payment.reverse', undefined, h.owner)
+ assert.deepEqual(audit.value.rows.map(r => [r.subject, r.actor_role, r.actor_id]), [[input.requestId,'billing',operatorId]])
+ assert.equal(outbound, sent)
+ const aud = await acceptRevenue(h, { clientId, currency: 'AUD' })
+ const other = await h.cmd('payment.record', { ...receiptInput(aud.id,'wire','700'), currency: 'AUD' })
+ await h.cmd(name, { ...input, paymentId: other.id, requestId: crypto.randomUUID() }, operator, 409)
+ for (const { totals } of [await report(h), await agent(h, key).read()])
+  assert.deepEqual(totals.map(r => [r.currency, r.netReceivedCents]), [['AUD',70000],['USD',230000]])
+ await h.cmd(name, { ...input, amount: '1700.01', requestId: crypto.randomUUID() }, operator, 409)
+ const race = await Promise.all(['A','B'].map(reason => h.send('/api/platter/command', { name, input: {
+  ...input, paymentId: wires[0].id, requestId: crypto.randomUUID(), reason, amount: '200',
+ } }, operator)))
+ assert.deepEqual(race.map(r => r.status).sort(), [200,409])
+ assert.equal((await agent(h, key).read(id)).agreements[0].outstandingCents, 30000)
+ const team = await h.cmd('team.create', { name: 'Separate team' })
+ const folder = await h.cmd('folder.save', { kind: 'proposal', name: 'Restricted', teams: [team.id], shareConsent: true })
+ const proposal = (await h.state()).proposals.find(p => p.id === id)
+ await h.cmd('proposal.folder', { id, folderId: folder.id, shareConsent: true, version: proposal.version })
+ await h.cmd(name, input, operator, 403)
+ await h.cmd(name, { ...input, requestId: crypto.randomUUID(), amount: '20' }, operator, 403)
+ assert.ok(!(await h.state(operator)).paymentRecords.some(r => r.proposal_id === id))
+ assert.deepEqual((await agent(h, key).read()).totals.map(t => t.currency), ['AUD'])
+ assert.equal((await agent(h, key).call('read_settlements', { id })).value.result.isError, true)
 }

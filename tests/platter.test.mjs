@@ -1,5 +1,5 @@
 import { acceptRevenue } from './revenue-fixture.mjs'
-import { splitSettlement, linkedSettlement } from './settlement-journey.mjs'
+import { splitSettlement, linkedSettlement, offlineReversal } from './settlement-journey.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
@@ -3074,6 +3074,7 @@ test('TEAM-001 provider connections verify accounts, seal credentials, enforce a
 })
 
 test('REPORT-004 built MCP reconciles exported deposits and split receipts within the live folder scope', { timeout: 120000 }, splitSettlement)
+test('REPORT-004 built MCP and native billing reconcile a confirmed offline reversal once', { timeout: 120000 }, offlineReversal)
 test('REPORT-004 built MCP and dated reports retain the Stripe receipt and later refund across restart', { timeout: 120000 }, linkedSettlement)
 
 test('TEAM-001 billing records received payments and refunds a verified Stripe deposit; sales cannot call Stripe and retries or uncertain outcomes cannot double refund',async()=>{
@@ -5499,6 +5500,13 @@ test('PAY-007 received offline money reconciles frozen dated milestones once and
  const splitState=await h.state();assert.equal(splitState.paymentRecords.find(x=>x.id===splitReceipt.id).unallocatedCents,20000)
  const missed=receiptRace[0].status===409?splitFirst:splitSecond,latest={...missed,requestId:crypto.randomUUID(),paymentVersion:splitState.paymentRecords.find(x=>x.id===splitReceipt.id).version}
  await refuse('payment.allocate',latest,billing.cookie)
+ // A later return reduces available cash while retaining the historical allocation.
+ const returned=await h.cmd('payment.record',{...receiptInput(split.id,'check','100'),receivedOn:'2020-01-01'},billing.cookie)
+ await h.cmd('payment.reverse',{id:split.id,paymentId:returned.id,revision:1,currency:'USD',amount:'40',reversedOn:'2020-01-02',reason:'Synthetic return',consent:true,requestId:crypto.randomUUID()},billing.cookie)
+ const available={...latest,paymentId:returned.id,paymentVersion:(await h.state()).paymentRecords.find(r=>r.id===returned.id).version}
+ await refuse('payment.allocate',{...available,amount:'60.01'},billing.cookie)
+ await h.cmd('payment.allocate',{...available,amount:'60'},billing.cookie)
+ assert.equal((await h.state()).paymentRecords.find(r=>r.id===returned.id).unallocatedCents,0)
  const fullRow={kind:'milestone',label:'Dated delivery',date:'2099-06-01',amountCents:70000,netDays:15}
  const savedAllocations=(await h.state()).paymentAllocations.filter(x=>x.proposal_id===agreement.id)
  for(const saved of savedAllocations){assert.equal(saved.row_json,JSON.stringify(fullRow));assert.equal(saved.revision,1);assert.equal(saved.currency,'USD');assert.equal(saved.row_index,1);assert.equal(saved.agreement_hash,allocation.agreementHash);assert.equal(saved.row_hash,allocation.rowHash)}

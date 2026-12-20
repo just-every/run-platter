@@ -3,7 +3,9 @@ import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-is
 import { offlineAccountingCommand } from './offline-accounting'
 import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequestId } from './payment-allocations'
 import { paidCharge, stripeEventDate } from './payment-evidence'
-import { permitted } from './permissions'
+import { permitted, scope } from './permissions'
+import { currentTime, localDate } from './expiry-time'
+import { installationZone } from './reports/report-state'
 import type { Bindings } from '../auth.server'
 import { providerCredential, connectedJson, providerFetch } from './connections'
 import { isUnpriced, commit, dollars, need, text, type Actor } from './model'
@@ -12,8 +14,71 @@ export async function paymentState(env:Bindings,a:Actor){
  if(!finance.includes(a.role))return []
  const allocations=(await env.DB.prepare('SELECT payment_id,cents FROM p_payment_allocations').all<any>()).results
  const refunds=(await env.DB.prepare('SELECT * FROM p_refunds ORDER BY requested_at,id').all<any>()).results
- return (await env.DB.prepare('SELECT * FROM p_payment_records ORDER BY recorded_at,id').all<any>()).results.map(p=>({...p,allocatedCents:allocations.filter(x=>x.payment_id===p.id).reduce((n,x)=>n+x.cents,0),unallocatedCents:p.cents-allocations.filter(x=>x.payment_id===p.id).reduce((n,x)=>n+x.cents,0),refunds:refunds.filter(r=>r.payment_id===p.id),heldCents:refunds.filter(r=>r.payment_id===p.id).reduce((n,r)=>n+r.cents,0)}))
+ const visibility = scope(a, 'view')
+ const receipts = await env.DB.prepare(`SELECT r.* FROM p_payment_records r JOIN p_proposals p ON p.id=r.proposal_id
+  WHERE (${visibility.sql}) ORDER BY r.recorded_at,r.id`).bind(...visibility.values).all<any>()
+ return receipts.results.map(p => {
+  const allocatedCents = allocations.filter(x => x.payment_id === p.id).reduce((n, x) => n + x.cents, 0)
+  const history = refunds.filter(r => r.payment_id === p.id)
+  const heldCents = history.reduce((n, r) => n + r.cents, 0)
+  const unallocatedCents = Math.max(0, p.cents - allocatedCents - (p.method === 'stripe' ? 0 : heldCents))
+  return { ...p, allocatedCents, unallocatedCents, refunds: history, heldCents }
+ })
 }
+
+function paymentDate(value: unknown) {
+ const day = text(value, 'the payment date', 10), at = new Date(day + 'T00:00:00Z')
+ need(/^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(at.getTime()) && at.toISOString().slice(0, 10) === day, 'Use a valid payment date')
+ return day
+}
+
+// Record an already confirmed return. The original receipt remains the source
+// of the method, agreement and currency. No provider identifier is fabricated.
+async function recordReversal(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+ const proposal = await permitted(db, actor, input.id)
+ const id = paymentRequestId(input.requestId), paymentId = text(input.paymentId, 'a received payment')
+ need(typeof input.amount === 'string' || typeof input.amount === 'number', 'Enter the amount returned')
+ const cents = dollars(input.amount, 'a returned amount'), reason = text(input.reason, 'a reversal reason', 1000)
+ const day = paymentDate(input.reversedOn), currency = text(input.currency, 'the receipt currency', 3)
+ need(input.consent === true || input.consent === 'yes', 'Confirm that the money was already returned')
+ need(proposal.status === 'accepted' && (input.revision === proposal.revision || input.revision === String(proposal.revision)), 'Reload the accepted revision', 409)
+ const binding = `FROM p_payment_records r JOIN p_acceptances a ON a.proposal_id=r.proposal_id AND a.revision=r.revision AND a.currency=r.currency
+  JOIN p_proposals p ON p.id=a.proposal_id AND p.revision=a.revision AND p.status='accepted'
+  WHERE r.id=? AND r.proposal_id=? AND r.revision=? AND r.currency=?
+   AND r.method IN ('check','wire','ach_credit') AND r.provider_charge IS NULL`
+ const values = [paymentId, proposal.id, proposal.revision, currency]
+ const remaining = 'r.cents-(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=r.id)'
+ const receipt = await db.prepare(`SELECT r.received_on, ${remaining} AS remaining ${binding}`)
+  .bind(...values).first<{ received_on: string | null; remaining: number }>()
+ need(receipt?.received_on, 'Choose an offline receipt for this agreement revision and currency', 409)
+ need(day >= receipt.received_on && day <= localDate(await currentTime(db), await installationZone(db)), 'Use a reversal date from the receipt date through today', 409)
+
+ const previous = await db.prepare('SELECT payment_id, cents, reason, refunded_on FROM p_refunds WHERE id=?').bind(id)
+  .first<{ payment_id: string; cents: number; reason: string; refunded_on: string | null }>()
+ const result = { id, proposalId: proposal.id, status: 'succeeded' }
+ if (previous) {
+  need(previous.payment_id === paymentId && previous.cents === cents && previous.reason === reason && previous.refunded_on === day, 'This request id already names a different reversal', 409)
+  return result
+ }
+ need(cents <= receipt.remaining, 'The amount returned exceeds the remaining receipt', 409)
+ // Recheck the binding, remaining cash and duplicate evidence in the same
+ // transaction as the audit. A new form id must not count the same return twice.
+ const now = Date.now()
+ await commit(db, actor, [
+  db.prepare(`INSERT INTO p_refunds(id,payment_id,cents,reason,status,requested_by,requested_at,completed_at,refunded_on)
+   VALUES(?,?,?,?,'succeeded',?,?,?,?)`).bind(id, paymentId, cents, reason, actor.id, now, now, day),
+  db.prepare('UPDATE p_payment_records SET version=version+1 WHERE id=?').bind(paymentId),
+  db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,'payment.reverse',?,?)")
+   .bind(crypto.randomUUID(), actor.id, actor.role, id, now),
+ ], false, {
+  sql: `EXISTS(SELECT 1 ${binding} AND r.received_on<=?
+    AND ?<=${remaining}
+    AND NOT EXISTS(SELECT 1 FROM p_refunds WHERE payment_id=r.id AND refunded_on=? AND cents=? AND reason=?))`,
+  values: [...values, day, cents, day, cents, reason],
+ })
+ return result
+}
+
 async function chargeFor(env:Bindings,id:string){
  const credential=await providerCredential(env,'workspace:stripe'),charge=await connectedJson(env,credential,'https://api.stripe.com/v1/charges/'+encodeURIComponent(id))
  need(paidCharge(charge)&&charge.id===id&&Number.isSafeInteger(charge.amount)&&charge.amount>0&&Number.isSafeInteger(charge.amount_refunded)&&charge.amount_refunded>=0&&charge.amount_refunded<=charge.amount,'Stripe did not confirm a refundable successful charge',409)
@@ -28,11 +93,12 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
  if(['payment.invoice-link','payment.invoice-refresh','payment.accounting-sync'].includes(name))return offlineAccountingCommand(env,a,name,p)
  if(name==='payment.milestone-complete')return completePaymentMilestone(env,a,p)
  if(name==='payment.allocate')return allocatePayment(env,a,p)
+ if(name==='payment.reverse')return recordReversal(db,a,p)
  if(name==='payment.record'){
   const id=(await permitted(db,a,p.id)).id,accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before recording payment',409)
   need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)
   const method=String(p.method);need(['check','wire','ach_credit'].includes(method),'Choose check, wire or ACH credit')
-  const receivedOn=text(p.receivedOn,'the payment date',10);need(/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)&&Number.isFinite(Date.parse(receivedOn+'T00:00:00Z'))&&new Date(receivedOn+'T00:00:00Z').toISOString().slice(0,10)===receivedOn,'Use a valid payment date')
+  const receivedOn=paymentDate(p.receivedOn)
   const cents=dollars(p.amount,'a payment amount'),reference=text(p.reference,'a payment reference',200),recordId=crypto.randomUUID(),requestId=paymentRequestId(p.requestId)
   need((p.revision===undefined||Number(p.revision)===accepted.revision)&&(p.currency===undefined||p.currency===accepted.currency),'The accepted agreement changed. Reload before recording.',409)
   need(p.consent===true||p.consent==='yes','Confirm that the money was received')

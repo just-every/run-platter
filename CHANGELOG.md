@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.13 (20 Dec 2026)
+
+Owners can grant separate access to catalog prices, client creation, notes-based drafting, review requests and settlement evidence. New keys stay valid until revoked unless you set an expiry. Existing deadlines remain in effect. New preparation keys need an explicit settlements.read grant to reconcile payments. Proposal reads omit submitted signer details.
+
+Drafts require review by default. A delegated writer can follow workspace policy when the owner selects it. Matching approval rules still apply. Only eligible people can approve, send or sign. Delegated access to restricted proposals and templates follows team membership. Broken proposal links now lead back to the proposal list.
+
+Back up before updating. No migration is needed from 0.1.12. To roll back, hold writes and key issuance, use Stop agent access for every issuing owner and confirm that all keys are revoked. Resolve pending requests separately. Version 0.1.12 applies older access and review rules. Keep integrations off and use the same stores, preserving migrations, approvals, audit, retired keys, booking history and receipts. Check open drafts after returning to 0.1.13 before issuing replacements.
+
 ## 0.1.12 (20 Dec 2026)
 
 This maintenance release updates Word document parsing, request handling, routing dependencies and the build toolchain. Proposal workflows, agent permissions and settlement calculations are unchanged.

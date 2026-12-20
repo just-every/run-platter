@@ -7,9 +7,9 @@ export const registryResource = {
 }
 
 export const compatibilityTools = {
- read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', result: 'Read catalog prices and SKUs for discovery drafts' },
- create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', result: 'Create a proposal contact only. No account or invitation.' },
- prepare_from_notes: { scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', result: 'Catalog draft with timestamped citations and unmatched requests' },
+ read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
+ create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
+ prepare_from_notes: { scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', eventType: 'proposal.created', result: 'Catalog draft with timestamped citations and unmatched requests' },
  search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
  'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'state', result: 'Visible sales follow-ups and filtered pipeline totals by currency', eventType: null },
  search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },

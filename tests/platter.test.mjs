@@ -34,18 +34,21 @@ test('Broken proposal links lead back to the list without opening or changing a 
  const before=(await h.state()).proposals[0]
  assert.equal((await h.send('/app/proposal?id=')).status,303)
  assert.equal((await open(link)).status,200)
+ let recovery
  for(const suffix of ['','?id=','?id=%20','?id=stale-reference','?id=&id='+p.id,'?id='+p.id+'&id=other']){
   const page=await open('/app/proposal'+suffix)
   assert.equal(page.status,404,suffix)
   assert.match(page.headers.get('content-type'),/^text\/html/)
-  assert.match(page.text,/<h1>Proposal unavailable<\/h1>/)
-  assert.match(page.text,/<a href="\/app">Go to proposals<\/a>/)
+  const main=page.text.match(/<main\b[^>]*>(.*?)<\/main>/s)?.[1]
+  assert.match(main,/<h1\b[^>]*>\s*[^<\s][^<]*<\/h1>/)
+  recovery=main.match(/<a\b[^>]*href="(\/app)"[^>]*>\s*[^<\s][^<]*<\/a>/)?.[1]
+  assert.ok(recovery)
   assert.doesNotMatch(page.text,/\bnull\b|stale-reference|<form/)
   for(const value of [p.id,offer.title,offer.scope])assert.ok(!page.text.includes(value))
  }
  const views=await h.db.prepare("SELECT subject FROM p_audit WHERE action='proposal.view'").all()
  assert.deepEqual(views.results,[{subject:p.id}])
- const list=await open('/app')
+ const list=await open(recovery)
  assert.equal(list.status,200)
  assert.ok(list.text.includes('href="'+link+'"'))
  const editor=await open(link)

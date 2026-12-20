@@ -63,6 +63,12 @@ Use `agent.revoke` with the key ID, or POST to `/api/platter/v1/keys/{id}/revoke
 for REST. The owner command `agent.stop` with `{"confirm":true}` revokes
 all the owner's current keys. A new grant always requires the owner.
 
+Native Stop leaves drafts, approvals and outstanding review requests in place.
+Expiry also leaves pending requests open. Resolve them separately. Stop does
+not pause the workspace or manage hosted grants. For team-limited proposals
+and templates, delegated keys require the owner's current team membership,
+even where the owner can open the folder directly as an administrator.
+
 ## Connect your agent
 
 Use your installed app's origin, with an `Authorization: Bearer` header containing the key. Send command bodies with `Content-Type: application/json`. These are HTTP endpoints on your installation, not the public run site:

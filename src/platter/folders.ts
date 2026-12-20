@@ -1,7 +1,7 @@
 import { commit, exact, need, text, type Actor } from './model'
 export const resourceEditors=['owner','admin','manager','content_editor']
 export function folderScope(a:Actor,alias='f'){
- return ['owner','admin','agent'].includes(a.role)?{sql:'1',values:[]}:{sql:`(NOT EXISTS(SELECT 1 FROM p_folder_teams ft WHERE ft.folder_id=${alias}.id) OR EXISTS(SELECT 1 FROM p_folder_teams ft JOIN p_team_members tm ON tm.team_id=ft.team_id WHERE ft.folder_id=${alias}.id AND tm.operator_id=?))`,values:[a.id]}
+ return ['owner','admin'].includes(a.role)?{sql:'1',values:[]}:{sql:`(NOT EXISTS(SELECT 1 FROM p_folder_teams ft WHERE ft.folder_id=${alias}.id) OR EXISTS(SELECT 1 FROM p_folder_teams ft JOIN p_team_members tm ON tm.team_id=ft.team_id WHERE ft.folder_id=${alias}.id AND tm.operator_id=?))`,values:[a.id]}
 }
 export function resourceScope(a:Actor,alias:string){const f=folderScope(a);return{sql:`(${alias}.folder_id IS NULL OR EXISTS(SELECT 1 FROM p_resource_folders f WHERE f.id=${alias}.folder_id AND ${f.sql}))`,values:f.values}}
 export async function resourceFolders(db:D1Database,a:Actor){

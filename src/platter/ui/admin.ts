@@ -15,7 +15,7 @@ export function accessPage(state: any): string {
     ['discovery.write', 'Draft from discovery notes'],
     ['settlements.read', 'Read settlement evidence'],
   ]
-  const options = rights.map(([scope, label]) => `<label><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
+  const options = rights.map(([scope, label]) => `<label class="choice"><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
   const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>
     <p>${key.agent ? 'Agent' : 'REST'} · ${escape(key.scopes.join(', '))}</p>
     <p>Created ${date(key.createdAt)} · ${key.expiresAt === null ? 'No expiry' : 'Expires ' + date(key.expiresAt)}</p>
@@ -26,7 +26,7 @@ export function accessPage(state: any): string {
     '<label>Draft review<select name="review"><option value="required">Always require review</option><option value="policy">Follow workspace approval policy</option></select></label>' +
     field('Expires at (UTC, leave blank for no expiry)', 'expiryUtc', '', 'type="datetime-local"') +
     '<p>Keys cannot approve, send, sign or move money. Store the key securely. It is shown only once.</p><button>Create key</button>'
-  const stop = form('agent.stop','/app/access','<label><input type="checkbox" name="confirm" value="yes" required>Revoke all my agent and REST keys permanently</label><button class="secondary">Stop agent access</button>')
+  const stop = form('agent.stop','/app/access','<label class="choice"><input type="checkbox" name="confirm" value="yes" required>Revoke all my agent and REST keys permanently</label><button class="secondary">Stop agent access</button>')
   return panel('Create agent key', form('agent.create', '/app/access', create, 'agent-new'), 'agent-key-form') + panel('Agent keys', list + (keys.length ? stop : '')) + sendRequestPanel(state)
 }
 function reviewPreview(preview: any): string {

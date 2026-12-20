@@ -54,8 +54,14 @@ details:not([open])>:not(summary){display:none}
  .actions{width:100%}.actions form{flex:1}
  .client-page .option-pair{grid-template-columns:1fr}
 }
-.agent-key-form form{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:18px}
-@media(max-width:600px){.agent-key-form form{grid-template-columns:1fr}}
+.agent-key-form form{grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px}
+.agent-key-form fieldset{grid-column:2;grid-row:1 / span 3}
+.agent-key-form button{justify-self:end}
+@media(max-width:760px){
+ .agent-key-form form{grid-template-columns:minmax(0,1fr)}
+ .agent-key-form fieldset{grid-area:auto}
+ .agent-key-form button{justify-self:stretch}
+}
 
 .preview-viewport{position:relative;max-width:100%;overflow:auto}
 .preview-viewport iframe{display:block;border:0;max-width:none;transform-origin:top left}

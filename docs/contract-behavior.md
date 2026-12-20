@@ -556,6 +556,22 @@ Before an agreement's term ends, Platter prepares a renewal from it with the sam
 
 A dashboard shows proposals by status (draft, awaiting approval, sent, viewed, accepted, paid, declined, expired) with value, owner, client, age and next action, filterable and sortable by each. This obligation covers every current workflow state (draft, approved, sent, accepted and withdrawn); `APPROVE-001` and `APPROVE-003` inherit awaiting approval, `TRACK-001` viewed, `PAY-004` paid, `FOLLOW-005` declined and `SEND-004` expired before those capabilities ship, with the same named fixture proof. The pipeline now uses TEAM-001 proposal visibility: owner/admin all, manager and viewer team scope, sales own/collaborator scope; content editor and billing pipeline access is refused until their content and revenue reports exist. A new proposal records its preparing person as its stable sales owner; an agent draft records the key owner. Later revisions never transfer ownership. Legacy rows whose sales owner was not recorded stay labelled "Not recorded", with no inference from a preparer string. Value is the highest offered option before acceptance and the exact selected total afterwards, in integer cents; currencies are totalled separately and value sorting groups by currency before amount, with no conversion. Age is the number of completed 24-hour days since creation. Next actions are approve revision, send approved offer, await client decision, export deposit invoice, deposit invoice exported, or prepare a new revision for a withdrawn offer, according to the current recorded state; `FOLLOW-002` inherits due follow-ups. Numeric filters include both bounds; equal sort keys use title then proposal id. Every filter applies before counts and totals.
 
+The [MCP first-send report](AGENT-ACCESS.md#check-proposals-first-sent-last-month)
+uses the key's live proposal view, including team folders. On each call,
+`read_proposal_cohort` ranks the retained `proposal.sent` transitions by
+occurrence time, revision and event ID per proposal before applying the UTC
+day bounds. It returns the current sent revision even during negotiation.
+A missing first event or evidence of an earlier revision sent without its
+transition goes to `undated` outside all period counts. Invitation queue
+counts are independent of membership and imply no delivery or reading.
+
+The observation uses the installation clock. Current-revision withdrawals
+close an offer and retain any explicit outcome. A deadline closes an
+otherwise open unsigned offer. Only a matching acceptance on the accepted
+revision contributes signed value, including decisions after the period.
+Unpriced signatures contribute a count and no amount. The read creates
+the normal MCP audit entry and has no business event or settlement access.
+
 ## REPORT-002
 
 Reports show win rate, time to sign, time to pay, average deal value and lost reasons by owner, template, service, client segment and period.
@@ -737,7 +753,7 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational list filters thirteen tools by the authenticated grant.
+The operational list filters fourteen tools by the authenticated grant.
 `read_catalog` exposes prices, `prepare_from_notes` uses the native timestamped
 catalog matcher and `create_client` adds a contact. The contract table has no
 separate canonical contact creation job, so its mapping has a null job.
@@ -745,7 +761,8 @@ The registry maps proposal search
 to `platter.proposals.search`, visible sales actions to `platter.followups.list`,
 both template discovery and template drafting to
 `platter.templates.start`, proposal and engagement reads to
-`platter.proposals.read`, the read-only `read_settlements` projection to
+`platter.proposals.read`, first-send cohorts to
+`platter.report.manage_proposal_pipeline_dashboard`, the read-only `read_settlements` projection to
 `platter.report.manage_booked_billed_and_collected_revenue`, structured draft preparation and revision to
 `platter.drafts.prepare`, and owner-review requests to `platter.proposals.send`.
 The last mapping identifies the target job; it grants no sending authority.

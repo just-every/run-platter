@@ -29,7 +29,7 @@ the assistant read and prepare drafts under the company's approval rules.
 
 | Agent permission | Access |
 | --- | --- |
-| `proposals.read` | Proposal and client context, templates, follow-ups, engagement and booking lookup |
+| `proposals.read` | Proposal and client context, templates, follow-ups, engagement, first-send cohorts and booking lookup |
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
@@ -137,6 +137,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
+| `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
 | `read_settlements` | Returns lifetime balances for visible priced agreements and optional [period cash totals](#check-recorded-cash-for-a-period) in cents by currency without client details. |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
@@ -367,6 +368,102 @@ proposal by ID. Use `acceptance.optionId`, `totalCents`, `currency` and
 value. The owner can export the deposit invoice and see its ID again under
 `invoice`. Neither acceptance nor export proves payment. Check **Recorded
 revenue** for money received.
+
+## Check proposals first sent last month
+
+Use `read_proposal_cohort` with `proposals.read`. Choose the first and last
+calendar dates of the month **in UTC**. For example, in March 2024 use the
+following request after [MCP initialization](#mcp-assistants-ai-003).
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_proposal_cohort","arguments":{"firstSentFrom":"2024-02-01","firstSentTo":"2024-02-29"}}}
+```
+
+Parse `result.content[0].text` as JSON. Both dates are required and inclusive.
+Dates must be real, ordered `YYYY-MM-DD` values. Timestamps, local date formats,
+relative dates and extra parameters give JSON-RPC error `-32602`.
+
+* **When sent.** `period.startAt` is inclusive and `period.endBefore` is the
+  midnight after the final day, excluded. All timestamps are epoch milliseconds.
+  Each proposal ID appears once, by its first recorded `proposal.sent`
+  transition across all revisions. `firstSend` gives the event ID, revision
+  and exact time. `invitationsQueued` counts retained invitation messages
+  across recipients and retries. Rehearsals, queue entries, mail provider
+  acceptance and fresh links cannot establish the first send. Platter's
+  sent state proves neither inbox delivery nor reading.
+* **What happened next.** `observedAt` is the installation clock at the read.
+  `rows` and `counts` show the live offer at that observation, including
+  decisions **after** the month. A pending revision leaves the previous
+  offer in force or withdrawn until reissue. An unsigned offer is `open`,
+  `expired` at its deadline or `withdrawn`. A withdrawal alone establishes
+  no loss. Check `recordedOutcome` for an explicit decision. A recorded
+  win alone cannot establish a signature.
+* **How much.** Check `acceptance.revision`, `acceptedAt`, `optionId`,
+  `currency` and `totalCents`. `acceptedTotals` adds the saved agreed cents
+  per currency, without conversion. Signatures on unpriced documents count
+  toward `accepted` and `unpricedAcceptedCount` with a null amount. An
+  accepted status without a matching agreement by `observedAt` is
+  `unknown`. This tool gives no payment evidence.
+* **Gaps.** `undated` lists visible sent or accepted IDs whose first send
+  event is missing or whose retained history cannot establish the first
+  revision. Its count is independent of the window. Exclude these IDs from
+  dated totals and report the gap. Never date them by creation, expiry,
+  mail or acceptance. A repeat read checks current visibility and outcomes
+  again. It cannot reconstruct the pipeline as it stood at month end.
+
+Use a returned ID with `read_proposal` for the title or `read_engagement`
+for the recorded mail and acceptance facts. Ordinary `search_proposals`
+pages describe current status and can include an unsent revision.
+
+### Reproduce the February example
+
+With the pinned toolchain and frozen dependencies, run
+`corepack pnpm@10.12.4 run build:app` and
+`node --test tests/proposal-cohort.test.mjs`. This runs the requests in
+temporary local installations with outbound traffic blocked. The following
+are separate MCP POST bodies for the synthetic history in the test.
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_proposal_cohort","arguments":{"firstSentFrom":"2024-02-29","firstSentTo":"2024-02-29"}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_engagement","arguments":{"id":"last"}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search_proposals","arguments":{"status":"accepted"}}}
+```
+
+Compare request 1 with the owner's `GET /api/platter/pipeline` by ID.
+The native pipeline includes other months and estimates unsigned value.
+The lab advances the installation clock to 2099-01-01 00:00 UTC to check
+expiry exactly at the deadline. Request 4 finds seven current accepted
+statuses. One belongs to January, one lacks a send date and one lacks an
+agreement, leaving four February acceptances.
+
+| February result | IDs | Hand check |
+| --- | --- | --- |
+| Open | `last` | Sent at 23:59:59.999 UTC on leap day. The day-only query returns just this row. Mail says accepted and the agreement is null. |
+| Accepted, priced | `late`, `second`, `aud` | USD 125.25 + 99.99 = 225.24 and AUD 70.01. The first send for `late` is at February 1 midnight. Revision 2 is sent and accepted in March. |
+| Accepted, unpriced | `unpriced` | One signature without a monetary total. |
+| Withdrawn | `withdrawn`, `override`, `decline` | One plain withdrawal, one explicit won override and one decline. |
+| Expired or unknown | `expired`, `missing-decision` | One at the observed deadline and one missing its agreement. |
+| Outside | `outside`, `march` | January first send with February reissue, and March midnight. |
+| Undated | `legacy`, `partial` | Missing transition and only a later revision retained. |
+
+That gives 1 + 4 + 3 + 1 + 1 = **10 proposals**. Restricting `late`, `aud`,
+`legacy`, `last`, `unpriced` and `override` to a team outside the grant
+leaves **5 proposals**, one USD 99.99 agreement and one undated ID.
+Adding the sponsor to that team restores the original result. In a separate
+local Worker journey, three queued invitations and two sent revisions produce one
+agreement for USD 2,000.00 + 4 × 75.25 = 2,301.00, even on acceptance retry.
+
+**Rollback on a retained store.** Stop cohort callers and restore the prior
+Worker against the same store. No migration or backfill is needed. Keep the
+audit entries, existing grants, revocations and business records. Revoke
+any temporary reader through Agent access. A rollback requires no resend,
+approval, signature or payment action.
 
 ## Reconcile accepted agreements
 

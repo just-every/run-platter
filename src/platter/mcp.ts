@@ -10,6 +10,7 @@ import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
 import { draftClassification } from './agent-classification'
+import { firstSendPeriod, readProposalCohort } from './reports/proposal-cohort'
 import { readSettlements, revenuePeriods } from './reports/recorded-revenue'
 import { agentRegistry, compatibilityTools, registryResource, registryUri } from './agent-registry'
 
@@ -57,6 +58,14 @@ const tools = [
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
+  name: 'read_proposal_cohort',
+  description: 'List distinct visible proposals first sent between two inclusive UTC dates (YYYY-MM-DD). The first proposal.sent transition sets membership. ' +
+   'At observedAt, check open, expired, withdrawn and accepted offers, including later acceptances. Accepted totals use agreed cents by currency. ' +
+   'Times are epoch milliseconds. Undated history is separate. Queued invitations and send events prove neither delivery nor reading. Acceptance does not prove payment.',
+  inputSchema: schema({ firstSentFrom: receiptDate, firstSentTo: receiptDate }, ['firstSentFrom', 'firstSentTo']),
+  annotations: { readOnlyHint: true },
+ },
+ {
   name: 'read_settlements',
   description: 'Reconcile visible accepted agreements in cents by currency without client details. Agreements and totals are lifetime balances. Deposit exports add no cash. ' +
    'Supply receivedFrom, receivedTo or both (inclusive YYYY-MM-DD) for separate period.totals. Each row counts receipts minus confirmed refunds on their own dates. Check its undated amounts for unknown dates and unresolved refunds excluded from period net. ' +
@@ -86,6 +95,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
+ if (name === 'read_proposal_cohort') return readProposalCohort(env.DB, actor, input.period)
  if (name === 'read_settlements') return readSettlements(env.DB, actor, input)
  if (name === 'request_send') return requestSend(env.DB, actor, input)
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
@@ -179,6 +189,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  let input: Record<string, any>
  try {
   input = validArguments(params.arguments ?? {}, tool.inputSchema)
+  if (tool.name === 'read_proposal_cohort') input = { period: firstSendPeriod(input.firstSentFrom, input.firstSentTo) }
   if (tool.name === 'read_settlements') revenuePeriods(new URLSearchParams(input))
   if (tool.name === 'prepare_from_notes') {
    if (input.recoverOnly) need(input.operationKey && Object.keys(input).length === 2, 'Recover with only operationKey and recoverOnly')

@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.18 (20 Dec 2026)
+
+Agents can use `read_funded_proposal_cohort` to see how many proposals first sent in a UTC date range became priced agreements, had a dated receipt and retained a positive net balance. Supply inclusive `firstSentFrom`, `firstSentTo` and `cutoff` dates in YYYY-MM-DD form. The cutoff must include the entire range. Both proposals.read and settlements.read are required, along with current payment and folder access.
+
+Compare `throughCutoff` with `current` by currency. Reissues count once. Confirmed returns reduce net on their own dates. Check undated evidence, uncertain refunds and disputes separately. Later entries can change earlier totals. These records cannot establish bank settlement or earned revenue.
+
+Back up before updating. No migration is needed from 0.1.17. To roll back, pause funded reads, writes and retries, drain pending work and restore 0.1.17 on the same stores and bindings. Keep migration 0126 and the ledger, keys, grants and revocations, operation keys, requests, approvals, revisions, invitations, signatures, receipts, refunds and audit. Reconcile uncertain outcomes before resuming. Do not resend. Check tools/list and use read_proposal_cohort and read_settlements separately on 0.1.17.
+
 ## 0.1.17 (20 Dec 2026)
 
 Agents with proposals.read can use `read_proposal_cohort` to count visible proposals by their first recorded send. Supply both `firstSentFrom` and `firstSentTo` as YYYY-MM-DD dates in UTC. Both dates count. Resends and later revisions keep the original proposal in its first month.

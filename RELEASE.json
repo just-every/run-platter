@@ -1,14 +1,13 @@
 {
-  "version": "0.1.8",
-  "publicReleaseNotes": "Agents with payment access can use read_settlements to reconcile visible agreements, exported deposits, receipts, confirmed refunds and outstanding balances by currency. Recorded revenue and CSV reports count each payment and confirmed refund on its own date.",
-  "migrations": [
-    "0124_refund_dates.sql"
-  ],
+  "version": "0.1.9",
+  "publicReleaseNotes": "Owners, admins and billing operators can record confirmed partial or full returns against check, wire and ACH credit receipts. Scoped settlement reads show the return date, net receipts and outstanding balance by currency. Recording a return moves no money.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Use rer 0.2.245 and the normal update procedure to apply 0124_refund_dates.sql. To roll back, run 0.1.7 on the same stores and keep migration 0124, its data and the migration ledger.",
+  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Use rer 0.2.245 and the normal update procedure. No new migration is needed. For rollback, run 0.1.8 on the same stores. Keep migration 0124, all data and migration ledgers. Do not allocate reversed receipts on 0.1.8 because it overstates available cash.",
   "contractChanges": {
-    "REPORT-004": "Agents can read settlement evidence within their folder scope. Date filters count receipts and confirmed refunds independently."
+    "PAY-007": "Finance operators can record confirmed offline returns. New allocations respect the remaining receipt.",
+    "REPORT-004": "Scoped settlement reads and recorded revenue include confirmed offline returns on their actual dates."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.7"
+  "previousVersion": "0.1.8"
 }

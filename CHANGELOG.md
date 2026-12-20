@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.9 (20 Dec 2026)
+
+Owners, admins and billing operators can record a confirmed partial or full return against a check, wire or ACH credit receipt. Enter the actual return date, amount and reason after confirming the return outside Platter. Recording it moves no money and contacts no provider.
+
+Agents with payment access can use `read_settlements` to check net receipts and the outstanding balance by currency within their folder scope. Agents cannot record returns. Existing allocations stay intact. Reconcile them if they exceed the remaining cash.
+
+Back up before updating. No new migration is needed. To roll back, run 0.1.8 on the same stores and retain migration 0124, all data and migration ledgers. Do not allocate reversed receipts on 0.1.8 because it overstates the amount available.
+
 ## 0.1.8 (20 Dec 2026)
 
 Agents with payment access can use `read_settlements` to reconcile visible accepted agreements by currency. The tool shows exported deposits, receipts, refunds and outstanding balances without client details. Exporting an invoice adds no cash.

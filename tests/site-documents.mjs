@@ -1,5 +1,6 @@
 import './single-offer.test.mjs'
 import './discovery-recovery.test.mjs'
+import './agent-surface.test.mjs'
 import './settlement-period.test.mjs'
 import './funded-cohort.test.mjs'
 import { credentialLifetime, bookingPolicy } from './agent-policy.mjs'

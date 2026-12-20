@@ -1,0 +1,640 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "platter",
+  "specialist": "proposal coordinator",
+  "endpoint": "/api/platter/agent/mcp",
+  "method": "POST",
+  "discoveryUri": "platter://registry",
+  "scopeMatch": "all",
+  "authority": {
+    "authentication": "Active owner-bound agent bearer required on every request. Revocation, Stop, account changes and expiry end access.",
+    "visibility": "tools/list shows a tool only when one grant has every required scope. Listing grants no authority. Calls recheck current access, including team and folder visibility. Settlement data also requires current payment access.",
+    "signedBusiness": false,
+    "businessPause": false,
+    "generalReplay": false,
+    "draftReview": "Review required unless the issuer selected workspace policy and no approval step applies. An empty plan creates no decision.",
+    "policyConformance": "held",
+    "reason": "Base company-policy classification and policy-matrix conformance are not adopted. Compatibility access is not company-policy approval.",
+    "machineApproval": false,
+    "machineSending": false,
+    "machineSigning": false,
+    "machinePayments": false,
+    "machineRefunds": false
+  },
+  "capabilityBasis": "Required Base duties. See capabilityStatus for local support and limitations.",
+  "capabilities": [
+    "tools",
+    "policy",
+    "pause",
+    "audit",
+    "idempotency"
+  ],
+  "capabilityStatus": {
+    "tools": "Local bearer tools only. Check tools/list for current names and input schemas.",
+    "policy": "Native draft review only. Signed Business policy conformance is held.",
+    "pause": "Business Pause unavailable. Native Stop permanently revokes local keys.",
+    "audit": "Successful tool calls record local audit entries, including reads.",
+    "idempotency": "No general replay guarantee. Keyed notes support recovery. Repeated pending review requests for the same grant and revision reuse one request."
+  },
+  "tools": [
+    {
+      "name": "read_catalog",
+      "scope": "catalog.read",
+      "requiredScopes": [
+        "catalog.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "agentCatalog",
+      "result": "Read catalog prices and SKUs for discovery drafts",
+      "clauses": [
+        "CAT-001"
+      ]
+    },
+    {
+      "name": "create_client",
+      "scope": "clients.write",
+      "requiredScopes": [
+        "clients.write"
+      ],
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "client.save",
+      "result": "Create a proposal contact only. No account or invitation.",
+      "clauses": [
+        "ACCESS-001"
+      ]
+    },
+    {
+      "name": "prepare_from_notes",
+      "scope": "discovery.write",
+      "requiredScopes": [
+        "discovery.write"
+      ],
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "proposal.prepare-discovery",
+      "result": "Catalog draft with timestamped citations and unmatched requests",
+      "clauses": [
+        "AI-001"
+      ]
+    },
+    {
+      "name": "search_proposals",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "state",
+      "result": "Scoped proposal and client search or current integration matches by exact installation and booking IDs",
+      "clauses": [
+        "EDIT-016"
+      ]
+    },
+    {
+      "name": "platter.followups.list",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "readAgentFollowups",
+      "result": "Visible follow-ups by revision and version with totals by currency. Period due includes overdue and today in each owner’s zone. Pass nextCursor as cursor with unchanged filters and limit until null. Restart on 409.",
+      "clauses": [
+        "FOLLOW-002"
+      ]
+    },
+    {
+      "name": "search_templates",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "state",
+      "result": "Built-in and key-owner template search projection",
+      "clauses": [
+        "EDIT-002"
+      ]
+    },
+    {
+      "name": "prepare_from_template",
+      "scope": "proposals.write",
+      "requiredScopes": [
+        "proposals.write"
+      ],
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "proposal.prepare",
+      "result": "Native draft id, revision and version",
+      "clauses": [
+        "EDIT-002"
+      ]
+    },
+    {
+      "name": "read_proposal",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "state",
+      "result": "Visible proposal and private booking history without invitation credentials. Optional revision and version must match or return 409.",
+      "clauses": [
+        "HTTP-001",
+        "AI-003"
+      ]
+    },
+    {
+      "name": "read_engagement",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "state",
+      "result": "Recorded status, delivery and acceptance. Private tracking is unavailable.",
+      "clauses": [
+        "HTTP-001",
+        "AI-003"
+      ]
+    },
+    {
+      "name": "read_agreement_renewals",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "readAgreementRenewals",
+      "result": "Read accepted term boundaries and dated renewal follow-ups only. No renewal decision or draft.",
+      "clauses": [
+        "RENEW-002"
+      ]
+    },
+    {
+      "name": "read_proposal_cohort",
+      "scope": "proposals.read",
+      "requiredScopes": [
+        "proposals.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "readProposalCohort",
+      "result": "Visible first sends, current decisions and accepted cents by currency with missing history reported separately",
+      "clauses": [
+        "REPORT-001"
+      ]
+    },
+    {
+      "name": "read_funded_proposal_cohort",
+      "scope": "proposals.read settlements.read",
+      "requiredScopes": [
+        "proposals.read",
+        "settlements.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "requiresPaymentAccess": true,
+      "nativeAction": "readFundedProposalCohort",
+      "result": "Distinct visible first sends with priced agreements, dated receipts and net through cutoff, current balances and evidence gaps. Requires both grants and current payment access.",
+      "clauses": [
+        "REPORT-001",
+        "REPORT-004"
+      ]
+    },
+    {
+      "name": "read_settlements",
+      "scope": "settlements.read",
+      "requiredScopes": [
+        "settlements.read"
+      ],
+      "readOnly": true,
+      "classes": [
+        "standard"
+      ],
+      "requiresPaymentAccess": true,
+      "nativeAction": "readSettlements",
+      "result": "Read-only scoped lifetime balances, exported deposits, receipts and refunds with optional period totals and undated evidence by currency without client details. Exact ID reads include private booking history",
+      "clauses": [
+        "REPORT-004"
+      ]
+    },
+    {
+      "name": "prepare_proposal",
+      "scope": "proposals.write",
+      "requiredScopes": [
+        "proposals.write"
+      ],
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "proposal.prepare",
+      "result": "Native draft id, revision and version from structured input. No specialist execution.",
+      "clauses": [
+        "AI-001"
+      ]
+    },
+    {
+      "name": "revise_proposal",
+      "scope": "proposals.write",
+      "requiredScopes": [
+        "proposals.write"
+      ],
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "proposal.revise",
+      "result": "New draft revision for the same client. Requires the current draft or approved version and clears approval.",
+      "clauses": [
+        "AI-001"
+      ]
+    },
+    {
+      "name": "request_send",
+      "scope": "requests.write",
+      "requiredScopes": [
+        "requests.write"
+      ],
+      "readOnly": false,
+      "classes": [
+        "standard"
+      ],
+      "nativeAction": "requestSend",
+      "result": "Queue the exact revision for owner review only. No approval or sending.",
+      "clauses": [
+        "PROP-002"
+      ]
+    }
+  ],
+  "notTools": [
+    {
+      "clauses": [
+        "SITE-001"
+      ],
+      "reason": "installation"
+    },
+    {
+      "clauses": [
+        "EDIT-007"
+      ],
+      "reason": "screen"
+    },
+    {
+      "clauses": [
+        "MOB-001"
+      ],
+      "reason": "screen"
+    },
+    {
+      "clauses": [
+        "MOB-002"
+      ],
+      "reason": "device"
+    }
+  ],
+  "resources": [],
+  "witness": {
+    "tool": "search_proposals",
+    "args": {
+      "limit": 1
+    }
+  },
+  "journeySetup": "Synthetic records only. See docs/AGENT-ACCESS.md and tests/agent-surface.test.mjs. Resolve $from pointers in the JSON decoded from result.content[0].text.",
+  "journey": [
+    {
+      "id": "prices",
+      "tool": "read_catalog",
+      "args": {},
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "contact",
+      "tool": "create_client",
+      "args": {
+        "name": "Lab contact",
+        "email": "contact@example.test"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "tool": "prepare_from_notes",
+      "args": {
+        "discoveryClientId": {
+          "$from": "contact",
+          "pointer": "/id"
+        },
+        "discoveryTitle": "Lab consultation",
+        "discoveryDeposit": 25,
+        "discoveryNotes": "[01:02] Requirement: CONSULT"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "templates",
+      "tool": "search_templates",
+      "args": {},
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "starter",
+      "tool": "prepare_from_template",
+      "args": {
+        "clientId": {
+          "$from": "contact",
+          "pointer": "/id"
+        },
+        "templateId": {
+          "$from": "templates",
+          "pointer": "/templates/0/id"
+        },
+        "templateVersion": {
+          "$from": "templates",
+          "pointer": "/templates/0/version"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "draft",
+      "tool": "prepare_proposal",
+      "args": {
+        "clientId": {
+          "$from": "contact",
+          "pointer": "/id"
+        },
+        "title": "Lab quote",
+        "scope": "One hour",
+        "depositPercent": 25,
+        "packages": [
+          {
+            "id": "one",
+            "label": "Consultation",
+            "price": "100.00"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "revision",
+      "tool": "revise_proposal",
+      "args": {
+        "clientId": {
+          "$from": "contact",
+          "pointer": "/id"
+        },
+        "title": "Lab quote",
+        "scope": "One hour with written summary",
+        "depositPercent": 25,
+        "packages": [
+          {
+            "id": "one",
+            "label": "Consultation",
+            "price": "100.00"
+          }
+        ],
+        "id": {
+          "$from": "draft",
+          "pointer": "/id"
+        },
+        "version": {
+          "$from": "draft",
+          "pointer": "/version"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "inspect",
+      "tool": "read_proposal",
+      "args": {
+        "id": {
+          "$from": "revision",
+          "pointer": "/id"
+        },
+        "revision": {
+          "$from": "revision",
+          "pointer": "/revision"
+        },
+        "version": {
+          "$from": "revision",
+          "pointer": "/version"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "tool": "request_send",
+      "args": {
+        "id": {
+          "$from": "inspect",
+          "pointer": "/id"
+        },
+        "revision": {
+          "$from": "inspect",
+          "pointer": "/revision"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "outcome",
+      "tool": "read_engagement",
+      "args": {
+        "id": {
+          "$from": "inspect",
+          "pointer": "/id"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "due",
+      "tool": "platter.followups.list",
+      "args": {
+        "period": "due",
+        "limit": 1
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "next",
+      "tool": "platter.followups.list",
+      "args": {
+        "period": "due",
+        "limit": 1,
+        "cursor": {
+          "$from": "due",
+          "pointer": "/nextCursor"
+        }
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "accepted",
+      "tool": "search_proposals",
+      "args": {
+        "status": "accepted"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "agreement",
+      "tool": "read_proposal",
+      "args": {
+        "id": "reissue",
+        "revision": 2,
+        "version": 1
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "balance",
+      "tool": "read_settlements",
+      "args": {
+        "id": {
+          "$from": "agreement",
+          "pointer": "/id"
+        },
+        "receivedTo": "2024-03-31"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "renewals",
+      "tool": "read_agreement_renewals",
+      "args": {
+        "renewalFrom": "2024-03-01",
+        "renewalTo": "2024-03-31"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "firstSends",
+      "tool": "read_proposal_cohort",
+      "args": {
+        "firstSentFrom": "2024-02-01",
+        "firstSentTo": "2024-02-29"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    },
+    {
+      "id": "funding",
+      "tool": "read_funded_proposal_cohort",
+      "args": {
+        "firstSentFrom": "2024-02-01",
+        "firstSentTo": "2024-02-29",
+        "cutoff": "2024-03-31"
+      },
+      "expect": [
+        {
+          "class": "standard"
+        }
+      ]
+    }
+  ]
+}

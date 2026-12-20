@@ -6,23 +6,29 @@ export const registryResource = {
  description: 'Capability metadata only: compatibility mappings and unavailable contract jobs, records, events and specialists.',
 }
 
+// Describe the local operation, not every power or risk of its target job.
+// These reads may write audit entries. Only draft results compute class facts.
+const read = { readOnly: true, classes: ['standard'] } as const
+const write = { readOnly: false, classes: ['standard'] } as const
+const settlementRead = { ...read, requiresPaymentAccess: true } as const
+
 export const compatibilityTools = {
- read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
- create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
- prepare_from_notes: { scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', eventType: 'proposal.created', result: 'Catalog draft with timestamped citations and unmatched requests' },
- search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
- 'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'readAgentFollowups', result: 'Paged visible follow-ups by revision, owner-local due date and reason, with filtered pipeline totals by currency. No action text or tracking.', eventType: null },
- search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
- prepare_from_template: { scope: 'proposals.write', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
- read_proposal: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal and private booking history without invitation credentials', eventType: null },
- read_engagement: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Recorded status, delivery and acceptance; private tracking unavailable', eventType: null },
- read_agreement_renewals: { scope: 'proposals.read', job: 'platter.renew.manage_renewal_proposals_from_accepted_agreements', coreClauses: ['RENEW-002'], nativeAction: 'readAgreementRenewals', result: 'Read accepted term boundaries and dated renewal follow-ups only. No renewal decision or draft.', eventType: null },
- read_proposal_cohort: { scope: 'proposals.read', job: 'platter.report.manage_proposal_pipeline_dashboard', coreClauses: ['REPORT-001'], nativeAction: 'readProposalCohort', result: 'Visible first sends, current decisions and accepted cents by currency with missing history reported separately', eventType: null },
- read_funded_proposal_cohort: { requiredScopes: ['proposals.read', 'settlements.read'], job: 'platter.report.manage_proposal_pipeline_dashboard', coreClauses: ['REPORT-001', 'REPORT-004'], nativeAction: 'readFundedProposalCohort', result: 'Distinct visible first sends with priced agreements, dated receipts and net through cutoff, current balances and evidence gaps. Requires both grants and current payment access.', eventType: null },
- read_settlements: { scope: 'settlements.read', job: 'platter.report.manage_booked_billed_and_collected_revenue', coreClauses: ['REPORT-004'], nativeAction: 'readSettlements', result: 'Read-only scoped lifetime balances, exported deposits, receipts and refunds with optional period totals and undated evidence by currency without client details. Exact ID reads include private booking history', eventType: null },
- prepare_proposal: { scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version; structured input only, no specialist execution', eventType: 'proposal.created' },
- revise_proposal: { scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.revise', result: 'Native draft id, revision and version; current draft or approved revision only', eventType: 'proposal.revised' },
- request_send: { scope: 'requests.write', job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'requestSend', result: 'Revision-bound owner-review request; never native sending', eventType: null },
+ read_catalog: { ...read, scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
+ create_client: { ...write, scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
+ prepare_from_notes: { ...write, scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', eventType: 'proposal.created', result: 'Catalog draft with timestamped citations and unmatched requests' },
+ search_proposals: { ...read, scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
+ 'platter.followups.list': { ...read, scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'readAgentFollowups', result: 'Visible follow-ups by revision and version with totals by currency. Period due includes overdue and today in each owner’s zone. Pass nextCursor as cursor with unchanged filters and limit until null. Restart on 409.', eventType: null },
+ search_templates: { ...read, scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
+ prepare_from_template: { ...write, scope: 'proposals.write', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
+ read_proposal: { ...read, scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Visible proposal and private booking history without invitation credentials. Optional revision and version must match or return 409.', eventType: null },
+ read_engagement: { ...read, scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Recorded status, delivery and acceptance. Private tracking is unavailable.', eventType: null },
+ read_agreement_renewals: { ...read, scope: 'proposals.read', job: 'platter.renew.manage_renewal_proposals_from_accepted_agreements', coreClauses: ['RENEW-002'], nativeAction: 'readAgreementRenewals', result: 'Read accepted term boundaries and dated renewal follow-ups only. No renewal decision or draft.', eventType: null },
+ read_proposal_cohort: { ...read, scope: 'proposals.read', job: 'platter.report.manage_proposal_pipeline_dashboard', coreClauses: ['REPORT-001'], nativeAction: 'readProposalCohort', result: 'Visible first sends, current decisions and accepted cents by currency with missing history reported separately', eventType: null },
+ read_funded_proposal_cohort: { ...settlementRead, requiredScopes: ['proposals.read', 'settlements.read'], job: 'platter.report.manage_proposal_pipeline_dashboard', coreClauses: ['REPORT-001', 'REPORT-004'], nativeAction: 'readFundedProposalCohort', result: 'Distinct visible first sends with priced agreements, dated receipts and net through cutoff, current balances and evidence gaps. Requires both grants and current payment access.', eventType: null },
+ read_settlements: { ...settlementRead, scope: 'settlements.read', job: 'platter.report.manage_booked_billed_and_collected_revenue', coreClauses: ['REPORT-004'], nativeAction: 'readSettlements', result: 'Read-only scoped lifetime balances, exported deposits, receipts and refunds with optional period totals and undated evidence by currency without client details. Exact ID reads include private booking history', eventType: null },
+ prepare_proposal: { ...write, scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version from structured input. No specialist execution.', eventType: 'proposal.created' },
+ revise_proposal: { ...write, scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.revise', result: 'New draft revision for the same client. Requires the current draft or approved version and clears approval.', eventType: 'proposal.revised' },
+ request_send: { ...write, scope: 'requests.write', job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'requestSend', result: 'Queue the exact revision for owner review only. No approval or sending.', eventType: null },
 } as const
 
 // Each tuple preserves a declared canonical job, its clauses and declared classes.
@@ -200,13 +206,15 @@ const prompts = [
 ].map(prompt => ({ ...prompt, status: 'unavailable', reason: 'No MCP specialist prompt or specialist execution is implemented.' }))
 
 export const agentRegistry = {
- schemaVersion: 1, seed: 'platter', discoveryUri: registryUri,
+ schemaVersion: 1, seed: 'platter', specialist: 'proposal coordinator', discoveryUri: registryUri,
  authority: {
-  authentication: 'Active owner-bound key required on every request. Check tools/list for granted scopes. Revocation, account changes and any chosen deadline end access.',
+  authentication: 'Active owner-bound agent bearer required on every request. Revocation, Stop, account changes and expiry end access.',
+  visibility: 'tools/list shows a tool only when one grant has every required scope. Listing grants no authority. Calls recheck current access, including team and folder visibility. Settlement data also requires current payment access.',
+  signedBusiness: false, businessPause: false, generalReplay: false,
   draftReview: 'Review required unless the issuer selected workspace policy and no approval step applies. An empty plan creates no decision.',
   policyConformance: 'held',
   reason: 'Base company-policy classification and policy-matrix conformance are not adopted. Compatibility access is not company-policy approval.',
-  machineApproval: false, machineSending: false, machineSigning: false, machineRefunds: false,
+  machineApproval: false, machineSending: false, machineSigning: false, machinePayments: false, machineRefunds: false,
  },
  compatibilityTools,
  jobs: declaredJobs.map(([name, description, coreClauses, declaredRiskClasses]) => {
@@ -219,10 +227,10 @@ export const agentRegistry = {
  }),
  resources, events, prompts,
  nonTools: [
-  { coreClause: 'SITE-001', reason: 'Public documentation and installation fact.' },
-  { coreClause: 'EDIT-007', reason: 'The client interactive phone screen; underlying proposal jobs remain canonical tools.' },
-  { coreClause: 'MOB-001', reason: 'The person phone browser; underlying proposal jobs remain canonical tools.' },
-  { coreClause: 'MOB-002', reason: 'Device-only native clients; server jobs remain canonical tools.' },
+  { coreClause: 'SITE-001', reasonCode: 'installation', reason: 'Public documentation and installation fact.' },
+  { coreClause: 'EDIT-007', reasonCode: 'screen', reason: 'The client interactive phone screen; underlying proposal jobs remain canonical tools.' },
+  { coreClause: 'MOB-001', reasonCode: 'screen', reason: 'The person phone browser; underlying proposal jobs remain canonical tools.' },
+  { coreClause: 'MOB-002', reasonCode: 'device', reason: 'Device-only native clients; server jobs remain canonical tools.' },
   { coreClause: null, reason: 'Provider-hosted personal checkout and identity screens are interactive; preparation and status jobs remain tools.' },
  ],
  handoffs: {

@@ -35,7 +35,7 @@ const schema = (properties: Record<string, any>, required: string[] = []) => ({ 
 const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const tools = [
- { name:'read_catalog', description:'List catalog items, SKUs and prices in the workspace currency. Internal costs stay private.', inputSchema:schema({}), annotations:{readOnlyHint:true} },
+ { name:'read_catalog', description:'List catalog items, SKUs and prices in the workspace currency. Internal costs stay private.', inputSchema:schema({}) },
  { name:'create_client', description:'Add a proposal contact. Creates no account and sends no invitation.', inputSchema:schema({name:string,email:{...string,maxLength:254}},['name','email']) },
  { name:'prepare_from_notes', description:'Prepare catalog packages from timestamped notes such as [04:12] Requirement: SKU. Save a fresh operationKey before submission. Retry identical input with that key or supply only operationKey and recoverOnly: true for the original receipt. Without a key each submission creates a new draft.', inputSchema:{
   ...schema({discoveryClientId:string,discoveryTitle:string,discoveryDeposit:fields.depositPercent,discoveryNotes:{...string,maxLength:10000},
@@ -62,7 +62,6 @@ const tools = [
    'On 409 discard all pages and restart. Inspect with read_proposal using the returned id, revision and version.',
   inputSchema: schema({ owner: string, period: { type: 'string', enum: ['due', 'overdue', 'today', 'upcoming'] },
    limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: { ...string, pattern: cursorPattern } }),
-  annotations: { readOnlyHint: true },
  },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
@@ -74,7 +73,6 @@ const tools = [
    'Each distinct renewal date counts once per agreement. termEnd is the preceding day. Check unresolved evidence separately. ' +
    'A dated follow-up cannot prove a renewal proposal, renewal, churn, collection or payment.',
   inputSchema: schema({ renewalFrom: receiptDate, renewalTo: receiptDate }, ['renewalFrom', 'renewalTo']),
-  annotations: { readOnlyHint: true },
  },
  {
   name: 'read_proposal_cohort',
@@ -82,7 +80,6 @@ const tools = [
    'At observedAt, check open, expired, withdrawn and accepted offers, including later acceptances. Accepted totals use agreed cents by currency. ' +
    'Times are epoch milliseconds. Undated history is separate. Queued invitations and send events prove neither delivery nor reading. Acceptance does not prove payment.',
   inputSchema: schema({ firstSentFrom: receiptDate, firstSentTo: receiptDate }, ['firstSentFrom', 'firstSentTo']),
-  annotations: { readOnlyHint: true },
  },
  {
   name: 'read_funded_proposal_cohort',
@@ -90,14 +87,13 @@ const tools = [
    'Count distinct priced acceptances with dated positive receipts separately from positive net after confirmed returns. Compare throughCutoff with current lifetime evidence, in cents per currency. ' +
    'Check undated amounts, disputes and uncertain refunds. Later entries can change reconstructed totals. No historical snapshot, causality, bank, invoicing or earned revenue claim.',
   inputSchema: schema({ firstSentFrom: receiptDate, firstSentTo: receiptDate, cutoff: receiptDate }, ['firstSentFrom', 'firstSentTo', 'cutoff']),
-  annotations: { readOnlyHint: true },
  },
  {
   name: 'read_settlements',
   description: 'Reconcile visible accepted agreements in cents by currency without client details. Agreements and totals are lifetime balances. Deposit exports add no cash. ' +
    'Supply receivedFrom, receivedTo or both (inclusive YYYY-MM-DD) for separate period.totals. Each row counts receipts minus confirmed refunds on their own dates. Check its undated amounts for unknown dates and unresolved refunds excluded from period net. ' +
    'An exact proposal id includes private booking history when linked. Verify upstream separately.',
-  inputSchema: schema({ id: string, receivedFrom: receiptDate, receivedTo: receiptDate }), annotations: { readOnlyHint: true },
+  inputSchema: schema({ id: string, receivedFrom: receiptDate, receivedTo: receiptDate }),
  },
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The grant and workspace rules determine review. This does not send.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
@@ -197,7 +193,10 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  }
  if (message.method === 'tools/list') {
   if (params.cursor !== undefined) return rpcError(-32602, 'This tool list has no pagination cursor')
-  return result({ tools: tools.filter(tool=>allowed(tool.name)).map(tool => ({ ...tool, _meta: { 'io.runeditrun.platter.registry': compatibilityTools[tool.name as keyof typeof compatibilityTools] } })) })
+  return result({ tools: tools.filter(tool => allowed(tool.name)).map(tool => {
+   const metadata = compatibilityTools[tool.name as keyof typeof compatibilityTools]
+   return { ...tool, annotations: { readOnlyHint: metadata.readOnly }, _meta: { 'io.runeditrun.platter.registry': metadata } }
+  }) })
  }
  // Discovery is static and deliberately bypasses state(): no business records are loaded.
  if (['resources/list', 'resources/templates/list', 'prompts/list'].includes(message.method)) {

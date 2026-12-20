@@ -15,6 +15,7 @@ const verbs: Record<string, string> = {
  'payment.reverse':'recorded a confirmed offline payment reversal',
  'payment.record':'recorded received money','payment.bind':'verified a Stripe deposit','payment.refund':'requested the deposit refund','dispute.import':'verified the Stripe dispute','dispute.submit':'submitted the available dispute evidence','dispute.evidence':'downloaded available dispute evidence for',
 
+ 'proposal.origin':'updated the private booking link for', 'api.proposal.origin.read':'read the private booking history of',
  'proposal.data':'read structured proposal data for',
  'sms.invitation.prepare':'prepared a text-only invitation for', 'sms.reenable':'SMS number explicitly re-enabled', 'sms.consent': 'recorded recipient SMS assent for', 'sms.revoke': 'revoked SMS authorization for',
  'client.save': 'saved the client', 'client.erase': 'erased an unused client',

@@ -1,3 +1,4 @@
+import { proposalOrigin } from './proposal-origin'
 import type { Bindings } from '../auth.server'
 import { command } from './commands'
 import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
@@ -32,9 +33,9 @@ const tools = [
  { name: 'platter.followups.list', description: 'List open sales actions by proposal ID in due order. Filter by sales owner ID or unrecorded, and by period in each owner’s time zone. Value totals are pipeline estimates. For agreed amounts use read_proposal.acceptance. Neither proves payment.', inputSchema: schema({ owner: string, period: { type: 'string', enum: ['overdue', 'today', 'upcoming'] } }) },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
- { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
+ { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
- { name: 'read_settlements', description: 'Reconcile visible accepted agreements, optionally by proposal id. Returns client-free deposit export and receipt facts, refunds and outstanding balances in cents by currency. Exports add no cash. Only confirmed refunds reduce cash. Null dates are unknown.', inputSchema: schema({ id: string }), annotations: { readOnlyHint: true } },
+ { name: 'read_settlements', description: 'Reconcile visible accepted agreements, optionally by proposal id. Returns client-free deposit export and receipt facts, refunds and outstanding balances in cents by currency. Exports add no cash. Only confirmed refunds reduce cash. Null dates are unknown. An exact id includes private booking history when linked. Verify upstream separately.', inputSchema: schema({ id: string }), annotations: { readOnlyHint: true } },
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The owner must review, approve and send it.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
@@ -81,7 +82,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  need(found, 'Proposal not found', 404)
  if (name === 'read_proposal') {
   const { shareToken: _shareToken, ...safe } = found
-  return safe
+  return { ...safe, origin: await proposalOrigin(env.DB, actor, found.id, found.revision) }
  }
  return { id: found.id, revision: found.revision, status: found.status, delivery: found.delivery ?? null, acceptance: found.acceptance ?? null,
   viewTracking: { available: false, reason: 'View detail is available only to the signed-in owner.' }, sectionReading: { available: false, reason: 'Section-level reading analytics are not implemented.' } }

@@ -810,6 +810,12 @@
       "name": "0124_refund_dates.sql",
       "sha256": "26218e0838c1596b2e241a449f30418e487c1b80f217e1f6e4264c1b822a6ddd",
       "sql": "-- completed_at is the local response time, including uncertain responses.\n-- Historical refunds without a verified provider date remain undated.\nALTER TABLE p_refunds ADD COLUMN refunded_on TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0125_proposal_origins.sql",
+      "sha256": "042b8f3c37548245e1057bc8acfee94e988c24c21f6045fa7e7ea545cbdb74b1",
+      "sql": "-- Installation bindings are local to an owner-issued REST credential.\nCREATE TABLE p_booking_sources (\n key_id TEXT PRIMARY KEY REFERENCES p_rest_keys(key_id),\n installation_id TEXT NOT NULL\n);\nCREATE TRIGGER p_booking_source_fixed BEFORE UPDATE ON p_booking_sources\n BEGIN SELECT RAISE(ABORT,'Issue a replacement key to change installations'); END;\n\n-- Only the audit attribution travels, never a foreign key to a credential.\nCREATE TABLE p_proposal_origins (\n proposal_id TEXT NOT NULL,\n origin_version INTEGER NOT NULL CHECK(origin_version > 0),\n revision INTEGER NOT NULL,\n proposal_version INTEGER NOT NULL,\n installation_id TEXT NOT NULL,\n booking_id TEXT,\n audit_id TEXT NOT NULL UNIQUE REFERENCES p_audit(id),\n after_acceptance INTEGER NOT NULL CHECK(after_acceptance IN (0,1)),\n PRIMARY KEY(proposal_id,origin_version),\n FOREIGN KEY(proposal_id,revision) REFERENCES p_revisions(proposal_id,revision)\n);\nCREATE TRIGGER p_origin_fixed BEFORE UPDATE ON p_proposal_origins\n BEGIN SELECT RAISE(ABORT,'Append a booking correction'); END;\nCREATE TRIGGER p_origin_retained BEFORE DELETE ON p_proposal_origins\n BEGIN SELECT RAISE(ABORT,'Retire the booking link'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

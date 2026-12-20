@@ -145,6 +145,127 @@ A null date means the date is unknown. Undated amounts appear only with both
 receipt bounds empty. The tool reads only events recorded in Platter. It never
 contacts Stripe or changes a payment.
 
+## Follow a private booking origin
+
+Use the installed Platter origin throughout. Keep credentials separate. The
+following calls use synthetic IDs. Substitute the actual proposal ID, booking
+pair and server versions. Use JSON and send the appropriate Bearer credential
+through private client configuration.
+
+### Read the exact proposal and settlement
+
+With a Platter MCP key, POST each request to `/api/platter/agent/mcp` using
+the [MCP headers](#mcp-assistants-ai-003). Initialize once, send the notification
+and use the negotiated version on subsequent calls.
+
+```json
+{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"booking-lab","version":"1"}}}
+```
+
+```json
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+```
+
+Parse `result.content[0].text` from each tool call as JSON.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"<proposal-id>"}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_settlements","arguments":{"id":"<proposal-id>"}}}
+```
+
+Compare the proposal's `id`, `revision` and `acceptance` to the returned
+`agreements[0]`. The settlement exists only for a priced acceptance. Both
+exact reads include `origin` when history exists. List reads and searches
+do not expose the link. The usual live folder and settlement checks still
+apply. Neither MCP nor the agent command endpoint can write booking links.
+
+Read `origin.current.installationId` and `origin.current.bookingId` as a pair.
+An absent origin or null current means there is no active link. Use
+`origin.version` and the ordered `origin.history` to detect corrections between
+reads. Each entry records the proposal revision and version at entry, the
+origin version, action, actor ID and role, source, server time in epoch
+milliseconds and whether acceptance was already on file. A link follows
+revisions of that proposal for the same client. A client change ends that
+continuity. Duplicates start unlinked. A correction after acceptance cannot
+change the signed record or the amount received.
+
+### Write from the booking installation
+
+An owner can bind a dedicated REST writer at issuance. POST the following
+to `/api/platter/v1/keys` using the owner's same-origin session and Origin
+header. This uses the existing draft-writing scope. Keep this credential in
+the booking integration. Never give it to a settlement reader.
+
+```json
+{"label":"Booking connector","scopes":["proposals.write"],"bookingInstallationId":"desk_A716"}
+```
+
+With that writer, POST to `/api/platter/v1/proposals/<proposal-id>/origin`.
+Send the exact current proposal revision and version and the previous
+`origin.version`, starting at zero. A separate `proposals.read` REST key
+can GET the same path for those values. An unbound writer cannot link a booking.
+
+```json
+{"action":"link","revision":1,"version":1,"originVersion":0,"installationId":"desk_A716","bookingId":"bk_A401"}
+```
+
+For a correction, POST again with the replacement ID and current versions.
+For example, if the proposal stayed at version 1 and the first write succeeded,
+use the next body. The last body then retires the link while retaining history.
+
+```json
+{"action":"link","revision":1,"version":1,"originVersion":1,"installationId":"desk_A716","bookingId":"bk_C909"}
+```
+
+```json
+{"action":"retire","revision":1,"version":1,"originVersion":2,"installationId":"desk_A716"}
+```
+
+Replaying an identical write acknowledges its original version. On a 409,
+reread before making a new decision. Finish any pending negotiation first.
+Only a person can correct an active link to another installation. A proposal
+editor can also POST to `/api/platter/command` with a same-origin session.
+For example, to record human testimony on a fresh draft, use
+
+```json
+{"name":"proposal.origin","input":{"id":"<proposal-id>","action":"link","revision":1,"version":1,"originVersion":0,"installationId":"desk_A716","bookingId":"bk_H711"}}
+```
+
+The integration would then use `originVersion: 1` to replace that entry.
+Identifiers are case-sensitive, 1–128 ASCII letters,
+digits, underscores or hyphens, starting with a letter or digit. Never
+supply a URL, invitation, secret, contact detail or free text.
+
+### Check the evidence
+
+`human` records a signed-in editor's testimony. `integration` records an
+authenticated submission by the owner-bound REST key for that installation.
+The actor ID identifies the operator or the key's audit ID. The source is
+assigned by Platter. Even a bound writer can supply a wrong booking ID.
+Platter neither contacts the other system nor certifies its records.
+
+Resolve the installation ID through your own trusted configuration. Use
+separate upstream read authority to check the exact booking, then check
+any linked qualified reply in its own system. If access or evidence is
+missing, leave that step unknown. A booking marked held does not prove
+attendance. A matching reply, booking, agreement and receipt cannot
+establish what caused the sale.
+
+For USD 2,400 at 25%, check `totalCents=240000` and `depositCents=60000`.
+After export, `exportedDepositCents=60000` and `netReceivedCents=0`.
+Only a confirmed USD 600 receipt brings net to 60000 and outstanding to
+180000 in this example. Reconcile later returns in the same settlement.
+
+Business archives retain history and audit attribution. REST bindings and
+credentials stay local. After restore the owner must issue a fresh bound
+writer. Before upgrade, back up the installation and apply
+`0125_proposal_origins.sql` after 0124. For rollback, stop connector writes,
+revoke the bound writer, and run 0.1.9 against the same stores. Retain both
+migrations, their data and ledger. Older code cannot show the links.
+
 ## Computed draft facts
 
 Successful MCP `prepare_proposal`, `prepare_from_template` and `revise_proposal`

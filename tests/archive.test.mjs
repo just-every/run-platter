@@ -2141,3 +2141,44 @@ test('EDIT-013 public CLI restores an unpriced agreement and PDF artifacts witho
   await h.cmd('invoice.export',{id},owner,409)
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
+
+test('REPORT-004 public CLI preserves booking corrections and retirement without writer authority', {timeout: 240000}, async () => {
+ const root = await mkdtemp(join(tmpdir(), 'platter-origin-archive-'))
+ const source = join(root, 'source'), restored = join(root, 'restored'), archive = join(root, 'history.rer')
+ let h
+ try {
+  await checkout(source)
+  await checkout(restored)
+  h = await harness({ root: source, outboundService: () => assert.fail('Unexpected outbound request') })
+  const client = await h.cmd('client.save', { name: 'Synthetic studio', email: 'synthetic-studio@example.test' })
+  const { id } = await h.cmd('proposal.prepare', { clientId: client.id, title: 'Studio work', scope: 'Studio shoot',
+   depositPercent: 25, packages: [{ id: 'main', label: 'Delivery', price: '2400' }] })
+  const installationId = 'desk_A716', path = '/api/platter/v1/proposals/' + id + '/origin'
+  const writer = (await h.send('/api/platter/v1/keys', { label: 'Synthetic writer', scopes: ['proposals.write'], bookingInstallationId: installationId }, h.owner)).value
+  const write = () => h.send(path, { action: 'link', installationId, bookingId: 'bk_A401', revision: 1, version: 1, originVersion: 0 }, '', { authorization: 'Bearer ' + writer.token })
+  assert.equal((await write()).status, 200)
+  const change = { id, installationId, revision: 1, version: 1 }
+  await h.cmd('proposal.origin', { ...change, originVersion: 1, action: 'link', bookingId: 'bk_C909' })
+  await h.cmd('proposal.origin', { ...change, originVersion: 2, action: 'retire' })
+  const read = async cookie => {
+   const key = (await h.send('/api/platter/v1/keys', { label: 'Synthetic reader', scopes: ['proposals.read'] }, cookie)).value
+   const r = await h.send(path, undefined, '', { authorization: 'Bearer ' + key.token })
+   assert.equal(r.status, 200)
+   return r.value.origin
+  }
+  const before = await read(h.owner)
+  assert.equal(before.current, null)
+  assert.deepEqual(before.history.map(e => [e.source, e.bookingId]), [['integration','bk_A401'],['human','bk_C909'],['human',null]])
+  await h.close(); h = null
+  await command(source, ['export','--output',archive,'--no-queue'])
+  await command(restored, ['import','--input',archive,'--yes','--no-queue'])
+  h = await harness({ root: restored, unclaimed: true, outboundService: () => assert.fail('Unexpected outbound request') })
+  assert.equal((await write()).status, 401)
+  assert.equal(await h.db.prepare('SELECT 1 FROM p_booking_sources').first(), null)
+  const owner = await h.signIn(h.auth.OWNER_EMAIL)
+  assert.deepEqual(await read(owner), before)
+ } finally {
+  await h?.close()
+  await rm(root, { recursive: true, force: true })
+ }
+})

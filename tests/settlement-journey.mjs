@@ -1,5 +1,6 @@
+import { unstable_splitSqlQuery } from 'wrangler'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyMigrations } from './d1-template.mjs'
@@ -285,4 +286,225 @@ export async function offlineReversal(t) {
  assert.ok(!(await h.state(operator)).paymentRecords.some(r => r.proposal_id === id))
  assert.deepEqual((await agent(h, key).read()).totals.map(t => t.currency), ['AUD'])
  assert.equal((await agent(h, key).call('read_settlements', { id })).value.result.isError, true)
+}
+
+export async function bookingOrigin(t) {
+ const mail = []
+ const restart = await persistentWorker(t, async request => {
+  assert.equal(new URL(request.url).hostname, 'api.resend.com')
+  mail.push(await request.json())
+  return Response.json({ id: 'synthetic-mail-' + mail.length })
+ }, { origin: 'https://platter.example', auth: { AUTH_LOCAL: 'false', MAIL_PROVIDER: 'resend', MAIL_API_KEY: crypto.randomUUID() } })
+ let h = await restart()
+ await advance(h, '2099-01-10')
+ const email = 'synthetic-billing@example.test'
+ assert.equal((await h.send('/auth/invite', { email, displayName: 'Billing', role: 'member' }, h.owner)).status, 202)
+ assert.equal((await h.send('/auth/magic-link', { email })).status, 202)
+ const link = mail.findLast(m => m.to.includes(email)).text.match(/https?:\/\/[^\s]+\/auth\/confirm\?token=[^\s]+/)[0]
+ const billing = (await h.send('/auth/confirm', { token: new URL(link).searchParams.get('token') })).cookie
+ await h.cmd('member.set', { operatorId: (await h.state(billing)).actor.id, role: 'billing', version: 0, teams: [] })
+
+ const client = await h.cmd('client.save', { name: 'Synthetic studio', email: 'synthetic-studio@example.test' })
+ const draft = { clientId: client.id, title: 'Studio work', scope: 'Studio shoot', depositPercent: 25,
+  packages: [{ id: 'main', label: 'Delivery', price: '2400' }] }
+ const { id } = await h.cmd('proposal.prepare', draft)
+ const key = await h.cmd('agent.create', { label: 'Settlement reader' })
+ const proposal = () => agent(h, key).tool('read_proposal', { id })
+ const settlement = async () => (await agent(h, key).read(id)).agreements[0]
+ const issue = async (scopes, bookingInstallationId) => {
+  const r = await h.send('/api/platter/v1/keys', { label: 'Synthetic connector', scopes, bookingInstallationId }, h.owner)
+  assert.equal(r.status, 200)
+  return r.value
+ }
+ const installationId = 'desk_A716', endpoint = '/api/platter/v1/proposals/' + id + '/origin'
+ const writer = await issue(['proposals.write'], installationId), reader = await issue(['proposals.read'])
+ const rest = (credential, body) => h.send(endpoint, body, '', { authorization: 'Bearer ' + credential.token })
+ const input = { installationId, bookingId: 'bk_A401', revision: 1, version: 1, originVersion: 0, action: 'link' }
+ const command = { name: 'proposal.origin', input: { id, ...input } }
+ assert.equal((await h.send(endpoint, input)).status, 401)
+ assert.equal((await h.send(endpoint)).status, 401)
+ assert.equal((await h.send('/api/platter/command', command)).status, 401)
+ assert.equal((await h.send('/api/platter/agent/command', command, '', { authorization: 'Bearer ' + key.token })).status, 403)
+ assert.equal((await rest(key, input)).status, 401)
+ assert.equal((await rest(reader, input)).status, 403)
+ assert.equal((await rest(await issue(['payments.read']), input)).status, 403)
+ assert.equal((await rest(await issue(['proposals.write']), input)).status, 403)
+ assert.equal((await rest(writer)).status, 403)
+ assert.equal((await rest(writer, { ...input, installationId: 'desk_B716' })).status, 403)
+ await h.cmd(command.name, command.input, billing, 403)
+ for (const bad of [{ source: 'integration' }, { role: 'owner' }, { recordedAt: 1 }, { bookingId: 'https://example.test/' },
+  { installationId: 'person@example.test' }, { bookingId: 'x'.repeat(129) }, { action: 'held' }]) {
+  await h.cmd(command.name, { ...command.input, ...bad }, h.owner, 400)
+  assert.equal((await rest(writer, { ...input, ...bad })).status, 400)
+ }
+ assert.equal((await proposal()).origin, undefined)
+ const pasted = await h.cmd('proposal.prepare', { ...draft, scope: 'Booking bk_Pasted001', origin: input })
+ const unlinked = await agent(h, key).tool('read_proposal', { id: pasted.id })
+ assert.equal(unlinked.scope, 'Booking bk_Pasted001')
+ assert.equal(unlinked.origin, undefined)
+
+ const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
+  method: 'POST', redirect: 'manual', body: 'confirm=yes',
+  headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' },
+ })
+ assert.equal(setup.status, 303)
+ // Submit the actual private seller form, then correct its testimony from a bound writer.
+ const page = await h.send('/app/proposal?id=' + id, undefined, h.owner)
+ assert.equal(page.status, 200)
+ const form = page.text.match(/<form [^>]*name=proposal\.origin[^>]*>.*?<\/form>/s)[0]
+ const fields = Object.fromEntries([...form.matchAll(/type="hidden" name="([^"]+)" value="([^"]+)"/g)].map(([, k, v]) => [k, v]))
+ const saved = await h.mf.dispatchFetch(h.origin + form.match(/action="([^"]+)"/)[1].replaceAll('&amp;', '&'), {
+  method: 'POST', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ ...fields, installationId, bookingId: 'bk_H711' }),
+ })
+ assert.equal(saved.status, 200)
+ assert.ok((await saved.text()).includes('Human testimony'))
+ const human = (await proposal()).origin.current
+ assert.deepEqual([human.source, human.actorId, human.bookingId, human.revision, human.originVersion, human.afterAcceptance],
+  ['human', (await h.state()).actor.id, 'bk_H711', 1, 1, false])
+ assert.equal((await rest(writer, input)).status, 409)
+ const write = { ...input, originVersion: 1 }
+ const result = await rest(writer, write)
+ assert.equal(result.status, 200)
+ assert.deepEqual((await rest(writer, write)).value, result.value)
+ const origin = (await proposal()).origin
+ assert.deepEqual(origin.history, [human, origin.current])
+ assert.deepEqual([origin.current.actorId, origin.current.source, origin.current.installationId, origin.current.bookingId],
+  ['agent:' + writer.id, 'integration', installationId, input.bookingId])
+ assert.ok(origin.current.recordedAt >= human.recordedAt)
+ assert.deepEqual((await rest(reader)).value.origin, origin)
+ assert.equal((await agent(h, key).tool('search_proposals', { query: input.bookingId })).proposalCount, 0)
+ const foreignWriter = await issue(['proposals.write'], 'desk_B716')
+ assert.equal((await rest(foreignWriter, { ...write, originVersion: 2, installationId: 'desk_B716' })).status, 403)
+ // Invoke the built Worker directly so the loopback upstream cannot normalize Host.
+ const worker = await h.mf.getWorker()
+ for (const url of [h.origin, 'https://other.example']) {
+  const refused = await worker.fetch(url + endpoint, {
+   method: 'POST', headers: { authorization: 'Bearer ' + writer.token, host: 'other.example', 'content-type': 'application/json' },
+   body: JSON.stringify(write),
+  })
+  assert.equal(refused.status, 403)
+  assert.equal((await refused.json()).error, 'Wrong application origin')
+ }
+ const copy = await h.cmd('proposal.duplicate', { id, version: 1 })
+ assert.equal((await agent(h, key).tool('read_proposal', { id: copy.id })).origin, undefined)
+ const otherClient = await h.cmd('client.save', { name: 'Synthetic substitute', email: 'synthetic-substitute@example.test' })
+ await h.cmd('proposal.origin', { ...input, id: copy.id })
+ await h.cmd('proposal.revise', { ...draft, id: copy.id, version: 1, clientId: otherClient.id })
+ const reassigned = await agent(h, key).tool('read_proposal', { id: copy.id })
+ assert.equal(reassigned.origin.current, null)
+ assert.equal(reassigned.origin.history[0].bookingId, input.bookingId)
+ await h.cmd('proposal.revise', { ...draft, id, version: 1, title: 'Two studio sessions' })
+ assert.equal((await rest(writer, { ...write, originVersion: 2 })).status, 409)
+ assert.deepEqual((await proposal()).origin, origin)
+ await h.cmd('proposal.approve', { id, version: 2, revision: 2 })
+ const path = new URL((await h.cmd('proposal.send', { id, version: 3 })).shareUrl).pathname
+ const privateData = /desk_A716|bk_H711|bk_A401|bk_C909|proposal\.origin|originVersion/
+ const clean = r => { assert.equal(r.status, 200); assert.ok(!privateData.test(r.text)) }
+ clean(await h.send(path))
+ clean(await h.send('/api/platter/agent/context', undefined, '', { authorization: 'Bearer ' + key.token }))
+ assert.equal((await h.send('/app/proposal?id=' + id, undefined, billing)).text.includes('desk_A716'), false)
+ assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
+ const code = (await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(id).first()).body.match(/\b\d{6}\b/)[0]
+ const verified = await h.send(path + '/action?name=code.verify', { code })
+ clean(verified)
+ clean(await h.send(path + '/data.json', undefined, verified.cookie))
+ const pdf = await h.mf.dispatchFetch(h.origin + path + '/download.pdf?optionId=main', { headers: { host: new URL(h.origin).host, cookie: verified.cookie } })
+ assert.equal(pdf.status, 200)
+ const pages = await (await import('./pdf-document.mjs')).pdfPages(await pdf.arrayBuffer())
+ assert.ok(pages.join(' ').includes('Two studio sessions') && !privateData.test(pages.join(' ')))
+ clean(await h.send(path + '/action?name=accept', { name: 'Synthetic signer', optionId: 'main', consent: true }, verified.cookie))
+ const accepted = await proposal()
+ assert.deepEqual([accepted.status, accepted.revision, accepted.acceptance.totalCents, accepted.acceptance.depositCents, accepted.origin],
+  ['accepted', 2, 240000, 60000, origin])
+ assert.equal((await settlement()).netReceivedCents, 0)
+ const invoice = await h.cmd('invoice.export', { id })
+ const wire = { ...receiptInput(id, 'wire', '600'), revision: 2, receivedOn: '2099-01-10' }
+ await h.cmd('payment.record', { ...wire, consent: false }, h.owner, 400)
+ const unpaid = await settlement()
+ assert.deepEqual([unpaid.id, unpaid.revision, unpaid.acceptedAt, unpaid.totalCents, unpaid.depositCents],
+  [accepted.id, accepted.acceptance.revision, accepted.acceptance.acceptedAt, accepted.acceptance.totalCents, accepted.acceptance.depositCents])
+ assert.deepEqual([unpaid.currency, unpaid.revision, unpaid.invoice.id, unpaid.exportedDepositCents, unpaid.netReceivedCents, unpaid.outstandingCents, unpaid.receipts, unpaid.origin],
+  ['USD', 2, invoice.id, 60000, 0, 240000, [], origin])
+ const receipt = await h.cmd('payment.record', wire, billing)
+ assert.equal((await h.cmd('payment.record', wire, billing)).id, receipt.id)
+ const paid = await settlement()
+ assert.deepEqual([paid.receipts.map(r => r.id), paid.netReceivedCents, paid.outstandingCents, paid.origin], [[receipt.id],60000,180000,origin])
+ const correction = { ...write, bookingId: 'bk_C909', revision: 2, version: accepted.version, originVersion: 2 }
+ const frozen = async () => Promise.all(['p_proposals','p_acceptances','p_invoices','p_payment_records','p_revisions'].map(async table =>
+  (await h.db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all()).results))
+ const before = await frozen(), sent = mail.length
+ assert.equal((await rest(writer, correction)).status, 200)
+ assert.equal((await rest(writer, { ...correction, bookingId: 'bk_D001' })).status, 409)
+ h = await restart()
+ assert.deepEqual((await rest(writer, write)).value, result.value)
+ assert.equal((await rest(writer, correction)).status, 200)
+ const corrected = await settlement()
+ const reread = await proposal()
+ assert.deepEqual(reread.acceptance, accepted.acceptance)
+ assert.deepEqual(corrected, { ...paid, origin: reread.origin })
+ assert.deepEqual(corrected.origin.history.slice(0, 2), origin.history)
+ assert.deepEqual([corrected.origin.version, corrected.origin.current.bookingId, corrected.origin.current.afterAcceptance, corrected.origin.current.revision], [3,'bk_C909',true,2])
+ assert.deepEqual(await frozen(), before)
+ assert.deepEqual(await h.cmd('invoice.export', { id }), invoice)
+ clean(await h.send(path + '/data.json', undefined, verified.cookie))
+ clean(await h.send(path, undefined, verified.cookie))
+ assert.ok(!privateData.test(JSON.stringify(mail)))
+ assert.equal(mail.length, sent)
+ assert.ok(!JSON.stringify(await agent(h, key).read()).includes(installationId))
+ clean(await h.send('/api/platter/invoices/' + invoice.id + '.csv', undefined, h.owner))
+ const audit = await h.send('/api/platter/audit?action=proposal.origin&subject=' + id, undefined, h.owner)
+ assert.deepEqual(audit.value.rows.map(r => [r.actor_id,r.occurred_at]).sort(), corrected.origin.history.map(e => [e.actorId,e.recordedAt]).sort())
+ console.log('Booking proof', id, 'revision', corrected.revision, 'USD cents', corrected.totalCents, 'export', unpaid.exportedDepositCents,
+  'net', unpaid.netReceivedCents, '->', corrected.netReceivedCents, 'outstanding', corrected.outstandingCents, 'history', corrected.origin.version)
+
+ const team = await h.cmd('team.create', { name: 'Separate team' })
+ const folder = await h.cmd('folder.save', { kind: 'proposal', name: 'Restricted', teams: [team.id], shareConsent: true })
+ await h.cmd('proposal.folder', { id, folderId: folder.id, shareConsent: true, version: accepted.version })
+ assert.equal((await rest(reader)).status, 403)
+ assert.equal((await rest(writer, correction)).status, 403)
+ for (const name of ['read_settlements', 'read_proposal']) {
+  const hidden = (await agent(h, key).call(name, { id })).value.result
+  assert.equal(hidden.isError, true)
+  assert.deepEqual(hidden, (await agent(h, key).call(name, { id: crypto.randomUUID() })).value.result)
+ }
+ assert.equal((await h.send('/api/platter/v1/keys/' + writer.id + '/revoke', {}, h.owner)).status, 200)
+ assert.equal((await rest(writer, correction)).status, 401)
+ await h.cmd('agent.revoke', { id: key.id })
+ assert.equal((await agent(h, key).call('read_proposal', { id })).status, 401)
+}
+
+export async function originUpgrade(t) {
+ const outboundService = () => assert.fail('Unexpected outbound request')
+ const h = await harness({ ...built, migrateThrough: '0124_refund_dates.sql', outboundService })
+ t.after(() => h.close())
+ const { id, path, cookie } = await allocationAgreement(h, { scope: 'Booking bk_Pasted001' })
+ const invoice = await h.cmd('invoice.export', { id })
+ const key = await h.cmd('agent.create', { label: 'Existing reader' })
+ const old = await agent(h, key).read()
+ const sql = await readFile('migrations/core/0125_proposal_origins.sql', 'utf8')
+ await h.db.batch(unstable_splitSqlQuery(sql).map(statement => h.db.prepare(statement)))
+ assert.deepEqual(await agent(h, key).read(id), old)
+ const p = await agent(h, key).tool('read_proposal', { id })
+ assert.equal(p.origin, undefined)
+ assert.equal(p.scope, 'Booking bk_Pasted001')
+ assert.ok((await h.send(path, undefined, cookie)).text.includes('bk_Pasted001'))
+ assert.deepEqual(await h.cmd('invoice.export', { id }), invoice)
+
+ const other = await harness({ ...built, outboundService })
+ t.after(() => other.close())
+ assert.equal((await agent(other, key).call('read_proposal', { id })).status, 401)
+ const foreign = await other.cmd('agent.create', { label: 'Other workspace' })
+ assert.equal((await agent(other, foreign).call('read_settlements', { id })).value.result.isError, true)
+ const change = { id, revision: p.revision, version: p.version, originVersion: 0, installationId: 'desk_A716', action: 'link' }
+ await other.cmd('proposal.origin', { ...change, bookingId: 'bk_Other' }, other.owner, 404)
+ const race = await Promise.all(['bk_First', 'bk_Second'].map(bookingId => h.send('/api/platter/command',
+  { name: 'proposal.origin', input: { ...change, bookingId } }, h.owner)))
+ assert.deepEqual(race.map(r => r.status).sort(), [200,409])
+ assert.equal((await h.send('/api/platter/audit?action=proposal.origin', undefined, h.owner)).value.rows.length, 1)
+ await h.cmd('proposal.origin', { ...change, action: 'retire', originVersion: 1 })
+ const { origin, ...money } = (await agent(h, key).read(id)).agreements[0]
+ assert.equal(origin.current, null)
+ assert.equal(origin.history.length, 2)
+ assert.deepEqual(money, old.agreements[0])
 }

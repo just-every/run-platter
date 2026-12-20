@@ -14,6 +14,19 @@ For example, a Brand photography offer can have Essentials at $2,400.00 and Camp
 
 Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The owner controls approval, sending and invoice export.
 
+## Link a booking privately
+
+After saving, open **Private booking origin** on the proposal. Enter the booking
+installation ID and opaque booking ID, then choose **Link booking**. Leave these
+IDs out of the scope, title and client documents. Text already pasted there stays
+visible to signers. Platter never converts it into a link.
+
+Proposal editors can use **Correct booking link** or **Retire link and keep history**.
+These actions record who supplied the change and when, even after acceptance.
+They leave the offer, approval, invoice and receipts unchanged. **Link history**
+distinguishes a person's testimony from an [integration submission](AGENT-ACCESS.md#follow-a-private-booking-origin).
+Verify the record in the booking system before relying on it.
+
 ## Payment terms and schedules
 
 In the composer, the owner, an admin or a manager of the proposal's team can choose **Include schedule**. Use the deposit percentage or choose a fixed deposit amount in the proposal's currency. A fixed deposit must fit every offered package.

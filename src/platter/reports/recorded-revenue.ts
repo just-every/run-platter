@@ -1,3 +1,4 @@
+import { proposalOrigin } from '../proposal-origin'
 import { actorById } from '../credentials'
 import { need, type Actor } from '../model'
 import { financeRoles } from '../payment-allocations'
@@ -140,6 +141,11 @@ export async function readSettlements(db: D1Database, actor: Actor, id?: string)
   const sums = Object.fromEntries(settlementAmounts.map(key => [key, rows.reduce((n, row) => add(n, row[key]), 0)]))
   return { currency, count: rows.length, ...sums }
  })
+ // Keep origin history out of list reads, report exports and the receipt join.
+ if (id) {
+  const agreement = agreements[0]
+  return { agreements: [{ ...agreement, origin: await proposalOrigin(db, actor, id, agreement.revision) }], totals }
+ }
  return { agreements, totals }
 }
 

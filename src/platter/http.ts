@@ -1,3 +1,4 @@
+import { proposalOrigin, saveOrigin } from './proposal-origin'
 import { openSigningForm, submitSigningForm } from './public-signing'
 import { publicSigningPage, publicSigningSubmitted } from './ui/public-signing'
 import { clientOfflineInvoices } from './offline-invoice-view'
@@ -75,9 +76,10 @@ const json=(v:unknown,status=200)=>Response.json(v,{status,headers})
 const pages=new Set(['/app/template-learning','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
 async function renderPrivateApp(env:Bindings,actor:Actor,path:string,feedback?:Feedback){
  const current=await state(env,actor),url=new URL(path,env.AUTH_ORIGIN)
- if(url.pathname!=='/app/proposal'||actor.role!=='owner')return renderApp(current,path,feedback)
+ if(url.pathname!=='/app/proposal')return renderApp(current,path,feedback)
  const draft=current.proposals.find(p=>p.id===url.searchParams.get('id'))
- if(!draft?.canEdit||!['draft','approved'].includes(draft.status))return renderApp(current,path,feedback)
+ if(draft?.canEdit)Object.assign(current,{bookingOrigin:await proposalOrigin(env.DB,actor,draft.id,draft.revision)})
+ if(actor.role!=='owner'||!draft?.canEdit||!['draft','approved'].includes(draft.status))return renderApp(current,path,feedback)
  const context=await deliveryReviewContext(env.DB,draft.currency,draft.options,draft.document)
  if(!feedback&&url.searchParams.has('reviewDelivery')){
   try{
@@ -217,8 +219,8 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }else if(['/app/action','/api/platter/command','/api/platter/agent/command'].includes(path)){
    const p=await body(request,path==='/app/action'&&url.searchParams.get('name')?.startsWith('business-import.')?6_200_000:150000),name=path==='/app/action'?url.searchParams.get('name')??'':String(p.name??''),input=path==='/app/action'?p:p.input as Record<string,unknown>;need(input&&typeof input==='object'&&!Array.isArray(input),'Provide an input object');submitted=input
    if(isAgent)need(['proposal.prepare','proposal.revise'].includes(name),'Agents only prepare proposal drafts',403)
-   let result=name==='member.invite'?await inviteMember(env,actor,input,request):name==='send-request.resolve'?await resolveSendRequest(env.DB,actor,input):name.startsWith('agent.')?await credentialCommand(env.DB,actor,name,input):name.startsWith('document-import.')?await documentImportCommand(env.DB,actor,name,input):name.startsWith('import.')?await importCommand(env.DB,actor,name,input):await command(env,actor,name,input)
-   const subject=String(name==='member.zone'?actor.id:name==='workspace.defaults'?'installation':(result as any)?.job?.id??(result as any)?.id??input.id??'clients');if(name!=='dispute.authorize'&&name!=='payment.recovery-send'&&name!=='payment.reverse'&&!name.startsWith('question.')&&name!=='proposal.withdraw'&&name!=='proposal.lose'&&name!=='proposal.test-mail')await recordAudit(env.DB,actor,name,subject)
+   let result=name==='proposal.origin'?await saveOrigin(env.DB,actor,input):name==='member.invite'?await inviteMember(env,actor,input,request):name==='send-request.resolve'?await resolveSendRequest(env.DB,actor,input):name.startsWith('agent.')?await credentialCommand(env.DB,actor,name,input):name.startsWith('document-import.')?await documentImportCommand(env.DB,actor,name,input):name.startsWith('import.')?await importCommand(env.DB,actor,name,input):await command(env,actor,name,input)
+   const subject=String(name==='member.zone'?actor.id:name==='workspace.defaults'?'installation':(result as any)?.job?.id??(result as any)?.id??input.id??'clients');if(name!=='proposal.origin'&&name!=='dispute.authorize'&&name!=='payment.recovery-send'&&name!=='payment.reverse'&&!name.startsWith('question.')&&name!=='proposal.withdraw'&&name!=='proposal.lose'&&name!=='proposal.test-mail')await recordAudit(env.DB,actor,name,subject)
    if(path==='/app/action'&&name.startsWith('pricing.delivery.')){
     const location=new URL(back,env.AUTH_ORIGIN)
     location.searchParams.set('deliverySaved',name==='pricing.delivery.apply'?'revision':'evidence')

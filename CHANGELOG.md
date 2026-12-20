@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.19 (20 Dec 2026)
+
+Agents with `proposals.read` can use `read_agreement_renewals` to find visible accepted agreements even when renewal notices are off. Supply inclusive `renewalFrom` and `renewalTo` dates in YYYY-MM-DD form. Each distinct renewal date counts once per agreement. The report shows the preceding term end and the selected schedules frozen at signing.
+
+Check `unresolved` for missing or inconsistent evidence. A review needs both dates to match. Closing it proves neither renewal nor churn. The tool creates no draft or reminder, changes no terms or prices and makes no inference about payment, collection or contact.
+
+Back up before updating. No migration is needed from 0.1.18. To roll back, pause calls and retries, drain pending work, freeze writes and run signed 0.1.18 with the same stores and bindings. Keep migration 0126 and the ledger, keys, grants and revocations, operation keys, requests, approval history, revisions, signatures, delivery records, receipts, returns and audit. Reconcile uncertain results without resending. Check tools/list before resuming. The renewal report is unavailable on 0.1.18.
+
 ## 0.1.18 (20 Dec 2026)
 
 Agents can use `read_funded_proposal_cohort` to see how many proposals first sent in a UTC date range became priced agreements, had a dated receipt and retained a positive net balance. Supply inclusive `firstSentFrom`, `firstSentTo` and `cutoff` dates in YYYY-MM-DD form. The cutoff must include the entire range. Both proposals.read and settlements.read are required, along with current payment and folder access.

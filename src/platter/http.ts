@@ -68,7 +68,7 @@ import { pipelineCsv } from './reports/pipeline-csv'
 import { clientContext,clientView,clientCommand } from './signing'
 import { hostedSigningResponse } from './hosted-signing'
 import { deviceHandoff, hostedPath, lockedWorkspace } from './hosted-session'
-import { renderApp,renderClient,renderMissing } from './ui'
+import { renderApp,renderClient,renderMissing,renderProposalUnavailable } from './ui'
 import type { Feedback } from './ui/shared'
 import { need,fail,type Actor } from './model'
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}
@@ -205,7 +205,20 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(path==='/api/platter/business-records'){need(actor.role==='owner','Only the owner reads imported business records',403);return json(await businessRecords(env.DB,actor))}
    const attachment=path.match(/^\/api\/platter\/attachments\/([\w-]+)(?:\/([\w-]+))?$/);if(attachment){let files;if(attachment[2]){need(actor.role!=='agent','A person downloads proposal files',403);const row=await permitted(env.DB,actor,attachment[1]),paper=await paperRow(env.DB,row.id);files=[...copyAttachments(snapshot(row).attachments),...(paper?[paperFile(paper)]:[])]}else{need(administrators.includes(actor.role),'Only owner and admins read vendor settings',403);files=await vendorDocuments(env.DB)}const file=files.find(f=>f.id===(attachment[2]??attachment[1]));need(file,'Attachment not found',404);await recordAudit(env.DB,actor,'attachment.download',file.id);return downloadAttachment(env.DB,file)}
    if(path==='/app/audit'||path==='/api/platter/audit'||path==='/api/platter/audit.csv'){const rows=await auditRows(env.DB,actor,url.searchParams);if(path==='/app/audit'){const zone=await installationZone(env.DB),person=await env.DB.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(actor.id).first<{display_name:string}>();const names=await auditNames(env.DB);return document('Audit log',inZone(zone,()=>auditPage(rows,url.searchParams,names)),{actor,path,zone,name:person?.display_name,eyebrow:'<p class="eyebrow">Audit · who did what, and when</p>'})}return path.endsWith('.csv')?new Response(auditCsv(rows),{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename=platter-audit.csv'}}):json({rows})}
-   if(path==='/app/proposal'){const id=url.searchParams.get('id');if(id){await permitted(env.DB,actor,id);await recordAudit(env.DB,actor,'proposal.view',id)}return await renderPrivateApp(env,actor,path+url.search)}
+   if(path==='/app/proposal'){
+    const ids=url.searchParams.getAll('id'),id=ids[0]
+    if(ids.length!==1||!id||id!==id.trim())return renderProposalUnavailable(actor)
+    try{
+     await permitted(env.DB,actor,id)
+    }catch(error){
+     const status=(error as {status?:number}).status
+     if(status===400||status===404)return renderProposalUnavailable(actor)
+     if(status===403)return renderProposalUnavailable(actor,403)
+     throw error
+    }
+    await recordAudit(env.DB,actor,'proposal.view',id)
+    return await renderPrivateApp(env,actor,path+url.search)
+   }
    if(pages.has(path)){if(path==='/app/crm-card')await hubspotCardData(env,actor,url.searchParams.get('dealId'),url.searchParams.get('accountId'));if(path==='/app'&&url.searchParams.get('view')==='recorded-revenue')need(revenueReaders.includes(actor.role),'Your role cannot view revenue reports',403);if(path==='/app/catalog')need(catalogReaders.includes(actor.role),'Your role cannot access catalog prices',403);if(path==='/app/library')need(libraryReaders.includes(actor.role),'Your role cannot access the content library',403);if(['/app/team','/app/approvals','/app/settings'].includes(path))need(administrators.includes(actor.role)||(path==='/app/team'&&actor.role!=='agent'),'Administrator access required',403);return await renderPrivateApp(env,actor,path+url.search)}
    if(path==='/api/platter/offline-invoices'){need(financeRoles.includes(actor.role),'Only owner, admins and billing read accounting invoices',403);const invoices=(await offlineAccountingState(env,actor)).offlineInvoices;const rows=url.searchParams.get('overdue')==='yes'?invoices.filter(x=>x.overdue):invoices;return json({rows,count:rows.length})}
    if(path==='/api/platter/followups'){need(reporters.includes(actor.role),'Your role cannot view sales follow-ups',403);const queue=(await state(env,actor)).followups!;const owner=url.searchParams.get('owner');const rows=queue.rows.filter(r=>!owner||(r.ownerId||'unrecorded')===owner);return json({...queue,rows,count:rows.length,totals:queue.totals.map(t=>({...t,count:rows.filter(r=>r.currency===t.currency).length,valueCents:rows.filter(r=>r.currency===t.currency).reduce((n,r)=>n+r.valueCents,0)})).filter(t=>t.count)})}

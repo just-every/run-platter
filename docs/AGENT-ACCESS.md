@@ -138,6 +138,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
+| `read_funded_proposal_cohort` | [Counts first sends with recorded money](#count-first-sends-with-recorded-money) through a cutoff and compares current balances. Requires both read grants. |
 | `read_settlements` | Returns lifetime balances for visible priced agreements and optional [period cash totals](#check-recorded-cash-for-a-period) in cents by currency without client details. |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
@@ -464,6 +465,121 @@ Worker against the same store. No migration or backfill is needed. Keep the
 audit entries, existing grants, revocations and business records. Revoke
 any temporary reader through Agent access. A rollback requires no resend,
 approval, signature or payment action.
+
+## Count first sends with recorded money
+
+Use `read_funded_proposal_cohort` to ask how many proposals first sent in
+February had a priced acceptance and recorded money by March 31. Use one
+agent grant with **both** `proposals.read` and `settlements.read`. The owner
+can issue a dedicated reader through [Agent access](#create-a-key). The
+equivalent owner-session POST to `/api/platter/command` uses this body.
+
+```json
+{"name":"agent.create","input":{"label":"Local cohort reconciliation","scopes":["proposals.read","settlements.read"]}}
+```
+
+Use the [MCP connection](#mcp-assistants-ai-003) and check `tools/list` after
+initialization. A proposal-only reader can still check first sends. A
+settlement-only reader can still check receipts. Neither can list or run the
+joined tool. The key owner needs current payment access. Current team folder
+restrictions apply even if the owner sees more in the native pipeline.
+
+Send this JSON-RPC body to `POST /api/platter/agent/mcp`.
+
+```json
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_funded_proposal_cohort","arguments":{"firstSentFrom":"2024-02-01","firstSentTo":"2024-02-29","cutoff":"2024-03-31"}}}
+```
+
+All three dates are required, inclusive and in UTC. Use real `YYYY-MM-DD`
+dates with `firstSentFrom` ≤ `firstSentTo` ≤ `cutoff`. Invalid dates,
+timestamps and extra arguments return `-32602`. Read the JSON in
+`result.content[0].text`.
+
+1. **Start with `current.counts.proposals`.** Each visible proposal belongs
+   to its first recorded send, even after correction and reissue. Check
+   `undated.rows` for incomplete send history outside this denominator.
+2. **Read `throughCutoff.counts`.** `pricedAccepted` counts agreements
+   signed by the end of the cutoff day. `unpricedAccepted` counts signatures
+   without a price. Only priced acceptances can have `funding`.
+   `withReceipt` counts each agreement with a dated positive receipt once,
+   even if the money was returned. `positiveNet` counts those with a
+   positive balance after dated confirmed returns. `fullyReturned` means
+   positive gross and zero net. `partiallyReturned` means a confirmed
+   return and positive net. These are balances of the included entries.
+3. **Reconcile by ID and currency.** Each `totals` row gives agreed
+   `totalCents`, `receivedCents`, `refundedCents` and `netReceivedCents`.
+   Keep currencies separate. In `rows`, compare `firstSend` with
+   `acceptance.revision` and `acceptedByCutoff`. A later agreement has
+   `funding.throughCutoff: null` even with a backdated receipt. Check
+   `funding.receipts` for receipt IDs, amounts, effective dates and returns.
+   `firstDatedReceipt` is the earliest known positive receipt across all
+   dates, including later ones. Same-day ties use the lowest ID. An undated
+   receipt can make the actual first day unknowable.
+4. **Check what changed.** `currentStatus` and `current` are live. Current
+   balances include all retained receipts and confirmed returns, even
+   undated ones. Check `undatedReceivedCents` and `undatedRefundedCents`.
+   A dated return still counts on its own day when the receipt date is
+   missing, so reconstructed net can be negative. `uncertainRefundCents`
+   includes pending, reserved and duplicate confirmations under review.
+   `disputeCents` adds the face amounts of current dispute records,
+   including closed cases. Check each status. Neither review amount reduces
+   net. These flags can overlap a positive balance.
+
+`observedAt` is the installation clock in epoch milliseconds.
+`cutoffComplete` is false while the requested day is still open or in the
+future. `datedThrough` stops at the observed UTC day. The reconstruction
+uses `acceptedAt`, `receivedOn` and confirmed `refundedOn`. A receipt dated
+before acceptance can count once both facts qualify. The dates alone
+cannot establish the order in which decisions were made. Receipt
+`recordedAt` and refund `completedAt` show local entry or response times.
+Later entries and corrections can change the answer for a past cutoff.
+Platter cannot recover what was known then or the earlier dispute state.
+This read makes no claim about cause, bank settlement, invoicing, earned
+revenue or independent verification of money.
+
+### Reproduce the joined report locally
+
+With the pinned runtime and frozen dependencies, run
+`corepack pnpm@10.12.4 run build:app` and
+`node --test tests/funded-cohort.test.mjs`. The test uses a temporary
+installation with outbound traffic blocked. It runs the call above, compares
+the first-send and settlement reads and checks the same IDs in the owner's
+`GET /api/platter/pipeline?view=recorded-revenue&receivedTo=2024-03-31`.
+For one agreement, compare lifetime and dated cash with this MCP call.
+
+```json
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"read_settlements","arguments":{"id":"reissue","receivedTo":"2024-03-31"}}}
+```
+
+Run the joined read again with the cutoff one day later.
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"read_funded_proposal_cohort","arguments":{"firstSentFrom":"2024-02-01","firstSentTo":"2024-02-29","cutoff":"2024-04-01"}}}
+```
+
+Eight proposals first went out in February. One additional ID, `legacy`,
+lacks a first-send date. The current eight include `open`, `unpriced` and
+six priced acceptances. The original fixture gives these distinct counts.
+
+| Observation | Priced | With receipt | Positive net | USD net cents | AUD net cents |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Through March 31 | 5 | 3 | 3 | 8150 | 3000 |
+| Through April 1 | 6 | 5 | 4 | 7650 | 3000 |
+| Current lifetime | 6 | 6 | 5 | 9350 | 3000 |
+
+* `reissue` has two receipts on revision 2 totalling 5000 USD cents.
+  Both came back April 1. `partial` retains 3500 − 500 = 3000 AUD cents.
+* `review` has 4000 − 600 = 3400 dated USD cents. A further 300 confirmed
+  return has no date. Check 1100 uncertain and 800 in dispute records.
+  `no-date` contributes a dated return of 250 against an undated 2000.
+* On April 1, `later` qualifies with 2000 and `late-receipt` adds 2500.
+  In a separate repeat-read test a newly entered March 31 receipt of 1234
+  moves March's receipt count from three to four and USD net to 9384.
+
+**Undo on a retained store.** Pause joined callers, revoke any temporary
+grant and restore the preceding Worker on the same store. Keep the data,
+audit history, access decisions and migrations. No backfill or business
+action is needed. Check discovery before resuming joined calls.
 
 ## Reconcile accepted agreements
 

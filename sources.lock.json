@@ -82,7 +82,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "08fc6cc58d9fbd55698a3f0cdc747eae8e4ec64481eb65d99f2db7fb90a11484",
+      "sha256": "74638de15f73cefd7731ee8fb94bdb55545c1b923243e8b5a4a7681a4a57f413",
       "executable": false
     },
     "AGENTS.md": {
@@ -102,7 +102,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "cfa26fb6a81035637a510ddf6f90e549f7f16e46f49d29f291f4f5ea17069009",
+      "sha256": "b9912898a5edef581d026b937b45e69a20c34f24e981f2ef55c6459c09902a46",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "56d29baa611f835dd6d9e11a342099d09ce6bd314abde7a4bf2d6108494012a3",
+      "sha256": "c6bc959d204688b0cdc2ff06e43c3b3523fe21f8dce719b44ea17b1930d2976a",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -134,7 +134,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "4dc632855d6fa7f410466f6377eba1f6b343e78dbb3b3f79fd83b5d668e1e35a",
+      "sha256": "9dffeb4a9f601a46dac62a382f541a1f6026f2ff22dbaa99320f07c5553d0361",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -2750,7 +2750,7 @@
       "executable": false
     },
     "src/platter/agent-registry.ts": {
-      "sha256": "f7874aa9e4294b839e39bc4ab40efd47bf527b0a39b804fc711615d31718fd0d",
+      "sha256": "e7da4db4102b8e4478eed81df4e12c424d3885f8720ffd8e281b8adc88b9d9e4",
       "executable": false
     },
     "src/platter/api/index.ts": {
@@ -3134,7 +3134,7 @@
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "7ad2a9ea89795e959880f16c6da3af800f5dec3d1998ccb44e81e11f7dbc6b0e",
+      "sha256": "744eeeb198f9ca9418d3985fe28b56d6afed6461c9cd6e80e7d30e96ad99d34a",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -3389,16 +3389,20 @@
       "sha256": "a65b07c916609381d10fa039d66440e551ab34073f00ab591ca010713d31de68",
       "executable": false
     },
+    "src/platter/reports/funded-cohort.ts": {
+      "sha256": "ae453546866f71356de455e24681158dd206277d97195ab4fbae661f9b75347b",
+      "executable": false
+    },
     "src/platter/reports/pipeline-csv.ts": {
       "sha256": "70697f1d61325df9fe54301c6549fd03124438798ae892e02c40bd9251c80f31",
       "executable": false
     },
     "src/platter/reports/proposal-cohort.ts": {
-      "sha256": "83cbf344e0c4951d84de0855510b1044c3e8c198b33a709e4a750b7c62511d56",
+      "sha256": "e2b23aa4ad3dcc5b60487304516121b3b687c97db6c7af7413d0a18e01e94031",
       "executable": false
     },
     "src/platter/reports/recorded-revenue.ts": {
-      "sha256": "592cdba9df5494a3349287bc7a79a2a8ef9efd5dfd93e40412cd2ab24f200064",
+      "sha256": "35930933937c28e0fd3b6afd5c9e8cb3737e11fe439f461ad23b9fae380f8452",
       "executable": false
     },
     "src/platter/reports/report-state.ts": {
@@ -4077,6 +4081,14 @@
       "sha256": "779cb5bb21d08ef7dd9e4893b51e4a8abf5a17e67ae1d477c88c90d8d3333968",
       "executable": false
     },
+    "tests/funded-cohort-history.mjs": {
+      "sha256": "3ca7dde152fd188a17e2f43d795ee9dff12a6e7f2db11d8ca12123d2737fee20",
+      "executable": false
+    },
+    "tests/funded-cohort.test.mjs": {
+      "sha256": "98c98a89bd3aa91e9280161bfe3a34b795e9c2b8871e134cc62e2f57013cb0a7",
+      "executable": false
+    },
     "tests/harness.mjs": {
       "sha256": "927ba4fb026735b1e8a65f1ce2a89a746ded29e37c5e966b911c15b88de00831",
       "executable": false
@@ -4186,7 +4198,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "0e3b223a24d23aa922996a154664cd3e9e7ce672507959827a6145f6d8c3a02d",
+      "sha256": "1dec5d3ec43c2c60ee1dbb316812b82cbf1237bf5067fa8ffe74f20f500538a1",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -4274,7 +4286,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "122da1b4637fa170864498aaef290b7fdcfdea45e541b820435427838735acb8",
+      "sha256": "91d80ba8a99f7eb0194ab761005796c7b2d50979258bd1ea96892016ff3364b4",
       "executable": false
     },
     "tests/site-harness.mjs": {

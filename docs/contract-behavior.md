@@ -572,6 +572,16 @@ revision contributes signed value, including decisions after the period.
 Unpriced signatures contribute a count and no amount. The read creates
 the normal MCP audit entry and has no business event or settlement access.
 
+The separate [joined report](AGENT-ACCESS.md#count-first-sends-with-recorded-money)
+uses the same first-send membership and observed decisions. It requires
+`proposals.read` and `settlements.read` on the same active agent key,
+the sponsor's current native payment access and the agent's folder view.
+The report reads both projections together and records one MCP audit entry.
+The cutoff must cover the last first-send day. A priced acceptance qualifies
+only on its matching proposal, revision, currency, signed amount and time.
+A later acceptance stays visible as a current decision. See
+[recorded amounts](#report-004) for the cutoff calculation.
+
 ## REPORT-002
 
 Reports show win rate, time to sign, time to pay, average deal value and lost reasons by owner, template, service, client segment and period.
@@ -583,6 +593,18 @@ Reports show which templates, library items, packages and optional items appear 
 ## REPORT-004
 
 Reports show signed value, one-off and recurring (MRR and first-year value), invoiced, collected and overdue amounts by period and owner, reconciled with payments and accounting (`ACCT-004`).
+
+For `read_funded_proposal_cohort`, the unit is a visible proposal. A priced
+agreement accepted through the inclusive UTC cutoff counts once with a
+positive dated receipt, regardless of receipt count or subsequent returns.
+Positive net requires gross less confirmed returns to remain above zero.
+Each event uses its own retained date through the earlier of the cutoff and
+the observed UTC day. Sum integer cents per currency. Preserve undated
+and later amounts in current lifetime facts. Duplicate confirmations and
+unresolved returns stay under review. Current disputes carry face values
+and statuses without provider IDs. Disputes and uncertain returns never
+change the arithmetic. Current evidence cannot establish earlier knowledge,
+bank settlement, invoicing, earned revenue or a causal connection.
 
 ## REPORT-005
 
@@ -753,7 +775,9 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational list filters fourteen tools by the authenticated grant.
+The operational list filters fifteen tools by the authenticated grant.
+The joined cohort lists both permissions in `requiredScopes`. Discovery
+and direct calls require every listed permission.
 `read_catalog` exposes prices, `prepare_from_notes` uses the native timestamped
 catalog matcher and `create_client` adds a contact. The contract table has no
 separate canonical contact creation job, so its mapping has a null job.
@@ -761,7 +785,7 @@ The registry maps proposal search
 to `platter.proposals.search`, visible sales actions to `platter.followups.list`,
 both template discovery and template drafting to
 `platter.templates.start`, proposal and engagement reads to
-`platter.proposals.read`, first-send cohorts to
+`platter.proposals.read`, both first-send cohort reads to
 `platter.report.manage_proposal_pipeline_dashboard`, the read-only `read_settlements` projection to
 `platter.report.manage_booked_billed_and_collected_revenue`, structured draft preparation and revision to
 `platter.drafts.prepare`, and owner-review requests to `platter.proposals.send`.

@@ -2,14 +2,15 @@ import { currentTime } from '../expiry-time'
 import { need, type Actor } from '../model'
 import { scope } from '../permissions'
 
+export function utcMidnight(date: string) {
+ const at = Date.parse(date + 'T00:00:00Z')
+ need(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) && date >= '0001-01-01' &&
+  Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === date, 'Use a real UTC date in YYYY-MM-DD form')
+ return at
+}
+
 export function firstSendPeriod(firstSentFrom: string, firstSentTo: string) {
- function midnight(date: string) {
-  const at = Date.parse(date + 'T00:00:00Z')
-  need(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) && date >= '0001-01-01' &&
-   Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === date, 'Use a real UTC date in YYYY-MM-DD form')
-  return at
- }
- const startAt = midnight(firstSentFrom), lastDay = midnight(firstSentTo)
+ const startAt = utcMidnight(firstSentFrom), lastDay = utcMidnight(firstSentTo)
  need(startAt <= lastDay, 'First send start exceeds end')
  return { firstSentFrom, firstSentTo, timeZone: 'UTC', startAt, endBefore: lastDay + 86400000 }
 }
@@ -27,9 +28,9 @@ type Evidence = {
 // Read the live offer, even while an unsent negotiation sits beside it. Rank
 // over the entire visible history BEFORE applying dates. Expiry restarts on
 // reissue and an invitation can be queued many times for the same revision.
-async function offerEvidence(db: D1Database, actor: Actor, period: Period, observedAt: number) {
+function offerEvidence(db: D1Database, actor: Actor, period: Period, observedAt: number) {
  const visibility = scope(actor, 'view')
- const { results } = await db.prepare(`WITH visible AS (
+ return db.prepare(`WITH visible AS (
    SELECT p.id, p.revision, p.status, p.previous_sent_revision
    FROM p_proposals p WHERE p.status IN ('sent','accepted') AND (${visibility.sql})
   ), sends AS (
@@ -63,8 +64,7 @@ async function offerEvidence(db: D1Database, actor: Actor, period: Period, obser
   LEFT JOIN p_outcomes legacy ON legacy.proposal_id=w.proposal_id AND legacy.revision=w.revision
   LEFT JOIN p_acceptances a ON h.gap IS NULL AND a.proposal_id=h.id AND a.revision=h.revision
   WHERE h.gap IS NOT NULL OR (h.occurred_at>=? AND h.occurred_at<?)
-  ORDER BY h.occurred_at,h.id`).bind(...visibility.values, observedAt, period.startAt, period.endBefore).all<Evidence>()
- return results
+  ORDER BY h.occurred_at,h.id`).bind(...visibility.values, observedAt, period.startAt, period.endBefore)
 }
 
 function decision(row: Evidence, observedAt: number) {
@@ -76,10 +76,21 @@ function decision(row: Evidence, observedAt: number) {
  return 'open'
 }
 
-export async function readProposalCohort(db: D1Database, actor: Actor, period: Period) {
+export async function prepareProposalCohort(db: D1Database, actor: Actor, period: Period) {
  need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  const observedAt = await currentTime(db)
- const evidence = await offerEvidence(db, actor, period, observedAt)
+ return {
+  statement: offerEvidence(db, actor, period, observedAt),
+  project: (result: D1Result) => proposalCohort(result.results as Evidence[], period, observedAt),
+ }
+}
+
+export async function readProposalCohort(db: D1Database, actor: Actor, period: Period) {
+ const query = await prepareProposalCohort(db, actor, period)
+ return query.project(await query.statement.all())
+}
+
+function proposalCohort(evidence: Evidence[], period: Period, observedAt: number) {
  const rows = [], undated = []
  const counts = { proposals: 0, open: 0, accepted: 0, withdrawn: 0, expired: 0, unknown: 0 }
  const totals = new Map<string, { currency: string; count: number; totalCents: number }>()

@@ -1,6 +1,7 @@
 import './single-offer.test.mjs'
 import './discovery-recovery.test.mjs'
 import './settlement-period.test.mjs'
+import './funded-cohort.test.mjs'
 import { credentialLifetime, bookingPolicy } from './agent-policy.mjs'
 import { proposalLinks } from './proposal-links.mjs'
 import { originUpgrade, bookingOrigin, splitSettlement, linkedSettlement, offlineReversal } from './settlement-journey.mjs'

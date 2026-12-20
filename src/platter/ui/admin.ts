@@ -10,6 +10,7 @@ export function accessPage(state: any): string {
     ['proposals.read', 'Read proposal and client context, templates and follow-ups'],
     ['proposals.write', 'Prepare and revise proposal drafts'],
     ['requests.write', 'Request review of a revision'],
+    ['proposals.deliver', 'Send the first invitation for my priced offers to the existing client (also select proposal read access)'],
     ['clients.write', 'Create client contacts'],
     ['catalog.read', 'Read catalog prices'],
     ['discovery.write', 'Draft from discovery notes'],
@@ -19,13 +20,14 @@ export function accessPage(state: any): string {
   const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>
     <p>${key.agent ? 'Agent' : 'REST'} · ${escape(key.scopes.join(', '))}</p>
     <p>Created ${date(key.createdAt)} · ${key.expiresAt === null ? 'No expiry' : 'Expires ' + date(key.expiresAt)}</p>
-    ${key.scopes.some((s:string)=>s==='proposals.write'||s==='discovery.write')?`<p>${key.review==='policy'?'Workspace approval policy':'Review required'}</p>`:''}</div>
+    ${key.scopes.some((s:string)=>s==='proposals.write'||s==='discovery.write'||s==='proposals.deliver')?`<p>${key.review==='policy'?'Workspace approval policy':'Review required'}</p>`:''}</div>
     <div class="actions">${key.revokedAt ? `<span class="muted">Revoked ${date(key.revokedAt)}</span>` : key.inactive ? statusPill('Inactive') : key.expired ? statusPill('Expired') : statusPill('Active') + form('agent.revoke', '/app/access', hidden('id', key.id) + '<button class="secondary">Revoke key</button>')}</div></li>`).join('')}</ul>` : empty('No agent keys yet.')
   const create = field('Key label', 'label', '', 'required placeholder="Proposal assistant"') +
     '<fieldset><legend>Choose access</legend>' + options + '</fieldset>' +
-    '<label>Draft review<select name="review"><option value="required">Always require review</option><option value="policy">Follow workspace approval policy</option></select></label>' +
+    '<label>Draft and delivery review<select name="review"><option value="required">Always require review</option><option value="policy">Follow workspace approval policy</option></select></label>' +
     field('Expires at (UTC, leave blank for no expiry)', 'expiryUtc', '', 'type="datetime-local"') +
-    '<p>Keys cannot approve, send, sign or move money. Store the key securely. It is shown only once.</p><button>Create key</button>'
+    '<p>Delivery can freeze an offer and email the client. Always require review limits it to approved offers. Follow workspace approval policy also permits delivery when no approval step applies.</p>' +
+    '<p>Keys cannot approve, sign or move money. Store the key securely. It is shown only once.</p><button>Create key</button>'
   const stop = form('agent.stop','/app/access','<label class="choice"><input type="checkbox" name="confirm" value="yes" required>Revoke all my agent and REST keys permanently</label><button class="secondary">Stop agent access</button>')
   return panel('Create agent key', form('agent.create', '/app/access', create, 'agent-new'), 'agent-key-form') + panel('Agent keys', list + (keys.length ? stop : '')) + sendRequestPanel(state)
 }

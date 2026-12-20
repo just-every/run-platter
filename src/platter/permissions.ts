@@ -83,6 +83,12 @@ export async function teamCommand(db:D1Database,a:Actor,name:string,p:Record<str
 }
 export async function authorizeCommand(db:D1Database,a:Actor,name:string,p:Record<string,unknown>) {
  if(a.role==='agent'){
+  if(name==='proposal.send'){
+   need(a.scopes?.includes('proposals.read')&&a.scopes.includes('proposals.deliver'),'Read and delivery grants required',403)
+   // The native send also verifies the issuing owner's send right and exact intent.
+   await permitted(db,a,p.id)
+   return
+  }
   const required=name==='client.save'?'clients.write':name==='proposal.prepare-discovery'?'discovery.write':
    ['proposal.prepare','proposal.revise','proposal.variables'].includes(name)?'proposals.write':null
   need(required&&a.scopes?.includes(required),'No grant for this action',403)

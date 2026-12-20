@@ -1,6 +1,6 @@
 # Proposals and acceptance
 
-Each Platter offer has a scope of work, two USD prices (or the original GST-free AUD prices on a first-release proposal) and a deposit percentage. An owner approves the exact revision before sending it. Sending freezes the offer.
+Each Platter offer has a scope of work, two USD prices (or the original GST-free AUD prices on a first-release proposal) and a deposit percentage. The workspace's approval rules apply to the exact revision before sending. Sending freezes the offer.
 
 ## Prepare an offer
 
@@ -12,7 +12,7 @@ Each Platter offer has a scope of work, two USD prices (or the original GST-free
 
 For example, a Brand photography offer can have Essentials at $2,400.00 and Campaign at $4,200.00. A 25% deposit is $600.00 for Essentials or $1,050.00 for Campaign. The client accepts one option.
 
-Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The workspace policy and key settings determine review. Only authorized people can approve, send or export invoices.
+Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The workspace policy and key settings determine review. Only authorized people can approve or export invoices. The owner can also [delegate first delivery](PROPOSAL-DELIVERY.md) of their own priced offers.
 
 ## Link a booking privately
 

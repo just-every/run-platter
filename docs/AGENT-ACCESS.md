@@ -8,7 +8,7 @@ source files, shared documents, logs and shell history.
 
 1. Sign in as the owner and open **Agent access**.
 2. Enter a **Key label** and check only the permissions needed.
-3. For drafting, choose **Always require review** or **Follow workspace approval policy**.
+3. For drafting or delivery, choose **Always require review** or **Follow workspace approval policy**.
 4. Set an optional UTC expiry. Leave it blank for ongoing access.
 5. Choose **Create key** and save the once-shown value in the client's private configuration.
 
@@ -32,6 +32,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `proposals.read` | Proposal and client context, templates, follow-ups, accepted renewal dates, engagement, first-send cohorts and booking lookup |
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
+| `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
@@ -109,8 +110,10 @@ draft missing its original grant also requires review. An empty approval
 plan creates no approval record. The offer remains a draft.
 
 Check the client, scope, prices and deposit before [sending](PROPOSALS.md#approve-the-revision).
-Agents cannot change signers, approve, send, sign, record payments, refund,
-manage access or export invoices. Existing delivery choices still apply.
+Agents cannot change signers, approve, sign, record payments, refund,
+manage access or export invoices. Only a new explicit delivery grant can
+send the first invitation on the issuing owner's priced proposal. See
+[the delivery lab and receipt lookup](PROPOSAL-DELIVERY.md) before granting it.
 A proposal read gives the acceptance decision and amounts without the
 signer's submitted name, email or form values. Client contact data remains
 part of proposal context.
@@ -143,6 +146,8 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_settlements` | Returns lifetime balances for visible priced agreements and optional [period cash totals](#check-recorded-cash-for-a-period) in cents by currency without client details. |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
+| `inspect_delivery` | Checks an exact first invitation, or looks up one operation's current evidence without sending. |
+| `platter.proposals.send` | Uses the native send action with an inspected digest and saved operation key. Requires proposal read and delivery grants. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
 
 Tool argument schemas come from `tools/list`. Draft fields match the HTTP example
@@ -994,6 +999,10 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+For delegated invitations, follow [retained-store undo](PROPOSAL-DELIVERY.md#retained-store-undo)
+before reverting. Migration 0127 preserves local delivery receipts and holds
+pending mail on revocation.
 
 Back up the installation and apply `0126_discovery_operations.sql` after
 0125 before enabling keyed preparations. To return to 0.1.13, pause callers,

@@ -1,0 +1,153 @@
+# Deliver one proposal through local MCP
+
+The owner can delegate the first email invitation for their own priced
+proposals. Sending freezes the offer and opens a client link. The agent
+cannot choose an address, compose mail, approve a price, sign, accept,
+withdraw, collect money or issue a fresh link. Staff handle configured
+recipient roles, signing documents, negotiations and change orders.
+
+**Run the lab in an isolated checkout.** Use the pinned Node and pnpm from
+`package.json`. With frozen dependencies installed, run these commands.
+Use the [container reaper](../RUN-LOCALLY.md#run-in-a-linux-container-without-child-reaping)
+when PID 1 does not reap child processes.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-concurrency=1 tests/proposal-delivery*.test.mjs
+```
+
+The tests run the built Worker with temporary migrated D1 stores. The lab
+intercepts every outbound request and only accepts the test mail HTTP route.
+It uses synthetic addresses and generated test credentials. The following
+sequence reproduces the first journey on that isolated fixture. Keep
+interception active for the entire exercise, including sign-in and retries.
+Never put credentials, private invitations or verification codes in logs.
+
+## Owner and operator journey
+
+1. As the owner of a fresh lab workspace, POST each body separately to
+   `/api/platter/command` with the native session, same-origin `Origin` and
+   JSON content type. Replace `CLIENT` with the first result's `id` and save
+   the second result's `id` as `OFFER`. Keep the default approval rule.
+
+```jsonl
+{"name":"client.save","input":{"name":"Example Buyer","email":"buyer@example.test"}}
+{"name":"proposal.prepare","input":{"clientId":"CLIENT","title":"Consultation","scope":"One hour","terms":"Report excluded","depositPercent":25,"packages":[{"id":"one","label":"Consult","price":"100.00"}]}}
+{"name":"agent.create","input":{"label":"Lab operator","scopes":["proposals.read","proposals.deliver"],"review":"required","expiresAt":null}}
+```
+
+2. Record the grant ID for revocation. Store the once-shown credential in
+   private MCP configuration. The same choices appear under **Agent access**.
+   Both permissions are required. A blank deadline gives ongoing access until
+   revoked or invalidated. Existing grants keep their scopes. An existing
+   review key may call `request_send` with `{"id":"OFFER","revision":1}`.
+   Repeating that request queues no additional review and sends nothing.
+   Dismissing review holds delegated delivery of that revision.
+
+3. As the operator, use the [MCP headers](AGENT-ACCESS.md#mcp-assistants-ai-003)
+   on POST `/api/platter/agent/mcp`. Send each line separately. Use the
+   negotiated protocol version after initialization.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"Delivery lab","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"resources/read","params":{"uri":"platter://registry"}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"inspect_delivery","arguments":{"id":"OFFER","revision":1,"version":1}}}
+```
+
+   Check for both tools below and `authority.machineSending`. This flag
+   reports grant eligibility only. The first inspection must return a tool
+   error asking for approval (409). No invitation exists.
+
+4. The named person checks the current revision, price, deposit and legal
+   terms. For this single owner step use the native command below. If the
+   workspace routes to a manager, that manager must use their own session.
+   Each decision advances the version. Wait for all steps. A rejection
+   requires revision and fresh review.
+
+```json
+{"name":"proposal.approve","input":{"id":"OFFER","revision":1,"version":1}}
+```
+
+5. Back in MCP, parse successful tool results from `result.content[0].text`
+   as JSON. Verify the proposal is approved at revision 1 and version 2.
+   Check the original client, one hour of work, report exclusion, USD 10000
+   cents and 2500 basis points. Match the inspection's owner, folder, sender,
+   recipient, expiry, subject and invitation message to the intended delivery.
+
+```jsonl
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"OFFER","revision":1,"version":2}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"inspect_delivery","arguments":{"id":"OFFER","revision":1,"version":2}}}
+```
+
+6. Generate a fresh random UUID and substitute it for `OPERATION`. Copy the
+   inspection's `digest` into `DIGEST`. Save these exact arguments before
+   submitting. The digest binds the original credential and installation,
+   revision content, version, issuer, client, delivery details, folder and
+   approval plan. A JSON-RPC request ID has no replay authority.
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"platter.proposals.send","arguments":{"id":"OFFER","revision":1,"version":2,"digest":"DIGEST","operationKey":"OPERATION"}}}
+```
+
+7. Expect one frozen offer at version 3, one invitation and one
+   `proposal.sent` transition. Check the owner's invitation history and
+   `proposal.send` audit for the agent attribution. Match From, To, subject
+   and wording to the intercepted request. Only the native mail contains
+   the private link. The review queue remains separate. The owner can
+   mark an outstanding request fulfilled after checking that same revision.
+
+**Workspace policy option.** With explicit `review: "policy"` on a new
+delivery grant, an empty native approval plan allows delivery without
+creating an approval. This requires the workspace default to be off, no
+matching rule and no other review hold. Earlier required-review drafts
+keep their hold. The default grant requires a current approved plan.
+The local door uses Platter's approval rules. It does not consume or
+replace signed Business policies.
+
+## Reconcile without resending
+
+Even after restart, use the original credential and only the saved operation
+key. This call never creates an invitation or submits pending mail.
+
+```json
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"inspect_delivery","arguments":{"operationKey":"OPERATION"}}}
+```
+
+| Evidence | Operator action |
+| --- | --- |
+| `pending` | Untouched mail. Check the sender configuration. Repeat only the identical send arguments to resume this row. Live authority and content are rechecked. |
+| `local` | Development capture only. There was no provider submission. |
+| `sending` or `uncertain` | The provider may have received the message. Reconcile with the owner. Never rotate or retry the invitation. |
+| `withheld` or `rejected` | Stop. Have staff check permission, the invitation, suppression and transport settings. |
+| `submission: accepted` | The provider accepted submission. Check the separate signed `deliveryEvent` and `eventAt` for that mail ID. Null means no recorded delivery event. |
+| `deliveryEvent: delivered` | Provider-reported delivery. Reading remains unknown. A bounce, rejection or complaint stops further delegated invitations to that mailbox. |
+| `clientResponse` | An acceptance or decline refers to this revision. Neither transport evidence nor an agreement establishes revenue. Use separately authorized financial records. |
+
+For 409, reload the exact offer and reconcile any staff action. Never
+substitute a new key to force a send. A 404 lookup can mean missing,
+in-flight or inaccessible. Check with the owner before retrying the exact
+stored submission. Access ends on expiry, revocation, Stop or an owner
+account change. A replacement key cannot recover another key's operation.
+
+## Retained-store undo
+
+Apply `0127_agent_deliveries.sql` after 0126 before using this Worker.
+To withdraw authority, pause callers, revoke the delivery grant with the
+owner command below and let in-flight work settle. Stop revokes all agent
+and REST keys. Revocation holds untouched delegated mail even for a
+downgrade. Reconcile any submitted or uncertain attempts before reverting.
+Staff can withdraw an unwanted unsigned offer without a notice using its
+**live** version. Withdrawal cannot recall an already submitted email.
+
+```jsonl
+{"name":"agent.revoke","input":{"id":"GRANT_ID"}}
+{"name":"proposal.withdraw","input":{"id":"OFFER","version":3,"reason":"End of lab","notice":false}}
+```
+
+Resolve review requests separately. Preserve migrations, the ledger,
+receipts, files, agreements and audit history on the retained store.
+Use the preceding Worker only after revoking every delivery grant.
+Business exports omit the local operation table, credentials and outbox.
+Never replay a restored operation as a new send.

@@ -11,10 +11,9 @@ import { pipedriveDraftCommand } from './crm/pipedrive-draft'
 import { hubspotDraftCommand } from './crm/hubspot-draft'
 import { archiveCommand } from './archiving/jobs'
 import { clientLocale, saveClientLocale } from './locales'
-import { hasTaxable, taxRequest, optionTax, resolveTax, saveTaxRate, validateTaxOptions, type TaxSnapshot } from './taxes'
-import { resolveVariables, editableVariableFields, missingMerge, clientVariableFields } from './variables'
-import { recipientCommand, recipientInvitations, recipientInput } from './recipients'
-import { unfilledVariables } from './api/variables'
+import { taxRequest, optionTax, resolveTax, saveTaxRate, validateTaxOptions, type TaxSnapshot } from './taxes'
+import { resolveVariables, editableVariableFields, clientVariableFields } from './variables'
+import { recipientCommand, recipientInput } from './recipients'
 import { stakeholderRecipient } from './tracking/index'
 import { trackingCommand } from './tracking'
 import { collaborationCommand } from './collaboration'
@@ -25,7 +24,6 @@ import { surchargeCommand } from './collection-fees'
 import { collectionPolicyCommand } from './collection-policy'
 import { scheduleInput, editableTerms, paymentTerms } from './payment-terms'
 import { saveOutcomeSettings, configureCrmOutcome, synchronizeOutcome } from './outcomes'
-import { assertDiscountDates, discountDeadline } from './discounts'
 import { detachChangedLibraryCopies } from './library-links'
 import { notificationCommand } from './notifications/commands'
 import { validateDocumentMedia } from './documents/media'
@@ -34,7 +32,7 @@ import { saveReminderTemplate } from './reminder-messages'
 import { reminderCommand } from './reminders'
 import { disputeCommand } from './disputes'
 import { catalogInsertion, saveCatalog } from './catalog'
-import { changeOrderDraft, changeOrderRecipient, isChangeOrder } from './change-orders'
+import { changeOrderDraft, isChangeOrder } from './change-orders'
 import { discoveryOperation, unmatchedRequests } from './discovery-operations'
 import { discoveryDraft } from './discovery'
 import { assertSectionLocks, sectionLockCommand } from './section-locks'
@@ -44,9 +42,8 @@ import { connectionCommand } from './connections'
 import { defaultStatements, workspaceCommand } from './workspace'
 import { applyDeliverySuggestion, recordDeliveryEvidence, saveCost, copyCosts, patchCosts, type CostPatch } from './internal-pricing'
 import { libraryCommand } from './library'
-import { approvalCommand, approvalPlan } from './approvals'
+import { approvalCommand } from './approvals'
 import { authorizeCommand, teamCommand } from './permissions'
-import { invitationMail, smsOnlyDelivery } from './invitation-mail'
 import { sendTestMail } from './test-mail'
 import { pricedOptions, pricingInput, tableInputs, packageInputs, editablePackages } from './pricing'
 import { templateCommand } from './templates'
@@ -55,7 +52,7 @@ import { followupCommand } from './followup/commands'
 import { duplicateProposal } from './duplicate'
 import { withdraw } from './withdrawal'
 import { questionCommand } from './questions'
-import { expiryCommand, expirySendStatements, currentTime } from './expiry'
+import { expiryCommand, currentTime } from './expiry'
 import { pdfCommand } from './documents/client-pdf'
 import { businessCommand } from './business-records'
 import { deliveryCommand } from './delivery'
@@ -66,8 +63,8 @@ import { refreshVendorDocuments } from './attachment-commands'
 import type { Bindings } from '../auth.server'
 import { createPortability } from '@runeditrun/rer/modules/portability'
 import archivePolicy from './archive-policy.mjs'
-import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,secret,isUnpriced,type Actor } from './model'
-import { dispatchMail } from './mail'
+import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,isUnpriced,type Actor } from './model'
+import { sendProposal } from './proposal-send'
 import { exportInvoice } from './invoices'
 import { suggestionCommand } from './suggestions'
 import { restoreFields } from './history'
@@ -279,30 +276,6 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   return{id,revision,version,...(discovery?{unmatchedRequests:a.role==='agent'?unmatchedRequests(discovery.sources):discovery.sources.filter(note=>note.unmatched)}:{})}
  }
  if(name==='invoice.export')return exportInvoice(db,a,p)
- if(name==='proposal.approve'||name==='proposal.send'){
-  const old=await proposal(db,p.id);exact(old,p)
-  const pending=await pendingNegotiation(db,old.id);if(name==='proposal.send'){
-   const current=negotiatedView(old,pending)
-   if(isUnpriced(current)){
-    const doc=documentOf(current)
-    need(current.scope||current.terms||doc.fixedPdf||doc.blocks.some(b=>!['field','signature','page_break'].includes(b.type)),'Write the document or upload its PDF before sending',409)
-   }
-   const offered=snapshot(current).options;need(!hasTaxable(offered)||optionTax(offered),'Set explicit owner-configured tax addresses before sending taxable items.',409);const missing=[...new Set([...unfilledVariables(snapshot(negotiatedView(old,pending))),...missingMerge(negotiatedView(old,pending))])];need(!missing.length,'Fill variables before sending: '+missing.join(', '),409)}assertDiscountDates(snapshot(negotiatedView(old,pending)).options,at)
-  const smsOnly=name==='proposal.send'&&smsOnlyDelivery(env,p,negotiatedView(old,pending))
-  if(pending)return negotiationCommand(env,a,name,p,old)
-  need(['draft','approved','sent'].includes(old.status),'Only an open proposal can be sent',409);const approval=await approvalPlan(db,old,a);need(approval.complete,'Approve this revision before sending',409);const token=secret(),shareUrl=env.AUTH_ORIGIN+'/p/'+token
-  const invitations=await recipientInvitations(env,a,p,old,at)
-  const singleInvitation: D1PreparedStatement[] = []
-  if(!invitations){
-   const client=await db.prepare("SELECT c.email,s.recipient FROM p_clients c LEFT JOIN p_shares s ON s.proposal_id=? AND s.slot_id='client' WHERE c.id=?").bind(old.id,old.client_id).first<{email:string;recipient:string|null}>()
-   need(client,'Client not found',404)
-   const recipient=client.recipient??await changeOrderRecipient(db,old.id)
-   singleInvitation.push(
-    db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?) ON CONFLICT(proposal_id,slot_id) DO UPDATE SET token=excluded.token,revision=excluded.revision,recipient=excluded.recipient,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL').bind(old.id,old.revision,token,recipient),
-    ...invitationMail(env,a,p,old,recipient??client.email,shareUrl,at,smsOnly),
-   )
-  }
-  await commit(db,a,[db.prepare("UPDATE p_proposals SET status='sent',version=version+1 WHERE id=?").bind(old.id),...(invitations?.writes??singleInvitation),...await expirySendStatements(db,old.id,a.id,at)],true,{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved','sent')) AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=? AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))",values:[old.id,old.version,approval.policyVersion,discountDeadline(snapshot(old).options),at]});await dispatchMail(env,old.id);return{shareUrl:invitations?.links[0]?.shareUrl??shareUrl,...(invitations?{recipients:invitations.links}:{})}
- }
+ if(name==='proposal.send')return sendProposal(env,a,p,at)
  fail('Unknown command',404)
 }

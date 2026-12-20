@@ -822,6 +822,12 @@
       "name": "0126_discovery_operations.sql",
       "sha256": "77341bd1293eaa9567a665b2d31eddb69ab52c0f82a222c0d0e77eb454e3a7e0",
       "sql": "-- Installation-local receipts. The original revision holds the only copy of the notes.\nCREATE TABLE p_discovery_operations (\n owner_id TEXT NOT NULL,\n key_id TEXT NOT NULL REFERENCES p_agent_keys(id),\n operation_hash TEXT NOT NULL,\n input_hash TEXT NOT NULL,\n proposal_id TEXT NOT NULL UNIQUE,\n revision INTEGER NOT NULL,\n version INTEGER NOT NULL,\n PRIMARY KEY(owner_id,key_id,operation_hash),\n FOREIGN KEY(proposal_id,revision) REFERENCES p_revisions(proposal_id,revision)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0127_agent_deliveries.sql",
+      "sha256": "dc2f13bdeb5f6a2687004c9d30ce9475d21669bff3687605b496909b9ff10cb2",
+      "sql": "-- Installation-local custody only. The invitation and the audit remain business history.\nCREATE TABLE p_agent_deliveries (\n owner_id TEXT NOT NULL,\n key_id TEXT NOT NULL REFERENCES p_agent_keys(id),\n operation_hash TEXT NOT NULL,\n proposal_id TEXT NOT NULL,\n revision INTEGER NOT NULL,\n version INTEGER NOT NULL,\n digest TEXT NOT NULL,\n mail_id TEXT NOT NULL UNIQUE REFERENCES p_mail(id),\n queued_at INTEGER NOT NULL,\n PRIMARY KEY(owner_id,key_id,operation_hash),\n UNIQUE(proposal_id,revision),\n FOREIGN KEY(proposal_id,revision) REFERENCES p_revisions(proposal_id,revision)\n);\nCREATE INDEX p_delivery_recipient_status ON p_delivery_events(recipient,status);\n\n-- Make withdrawal of delegated authority durable even across a Worker rollback.\n-- An already claimed attempt may have reached the network and must be reconciled.\nCREATE TRIGGER p_agent_delivery_revoked AFTER UPDATE OF revoked_at ON p_agent_keys\nWHEN OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL BEGIN\n UPDATE p_mail SET status='uncertain',held_reason='sender_not_authorized'\n WHERE status='pending' AND id IN (\n  SELECT mail_id FROM p_agent_deliveries WHERE owner_id=NEW.owner_id AND key_id=NEW.id\n );\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

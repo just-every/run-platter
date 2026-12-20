@@ -214,7 +214,7 @@ An approval request reaches the approver by email, Slack, Microsoft Teams, Nook 
 
 ## APPROVE-003
 
-One approval policy governs every proposal, negotiated revision (`NEG-001`), duplicate (`EDIT-012`), drafted proposal (`AI-001`), move-in reissue (`MIG-005`), public signing link (`SEND-009`) and approval made from a phone (`MOB-001`), using the roles of `TEAM-001`. **Who approves:** the owner, admins and managers, each only for an approval step whose rule names them or their role (`APPROVE-001`), and a manager only for proposals owned by their team; a billing user only for a step whose rule names them personally, such as finance approving payment terms; sales members, content editors, viewers and agent keys never approve, nor does a billing user on a step that does not name them (403, no write). **Who sends:** the owner and admins send any proposal, managers send their team's, and sales members send their own, including proposals shared with them as a collaborator (`TEAM-001`); sending includes fresh invitations (`PROP-002`), revisions (`NEG-001`), signer replacements (`SEND-007`) and withdrawal (`SEND-010`); content editors, viewers, billing users and agent keys never send (403). **What needs approval:** a proposal needs approval when an `APPROVE-001` rule matches its current revision. The owner or an admin sets "approval required for every proposal": when it is on, a proposal that matches no rule needs approval from the policy's default approver (the owner, or the admin or manager role the owner names); when it is off, a proposal that matches no rule is sent by anyone who may send it, with no approval record, as with an incumbent template that carries no approval workflow. An agent preparation or revision adds review unless its owner explicitly selected workspace policy for that grant. Prior required review survives later edits. Legacy and restored drafts without the explicit choice remain held. A new installation starts with the setting on and the owner as default approver, which is the first release's behavior (`PROP-001`). **Binding:** every approval that applies binds the exact revision (`PROP-001`); an edit clears all of them and the rules are evaluated again against the new revision. Only the owner and admins change the policy, and each change is in the audit log (`TEAM-004`).
+One approval policy governs every proposal, negotiated revision (`NEG-001`), duplicate (`EDIT-012`), drafted proposal (`AI-001`), move-in reissue (`MIG-005`), public signing link (`SEND-009`) and approval made from a phone (`MOB-001`), using the roles of `TEAM-001`. **Who approves:** the owner, admins and managers, each only for an approval step whose rule names them or their role (`APPROVE-001`), and a manager only for proposals owned by their team; a billing user only for a step whose rule names them personally, such as finance approving payment terms; sales members, content editors, viewers and agent keys never approve, nor does a billing user on a step that does not name them (403, no write). **Who sends:** the owner and admins send any proposal, managers send their team's, and sales members send their own, including proposals shared with them as a collaborator (`TEAM-001`); sending includes fresh invitations (`PROP-002`), revisions (`NEG-001`), signer replacements (`SEND-007`) and withdrawal (`SEND-010`); content editors, viewers and billing users cannot send (403). Local agent keys require a new explicit first-delivery grant under [AI-003](#ai-003). They cannot issue fresh invitations. **What needs approval:** a proposal needs approval when an `APPROVE-001` rule matches its current revision. The owner or an admin sets "approval required for every proposal": when it is on, a proposal that matches no rule needs approval from the policy's default approver (the owner, or the admin or manager role the owner names); when it is off, a proposal that matches no rule is sent by anyone who may send it, with no approval record, as with an incumbent template that carries no approval workflow. An agent preparation or revision adds review unless its owner explicitly selected workspace policy for that grant. Prior required review survives later edits. Legacy and restored drafts without the explicit choice remain held. A new installation starts with the setting on and the owner as default approver, which is the first release's behavior (`PROP-001`). **Binding:** every approval that applies binds the exact revision (`PROP-001`); an edit clears all of them and the rules are evaluated again against the new revision. Only the owner and admins change the policy, and each change is in the audit log (`TEAM-004`).
 
 Before this capability ships, it extends the `REPORT-001` dashboard and its named public-door fixture with awaiting approval, including filters, sorting, counts and totals under its visibility rules.
 
@@ -776,7 +776,7 @@ Both local issuers store a hash, the active owner's ID and account version,
 and the chosen deadline. Immutable agent capabilities use the existing
 `p_rest_keys` scope array with an `agent:` prefix. REST rights have no
 prefix. Neither credential type works through the other's routes. The owner
-can select `review: "policy"` for draft work. Only the issuer can write the
+can select `review: "policy"` for draft work or explicit first delivery. Only the issuer can write the
 internal `review:policy` marker. Without that choice review stays required.
 The preparation command with only a label retains the read, draft and request
 bundle. Grant settlement access separately on new keys. The historical
@@ -790,7 +790,15 @@ at write commit. See [agent access](AGENT-ACCESS.md) for scopes and rollback.
 
 ## AI-003
 
-The legacy stateless Streamable HTTP door uses the existing proposal context, draft and retained-send-request actions. Requests bind key, proposal and revision; replay returns one request, revision changes mark it stale, and fulfillment follows the exact sent revision. This is compatibility behavior pending the policy-class registry in the contract.
+The legacy stateless Streamable HTTP door uses the existing proposal context, draft and retained-send-request actions. Requests bind key, proposal and revision; replay returns one request, revision changes mark it stale, and fulfillment follows the exact sent revision. A request neither authorizes delivery nor changes proposal approval.
+
+With both `proposals.read` and `proposals.deliver`, [local MCP delivery](PROPOSAL-DELIVERY.md)
+binds an inspected offer and recipient to the original grant. The native
+`proposal.send` transaction freezes that revision, queues the invitation
+and records the operation and agent audit together. The delivery ledger is
+local and references the native outbox. Only pending mail can resume, subject
+to the current grant, folder membership, exact offer, mailbox and approval
+rules. Uncertain submissions are retained for reconciliation.
 
 
 ## SURFACE-001
@@ -799,7 +807,8 @@ Authenticated MCP discovery lists one metadata resource, `platter://registry`.
 Read it with the standard resource-read method after initialization. Every request
 uses the existing current owner-bound agent credential check; a native person
 session or a revoked, expired or scoped REST key grants no discovery access.
-The resource contains static product metadata, never client records, proposal
+The resource reports the grant's delivery flag alongside static product
+metadata. It excludes client records, proposal
 contents, credentials, destinations or execution consent. It reads no business
 records and creates no events or outbound requests. Responses remain uncached.
 
@@ -810,8 +819,8 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational list filters sixteen tools by the authenticated grant.
-The joined cohort lists both permissions in `requiredScopes`. Discovery
+The operational list filters eighteen tools by the authenticated grant.
+The joined cohort and both delivery tools list their permissions in `requiredScopes`. Discovery
 and direct calls require every listed permission.
 `read_catalog` exposes prices, `prepare_from_notes` uses the native timestamped
 catalog matcher and `create_client` adds a contact. The contract table has no
@@ -824,8 +833,9 @@ both template discovery and template drafting to
 `platter.renew.manage_renewal_proposals_from_accepted_agreements`, both first-send cohort reads to
 `platter.report.manage_proposal_pipeline_dashboard`, the read-only `read_settlements` projection to
 `platter.report.manage_booked_billed_and_collected_revenue`, structured draft preparation and revision to
-`platter.drafts.prepare`, and owner-review requests to `platter.proposals.send`.
-The last mapping identifies the target job; it grants no sending authority.
+`platter.drafts.prepare`, and owner-review requests, inspection and first
+delivery to `platter.proposals.send`. Only the explicit delivery action can
+send. The inspection and request grant no sending authority.
 Search projections retain existing limits and visibility. Structured drafting
 is not discovery-call specialist execution. Draft and template results retain
 the native id, revision and version; native draft changes produce the existing
@@ -855,8 +865,8 @@ Business tokens for the `/mcp` audience with a maximum 900-second lifetime.
 Those checks do not apply to Platter's local owner grants. Upstream adoption
 needs a supported door entry point, signed policy provisioning, sponsor mapping,
 token renewal and Business Stop propagation. Native Stop revokes local grants.
-Machine approval, sending, signing
-and refunds remain refused. No resource reader, event subscription, specialist
+Machine approval, signing and refunds remain refused. Delegated delivery
+uses the existing installation's native owner grant and live approval plan. No resource reader, event subscription, specialist
 executor or new record access is installed by discovery. SURFACE-001 retains current main’s MISSING judgment pending complete operational tool and role parity, business-record readers,
 event delivery, specialist execution and qualified Base company-policy conformance.
 AUTO-004 retains its ct demotion and existing acceptance and landing requirements;

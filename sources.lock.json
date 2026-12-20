@@ -4178,7 +4178,7 @@
       "executable": false
     },
     "tests/public-signing-browser.mjs": {
-      "sha256": "a1a7157f7a00854692e72ac0b77d96a52e54412ef1f92532006a7cb76d43bccd",
+      "sha256": "dfec609dd1ff4839c43657224758442a881b4250c9bd49468890f64abc89d69e",
       "executable": false
     },
     "tests/recipients-browser.mjs": {

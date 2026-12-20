@@ -13,6 +13,7 @@ async function acceptWithTypedSignature(page){
  const adoption=signing.locator('input[type="checkbox"][name="signatureAdoption"]')
  assert.ok(await adoption.isHidden())
  assert.ok(await adoption.isDisabled())
+ assert.equal(await consent.isChecked(),false)
  await consent.check()
  assert.ok(await consent.isChecked())
  assert.equal(await adoption.isChecked(),false)

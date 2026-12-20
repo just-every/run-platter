@@ -1,12 +1,10 @@
 {
-  "version": "0.1.11",
-  "publicReleaseNotes": "Agents can find visible proposals by exact installation and booking IDs. Only current integration links qualify. Check the writer and booking independently. Settlement reads still require finance access.",
+  "version": "0.1.12",
+  "publicReleaseNotes": "This maintenance release updates Word document parsing, request handling, routing dependencies and the build toolchain. Proposal workflows, agent permissions and settlement calculations are unchanged.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Preserve settings and branding. Use rer 0.2.245 and the normal update procedure. No new migration is needed. For rollback stop exact booking searches and run 0.1.10 on the same stores. Keep migrations 0124 and 0125, ledgers, history and receipts. Read by proposal ID.",
-  "contractChanges": {
-    "AI-003": "search_proposals accepts installationId and bookingId together and returns visible proposal IDs and origin versions for current integration links, with cursor pagination."
-  },
+  "agentUpdateInstructions": "Back up before updating. Keep rer 0.2.245, settings and branding. No migration is needed from 0.1.11. To roll back, run 0.1.11 on the same stores. Keep migrations 0124 and 0125, the migration ledger, booking history and receipts.",
+  "contractChanges": {},
   "extensionPointChanges": [],
-  "previousVersion": "0.1.10"
+  "previousVersion": "0.1.11"
 }

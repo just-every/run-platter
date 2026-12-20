@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.12 (20 Dec 2026)
+
+This maintenance release updates Word document parsing, request handling, routing dependencies and the build toolchain. Proposal workflows, agent permissions and settlement calculations are unchanged.
+
+Back up before updating. Keep rer 0.2.245, settings and branding. No migration is needed from 0.1.11. To roll back, run 0.1.11 on the same stores. Keep migrations 0124 and 0125, the migration ledger, booking history and receipts.
+
 ## 0.1.11 (20 Dec 2026)
 
 Agents can now find proposals with `search_proposals` using an exact, case-sensitive `installationId` and `bookingId` together. Each page includes only visible proposals with a current integration link. Follow `nextAfterId` with `afterId` until it is null. Human testimony and past links stay out of the results.

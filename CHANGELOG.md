@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.16 (20 Dec 2026)
+
+Agents with settlements.read can give `read_settlements` a start date, an end date or both. Use `receivedFrom` and `receivedTo` in YYYY-MM-DD form. Both dates count. Read `period.totals` for each currency and check `undated` for missing dates and unresolved refunds. Agreement balances and top-level totals still cover all time.
+
+A confirmed refund counts on its own date, so a month can show negative net receipts even when the original payment was recorded earlier. Platter reports recorded evidence only. It cannot confirm bank or processor settlement.
+
+Back up before updating. No migration is needed from 0.1.15. To roll back, pause period calls, writes and retries, drain pending work and run 0.1.15 on the same stores. Keep migration 0126 and its ledger entry, grants and revocations, operation records, approvals, requests, invitations, signatures, audit history, receipts and refunds. Reconcile uncertain operations before resuming. Do not resend invitations. Check tools/list before resuming date queries. The older Worker rejects date arguments.
+
 ## 0.1.15 (20 Dec 2026)
 
 The agent guide now shows how to quote one fixed price. Start with one package or revise a draft from notes to leave one choice. The example offers a one-hour consultation for USD 100 with a USD 25 deposit.

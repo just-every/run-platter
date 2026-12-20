@@ -1,10 +1,13 @@
 {
-  "version": "0.1.15",
-  "publicReleaseNotes": "The agent guide now shows how to quote one fixed price. Start with one package or revise a draft from notes to leave one choice. The example offers a one-hour consultation for USD 100 with a USD 25 deposit.\n\nThe guide and built Worker tests show how to check approval, include the price and terms in a custom invitation, and distinguish a buyer's acceptance from a payment. The default invitation links to the offer without quoting the price. Runtime behavior and permissions are unchanged.",
+  "version": "0.1.16",
+  "publicReleaseNotes": "Agents with settlements.read can give `read_settlements` a start date, an end date or both. Use `receivedFrom` and `receivedTo` in YYYY-MM-DD form. Both dates count. Read `period.totals` for each currency and check `undated` for missing dates and unresolved refunds. Agreement balances and top-level totals still cover all time.\n\nA confirmed refund counts on its own date, so a month can show negative net receipts even when the original payment was recorded earlier. Platter reports recorded evidence only. It cannot confirm bank or processor settlement.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.14. To roll back, pause writes and retries, drain pending work and run 0.1.14 on the same stores. Keep migration 0126 and its ledger entry, grants and revocations, operation records, approvals, requests, invitations, signatures, audit history and receipts. Reconcile uncertain outcomes before resuming. Do not resend invitations.",
-  "contractChanges": {},
+  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.15. To roll back, pause period calls, writes and retries, drain pending work and run 0.1.15 on the same stores. Keep migration 0126 and its ledger entry, grants and revocations, operation records, approvals, requests, invitations, signatures, audit history, receipts and refunds. Reconcile uncertain operations before resuming. Do not resend invitations. Check tools/list before resuming date queries. The older Worker rejects date arguments.",
+  "contractChanges": {
+    "AI-003": "read_settlements accepts optional inclusive receivedFrom and receivedTo dates and returns period.totals when either is supplied.",
+    "REPORT-004": "Scoped period totals separate currencies and undated evidence, count confirmed refunds on their own dates and preserve lifetime balances."
+  },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.14"
+  "previousVersion": "0.1.15"
 }

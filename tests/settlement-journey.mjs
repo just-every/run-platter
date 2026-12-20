@@ -374,6 +374,22 @@ export async function bookingOrigin(t) {
  assert.ok(origin.current.recordedAt >= human.recordedAt)
  assert.deepEqual((await rest(reader)).value.origin, origin)
  assert.equal((await agent(h, key).tool('search_proposals', { query: input.bookingId })).proposalCount, 0)
+ const pair = { installationId, bookingId: input.bookingId }
+ const listed = await h.send('/api/platter/agent/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, '',
+  { authorization: 'Bearer ' + key.token })
+ const search = listed.value.result.tools.find(t => t.name === 'search_proposals')
+ for (const field of ['installationId', 'bookingId', 'afterId']) assert.equal(search.inputSchema.properties[field].type, 'string')
+ assert.ok(!(await agent(h, key).tool('search_proposals', {})).proposals.some(p => 'origin' in p || 'originVersion' in p))
+ const discover = (options = {}) => agent(h, key).tool('search_proposals', { ...pair, ...options })
+ const empty = { proposals: [], nextAfterId: null }
+ const single = (id, originVersion) => ({ proposals: [{ id, originVersion }], nextAfterId: null })
+ assert.deepEqual(await discover(), single(id, 2))
+ for (const args of [{ installationId }, { bookingId: input.bookingId }, { afterId: id }, { ...pair, query: '' },
+  { ...pair, status: 'draft' }, { ...pair, bookingId: 'bk_*' }, { ...pair, limit: 101 }]) {
+  assert.equal((await agent(h, key).call('search_proposals', args)).value.error.code, -32602)
+ }
+ assert.deepEqual(await discover({ bookingId: input.bookingId.toLowerCase() }), empty)
+ assert.deepEqual(await discover({ bookingId: 'bk_Pasted001' }), empty)
  const foreignWriter = await issue(['proposals.write'], 'desk_B716')
  assert.equal((await rest(foreignWriter, { ...write, originVersion: 2, installationId: 'desk_B716' })).status, 403)
  // Invoke the built Worker directly so the loopback upstream cannot normalize Host.
@@ -389,11 +405,20 @@ export async function bookingOrigin(t) {
  const copy = await h.cmd('proposal.duplicate', { id, version: 1 })
  assert.equal((await agent(h, key).tool('read_proposal', { id: copy.id })).origin, undefined)
  const otherClient = await h.cmd('client.save', { name: 'Synthetic substitute', email: 'synthetic-substitute@example.test' })
+ const writeLink = (proposalId, credential, body = input) => h.send('/api/platter/v1/proposals/' + proposalId + '/origin',
+  body, '', { authorization: 'Bearer ' + credential.token })
  await h.cmd('proposal.origin', { ...input, id: copy.id })
+ assert.deepEqual(await discover(), single(id, 2))
  await h.cmd('proposal.revise', { ...draft, id: copy.id, version: 1, clientId: otherClient.id })
  const reassigned = await agent(h, key).tool('read_proposal', { id: copy.id })
  assert.equal(reassigned.origin.current, null)
  assert.equal(reassigned.origin.history[0].bookingId, input.bookingId)
+ const switched = await h.cmd('proposal.prepare', draft)
+ assert.equal((await writeLink(switched.id, writer)).status, 200)
+ await h.cmd('proposal.revise', { ...draft, id: switched.id, version: 1, clientId: otherClient.id })
+ await h.cmd('proposal.revise', { ...draft, id: switched.id, version: 2 })
+ assert.equal((await agent(h, key).tool('read_proposal', { id: switched.id })).origin.current, null)
+ assert.deepEqual(await discover(), single(id, 2))
  await h.cmd('proposal.revise', { ...draft, id, version: 1, title: 'Two studio sessions' })
  assert.equal((await rest(writer, { ...write, originVersion: 2 })).status, 409)
  assert.deepEqual((await proposal()).origin, origin)
@@ -430,6 +455,7 @@ export async function bookingOrigin(t) {
  assert.equal((await h.cmd('payment.record', wire, billing)).id, receipt.id)
  const paid = await settlement()
  assert.deepEqual([paid.receipts.map(r => r.id), paid.netReceivedCents, paid.outstandingCents, paid.origin], [[receipt.id],60000,180000,origin])
+ assert.deepEqual(await discover(), single(id, 2))
  const correction = { ...write, bookingId: 'bk_C909', revision: 2, version: accepted.version, originVersion: 2 }
  const frozen = async () => Promise.all(['p_proposals','p_acceptances','p_invoices','p_payment_records','p_revisions'].map(async table =>
   (await h.db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all()).results))
@@ -439,8 +465,15 @@ export async function bookingOrigin(t) {
  h = await restart()
  assert.deepEqual((await rest(writer, write)).value, result.value)
  assert.equal((await rest(writer, correction)).status, 200)
- const corrected = await settlement()
- const reread = await proposal()
+ assert.deepEqual(await discover(), empty)
+ const correctedPair = { installationId, bookingId: correction.bookingId }
+ const match = await discover(correctedPair)
+ assert.deepEqual(match, single(id, 3))
+ const [candidate] = match.proposals
+ const reread = await agent(h, key).tool('read_proposal', { id: candidate.id })
+ assert.equal(reread.origin.current.actorId, 'agent:' + writer.id)
+ assert.equal(reread.origin.version, candidate.originVersion)
+ const [corrected] = (await agent(h, key).read(candidate.id)).agreements
  assert.deepEqual(reread.acceptance, accepted.acceptance)
  assert.deepEqual(corrected, { ...paid, origin: reread.origin })
  assert.deepEqual(corrected.origin.history.slice(0, 2), origin.history)
@@ -458,9 +491,30 @@ export async function bookingOrigin(t) {
  console.log('Booking proof', id, 'revision', corrected.revision, 'USD cents', corrected.totalCents, 'export', unpaid.exportedDepositCents,
   'net', unpaid.netReceivedCents, '->', corrected.netReceivedCents, 'outstanding', corrected.outstandingCents, 'history', corrected.origin.version)
 
+ // Identical booking IDs can belong to unrelated installations. Human
+ // testimony supersedes the integration even if it repeats the same pair.
+ const prepare = async () => (await h.cmd('proposal.prepare', draft)).id
+ const other = await prepare(), repeated = await prepare(), second = await prepare()
+ const otherPair = { ...correctedPair, installationId: 'desk_B716' }
+ assert.equal((await writeLink(other, foreignWriter, { ...input, ...otherPair })).status, 200)
+ assert.deepEqual(await discover(otherPair), single(other, 1))
+ for (const proposalId of [repeated, second])
+  assert.equal((await writeLink(proposalId, writer, { ...input, ...correctedPair })).status, 200)
+ await h.cmd('proposal.origin', { ...input, ...correctedPair, id: repeated, originVersion: 1 })
+ assert.equal((await agent(h, key).tool('read_proposal', { id: repeated })).origin.current.source, 'human')
+ const expected = [{ id, originVersion: 3 }, { id: second, originVersion: 1 }].sort((a, b) => a.id < b.id ? -1 : 1)
+ const pageOne = await discover({ ...correctedPair, limit: 1 })
+ assert.deepEqual(pageOne, { proposals: [expected[0]], nextAfterId: expected[0].id })
+ const pageTwo = await discover({ ...correctedPair, limit: 1, afterId: pageOne.nextAfterId })
+ assert.deepEqual(pageTwo, { proposals: [expected[1]], nextAfterId: null })
+ assert.deepEqual(await discover(correctedPair), { proposals: expected, nextAfterId: null })
+ console.log('Exact booking search', correctedPair.installationId, correctedPair.bookingId, 'pages', pageOne.proposals.length, pageTwo.proposals.length,
+  'matches', expected, 'old pair', (await discover()).proposals.length)
+
  const team = await h.cmd('team.create', { name: 'Separate team' })
  const folder = await h.cmd('folder.save', { kind: 'proposal', name: 'Restricted', teams: [team.id], shareConsent: true })
  await h.cmd('proposal.folder', { id, folderId: folder.id, shareConsent: true, version: accepted.version })
+ assert.deepEqual(await discover({ ...correctedPair, limit: 1 }), single(second, 1))
  assert.equal((await rest(reader)).status, 403)
  assert.equal((await rest(writer, correction)).status, 403)
  for (const name of ['read_settlements', 'read_proposal']) {
@@ -470,7 +524,15 @@ export async function bookingOrigin(t) {
  }
  assert.equal((await h.send('/api/platter/v1/keys/' + writer.id + '/revoke', {}, h.owner)).status, 200)
  assert.equal((await rest(writer, correction)).status, 401)
+ // Revoking a writer prevents further writes and preserves its recorded evidence.
+ assert.deepEqual(await discover(correctedPair), single(second, 1))
+ await h.cmd('proposal.origin', { id: second, installationId, action: 'retire', revision: 1, version: 1, originVersion: 1 })
+ assert.deepEqual(await discover(correctedPair), empty)
+ const retired = (await agent(h, key).tool('read_proposal', { id: second })).origin
+ assert.equal(retired.current, null)
+ assert.deepEqual(retired.history.map(e => e.action), ['link', 'retire'])
  await h.cmd('agent.revoke', { id: key.id })
+ assert.equal((await agent(h, key).call('search_proposals', otherPair)).status, 401)
  assert.equal((await agent(h, key).call('read_proposal', { id })).status, 401)
 }
 
@@ -495,6 +557,9 @@ export async function originUpgrade(t) {
  t.after(() => other.close())
  assert.equal((await agent(other, key).call('read_proposal', { id })).status, 401)
  const foreign = await other.cmd('agent.create', { label: 'Other workspace' })
+ const pair = { installationId: 'desk_A716', bookingId: 'bk_Pasted001' }
+ assert.equal((await agent(other, key).call('search_proposals', pair)).status, 401)
+ assert.deepEqual(await agent(h, key).tool('search_proposals', pair), { proposals: [], nextAfterId: null })
  assert.equal((await agent(other, foreign).call('read_settlements', { id })).value.result.isError, true)
  const change = { id, revision: p.revision, version: p.version, originVersion: 0, installationId: 'desk_A716', action: 'link' }
  await other.cmd('proposal.origin', { ...change, bookingId: 'bk_Other' }, other.owner, 404)

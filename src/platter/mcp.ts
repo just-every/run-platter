@@ -1,4 +1,4 @@
-import { proposalOrigin } from './proposal-origin'
+import { bookingIdentifier, findBookingProposals, opaqueId, proposalOrigin } from './proposal-origin'
 import type { Bindings } from '../auth.server'
 import { command } from './commands'
 import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
@@ -29,7 +29,18 @@ const schema = (properties: Record<string, any>, required: string[] = []) => ({ 
 const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const tools = [
- { name: 'search_proposals', description: 'Search current proposals by title, scope' + (proposalReferenceLabel ? ', client or ' + proposalReferenceLabel : ' or client') + '. Includes matching existing clients for preparing a draft; at most 100 results of each kind.', inputSchema: schema({ query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['draft', 'approved', 'sent', 'accepted'] }, limit: { type: 'integer', minimum: 1, maximum: 100 } }) },
+ {
+  name: 'search_proposals',
+  description: 'Search current proposals by title, scope' + (proposalReferenceLabel ? ', client or ' + proposalReferenceLabel : ' or client') +
+   '. Includes matching existing clients for preparing a draft. At most 100 results of each kind. ' +
+   'For current integration links supply installationId and bookingId together, omitting query and status. ' +
+   'Returns proposal IDs and origin versions. Pass nextAfterId as afterId until null. Verify originVersion and writer with read_proposal and check upstream independently.',
+  inputSchema: schema({
+   installationId: opaqueId, bookingId: opaqueId, afterId: string,
+   query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['draft', 'approved', 'sent', 'accepted'] },
+   limit: { type: 'integer', minimum: 1, maximum: 100 },
+  }),
+ },
  { name: 'platter.followups.list', description: 'List open sales actions by proposal ID in due order. Filter by sales owner ID or unrecorded, and by period in each owner’s time zone. Value totals are pipeline estimates. For agreed amounts use read_proposal.acceptance. Neither proves payment.', inputSchema: schema({ owner: string, period: { type: 'string', enum: ['overdue', 'today', 'upcoming'] } }) },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
@@ -60,6 +71,8 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'request_send') return requestSend(env.DB, actor, input)
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
  if (name === 'prepare_proposal' || name === 'revise_proposal') return command(env, actor, name === 'prepare_proposal' ? 'proposal.prepare' : 'proposal.revise', input)
+ if (name === 'search_proposals' && input.bookingId !== undefined)
+  return findBookingProposals(env.DB, actor, input.installationId, input.bookingId, input.afterId, input.limit)
  const current = await state(env, actor)
  if (name === 'platter.followups.list') {
   const queue = await readFollowups(env.DB, current.proposals, current.personalTimeZone, await currentTime(env.DB), { owner: input.owner, period: input.period })
@@ -143,7 +156,14 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
   return rpcError(-32602, 'Unknown tool')
  }
  let input: Record<string, any>
- try { input = validArguments(params.arguments ?? {}, tool.inputSchema) } catch (error) { return rpcError(-32602, (error as Error).message) }
+ try {
+  input = validArguments(params.arguments ?? {}, tool.inputSchema)
+  if (tool.name === 'search_proposals' && ('installationId' in input || 'bookingId' in input || 'afterId' in input)) {
+   bookingIdentifier(input.installationId)
+   bookingIdentifier(input.bookingId)
+   need(!('query' in input || 'status' in input), 'Use the exact booking pair without query or status')
+  }
+ } catch (error) { return rpcError(-32602, (error as Error).message) }
  try {
   const value = await callTool(env, actor, tool.name, input)
   await recordAudit(env.DB, actor, `mcp.${tool.name}`, String((value as any)?.id ?? input.id ?? 'proposals'))

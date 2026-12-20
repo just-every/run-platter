@@ -214,7 +214,7 @@ An approval request reaches the approver by email, Slack, Microsoft Teams, Nook 
 
 ## APPROVE-003
 
-One approval policy governs every proposal, negotiated revision (`NEG-001`), duplicate (`EDIT-012`), drafted proposal (`AI-001`), move-in reissue (`MIG-005`), public signing link (`SEND-009`) and approval made from a phone (`MOB-001`), using the roles of `TEAM-001`. **Who approves:** the owner, admins and managers, each only for an approval step whose rule names them or their role (`APPROVE-001`), and a manager only for proposals owned by their team; a billing user only for a step whose rule names them personally, such as finance approving payment terms; sales members, content editors, viewers and agent keys never approve, nor does a billing user on a step that does not name them (403, no write). **Who sends:** the owner and admins send any proposal, managers send their team's, and sales members send their own, including proposals shared with them as a collaborator (`TEAM-001`); sending includes fresh invitations (`PROP-002`), revisions (`NEG-001`), signer replacements (`SEND-007`) and withdrawal (`SEND-010`); content editors, viewers, billing users and agent keys never send (403). **What needs approval:** a proposal needs approval when an `APPROVE-001` rule matches its current revision. The owner or an admin sets "approval required for every proposal": when it is on, a proposal that matches no rule needs approval from the policy's default approver (the owner, or the admin or manager role the owner names); when it is off, a proposal that matches no rule is sent by anyone who may send it, with no approval record, as with an incumbent template that carries no approval workflow. A draft prepared or last revised by an agent key always needs approval from an approver role, whatever the setting. A new installation starts with the setting on and the owner as default approver, which is the first release's behavior (`PROP-001`). **Binding:** every approval that applies binds the exact revision (`PROP-001`); an edit clears all of them and the rules are evaluated again against the new revision. Only the owner and admins change the policy, and each change is in the audit log (`TEAM-004`).
+One approval policy governs every proposal, negotiated revision (`NEG-001`), duplicate (`EDIT-012`), drafted proposal (`AI-001`), move-in reissue (`MIG-005`), public signing link (`SEND-009`) and approval made from a phone (`MOB-001`), using the roles of `TEAM-001`. **Who approves:** the owner, admins and managers, each only for an approval step whose rule names them or their role (`APPROVE-001`), and a manager only for proposals owned by their team; a billing user only for a step whose rule names them personally, such as finance approving payment terms; sales members, content editors, viewers and agent keys never approve, nor does a billing user on a step that does not name them (403, no write). **Who sends:** the owner and admins send any proposal, managers send their team's, and sales members send their own, including proposals shared with them as a collaborator (`TEAM-001`); sending includes fresh invitations (`PROP-002`), revisions (`NEG-001`), signer replacements (`SEND-007`) and withdrawal (`SEND-010`); content editors, viewers, billing users and agent keys never send (403). **What needs approval:** a proposal needs approval when an `APPROVE-001` rule matches its current revision. The owner or an admin sets "approval required for every proposal": when it is on, a proposal that matches no rule needs approval from the policy's default approver (the owner, or the admin or manager role the owner names); when it is off, a proposal that matches no rule is sent by anyone who may send it, with no approval record, as with an incumbent template that carries no approval workflow. An agent preparation or revision adds review unless its owner explicitly selected workspace policy for that grant. Prior required review survives later edits. Legacy and restored drafts without the explicit choice remain held. A new installation starts with the setting on and the owner as default approver, which is the first release's behavior (`PROP-001`). **Binding:** every approval that applies binds the exact revision (`PROP-001`); an edit clears all of them and the rules are evaluated again against the new revision. Only the owner and admins change the policy, and each change is in the audit log (`TEAM-004`).
 
 Before this capability ships, it extends the `REPORT-001` dashboard and its named public-door fixture with awaiting approval, including filters, sorting, counts and totals under its visibility rules.
 
@@ -699,7 +699,21 @@ OAuth tokens and API keys for Stripe, CRMs, accounting, mail and storage are enc
 
 ## ACCESS-001
 
-The legacy preparation key is labelled and stored as a hash, expires after thirty days and binds the issuing owner’s current account version. Its migration to person-sponsored policy grants is required by the contract; its historical limited actions are recorded in CHANGELOG.
+Both local issuers store a hash, the active owner's ID and account version,
+and the chosen deadline. Immutable agent capabilities use the existing
+`p_rest_keys` scope array with an `agent:` prefix. REST rights have no
+prefix. Neither credential type works through the other's routes. The owner
+can select `review: "policy"` for draft work. Only the issuer can write the
+internal `review:policy` marker. Without that choice review stays required.
+The preparation command with only a label retains the read, draft and request
+bundle. Grant settlement access separately on new keys. The historical
+unscoped format retains only its existing rights until expiry or revocation.
+
+The original non-null expiry column uses the largest safe integer for no
+deadline on new grants. Issuance and listings expose that as null. Existing
+timestamps, including zero, are never rewritten. The installation clock
+advances with cron and checks the chosen boundary at authentication and again
+at write commit. See [agent access](AGENT-ACCESS.md) for scopes and rollback.
 
 ## AI-003
 
@@ -723,7 +737,11 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational tool list has ten entries. Its metadata maps proposal search
+The operational list filters thirteen tools by the authenticated grant.
+`read_catalog` exposes prices, `prepare_from_notes` uses the native timestamped
+catalog matcher and `create_client` adds a contact. The contract table has no
+separate canonical contact creation job, so its mapping has a null job.
+The registry maps proposal search
 to `platter.proposals.search`, visible sales actions to `platter.followups.list`,
 both template discovery and template drafting to
 `platter.templates.start`, proposal and engagement reads to
@@ -752,7 +770,15 @@ canonical connector-envelope delivery for the other declared events. Incoming
 CRM, delivery and payment envelopes, outgoing agreement, invoice and archive
 handoffs, interactive non-tool reasons, and their boundaries are also explicit.
 
-Base company-policy conformance remains held. Machine approval, sending, signing
+Base company-policy conformance remains held. Platter's local bearer endpoints
+do not mount the shared Business trust, policy envelope or Pause runtime.
+In the pinned RER package, `modules/agent-door/credentials.ts` authenticates
+Business tokens for the `/mcp` audience with a maximum 900-second lifetime.
+`modules/agent-access-revocation/index.ts` targets that signed Business identity.
+Those checks do not apply to Platter's local owner grants. Upstream adoption
+needs a supported door entry point, signed policy provisioning, sponsor mapping,
+token renewal and Business Stop propagation. Native Stop revokes local grants.
+Machine approval, sending, signing
 and refunds remain refused. No resource reader, event subscription, specialist
 executor or new record access is installed by discovery. SURFACE-001 retains current main’s MISSING judgment pending complete operational tool and role parity, business-record readers,
 event delivery, specialist execution and qualified Base company-policy conformance.

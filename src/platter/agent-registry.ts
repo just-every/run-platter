@@ -7,16 +7,19 @@ export const registryResource = {
 }
 
 export const compatibilityTools = {
- search_proposals: { job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
- 'platter.followups.list': { job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'state', result: 'Visible sales follow-ups and filtered pipeline totals by currency', eventType: null },
- search_templates: { job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
- prepare_from_template: { job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
- read_proposal: { job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal and private booking history without invitation credentials', eventType: null },
- read_engagement: { job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Recorded status, delivery and acceptance; private tracking unavailable', eventType: null },
- read_settlements: { job: 'platter.report.manage_booked_billed_and_collected_revenue', coreClauses: ['REPORT-004'], nativeAction: 'readSettlements', result: 'Read-only scoped agreement balances, exported deposits, receipts and refund evidence by currency without client details. Exact ID reads include private booking history', eventType: null },
- prepare_proposal: { job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version; structured input only, no specialist execution', eventType: 'proposal.created' },
- revise_proposal: { job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.revise', result: 'Native draft id, revision and version; current draft or approved revision only', eventType: 'proposal.revised' },
- request_send: { job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'requestSend', result: 'Revision-bound owner-review request; never native sending', eventType: null },
+ read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', result: 'Read catalog prices and SKUs for discovery drafts' },
+ create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', result: 'Create a proposal contact only. No account or invitation.' },
+ prepare_from_notes: { scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', result: 'Catalog draft with timestamped citations and unmatched requests' },
+ search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
+ 'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'state', result: 'Visible sales follow-ups and filtered pipeline totals by currency', eventType: null },
+ search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
+ prepare_from_template: { scope: 'proposals.write', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
+ read_proposal: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal and private booking history without invitation credentials', eventType: null },
+ read_engagement: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Recorded status, delivery and acceptance; private tracking unavailable', eventType: null },
+ read_settlements: { scope: 'settlements.read', job: 'platter.report.manage_booked_billed_and_collected_revenue', coreClauses: ['REPORT-004'], nativeAction: 'readSettlements', result: 'Read-only scoped agreement balances, exported deposits, receipts and refund evidence by currency without client details. Exact ID reads include private booking history', eventType: null },
+ prepare_proposal: { scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version; structured input only, no specialist execution', eventType: 'proposal.created' },
+ revise_proposal: { scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.revise', result: 'Native draft id, revision and version; current draft or approved revision only', eventType: 'proposal.revised' },
+ request_send: { scope: 'requests.write', job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'requestSend', result: 'Revision-bound owner-review request; never native sending', eventType: null },
 } as const
 
 // Each tuple preserves a declared canonical job, its clauses and declared classes.
@@ -196,7 +199,8 @@ const prompts = [
 export const agentRegistry = {
  schemaVersion: 1, seed: 'platter', discoveryUri: registryUri,
  authority: {
-  authentication: 'Current owner-bound, unexpired, unrevoked agent key required for every discovery request.',
+  authentication: 'Active owner-bound key required on every request. Check tools/list for granted scopes. Revocation, account changes and any chosen deadline end access.',
+  draftReview: 'Review required unless the issuer selected workspace policy and no approval step applies. An empty plan creates no decision.',
   policyConformance: 'held',
   reason: 'Base company-policy classification and policy-matrix conformance are not adopted. Compatibility access is not company-policy approval.',
   machineApproval: false, machineSending: false, machineSigning: false, machineRefunds: false,

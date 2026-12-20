@@ -37,7 +37,7 @@ export async function splitSettlement(t) {
  const h = await harness({ ...built, outboundService: () => assert.fail('Unexpected outbound request') })
  t.after(() => h.close())
  await advance(h, '2099-01-10')
- const { id, input } = await agreement(h, '2400'), key = await h.cmd('agent.create', { label: 'Settlement reader' })
+ const { id, input } = await agreement(h, '2400'), key = await h.cmd('agent.create', { label: 'Settlement reader', scopes: ['proposals.read', 'settlements.read'] })
  const { read, call, tool } = agent(h, key)
  const invoice = await h.cmd('invoice.export', { id })
  assert.equal((await h.cmd('invoice.export', { id })).id, invoice.id)
@@ -125,7 +125,7 @@ export async function linkedSettlement(t) {
  id = (await agreement(h, '2400')).id
  const control = await agreement(h, '800')
  await h.cmd('invoice.export', { id })
- const key = await h.cmd('agent.create', { label: 'Settlement reader' })
+ const key = await h.cmd('agent.create', { label: 'Settlement reader', scopes: ['proposals.read', 'settlements.read'] })
  const { read, call } = agent(h, key)
  const rest = await h.send('/api/platter/v1/keys', { label: 'Payment reader', scopes: ['payments.read'] }, h.owner)
  assert.equal((await call('read_settlements', { id }, rest.value)).status, 403)
@@ -204,7 +204,7 @@ export async function offlineReversal(t) {
  let h = await restart()
  await advance(h, '2099-01-10')
  const { id, clientId } = await agreement(h, '2400')
- const invoice = await h.cmd('invoice.export', { id }), key = await h.cmd('agent.create', { label: 'Settlement reader' })
+ const invoice = await h.cmd('invoice.export', { id }), key = await h.cmd('agent.create', { label: 'Settlement reader', scopes: ['proposals.read', 'settlements.read'] })
  const { read, call, tool } = agent(h, key), accepted = await tool('read_proposal', { id })
  const email = 'synthetic-operator@example.test'
  assert.equal((await h.send('/auth/invite', { email, displayName: 'Operator', role: 'member' }, h.owner)).status, 202)
@@ -308,7 +308,7 @@ export async function bookingOrigin(t) {
  const draft = { clientId: client.id, title: 'Studio work', scope: 'Studio shoot', depositPercent: 25,
   packages: [{ id: 'main', label: 'Delivery', price: '2400' }] }
  const { id } = await h.cmd('proposal.prepare', draft)
- const key = await h.cmd('agent.create', { label: 'Settlement reader' })
+ const key = await h.cmd('agent.create', { label: 'Settlement reader', scopes: ['proposals.read', 'settlements.read'] })
  const proposal = () => agent(h, key).tool('read_proposal', { id })
  const settlement = async () => (await agent(h, key).read(id)).agreements[0]
  const issue = async (scopes, bookingInstallationId) => {
@@ -542,7 +542,7 @@ export async function originUpgrade(t) {
  t.after(() => h.close())
  const { id, path, cookie } = await allocationAgreement(h, { scope: 'Booking bk_Pasted001' })
  const invoice = await h.cmd('invoice.export', { id })
- const key = await h.cmd('agent.create', { label: 'Existing reader' })
+ const key = await h.cmd('agent.create', { label: 'Existing reader', scopes: ['proposals.read', 'settlements.read'] })
  const old = await agent(h, key).read()
  const sql = await readFile('migrations/core/0125_proposal_origins.sql', 'utf8')
  await h.db.batch(unstable_splitSqlQuery(sql).map(statement => h.db.prepare(statement)))
@@ -556,7 +556,7 @@ export async function originUpgrade(t) {
  const other = await harness({ ...built, outboundService })
  t.after(() => other.close())
  assert.equal((await agent(other, key).call('read_proposal', { id })).status, 401)
- const foreign = await other.cmd('agent.create', { label: 'Other workspace' })
+ const foreign = await other.cmd('agent.create', { label: 'Other workspace', scopes: ['proposals.read', 'settlements.read'] })
  const pair = { installationId: 'desk_A716', bookingId: 'bk_Pasted001' }
  assert.equal((await agent(other, key).call('search_proposals', pair)).status, 401)
  assert.deepEqual(await agent(h, key).tool('search_proposals', pair), { proposals: [], nextAfterId: null })

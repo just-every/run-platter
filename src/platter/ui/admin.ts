@@ -6,8 +6,28 @@ import { area, date, empty, escape, field, form, hidden, ownerOnly, panel, propo
 export function accessPage(state: any): string {
   if (state.actor?.role !== 'owner') return ownerOnly()
   const keys = state.agentKeys ?? []
-  const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong><p>Created ${date(key.createdAt)} · Expires ${date(key.expiresAt)}</p></div><div class="actions">${key.revokedAt ? `<span class="muted">Revoked ${date(key.revokedAt)}</span>` : statusPill('Active') + form('agent.revoke', '/app/access', hidden('id', key.id) + '<button class="secondary">Revoke key</button>')}</div></li>`).join('')}</ul>` : empty('No agent keys yet.')
-  return panel('Create agent key', '<p>Agent keys allow proposal preparation. Owner approval is required before an offer can be sent. Save the generated key securely; it is shown only once.</p>' + form('agent.create', '/app/access', field('Key label', 'label', '', 'required placeholder="Proposal assistant"') + '<button>Create key</button>', 'agent-new'), 'agent-key-form') + panel('Agent keys', list) + sendRequestPanel(state)
+  const rights = [
+    ['proposals.read', 'Read proposal and client context, templates and follow-ups'],
+    ['proposals.write', 'Prepare and revise proposal drafts'],
+    ['requests.write', 'Request review of a revision'],
+    ['clients.write', 'Create client contacts'],
+    ['catalog.read', 'Read catalog prices'],
+    ['discovery.write', 'Draft from discovery notes'],
+    ['settlements.read', 'Read settlement evidence'],
+  ]
+  const options = rights.map(([scope, label]) => `<label><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
+  const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>
+    <p>${key.agent ? 'Agent' : 'REST'} · ${escape(key.scopes.join(', '))}</p>
+    <p>Created ${date(key.createdAt)} · ${key.expiresAt === null ? 'No expiry' : 'Expires ' + date(key.expiresAt)}</p>
+    ${key.scopes.some((s:string)=>s==='proposals.write'||s==='discovery.write')?`<p>${key.review==='policy'?'Workspace approval policy':'Review required'}</p>`:''}</div>
+    <div class="actions">${key.revokedAt ? `<span class="muted">Revoked ${date(key.revokedAt)}</span>` : key.inactive ? statusPill('Inactive') : key.expired ? statusPill('Expired') : statusPill('Active') + form('agent.revoke', '/app/access', hidden('id', key.id) + '<button class="secondary">Revoke key</button>')}</div></li>`).join('')}</ul>` : empty('No agent keys yet.')
+  const create = field('Key label', 'label', '', 'required placeholder="Proposal assistant"') +
+    '<fieldset><legend>Choose access</legend>' + options + '</fieldset>' +
+    '<label>Draft review<select name="review"><option value="required">Always require review</option><option value="policy">Follow workspace approval policy</option></select></label>' +
+    field('Expires at (UTC, leave blank for no expiry)', 'expiryUtc', '', 'type="datetime-local"') +
+    '<p>Keys cannot approve, send, sign or move money. Store the key securely. It is shown only once.</p><button>Create key</button>'
+  const stop = form('agent.stop','/app/access','<label><input type="checkbox" name="confirm" value="yes" required>Revoke all my agent and REST keys permanently</label><button class="secondary">Stop agent access</button>')
+  return panel('Create agent key', form('agent.create', '/app/access', create, 'agent-new'), 'agent-key-form') + panel('Agent keys', list + (keys.length ? stop : '')) + sendRequestPanel(state)
 }
 function reviewPreview(preview: any): string {
   const counts = preview.counts ?? {}

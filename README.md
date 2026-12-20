@@ -43,7 +43,7 @@ An expired or lost client verification can be replaced with **Send fresh client 
 
 ## Prepare with an agent
 
-In **Agent access**, create a key and store the once-shown value securely. It expires after 30 days and can be revoked immediately. Agent keys can read proposal context and prepare drafts, never approve, send, erase, import or export. Browser members can prepare drafts; the owner handles commitment and access.
+In [Agent access](docs/AGENT-ACCESS.md), select permissions, draft review and an optional expiry. Store the once-shown key securely. Revoke it to stop access. Workspace rules apply to every draft. A key cannot approve, send, sign or move money.
 
 Use the HTTP command door with an `Authorization: Bearer` header. Keep credentials in your client's private configuration, never in source or shell history:
 

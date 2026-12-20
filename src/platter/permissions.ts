@@ -7,6 +7,7 @@ export const administrators = ['owner','admin']
 export const reporters = ['owner','admin','manager','sales','viewer']
 export type Right = 'view'|'edit'|'send'|'share'|'approve'|'report'
 function baseScope(a:Actor,right:Right,alias='p'):{sql:string;values:any[]} {
+ if(a.role==='agent'&&right!=='view'&&right!=='edit')return {sql:'0',values:[]}
  const all=administrators.includes(a.role)||(right==='view'&&a.role==='billing')||a.role==='agent'
  if(all)return {sql:'1',values:[]}
  const eligible=right==='view'?['manager','sales','content_editor','viewer','billing']:right==='edit'?editors:right==='approve'?['manager','billing']:right==='report'?reporters:senders
@@ -81,6 +82,11 @@ export async function teamCommand(db:D1Database,a:Actor,name:string,p:Record<str
  return {id}
 }
 export async function authorizeCommand(db:D1Database,a:Actor,name:string,p:Record<string,unknown>) {
+ if(a.role==='agent'){
+  const required=name==='client.save'?'clients.write':name==='proposal.prepare-discovery'?'discovery.write':
+   ['proposal.prepare','proposal.revise','proposal.variables'].includes(name)?'proposals.write':null
+  need(required&&a.scopes?.includes(required),'No grant for this action',403)
+ }
  if(name.startsWith('member.')||name.startsWith('team.')||name==='proposal.share')return
  const id=p.id
  if(name.startsWith('expiry.')){await permitted(db,a,id,'send');return}
@@ -89,7 +95,7 @@ export async function authorizeCommand(db:D1Database,a:Actor,name:string,p:Recor
  if(['proposal.send','proposal.withdraw','proposal.lose','proposal.win','question.answer','question.email'].includes(name)||name.startsWith('followup.')){await permitted(db,a,id,'send');return}
  if(name==='proposal.approve'||name==='proposal.reject'){await permitted(db,a,id,'approve');return}
  if(['proposal.duplicate','template.save','proposal.test-mail'].includes(name)){need(editors.includes(a.role),'Your role cannot prepare proposals',403);await permitted(db,a,id);return}
- if(name==='proposal.prepare-discovery'){need(a.role!=='agent'&&editors.includes(a.role),'Only proposal editors can draft from discovery notes',403);return}
+ if(name==='proposal.prepare-discovery'){need(editors.includes(a.role),'Only proposal editors can draft from discovery notes',403);return}
  if(name==='proposal.prepare'||name==='template.start'||name==='client.save'){need(editors.includes(a.role),'Your role cannot prepare proposals',403);return}
  if(name.startsWith('approval.'))need(administrators.includes(a.role),'Only owner and admins change approval settings',403)
 }

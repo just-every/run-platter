@@ -68,8 +68,12 @@ export async function allocatePayment(env: Bindings, actor: Actor, input: Record
   db.prepare('INSERT INTO p_payment_allocations(id,payment_id,proposal_id,revision,currency,agreement_hash,row_index,row_hash,row_json,cents,request_json,allocated_by,allocated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, paymentId, proposal.id, revision, currency, agreementHash, rowIndex, rowHash, JSON.stringify(row), cents, intent, actor.id, Date.now()),
   db.prepare('UPDATE p_payment_records SET version=version+1 WHERE id=?').bind(paymentId),
  ], false, {
-  sql: `EXISTS(SELECT 1 FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id WHERE p.id=? AND p.status='accepted' AND p.revision=? AND a.revision=? AND a.currency=? AND a.snapshot=?) AND NOT EXISTS(SELECT 1 FROM p_collection_policy WHERE proposal_id=?) AND EXISTS(SELECT 1 FROM p_payment_records WHERE id=? AND version=? AND proposal_id=? AND revision=? AND currency=?) AND ?<=(SELECT cents FROM p_payment_records WHERE id=?)-(SELECT COALESCE(SUM(cents),0) FROM p_payment_allocations WHERE payment_id=?) AND ?=?-(SELECT COALESCE(SUM(cents),0) FROM p_payment_allocations WHERE proposal_id=? AND revision=? AND row_index=?) AND ?<=?${eventRequired?' AND '+eventGuard.sql:''}`,
-  values: [proposal.id, revision, revision, currency, accepted.snapshot, proposal.id, paymentId, paymentVersion, proposal.id, revision, currency, cents, paymentId, paymentId, remainingCents, row.amountCents, proposal.id, revision, rowIndex, cents, remainingCents,...(eventRequired?eventGuard.values:[])],
+  sql: `EXISTS(SELECT 1 FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id WHERE p.id=? AND p.status='accepted' AND p.revision=? AND a.revision=? AND a.currency=? AND a.snapshot=?) AND NOT EXISTS(SELECT 1 FROM p_collection_policy WHERE proposal_id=?)
+   AND EXISTS(SELECT 1 FROM p_payment_records r WHERE r.id=? AND r.version=? AND r.proposal_id=? AND r.revision=? AND r.currency=?
+    AND ?<=r.cents-(SELECT COALESCE(SUM(cents),0) FROM p_payment_allocations WHERE payment_id=r.id)
+                  -(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=r.id))
+   AND ?=?-(SELECT COALESCE(SUM(cents),0) FROM p_payment_allocations WHERE proposal_id=? AND revision=? AND row_index=?) AND ?<=?${eventRequired?' AND '+eventGuard.sql:''}`,
+  values: [proposal.id, revision, revision, currency, accepted.snapshot, proposal.id, paymentId, paymentVersion, proposal.id, revision, currency, cents, remainingCents, row.amountCents, proposal.id, revision, rowIndex, cents, remainingCents,...(eventRequired?eventGuard.values:[])],
  })
  return { id, proposalId: proposal.id, allocated: true }
 }

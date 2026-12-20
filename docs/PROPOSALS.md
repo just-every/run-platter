@@ -75,6 +75,12 @@ Workspace methods are copied into blank proposals. Personal and shared templates
 
 Wallet availability depends on the device, wallet and Stripe account configuration. Current release evidence and outstanding bank verification and wallet proofs are recorded under PAY-001 in [CONTRACT.md](../CONTRACT.md).
 
+## Record a returned check, wire or ACH credit
+
+After you confirm the return outside Platter, open the accepted proposal as an owner, admin or billing operator. Under **Payments and refunds**, find the original receipt by its reference, date and amount. Choose **Record a confirmed reversal**. Enter the amount returned in the receipt currency, the actual return date and a short reason or reference. Omit bank and account details. Confirm and select **Record offline reversal**.
+
+Platter records the return without moving money or contacting a provider. A partial return leaves the rest of the receipt available. If two returns on the same receipt have the same date and amount, use distinct references to distinguish them. Review existing allocations against the remaining cash and reconcile any difference in your books. The accepted terms, historical allocations and exported deposit invoice stay intact.
+
 ## Export the deposit invoice
 
 After acceptance, open the owner's proposal and choose **Export invoice CSV**, then **Download deposit invoice CSV**. Repeating the export returns the same retained invoice; downloading it again does not create another invoice.

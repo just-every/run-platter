@@ -140,7 +140,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
 | `read_funded_proposal_cohort` | [Counts first sends with recorded money](#count-first-sends-with-recorded-money) through a cutoff and compares current balances. Requires both read grants. |
-| `read_settlements` | Returns lifetime balances for visible priced agreements and optional [period cash totals](#check-recorded-cash-for-a-period) in cents by currency without client details. |
+| `read_settlements` | Returns lifetime balances and optional [period cash totals](#check-recorded-cash-for-a-period) in cents per currency. An exact ID also shows [where receipts were applied](#check-the-deposit-application). |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
@@ -768,6 +768,98 @@ price after crediting net receipts and excluding card surcharges.
 `depositShortfallCents` shows how much more cash would cover the deposit.
 It does not assign money to an invoice or installment. Overpayments stay with
 their own agreements.
+
+### Check the deposit application
+
+**A zero `depositShortfallCents` is a cash comparison.** To answer how much
+of the deposit has been covered by recorded applications, use the exact
+`read_settlements` call above. Check the agreement ID, accepted revision and
+currency. Find `kind: "deposit"` in `agreements[0].application.obligations`.
+Read its `netCents` together with `application.remainingDepositCents` and
+`application.limits`. A null amount is unknown. Never turn it into zero.
+
+The following examples each start with a USD 2,400 agreement, a 25% deposit
+and one USD 600 wire. The entire balance after the deposit is a dated milestone.
+All figures below are USD cents. The old cash shortfall stays zero in every row.
+
+| Recorded application | Deposit net | Milestone net | Unapplied | Deposit remaining |
+| --- | ---: | ---: | ---: | ---: |
+| Receipt only | 0 | 0 | 60000 | 60000 |
+| All to milestone | 0 | 60000 | 0 | 60000 |
+| Part to deposit | 20000 | 0 | 40000 | 40000 |
+| Split | 20000 | 40000 | 0 | 40000 |
+| All to deposit | 60000 | 0 | 0 | 0 |
+
+`application.currency` applies to all nested amounts. The application covers
+the lifetime of this agreement, even with receipt date filters.
+
+- Join `application.allocations[].receiptId` to `agreements[0].receipts[].id`
+  and `obligationRef` to the frozen obligation. Each `allocationRef` identifies
+  one native allocation across rereads and restarts. Use the references as
+  opaque values. A schedule credit on recurring pricing is already in the
+  installment price and supplies no evidence of payment.
+- `appliedCents` is the original amount assigned. `reversedCents` counts
+  confirmed returns attributable to it. `netCents` is the difference.
+  `application.receipts` groups these amounts per receipt. Its
+  `unappliedCents` shows remaining unassigned funds. These are breakdowns
+  of the same money. Never add the three lists together.
+- A bound Stripe deposit appears as `linkedDeposit` on the application
+  receipt. Card fees stay separate. The offline allocation list contains
+  only actual recorded allocations. Check the agreement's receipt history
+  for refund statuses and `uncertainRefundCents`. Pending, reserved and
+  review items leave net amounts unchanged and set `uncertain_refund`.
+- A USD 100 confirmed return against a USD 600 receipt fully applied to
+  the deposit leaves 50000 net and 10000 remaining. A partial return
+  on a split receipt can leave individual shares unknown. In that case
+  `unattributed_return` marks the uncertainty. Review the receipt with
+  finance. A full return reverses every share.
+- `no_frozen_schedule` means only the accepted deposit terms are available.
+  `unknown_history`, `invalid_schedule` or `inconsistent_allocation` means
+  the retained evidence cannot establish a complete application balance.
+  Check the underlying records before drawing conclusions.
+
+Only the exact settlement call supplies these details to an agent.
+Use an owner-issued Platter bearer with `settlements.read`. A proposal grant
+alone gives no access. This local door does not implement signed Business
+policy. These are current records in
+Platter. They cannot establish bank clearance, causation or earned revenue.
+A read never allocates a receipt, changes an invoice or initiates collection.
+
+#### Reproduce in a local lab
+
+From a pinned checkout after the frozen install, run the focused built
+Worker journeys. They use temporary stores and synthetic agreements.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test tests/settlement-period.test.mjs
+node --test --test-name-pattern='^REPORT-004 built MCP and dated reports' tests/site-documents.mjs
+```
+
+For a manual check, use the [signed-in allocation controls](PROPOSALS.md#apply-a-received-payment)
+on the synthetic agreement. Use a separate owner-issued `settlements.read`
+grant. POST the following JSON bodies to `/api/platter/agent/mcp` after
+[initialization](#mcp-assistants-ai-003). Substitute one visible agreement
+ID from the first response. Repeat the second call after each allocation.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_settlements","arguments":{}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_settlements","arguments":{"id":"<proposal-id>"}}}
+```
+
+As a signed-in finance operator, compare `GET /api/platter/state` for
+the same proposal, revision and currency. Match `paymentSchedules[].deposit`
+and `rows` by `obligationRef`, `paymentRecords` by ID and `paymentAllocations`
+by `allocationRef`. The native `remainingCents` is the original allocation
+capacity used for guarded writes. Compare `netRemainingCents` after returns.
+Keep this private state inside the installation.
+
+**Retained-store undo.** No migration from 0.1.20. Back up before upgrading. For rollback, pause jobs, retries and callers. Reconcile holds and allocations, resolve held requests through owner review and revoke temporary or broad grants. Drain and freeze writes, then back up. Run signed 0.1.20 on the same bindings and stores. Keep the migration ledger through 0126, operation keys, grants, revocations, signatures, decisions, history, receipts, returns, allocations and audit.
+
+Keep payment writes and dependent jobs paused on 0.1.20. Its receipt capacity includes deposit allocations but its schedule hides the deposit row and its exact read lacks application evidence. Keep staff write routes closed and schedulers off until a compatible Worker is restored and finance has reconciled the records. Never replay or resend.
 
 ### Check recorded cash for a period
 

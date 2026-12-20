@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.21 (20 Dec 2026)
+
+With a local Platter bearer grant for `settlements.read`, call `read_settlements` with a visible proposal `id`. Check `agreements[0].application` for the frozen obligations, receipt and allocation references, reversals, unapplied cents and limits. On a USD 2,400 agreement with a 25% deposit, USD 600 applied to a milestone leaves `depositShortfallCents` at zero while `application.remainingDepositCents` is still 60000. A partial return on a split receipt can leave both shares unknown. Treat null as unknown.
+
+Only signed-in finance staff can apply an eligible offline receipt to the frozen deposit. The agent read changes no money and provides no independent evidence of settlement, cash clearance or earned revenue. Signed Business access remains unsupported.
+
+No migration from 0.1.20. Back up before upgrading. For rollback, pause jobs, retries and callers. Reconcile holds and allocations, resolve held requests through owner review and revoke temporary or broad grants. Drain and freeze writes, then back up. Run signed 0.1.20 on the same bindings and stores. Keep the migration ledger through 0126, operation keys, grants, revocations, signatures, decisions, history, receipts, returns, allocations and audit.
+
+Keep payment writes and dependent jobs paused on 0.1.20. Its receipt capacity includes deposit allocations but its schedule hides the deposit row and its exact read lacks application evidence. Keep staff write routes closed and schedulers off until a compatible Worker is restored and finance has reconciled the records. Never replay or resend.
+
 ## 0.1.20 (20 Dec 2026)
 
 With `proposals.read`, call `platter.followups.list` with `{"period":"due"}` for visible overdue and current work in each sales owner's time zone. Waiting questions now appear in native priority order. Check the selected `id`, `revision` and `version` with `read_proposal`. Rediscover on 409 or 404. An ID alone reads the latest visible offer.

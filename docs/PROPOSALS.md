@@ -88,6 +88,25 @@ Workspace methods are copied into blank proposals. Personal and shared templates
 
 Wallet availability depends on the device, wallet and Stripe account configuration. Current release evidence and outstanding bank verification and wallet proofs are recorded under PAY-001 in [CONTRACT.md](../CONTRACT.md).
 
+## Apply a received payment
+
+On a tax-free, single-client agreement with a frozen payment schedule and
+online collection off, an owner, admin or billing user can apply an existing
+check, wire or ACH credit. In **Payments and refunds**, find the receipt or
+record money already received. Under **Accepted payment schedule**, choose
+**Deposit** or the intended installment. Select the receipt, enter the
+amount, confirm and choose **Allocate received payment**. Repeat for a split
+within the remaining receipt and obligation amounts. An event milestone
+still requires the owner to record completion first.
+
+Recording a receipt changes agreement cash coverage. Only an explicit
+allocation to **Deposit** applies that offline receipt to the deposit.
+A milestone allocation leaves it unchanged. Allocations issue no invoice,
+request no money and contact no one. After a return, review the original
+allocations. Platter shows unknown remaining amounts when a partial return
+cannot be assigned to a specific share. The original allocation limits
+still apply. See [deposit application evidence](AGENT-ACCESS.md#check-the-deposit-application).
+
 ## Record a returned check, wire or ACH credit
 
 After you confirm the return outside Platter, open the accepted proposal as an owner, admin or billing operator. Under **Payments and refunds**, find the original receipt by its reference, date and amount. Choose **Record a confirmed reversal**. Enter the amount returned in the receipt currency, the actual return date and a short reason or reference. Omit bank and account details. Confirm and select **Record offline reversal**.

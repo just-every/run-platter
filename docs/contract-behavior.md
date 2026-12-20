@@ -552,6 +552,22 @@ A member creates proposals for a list of clients (a CSV, a CRM list or every cli
 
 Before an agreement's term ends, Platter prepares a renewal from it with the same scope, an optional price increase the owner sets (percentage or amount), and the notice period stated in the agreement. It follows the `APPROVE-003` approval policy as any revision does. Evergreen agreements show their renewal and cancellation terms to the client before signing.
 
+The current MCP capability is [renewal date discovery](AGENT-ACCESS.md#find-renewal-dates-after-acceptance).
+`read_agreement_renewals` requires `proposals.read` and live proposal visibility.
+It matches the accepted revision and selected package, then checks only
+`selection.fees.recurring` in the immutable agreement. The recorded
+`renewalOn` must agree with the signed start, interval and installment count.
+The inclusive range selects that calendar day. As in native renewal review,
+the preceding day is `termEnd`. Count distinct agreements and distinct renewal
+days per agreement separately. Incomplete evidence stays outside the counts.
+
+Only a retained renewal follow-up with both dates matching that agreement
+can establish review status. Review text, ordinary sales actions and similar
+proposals cannot establish a successor or its outcome. This read records its
+normal audit entry and creates no business work. It requires no notice setting
+or execution consent. Renewal drafting, approval, sending and schedule changes
+remain outside this read.
+
 ## REPORT-001
 
 A dashboard shows proposals by status (draft, awaiting approval, sent, viewed, accepted, paid, declined, expired) with value, owner, client, age and next action, filterable and sortable by each. This obligation covers every current workflow state (draft, approved, sent, accepted and withdrawn); `APPROVE-001` and `APPROVE-003` inherit awaiting approval, `TRACK-001` viewed, `PAY-004` paid, `FOLLOW-005` declined and `SEND-004` expired before those capabilities ship, with the same named fixture proof. The pipeline now uses TEAM-001 proposal visibility: owner/admin all, manager and viewer team scope, sales own/collaborator scope; content editor and billing pipeline access is refused until their content and revenue reports exist. A new proposal records its preparing person as its stable sales owner; an agent draft records the key owner. Later revisions never transfer ownership. Legacy rows whose sales owner was not recorded stay labelled "Not recorded", with no inference from a preparer string. Value is the highest offered option before acceptance and the exact selected total afterwards, in integer cents; currencies are totalled separately and value sorting groups by currency before amount, with no conversion. Age is the number of completed 24-hour days since creation. Next actions are approve revision, send approved offer, await client decision, export deposit invoice, deposit invoice exported, or prepare a new revision for a withdrawn offer, according to the current recorded state; `FOLLOW-002` inherits due follow-ups. Numeric filters include both bounds; equal sort keys use title then proposal id. Every filter applies before counts and totals.
@@ -775,7 +791,7 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational list filters fifteen tools by the authenticated grant.
+The operational list filters sixteen tools by the authenticated grant.
 The joined cohort lists both permissions in `requiredScopes`. Discovery
 and direct calls require every listed permission.
 `read_catalog` exposes prices, `prepare_from_notes` uses the native timestamped
@@ -785,7 +801,8 @@ The registry maps proposal search
 to `platter.proposals.search`, visible sales actions to `platter.followups.list`,
 both template discovery and template drafting to
 `platter.templates.start`, proposal and engagement reads to
-`platter.proposals.read`, both first-send cohort reads to
+`platter.proposals.read`, accepted renewal date discovery to
+`platter.renew.manage_renewal_proposals_from_accepted_agreements`, both first-send cohort reads to
 `platter.report.manage_proposal_pipeline_dashboard`, the read-only `read_settlements` projection to
 `platter.report.manage_booked_billed_and_collected_revenue`, structured draft preparation and revision to
 `platter.drafts.prepare`, and owner-review requests to `platter.proposals.send`.

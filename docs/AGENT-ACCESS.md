@@ -29,7 +29,7 @@ the assistant read and prepare drafts under the company's approval rules.
 
 | Agent permission | Access |
 | --- | --- |
-| `proposals.read` | Proposal and client context, templates, follow-ups, engagement, first-send cohorts and booking lookup |
+| `proposals.read` | Proposal and client context, templates, follow-ups, accepted renewal dates, engagement, first-send cohorts and booking lookup |
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
@@ -137,6 +137,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
+| `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
 | `read_funded_proposal_cohort` | [Counts first sends with recorded money](#count-first-sends-with-recorded-money) through a cutoff and compares current balances. Requires both read grants. |
 | `read_settlements` | Returns lifetime balances for visible priced agreements and optional [period cash totals](#check-recorded-cash-for-a-period) in cents by currency without client details. |
@@ -369,6 +370,89 @@ proposal by ID. Use `acceptance.optionId`, `totalCents`, `currency` and
 value. The owner can export the deposit invoice and see its ID again under
 `invoice`. Neither acceptance nor export proves payment. Check **Recorded
 revenue** for money received.
+
+## Find renewal dates after acceptance
+
+A signature closes the ordinary sales action. Use `read_agreement_renewals`
+with the existing `proposals.read` grant to find accepted terms even if
+renewal notices were always off. Both `renewalFrom` and `renewalTo` are
+required. Use real calendar dates in `YYYY-MM-DD` form, earliest first.
+Both days count. Platter compares the recorded renewal day directly,
+without converting it to the reader's time zone.
+
+Send each line separately by POST to `/api/platter/agent/mcp` with the
+[MCP headers](#mcp-assistants-ai-003). Keep the existing credential in the
+client's private configuration. After initialization use the negotiated
+protocol version. Read the JSON in `result.content[0].text` for each tool call.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"renewal-lab","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_agreement_renewals","arguments":{"renewalFrom":"2096-02-29","renewalTo":"2096-03-01"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_agreement_renewals","arguments":{"renewalFrom":"2096-02-29","renewalTo":"2096-02-29"}}}
+```
+
+* **Count agreements** with `counts.agreements`. Each row identifies one
+  visible proposal, its accepted `revision` and the chosen `optionId`.
+  Rows sort by earliest matching day, then ID.
+* **Count dates** with `counts.terms`. Each agreement contributes one
+  term per distinct `renewsOn` in the window. `termEnd` is its last covered
+  day, one calendar day earlier. `recurrences` lists each distinct start,
+  interval and installment count behind that date. Lines and optional
+  quantities cannot multiply the count.
+* **Check the review** in each term's `followup`. An exact agreement and
+  date pair can show `open` or `closed` with its original `dueDate`.
+  `not_recorded` means no matching review was found. `ambiguous` means
+  the stored review could not be reliably matched or dated. Check with
+  the owner. Platter has no verified link to a successor proposal, so
+  `renewalProposal` is `unknown`. A closed review proves no renewal,
+  churn, collection or payment outcome.
+* **Inspect `unresolved` separately.** These are visible evidence gaps
+  across all dates. A missing current acceptance, invalid snapshot or
+  conflicting selection cannot establish a date. `no_recurring_evidence`
+  can include a one-off price or incomplete legacy data. `invalid_term`
+  flags a missing, invalid or inconsistent fee date or recurrence.
+  Other valid terms on that agreement still count. Never add these IDs to
+  the totals. Signature-only documents have no priced terms.
+
+### Reproduce the renewal read locally
+
+With the pinned runtime and frozen dependencies, run
+`corepack pnpm@10.12.4 run build:app` and
+`node --test tests/agreement-renewals.test.mjs`. The lab uses a temporary
+store, development outbox and blocked outbound requests. It verifies a local
+signer, accepts the selected package twice, then changes the source template.
+The accepted ID disappears from the sales queue. For that agreement the
+first date call above returns one agreement and two terms.
+
+| Last covered day | Renewal day | Selected evidence |
+| --- | --- | --- |
+| 2096-02-28 | 2096-02-29 | Two identical monthly lines and a weekly line |
+| 2096-02-29 | 2096-03-01 | One selected annual extra with quantity three |
+
+The one-day call includes only the first row. Extending the range through
+March 31 adds one more term on that same agreement. The unchosen package,
+omitted extra and later template dates never appear. Compare the dates as
+the owner in `GET /api/platter/state` under `renewalNotices.terms` and the
+open work in `GET /api/platter/followups`. The separate review test uses
+retained synthetic review rows and closes one through the owner's command.
+
+The lab compares business records before and after nine reads, including
+the frozen agreement and schedule, proposal versions, review rows, notice
+settings, grants, runs, requests, mail and outbox counts. No notice runs
+or renewal actions appear. The normal audit entry remains for each read.
+As the owner check `GET /api/platter/audit?action=mcp.read_agreement_renewals`.
+Restricted folders also remove dates, review evidence and unresolved IDs.
+Expiry, revocation and Stop end discovery and calls.
+
+**Undo on retained stores.** Pause callers and retries, drain in-flight
+requests and restore the previous Worker on the same stores and bindings.
+Keep migrations, ledger, business records, audit entries, scopes, expiry,
+revocations and owner settings intact. No backfill or compensating action is
+needed. Check `tools/list` and keep renewal calls paused while the tool is
+absent. An unknown tool gives no evidence about upcoming terms.
 
 ## Check proposals first sent last month
 

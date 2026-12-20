@@ -1086,7 +1086,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Platter acceptance MCP client',version:'1'}})
  assert.equal(initialized.protocolVersion,'2025-06-18');assert.ok(initialized.capabilities.tools)
  const notified=await h.send(endpoint,{jsonrpc:'2.0',method:'notifications/initialized'},'',{authorization:'Bearer '+key.token});assert.equal(notified.status,202);assert.equal(notified.text,'')
- const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['create_client','platter.followups.list','prepare_from_notes','prepare_from_template','prepare_proposal','read_catalog','read_engagement','read_funded_proposal_cohort','read_proposal','read_proposal_cohort','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
+ const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['create_client','platter.followups.list','prepare_from_notes','prepare_from_template','prepare_proposal','read_agreement_renewals','read_catalog','read_engagement','read_funded_proposal_cohort','read_proposal','read_proposal_cohort','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
  assert.equal(listed.tools.find(t=>t.name==='read_settlements').annotations.readOnlyHint,true)
  const expectedMappings={
   read_catalog:['platter.cat.manage_service_and_product_catalog',['CAT-001'],'agentCatalog',null],
@@ -1098,6 +1098,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],
   read_proposal:['platter.proposals.read',['HTTP-001','AI-003'],'state',null],
   read_engagement:['platter.proposals.read',['HTTP-001','AI-003'],'state',null],
+  read_agreement_renewals:['platter.renew.manage_renewal_proposals_from_accepted_agreements',['RENEW-002'],'readAgreementRenewals',null],
   read_proposal_cohort:['platter.report.manage_proposal_pipeline_dashboard',['REPORT-001'],'readProposalCohort',null],
   read_funded_proposal_cohort:['platter.report.manage_proposal_pipeline_dashboard',['REPORT-001','REPORT-004'],'readFundedProposalCohort',null],
   read_settlements:['platter.report.manage_booked_billed_and_collected_revenue',['REPORT-004'],'readSettlements',null],

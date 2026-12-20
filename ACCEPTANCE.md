@@ -1657,13 +1657,14 @@ Core · target · **missing**
 
 Core · target · **missing**
 
-**Requirement.** Before an agreement's term ends, Platter prepares a renewal from it with the same scope, an optional price increase the owner sets (percentage or amount), and the notice period stated in the agreement. It follows the `APPROVE-003` approval policy as any revision does. Evergreen agreements show their renewal and cancellation terms to the client before signing. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#renew-002).
+**Requirement.** Before an agreement's term ends, Platter prepares a renewal from it with the same scope, an optional price increase the owner sets (percentage or amount), and the notice period stated in the agreement. It follows the `APPROVE-003` approval policy as any revision does. Evergreen agreements show their renewal and cancellation terms to the client before signing. An agent with `proposals.read` can discover visible accepted terms by renewal date even when notices are disabled. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#renew-002).
 
 **Acceptance.**
 1. Accept a 12-month retainer; 45 days before term end a renewal draft with a 5% increase is waiting for approval; approve, send and accept it, and see a new schedule start when the old one ends.
+2. Through `read_agreement_renewals`, filter frozen selected fees by inclusive renewal dates. Return the preceding term ends, count distinct agreements and dates per agreement, and separate evidence gaps. Show only verifiable review status. Leave renewal, churn, collection and payment outcomes unknown. Preserve live folder limits and create no business work.
 
-**Evidence.** None.
-**Gap.** No renewals.
+**Evidence.** `src/platter/reports/agreement-renewals.ts`, `tests/agreement-renewals.test.mjs`
+**Gap.** The built Worker supports date discovery and dated review status only. Preparing a renewal proposal, linking a successor and starting a new schedule remain missing.
 
 ### Reporting
 
@@ -2088,7 +2089,7 @@ Core · target · **partial** · Cites BASE-AGENT-001, BASE-AGENT-002, BASE-AGEN
 6. Use the queue at desktop/phone widths and archive requests and resolutions without credentials.
 
 **Evidence.** `src/platter/mcp.ts`; `src/platter/send-requests.ts`; `tests/platter.test.mjs` — “AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund”; `tests/site.test.mjs` — “AI-003 desktop and phone owners review MCP requests, approve/send explicitly, and dismiss stale requests” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences”
-**Gap.** Delivered: `tests/funded-cohort.test.mjs` checks discovery and calls with both read scopes and refuses either alone. Schemas, search, drafting, status, honest engagement and revision-bound send requests use the public MCP door; the owner queue and archives retain request/resolution history. Missing “AI-003 complete mcp server for ai assistants journey”: The same MCP workflow classifies and executes permitted calls under held and all-autonomous company policies instead of relying on the legacy hard-coded tool-name refusals.
+**Gap.** Delivered: `tests/agreement-renewals.test.mjs` checks renewal discovery and calls under the live proposal grant, including refusal on expiry, revocation and Stop. `tests/funded-cohort.test.mjs` checks discovery and calls with both read scopes and refuses either alone. Schemas, search, drafting, status, honest engagement and revision-bound send requests use the public MCP door; the owner queue and archives retain request/resolution history. Missing “AI-003 complete mcp server for ai assistants journey”: The same MCP workflow classifies and executes permitted calls under held and all-autonomous company policies instead of relying on the legacy hard-coded tool-name refusals.
 
 #### AI-004 — Explainable price suggestions
 
@@ -2279,7 +2280,7 @@ Agent surface · target · **missing** · From new · Cites BASE-AGENT-002, BASE
 2. Each tool returns the native action’s proposal state, error and event type.
 3. The registry documents every listed record URI, event and specialist prompt.
 
-**Evidence.** `src/platter/agent-registry.ts`; `src/platter/mcp.ts`; `docs/contract-behavior.md`; `tests/platter.test.mjs` — “AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund” proves authenticated discovery, independently expected canonical mappings, all declared jobs and discovery entries, native draft, read, template and retained-request results, errors and events, the fifteen-tool inventory, revoked-key refusal and discovery without business-record access, writes or outbound requests.
+**Evidence.** `src/platter/agent-registry.ts`; `src/platter/mcp.ts`; `docs/contract-behavior.md`; `tests/platter.test.mjs` — “AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund” proves authenticated discovery, independently expected canonical mappings, all declared jobs and discovery entries, native draft, read, template and retained-request results, errors and events, the sixteen-tool inventory, revoked-key refusal and discovery without business-record access, writes or outbound requests.
 **Gap.** The seed-specific MCP registry, computed-class proof and Base policy-matrix conformance are not implemented. Authenticated metadata discovery is now implemented as described in the evidence, but the current main judgment is retained pending fresh acceptance. Complete operational tool and role parity, business-record resource readers, event delivery and specialist execution remain unimplemented. Base company-policy classification and policy-matrix conformance remain held by the pinned Base adoption boundary; declared classes are metadata only. Compatibility tools retain current restrictions and grant no machine approval, send, sign or refund authority. AUTO-004 retains its ct demotion pending fresh acceptance of corrected public status and analytics, negotiated-revision events, all ten receiver deliveries and independently expected documented scopes, plus exact-candidate Verify and guarded landing receipts. No existing hold is released.
 
 #### SURFACE-002 — Proposal classes from business facts

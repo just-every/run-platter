@@ -5,7 +5,7 @@ import type { Bindings } from '../auth.server'
 import { command } from './commands'
 import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
 import { state } from './state'
-import { cursorPattern, readAgentFollowups } from './followup/agent'
+import { canReadPrivateFollowups, cursorPattern, readAgentFollowup, readAgentFollowups } from './followup/agent'
 import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
@@ -32,6 +32,12 @@ const fields = {
  optionTwo: string, priceTwo: { type: ['string', 'number'] },
 }
 const schema = (properties: Record<string, any>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false, ...(Object.hasOwn(properties,'packages')?{anyOf:[{required:['packages']},{required:['optionOne','priceOne','optionTwo','priceTwo']}]}:{}) })
+const proposalFields = { id: string, revision: integer, version: integer }
+const followupStamp = { type: 'string', pattern: '^[a-f0-9]{64}$', minLength: 64, maxLength: 64 }
+const privateProposalSchema = {
+ ...schema({ ...proposalFields, followupStamp }, ['id']),
+ dependentRequired: { followupStamp: ['revision', 'version'] },
+}
 const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const tools = [
@@ -66,7 +72,7 @@ const tools = [
  },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
- { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string, revision: integer, version: integer }, ['id']) },
+ { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
   name: 'read_agreement_renewals',
@@ -104,6 +110,16 @@ const tools = [
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
 ]
 
+function describeTool(tool: typeof tools[number], actor: Actor) {
+ if (!canReadPrivateFollowups(actor)) return tool
+ if (tool.name === 'platter.followups.list') return { ...tool, description: tool.description +
+  ' On due sales rows check waitingQuestion even on a bounce. sentRevision can differ from the working revision. ' +
+  'For private detail pass followupStamp with id, revision and version to read_proposal.' }
+ if (tool.name === 'read_proposal') return { ...tool, inputSchema: privateProposalSchema, description: tool.description +
+  ' With followupStamp from platter.followups.list, supply id, revision and version for only the due row, saved action (null if inferred) and waiting questions, including answers awaiting acknowledgement. On 409 discard all pages and restart.' }
+ return tool
+}
+
 function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
  need(object(input), 'Tool arguments must be an object')
  need(Object.keys(input).every(key => Object.hasOwn(definition.properties, key)), 'Unknown tool argument')
@@ -123,6 +139,10 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
  if (name === 'platter.followups.list') return readAgentFollowups(env.DB, actor, input)
+ if (name === 'read_proposal' && input.followupStamp !== undefined) {
+  const { id, revision, version, followupStamp } = input
+  return readAgentFollowup(env.DB, actor, { id, revision, version, followupStamp })
+ }
  if (name === 'read_agreement_renewals') return readAgreementRenewals(env.DB, actor, input.period)
  if (name === 'read_proposal_cohort') return readProposalCohort(env.DB, actor, input.period)
  if (name === 'read_funded_proposal_cohort') return readFundedProposalCohort(env.DB, actor, input.period)
@@ -197,7 +217,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  }
  if (message.method === 'tools/list') {
   if (params.cursor !== undefined) return rpcError(-32602, 'This tool list has no pagination cursor')
-  return result({ tools: tools.filter(tool=>allowed(tool.name)).map(tool => ({ ...tool, _meta: { 'io.runeditrun.platter.registry': compatibilityTools[tool.name as keyof typeof compatibilityTools] } })) })
+  return result({ tools: tools.filter(tool=>allowed(tool.name)).map(tool => ({ ...describeTool(tool, actor), _meta: { 'io.runeditrun.platter.registry': compatibilityTools[tool.name as keyof typeof compatibilityTools] } })) })
  }
  // Discovery is static and deliberately bypasses state(): no business records are loaded.
  if (['resources/list', 'resources/templates/list', 'prompts/list'].includes(message.method)) {
@@ -218,7 +238,9 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  }
  let input: Record<string, any>
  try {
-  input = validArguments(params.arguments ?? {}, tool.inputSchema)
+  input = validArguments(params.arguments ?? {}, tool.name === 'read_proposal' ? privateProposalSchema : tool.inputSchema)
+  if (tool.name === 'read_proposal' && input.followupStamp !== undefined)
+   need(input.revision && input.version && new RegExp(followupStamp.pattern).test(input.followupStamp), 'Provide revision, version and a valid followupStamp')
   if (tool.name === 'platter.followups.list' && input.cursor !== undefined)
    need(new RegExp(cursorPattern).test(input.cursor), 'Invalid follow-up cursor')
   if (tool.name === 'read_agreement_renewals') input = { period: renewalPeriod(input.renewalFrom, input.renewalTo) }

@@ -355,6 +355,27 @@ returned revision and version against the current visible proposal. There
 is no historical read or new decision authority. See the
 [manager exercise](AGENT-ACCESS.md#reproduce-a-missed-case-locally).
 
+**Private due work.** The additional agent permission `followups.private.read`
+requires `proposals.read` on the same grant. Only due sales rows gain
+`waitingQuestion`, `sentRevision` and `followupStamp`. A bounce retains priority.
+The stamp binds the grant, visible row, local days and an installation-local
+change marker. Migration 0127 changes the marker transactionally on inserts,
+updates and deletions of questions, answers and saved sales actions. The marker
+contains no text, is excluded from exports and can be absent until the first
+change on retained data. Neither same-time writes nor a correction with the
+same record ID can silently reuse an old page.
+
+In the [private manager exercise](AGENT-ACCESS.md#inspect-a-due-question-privately),
+`read_proposal` with a stamp requires both revision and version. It reads the
+scoped proposal, queue inputs, saved action and waiting threads together.
+A changed stamp or loss of due status gives 409. Missing and hidden proposals
+both give 404. The response only includes the selected row, the action saved
+for its working revision (otherwise null) and the open or answered threads
+with their original revisions. Questions and replies each use creation time
+then ID order. The latest answer controls acknowledgement. Tracking, suggested
+drafts and resolved discussions are outside this read. An ordinary proposal
+read remains unchanged even for a key with both scopes.
+
 ## FOLLOW-003
 
 The sender (the proposal's sales owner, and its watchers under `SEND-005`) is told before a sent, unaccepted proposal expires and before an accepted agreement's term ends or renews. These are notices to the firm, separate from `SEND-013`'s expiry warning to unsigned signers, and each has its own setting: the sender's expiry notice is on by default 3 days before expiry, the renewal notice is on by default 30 days before the term ends, and the signer warning is on by default 1 day before expiry (`FOLLOW-006`). The owner or an admin changes each lead time or turns either notice off for the workspace (`TEAM-001`), and the sender changes them per proposal like the other delivery settings of `FOLLOW-006`. Each notice goes by the sender's channels under `SEND-005` and opens a follow-up (`FOLLOW-002`) due on the notice day; a renewal notice offers `RENEW-002`. A proposal accepted, declined or withdrawn before the notice day gets no expiry notice, and a changed expiry date moves the notice with it.
@@ -781,6 +802,8 @@ internal `review:policy` marker. Without that choice review stays required.
 The preparation command with only a label retains the read, draft and request
 bundle. Grant settlement access separately on new keys. The historical
 unscoped format retains only its existing rights until expiry or revocation.
+Private due work requires an explicit owner grant of both read scopes described
+in [FOLLOW-002](#follow-002). REST keys cannot carry this permission.
 
 The original non-null expiry column uses the largest safe integer for no
 deadline on new grants. Issuance and listings expose that as null. Existing

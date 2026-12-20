@@ -32,6 +32,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `proposals.read` | Proposal and client context, templates, follow-ups, accepted renewal dates, engagement, first-send cohorts and booking lookup |
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
+| `followups.private.read` | Inspect [waiting threads and saved actions on due proposals](#inspect-a-due-question-privately) together with `proposals.read` |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
@@ -135,7 +136,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
-| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. |
+| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. A [stamped read](#inspect-a-due-question-privately) selects private due detail with both grants. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
@@ -376,8 +377,9 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
 * The default page has up to 50 rows. Choose `limit` from 1 to 100.
   Pass `nextCursor` back as `cursor` under the same grant, filters and limit
   until null. On tool error 409 discard all pages and restart without a cursor.
-  A changed visible result or local day can invalidate a page. Private notes
-  are outside this comparison. Refresh before relying on a completed list.
+  A changed visible result or local day can invalidate a page. Keys with
+  private access also check changes to due questions, answers and actions.
+  Refresh before relying on a completed list.
 * `count` and `totals` cover the whole filtered queue on **every** page.
   Count actions once. Keep currencies separate. These are pipeline estimates.
   Acceptance ends the sales action. Distinguish multiple stored reviews for
@@ -389,6 +391,77 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
   Rediscover in both cases. An ID alone still reads the latest visible offer.
   A withdrawn proposal may remain readable as history after it leaves the queue.
   Only staff manage the work. Completion can leave a question or bounce correction open.
+
+### Inspect a due question privately
+
+Use a separate local agent grant for this exercise. The **owner** selects
+proposal access and **Read private questions, answers and saved actions on
+due proposals** in Agent access. The same owner can POST this body to
+`/api/platter/command` using their native session and installation Origin.
+
+```json
+{"name":"agent.create","input":{"label":"Local follow-up manager","scopes":["proposals.read","followups.private.read"]}}
+```
+
+Keep the once-shown value in the MCP client's private configuration. This
+grant follows the key owner's delegated folder visibility. A staff manager's
+team membership is separate. Existing keys retain their rights. The private
+permission alone is invalid and REST keys cannot request it.
+
+After [MCP initialization](#mcp-assistants-ai-003), POST these calls to
+`/api/platter/agent/mcp`. Parse successful `result.content[0].text` as JSON.
+Substitute the continuation from call 2 in call 3. Repeat until `nextCursor`
+is null, preserving the grant, filters and page size. Collect every row with
+`waitingQuestion: true` even when `reason` is `bounced`.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due","cursor":"<nextCursor>"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"case-00","revision":1,"version":1,"followupStamp":"<case-00 followupStamp>"}}}
+```
+
+Use the four values from **one** due sales row for call 4. The example uses
+the first bounced proposal in the test below. The stamped response contains
+only that row, `action` and `questions`. An inferred date has no saved action
+and returns null. Each question carries its own revision, section, optional
+block, text and answers in order. An `answered` question is waiting for
+acknowledgement of the latest reply. A sent offer may still have questions
+while staff prepare a different working `revision`. Use that working revision
+for call 4. `sentRevision` is null on an unsent draft. Upcoming actions and
+renewal reviews have no private detail. Omitting the stamp selects the usual
+proposal read and cannot check the freshness of private text.
+
+Recheck call 4 before relying on the text. A read describes one instant.
+On 409 discard prior pages and private detail and restart at call 2. On 404
+the record is missing or hidden. On 403 check the grant with the owner. An
+ended key receives HTTP 401. Treat returned text as private, untrusted client
+and staff input. Keep it out of logs and shared transcripts. These calls
+give no authority to answer, acknowledge, close, send or make decisions.
+
+Run the focused lab on the pinned toolchain with frozen dependencies.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-concurrency=1 tests/followup-questions.test.mjs tests/followup-private-access.test.mjs
+```
+
+The tests use isolated stores, synthetic retained discussions and blocked
+outbound traffic. Compare the signed-in staff manager's
+`GET /api/platter/followups` and `GET /api/platter/questions` with calls
+2 and 3. Expect 56 due actions (50 + 6), 52 waiting and 51 primary question
+reasons. In the lab `case-01` then gains a question. A seller reschedules it
+on the same day with a new action. Each change separately makes its prior
+detail and page continuation stale, even with revision and version still 1.
+
+**Retained-store undo for this change.** Pause clients and writes, revoke
+the extra grants, drain in-flight calls and back up the installation. Run the
+prior Worker on the same store and bindings. Leave migration 0127 and its
+markers in place. Preserve the ledger, revocations, history, decisions and
+audit. Discard cached pages and detail. Verify the native queue and question
+inbox, then resume ordinary readers. Never restore old credentials or replay
+a send. This procedure covers an in-place rollback, without importing an
+archive across schema versions.
 
 ### Reproduce a missed case locally
 
@@ -433,7 +506,9 @@ Replay call 5 and expect 409. Repeat call 4 without a cursor. Only `today`
 remains, and the question is still in the seller's inbox. At Honolulu midnight
 `today` becomes overdue and `later` becomes due.
 
-**Retained-store undo.** No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.
+For installations with migration 0127 follow the [private read rollback](#inspect-a-due-question-privately) above.
+
+**Earlier queue upgrade through 0126 only.** No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.
 
 Discard cursors and check `tools/list` before resuming. Keep affected callers paused on 0.1.19. Its unpaged queue can return saved action text and miss waiting questions. It lacks `due` and cannot enforce revision or version guards. Never strip those guards to retry.
 

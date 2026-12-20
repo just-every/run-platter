@@ -1,3 +1,4 @@
+import './single-offer.test.mjs'
 import './discovery-recovery.test.mjs'
 import { credentialLifetime, bookingPolicy } from './agent-policy.mjs'
 import { proposalLinks } from './proposal-links.mjs'

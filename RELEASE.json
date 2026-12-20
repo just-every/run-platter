@@ -1,15 +1,10 @@
 {
-  "version": "0.1.14",
-  "publicReleaseNotes": "Agents can recover a lost prepare_from_notes reply without creating a second proposal. Save a fresh operationKey before submitting. With the same credential, send only that key and recoverOnly: true to retrieve the original receipt. Current discovery access, folder visibility and the original client still apply. Agent receipts omit note text. Approval, sending, signature and settlement remain separate.\n\nFour-field calls still work. An unkeyed timeout is ambiguous. Reconcile with the owner before submitting again. Business archives keep private revision history and omit credentials and local operation records.",
-  "migrations": [
-    "0126_discovery_operations.sql"
-  ],
+  "version": "0.1.15",
+  "publicReleaseNotes": "The agent guide now shows how to quote one fixed price. Start with one package or revise a draft from notes to leave one choice. The example offers a one-hour consultation for USD 100 with a USD 25 deposit.\n\nThe guide and built Worker tests show how to check approval, include the price and terms in a custom invitation, and distinguish a buyer's acceptance from a payment. The default invitation links to the offer without quoting the price. Runtime behavior and permissions are unchanged.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Pause callers and back up the stores. Apply 0126_discovery_operations.sql after 0125. To roll back, keep callers paused and run 0.1.13 on the same stores. Keep the migration ledger, operation records, grants, revocations, approvals and receipts. Never resubmit uncertain work on 0.1.13. After returning to 0.1.14, check access and recover with the original credential and operation key. Reconcile unresolved calls with the owner.",
-  "contractChanges": {
-    "AI-003": "prepare_from_notes accepts keyed submissions and receipt lookups. Unmatched requests in agent receipts identify the timestamp, kind and reason without note text.",
-    "PORT-001": "Discovery operation records stay on the issuing installation."
-  },
+  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.14. To roll back, pause writes and retries, drain pending work and run 0.1.14 on the same stores. Keep migration 0126 and its ledger entry, grants and revocations, operation records, approvals, requests, invitations, signatures, audit history and receipts. Reconcile uncertain outcomes before resuming. Do not resend invitations.",
+  "contractChanges": {},
   "extensionPointChanges": [],
-  "previousVersion": "0.1.13"
+  "previousVersion": "0.1.14"
 }

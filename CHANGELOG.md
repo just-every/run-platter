@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.15 (20 Dec 2026)
+
+The agent guide now shows how to quote one fixed price. Start with one package or revise a draft from notes to leave one choice. The example offers a one-hour consultation for USD 100 with a USD 25 deposit.
+
+The guide and built Worker tests show how to check approval, include the price and terms in a custom invitation, and distinguish a buyer's acceptance from a payment. The default invitation links to the offer without quoting the price. Runtime behavior and permissions are unchanged.
+
+Back up before updating. No migration is needed from 0.1.14. To roll back, pause writes and retries, drain pending work and run 0.1.14 on the same stores. Keep migration 0126 and its ledger entry, grants and revocations, operation records, approvals, requests, invitations, signatures, audit history and receipts. Reconcile uncertain outcomes before resuming. Do not resend invitations.
+
 ## 0.1.14 (20 Dec 2026)
 
 Agents can recover a lost `prepare_from_notes` reply without creating a second proposal. Save a fresh `operationKey` before submitting. With the same credential, send only that key and `recoverOnly: true` to retrieve the original receipt. Current discovery access, folder visibility and the original client still apply. Agent receipts omit note text. Approval, sending, signature and settlement remain separate.

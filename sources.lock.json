@@ -94,7 +94,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "c128bebf085fe2fb93322ac71043c6aac059a27336bed937557255a34c640e16",
+      "sha256": "e7365f43dd7e7a1e2f84872b9f773dbd615ed00044c99bdee4d868e159bf1b44",
       "executable": false
     },
     "composition.lock.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "5acbd9149866ceea883812879e796ac7aeda194d8583915440a4df39fd1e16b3",
+      "sha256": "4b1a5a47ac245c4fdf2b396a3791e0feb77af70d65dec67925db8a1ad4a1e3be",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -834,7 +834,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "267e071384315c342e76b4a8db443d7de373ddfd4c6c2831e5a4262105bf328a",
+      "sha256": "15cd77a7e067ecdd980dee9b6b9400736a0a42217e7ffea6cc349e1ffb2c4076",
       "executable": false
     },
     "packaging.json": {
@@ -1502,7 +1502,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "1bd3bbddb6c42b8ed32fb7b10b19c30e4d6b2d11d8f1b6ac51d3ae3aafc73a71",
+      "sha256": "0350d2a3e9a078f40b7fd4fa28ed4270a044fe036636cb1cd939cf10ff3cb4a8",
       "executable": false
     },
     "rer-project.json": {
@@ -1690,7 +1690,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "78d46c60c883471109394563c821e8a0c5069f13195088c0a6081ff18c8c7df4",
+      "sha256": "f7969ab94ab369f5e58b5c3c9b5451fe2ad891720b37241344ac715d42c9b5a7",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4258,11 +4258,11 @@
       "executable": false
     },
     "tests/single-offer.test.mjs": {
-      "sha256": "d543339d41bbd5a5d68da96e5c5b5dc2328979ba6d421b28cbc0e670b524f3d5",
+      "sha256": "b3de209641cbd087b14673fb7c60b33181ebdcdae2073951099c37698b18fa9d",
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "1a8d01d0427dc55d6dfd6308553870cbc1610f8359c2798450490f3f9dae9a07",
+      "sha256": "5a56da3579cac0778d19f017aa9b96abb0a3a0fef45a5a237291ac1502c3332b",
       "executable": false
     },
     "tests/site-harness.mjs": {

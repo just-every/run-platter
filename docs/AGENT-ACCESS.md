@@ -165,7 +165,7 @@ Use an isolated store with intercepted mail for exercises.
 
 With `catalog.read`, call `read_catalog` with `{}`. Check USD and exactly one
 matching CONSULT with unit hour, recurrence `one-off` and `unitCents: 10000`.
-Keep the catalog version for comparison. Use a `proposals.write` grant with
+Keep the item’s `version` for comparison. Use a `proposals.write` grant with
 required review. This is the whole MCP call for a known price and client.
 
 ```json
@@ -188,14 +188,18 @@ tax, expiry or payment settings before approval. This example puts the
 service conditions in scope and requests a USD 25 deposit within the USD 100.
 
 **If starting from notes**, use `prepare_from_notes` with `discovery.write`
-and the following arguments. For retries use [receipt recovery](#recover-a-catalog-draft-after-a-lost-response).
+and save a fresh `operationKey` with the exact inputs before submitting.
+Replace the example key below. If the response is lost, use
+[receipt recovery](#recover-a-catalog-draft-after-a-lost-response) with that
+key and the same credential. Recovery returns the original draft receipt,
+even after revision.
 
 ```json
-{"discoveryClientId":"<client-id>","discoveryTitle":"Consultation","discoveryDeposit":25,"discoveryNotes":"[01:02] Requirement: 1 x CONSULT"}
+{"discoveryClientId":"<client-id>","discoveryTitle":"Consultation","discoveryDeposit":25,"discoveryNotes":"[01:02] Requirement: 1 x CONSULT","operationKey":"example-op-2"}
 ```
 
 Resolve unmatched requests first. Here revision 1 has Core scope and
-Expanded scope at 10000 cents each. Keep that ID. Call `revise_proposal`
+Expanded scope at 10000 cents each. Keep that proposal ID. With `proposals.write`, call `revise_proposal`
 with the same arguments as the single-package preparation above **plus**
 these fields, using the current version. Supply the replacement tables
 explicitly so no old lines carry over.
@@ -233,7 +237,8 @@ approval. A revision changes the offer and clears approval.
 
 The notes example approved revision 2 at version 2 and sent at version 3
 with revision 2 in the subject. Always use live values. On 409 reread and
-reconcile. Never blindly resend. Approval covers the revision. The sender
+reconcile. An exact replay of approval or send with the old version also
+returns 409. Do not resend. Approval covers the revision. The sender
 must independently check the free text against it. Platter appends the
 private invitation to that text. Omitting both mail fields sends the title,
 review instructions and link without the price for this example.

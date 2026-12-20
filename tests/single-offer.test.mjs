@@ -46,11 +46,14 @@ for (const [source,decision] of [['direct','accept'],['direct','decline'],['note
   }
   const catalog = await call(writer,'read_catalog',{})
   assert.equal(catalog.currency,'USD')
-  const [item] = catalog.items
+  const matches = catalog.items.filter(i => i.sku===label)
+  assert.equal(matches.length,1)
+  const [item] = matches
   assert.deepEqual([item.sku,item.name,item.unit,item.unitCents,item.recurrence],[label,title,'hour',10000,'one-off'])
   const input = {clientId,title,scope,depositPercent:25,packages:[{id:'one',label,price:amount}]}
+  const operationKey = crypto.randomUUID()
   const draft = discovery
-   ? await call(writer,'prepare_from_notes',{discoveryClientId:clientId,discoveryTitle:title,discoveryDeposit:25,discoveryNotes:'[01:02] Requirement: 1 x CONSULT'})
+   ? await call(writer,'prepare_from_notes',{discoveryClientId:clientId,discoveryTitle:title,discoveryDeposit:25,discoveryNotes:'[01:02] Requirement: 1 x CONSULT',operationKey})
    : await call(writer,'prepare_proposal',input)
   const {id} = draft
   const read = () => call(reader,'read_proposal',{id})
@@ -59,12 +62,17 @@ for (const [source,decision] of [['direct','accept'],['direct','decline'],['note
   await call(finance,'read_proposal',{id},'403')
   if (discovery) {
    assert.deepEqual(draft.unmatchedRequests,[])
-   assert.deepEqual((await read()).options.map(o => [o.label,o.cents]),[['Core scope',10000],['Expanded scope',10000]])
+   const initial = await read()
+   assert.equal(initial.revision,1)
+   assert.deepEqual(initial.options.map(o => o.cents),[10000,10000])
+   assert.equal(new Set(initial.options.map(o => o.id)).size,2)
+   assert.equal(new Set(initial.options.map(o => o.label)).size,2)
    const revision = {...input,id,version:draft.version,pricingTables:[{
     optionId:'one',name:'Catalog items',lines:[{name:item.name,quantity:'1',unit:item.unit,unitPrice:amount}],
    }]}
    await call(writer,'revise_proposal',revision)
    await call(writer,'revise_proposal',revision,'409')
+   assert.deepEqual(await call(writer,'prepare_from_notes',{operationKey,recoverOnly:true}),draft)
   }
   const current = await read()
   const revision = discovery ? 2 : 1
@@ -93,7 +101,10 @@ for (const [source,decision] of [['direct','accept'],['direct','decline'],['note
   const deliver = async input => (await h.send('/api/platter/command',{name:'proposal.send',input},h.owner)).status
   assert.equal(await deliver({id,version:current.version}),409)
   if (discovery) await h.cmd('proposal.approve',{id,version:current.version,revision:1},h.owner,409)
-  await h.cmd('proposal.approve',{id,version:current.version,revision})
+  assert.deepEqual(await call(writer,'read_catalog',{}),catalog)
+  const approval = {id,version:current.version,revision}
+  await h.cmd('proposal.approve',approval)
+  await h.cmd('proposal.approve',approval,h.owner,409)
   const approved = await read()
   check(approved)
   assert.equal(approved.version,current.version+1)
@@ -119,17 +130,20 @@ for (const [source,decision] of [['direct','accept'],['direct','decline'],['note
   assert.ok(sent.shareToken)
   privateValues.push(sent.shareToken)
   const path = '/p/'+sent.shareToken
-  const expected = custom ? mailMessage+'\n\n' : 'Review your proposal and verify your email before accepting:\n'
+  assert.equal(sent.invitationMessages.length,1)
+  const [history] = sent.invitationMessages
+  assert.equal(history.actor_id,owner.actor.id)
+  assert.equal(history.revision,revision)
+  assert.equal(history.recipient,email)
   // Compare privately. Assertion diagnostics must never include an invitation.
-  assert.ok(invite.text === expected+h.origin+path)
-  assert.equal(invite.subject,custom ? mailSubject : 'Your proposal: '+title)
+  assert.ok(invite.subject===history.subject)
+  assert.ok(invite.text===history.message+(custom ? '\n\n' : '\n')+h.origin+path)
+  assert.ok(!history.message.includes(sent.shareToken))
   if (custom) {
-   assert.equal(sent.invitationMessages.length,1)
-   const [history] = sent.invitationMessages
-   assert.equal(history.actor_id,owner.actor.id)
-   assert.equal(history.revision,revision)
-   assert.equal(history.recipient,email)
    assert.ok(history.message===mailMessage && history.subject===mailSubject)
+  } else {
+   assert.ok(history.subject.includes(title) && history.message.trim())
+   assert.ok(!/100|25|USD|\$|CONSULT\b|60-minute|report excluded/.test(history.subject+history.message))
   }
   const page = await h.send(path)
   assert.equal(page.status,200)
@@ -152,7 +166,7 @@ for (const [source,decision] of [['direct','accept'],['direct','decline'],['note
   assert.deepEqual([data.value.selection.optionId,data.value.selection.totalCents,data.value.selection.depositCents],['one',10000,2500])
   const verified = await h.send(path,undefined,cookie)
   assert.equal(verified.text.match(/type="radio" name="optionId"/g)?.length,1)
-  assert.ok(verified.text.includes('Decline proposal'))
+  assert.ok(/<form[^>]*action="[^"]*name=decline[^"]*"[^>]*>.*?name="reason".*?<button[^>]*>.*?<\/button>.*?<\/form>/s.test(verified.text))
   assert.equal((await action('accept',{...accept,consent:false},cookie)).status,400)
   assert.equal((await action('accept',{...accept,optionId:'two'},cookie)).status,400)
   const waiting = await read()

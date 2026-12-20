@@ -1,3 +1,5 @@
+import { credentialLifetime, bookingPolicy } from './agent-policy.mjs'
+import { proposalLinks } from './proposal-links.mjs'
 import { originUpgrade, bookingOrigin, splitSettlement, linkedSettlement, offlineReversal } from './settlement-journey.mjs'
 import { memberRecovery } from './member-recovery.mjs'
 import { duplicatePackagesJourney } from './packages-journey.mjs'
@@ -918,6 +920,9 @@ test('EDIT-004 and EDIT-005 native variable fill, editable Word import, fixed-pa
 })
 
 
+test('Broken proposal links lead back to the list without opening or changing a draft',proposalLinks)
+test('ACCESS-001 durable grants and exact deadlines on built agent and REST doors',credentialLifetime)
+test('ACCESS-001 built booking, delegated preparation, elected review and independent settlement across restart',bookingPolicy)
 test('REPORT-004 built MCP preserves 0124 agreements without interpreting public scope', { timeout: 120000 }, originUpgrade)
 test('REPORT-004 built MCP follows a private booking origin across revision, acceptance and correction', { timeout: 120000 }, bookingOrigin)
 test('REPORT-004 built MCP reconciles exported deposits and split receipts within the live folder scope', { timeout: 120000 }, splitSettlement)

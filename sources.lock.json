@@ -4166,7 +4166,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "c8772a0155df8980ad2c40048ffa528612260c9e8b30bf27361cc4868487f117",
+      "sha256": "c31b6e10196e1154e84d48a0c12a23c09b7f86e70009f7de60752ed6272a8e15",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -4175,6 +4175,10 @@
     },
     "tests/pricing-journey.mjs": {
       "sha256": "971a4687c0ac0a1f3dfe2107e46bae8f799465f93e9bf529bbfd9938fdc9fef9",
+      "executable": false
+    },
+    "tests/proposal-links.mjs": {
+      "sha256": "40c7bfe1c699900fb29acd537b144bba2e2113b829af864965e5c6115182024c",
       "executable": false
     },
     "tests/provider-network.mjs": {
@@ -4238,7 +4242,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "1724fa285f548f8743f6c309a5a908c9d09c94cad243088a64764dbed824885e",
+      "sha256": "18139a73585b1ffe37670d188b6a6900f654cb3fa61d4bb441c4e23c7a8fc51a",
       "executable": false
     },
     "tests/site-harness.mjs": {

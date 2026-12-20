@@ -80,19 +80,24 @@ async function agreementEvidence(db: D1Database, actor: Actor, id?: string) {
 
 const within = (date: string | null, from: string, to: string) => !from && !to || Boolean(date && (!from || date >= from) && (!to || date <= to))
 
-// A later reversal belongs to its own UTC day, even if the receipt is undated
-// or outside the selected range. Only confirmed refunds reduce cash.
-function cashTotals(receipts: CashReceipt[], from = '', to = '') {
+// A later reversal belongs to its own day, even if the receipt is undated
+// or outside the selected range.
+function sumCash(receipts: CashReceipt[], include: (date: string | null) => boolean) {
  let receivedCents = 0, refundedCents = 0, uncertainRefundCents = 0
  for (const receipt of receipts) {
-  if (within(receipt.on, from, to)) receivedCents = add(receivedCents, receipt.cents)
+  if (include(receipt.on)) receivedCents = add(receivedCents, receipt.cents)
   for (const refund of receipt.refunds) {
-   if (!within(refund.refundedOn, from, to)) continue
+   if (!include(refund.refundedOn)) continue
    if (refund.status === 'succeeded') refundedCents = add(refundedCents, refund.amountCents)
    else uncertainRefundCents = add(uncertainRefundCents, refund.amountCents)
   }
  }
- return { receivedCents, refundedCents, uncertainRefundCents, netReceivedCents: receivedCents - refundedCents }
+ return { receivedCents, refundedCents, uncertainRefundCents }
+}
+
+function cashTotals(receipts: CashReceipt[], from = '', to = '') {
+ const cash = sumCash(receipts, date => within(date, from, to))
+ return { ...cash, netReceivedCents: cash.receivedCents - cash.refundedCents }
 }
 
 /** Native reports retain amounts and dates without payment identifiers or references. */
@@ -129,24 +134,41 @@ const settlementAmounts = [
  'uncertainRefundCents', 'netReceivedCents', 'outstandingCents', 'depositShortfallCents', 'overpaidCents',
 ] as const
 
-export async function readSettlements(db: D1Database, actor: Actor, id?: string) {
+type SettlementQuery = { id?: string; receivedFrom?: string; receivedTo?: string }
+
+function settlementPeriod(evidence: Agreement[], currencies: string[], { receivedFrom, receivedTo }: SettlementQuery) {
+ if (!receivedFrom && !receivedTo) return {}
+ const totals = currencies.map(currency => {
+  const receipts = evidence.filter(a => a.currency === currency).flatMap(a => a.receipts)
+  // Pending and duplicate returns have no confirmed date. Show the evidence
+  // without assigning it to this period or subtracting it from net cash.
+  return { currency, ...cashTotals(receipts, receivedFrom, receivedTo), undated: sumCash(receipts, date => !date) }
+ })
+ return { period: { receivedFrom: receivedFrom ?? null, receivedTo: receivedTo ?? null, totals } }
+}
+
+export async function readSettlements(db: D1Database, actor: Actor, query: SettlementQuery) {
  // The key owner must have payment access. Keep the agent's narrower folder scope.
  need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('settlements.read'), 'Settlement access is required', 403)
  const sponsor = await actorById(db, actor.id)
  need(sponsor && financeRoles.includes(sponsor.role), 'Payment access is required', 403)
- const agreements = Array.from((await agreementEvidence(db, actor, id)).values(), settlement)
+ const { id } = query
+ const evidence = [...(await agreementEvidence(db, actor, id)).values()]
+ const agreements = evidence.map(settlement)
  need(!id || agreements.length, 'Accepted agreement not found', 404)
- const totals = [...new Set(agreements.map(a => a.currency))].sort().map(currency => {
+ const currencies = [...new Set(agreements.map(a => a.currency))].sort()
+ const totals = currencies.map(currency => {
   const rows = agreements.filter(a => a.currency === currency)
   const sums = Object.fromEntries(settlementAmounts.map(key => [key, rows.reduce((n, row) => add(n, row[key]), 0)]))
   return { currency, count: rows.length, ...sums }
  })
+ const period = settlementPeriod(evidence, currencies, query)
  // Keep origin history out of list reads, report exports and the receipt join.
  if (id) {
   const agreement = agreements[0]
-  return { agreements: [{ ...agreement, origin: await proposalOrigin(db, actor, id, agreement.revision) }], totals }
+  return { agreements: [{ ...agreement, origin: await proposalOrigin(db, actor, id, agreement.revision) }], totals, ...period }
  }
- return { agreements, totals }
+ return { agreements, totals, ...period }
 }
 
 export const revenueKeys=['oneOffCents','firstYearCents','receivedCents','refundedCents','netReceivedCents','uncertainRefundCents','exportedDepositCents'] as const

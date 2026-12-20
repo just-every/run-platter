@@ -10,7 +10,7 @@ import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
 import { draftClassification } from './agent-classification'
-import { readSettlements } from './reports/recorded-revenue'
+import { readSettlements, revenuePeriods } from './reports/recorded-revenue'
 import { agentRegistry, compatibilityTools, registryResource, registryUri } from './agent-registry'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
@@ -18,6 +18,7 @@ const versions = ['2025-03-26', '2025-06-18']
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers })
 const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value)
 const string = { type: 'string', minLength: 1, maxLength: 200 }
+const receiptDate = { type: 'string', format: 'date', minLength: 10, maxLength: 10 }
 const integer = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
 const referenceField = proposalReferenceLabel ? { proposalReference: { type: 'string', maxLength: proposalReferenceLimit, description: proposalReferenceLabel } } : {}
 const fields = {
@@ -55,7 +56,13 @@ const tools = [
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
- { name: 'read_settlements', description: 'Reconcile visible accepted agreements, optionally by proposal id. Returns client-free deposit export and receipt facts, refunds and outstanding balances in cents by currency. Exports add no cash. Only confirmed refunds reduce cash. Null dates are unknown. An exact id includes private booking history when linked. Verify upstream separately.', inputSchema: schema({ id: string }), annotations: { readOnlyHint: true } },
+ {
+  name: 'read_settlements',
+  description: 'Reconcile visible accepted agreements in cents by currency without client details. Agreements and totals are lifetime balances. Deposit exports add no cash. ' +
+   'Supply receivedFrom, receivedTo or both (inclusive YYYY-MM-DD) for separate period.totals. Each row counts receipts minus confirmed refunds on their own dates. Check its undated amounts for unknown dates and unresolved refunds excluded from period net. ' +
+   'An exact proposal id includes private booking history when linked. Verify upstream separately.',
+  inputSchema: schema({ id: string, receivedFrom: receiptDate, receivedTo: receiptDate }), annotations: { readOnlyHint: true },
+ },
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The grant and workspace rules determine review. This does not send.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
@@ -79,7 +86,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
- if (name === 'read_settlements') return readSettlements(env.DB, actor, input.id)
+ if (name === 'read_settlements') return readSettlements(env.DB, actor, input)
  if (name === 'request_send') return requestSend(env.DB, actor, input)
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
  if (name === 'prepare_proposal' || name === 'revise_proposal') return command(env, actor, name === 'prepare_proposal' ? 'proposal.prepare' : 'proposal.revise', input)
@@ -172,6 +179,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  let input: Record<string, any>
  try {
   input = validArguments(params.arguments ?? {}, tool.inputSchema)
+  if (tool.name === 'read_settlements') revenuePeriods(new URLSearchParams(input))
   if (tool.name === 'prepare_from_notes') {
    if (input.recoverOnly) need(input.operationKey && Object.keys(input).length === 2, 'Recover with only operationKey and recoverOnly')
    else need(discoveryFields.every(field => Object.hasOwn(input,field)), 'Missing required tool argument')

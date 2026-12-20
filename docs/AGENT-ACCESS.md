@@ -137,7 +137,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
-| `read_settlements` | Reconciles visible accepted agreements, deposit exports, receipts and refunds. Returns balances in cents by currency without client details. |
+| `read_settlements` | Returns lifetime balances for visible priced agreements and optional [period cash totals](#check-recorded-cash-for-a-period) in cents by currency without client details. |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
@@ -400,13 +400,60 @@ price after crediting net receipts and excluding card surcharges.
 It does not assign money to an invoice or installment. Overpayments stay with
 their own agreements.
 
-These are all-time recorded amounts. For a period, use the **Recorded revenue**
-report. The receipt range applies separately to each receipt and confirmed
-refund, including both endpoints. A refund alone can give a period negative net
-cash. Stripe dates use the charge or refund object's creation timestamp in UTC.
-A null date means the date is unknown. Undated amounts appear only with both
-receipt bounds empty. The tool reads only events recorded in Platter. It never
-contacts Stripe or changes a payment.
+### Check recorded cash for a period
+
+For March, send this [MCP request](#mcp-assistants-ai-003) with a
+`settlements.read` grant. Add `id` to check just one agreement.
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_settlements","arguments":{"receivedFrom":"2024-03-01","receivedTo":"2024-03-31"}}}
+```
+
+Use calendar dates in `YYYY-MM-DD` form. Both endpoints count. Omit either
+bound for an open end, shown as `null` in the response. Invalid dates, blank
+strings and reversed ranges give JSON-RPC error `-32602`. Omit both bounds
+for the original response without a `period`.
+
+Read **`period.totals`** for the answer. Each visible currency has its own
+row, even with zero activity. Use cents throughout and keep currencies separate.
+The top-level `agreements` and `totals` always cover all time, including
+undated receipts and confirmed refunds. The range never changes outstanding
+balances, deposit shortfalls or overpayments.
+
+| Field in a period row | How to interpret it |
+| --- | --- |
+| `receivedCents` | Receipts dated in the range. A deposit request or exported invoice contributes zero. |
+| `refundedCents` | Confirmed returns dated in the range, even for an earlier or undated receipt. |
+| `netReceivedCents` | Receipts minus confirmed returns. A refund-only month can be negative. |
+| `uncertainRefundCents` | Zero for a bounded range because unresolved returns have no confirmed date. |
+| `undated` | Amounts excluded from the range across the same visible agreements. Check `receivedCents`, `refundedCents` and `uncertainRefundCents` here before drawing conclusions. |
+
+A null event date means unknown. Never assign an undated amount to a month
+based on when someone entered it. If two confirmations carry the same Stripe
+refund ID, only the first reduces cash. The duplicate stays under review
+alongside other unresolved amounts in `undated.uncertainRefundCents`.
+Stripe dates use the recorded charge or refund creation timestamp in UTC.
+This read cannot verify bank or processor settlement, contact a provider,
+export an invoice or change a payment. Successful reads retain the usual audit entry.
+
+To compare, open **Recorded revenue** as a permitted person. Leave booking
+dates empty and use the same receipt dates. The equivalent signed-in request is
+`GET /api/platter/pipeline?view=recorded-revenue&receivedFrom=2024-03-01&receivedTo=2024-03-31`.
+Compare cash for the same proposal IDs and currency. An owner may see more
+than the agent. Folder changes apply on every read, including to undated
+amounts. An inaccessible ID gives the same 404 as an unknown agreement.
+
+After building the app, run `node --test tests/settlement-period.test.mjs`
+to reproduce the comparison on temporary synthetic records. In March the
+USD row has 0 received, 1700 refunded and −1700 net. Its undated amounts
+are 2500 received, 300 confirmed refunds and 1900 under review or pending.
+The USD lifetime net stays 16000. AUD has zero March activity and 8000
+lifetime net.
+
+For rollback, pause period requests and run the preceding Worker against the
+same stores. Keep the data, migrations, grants and audit history. No data
+conversion is needed. That Worker rejects date arguments. Never substitute
+an all-time result for a period. Check `tools/list` before resuming date queries.
 
 ## Follow a private booking origin
 

@@ -1,13 +1,19 @@
 {
-  "version": "0.1.21",
-  "publicReleaseNotes": "With a local Platter bearer grant for `settlements.read`, call `read_settlements` with a visible proposal `id`. Check `agreements[0].application` for the frozen obligations, receipt and allocation references, reversals, unapplied cents and limits. On a USD 2,400 agreement with a 25% deposit, USD 600 applied to a milestone leaves `depositShortfallCents` at zero while `application.remainingDepositCents` is still 60000. A partial return on a split receipt can leave both shares unknown. Treat null as unknown.\n\nOnly signed-in finance staff can apply an eligible offline receipt to the frozen deposit. The agent read changes no money and provides no independent evidence of settlement, cash clearance or earned revenue. Signed Business access remains unsupported.",
-  "migrations": [],
+  "version": "0.1.22",
+  "publicReleaseNotes": "Owners can give local Platter agents two independent permissions alongside `proposals.read`. Existing keys gain neither. With `followups.private.read`, page through due follow-ups and check `waitingQuestion` even when a bounce takes priority. Pass the row\u2019s ID, revision, version and `followupStamp` to `read_proposal` for saved actions and waiting threads. Restart from page one on a stale read.\n\nWith `proposals.deliver`, inspect one eligible priced offer belonging to the issuing owner. Check the exact revision, recipient, terms and current approval policy before using `platter.proposals.send` for its first native invitation. Keep the operation key and use `inspect_delivery` with that key alone to check an uncertain result. Submission does not establish delivery or acceptance. `request_send` still only queues review. Neither permission grants approval, acceptance, signature or payment authority. Signed Business access remains unsupported.",
+  "migrations": [
+    "0127_followup_freshness.sql",
+    "0128_agent_deliveries.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "No migration from 0.1.20. Back up before upgrading. For rollback, pause jobs, retries and callers. Reconcile holds and allocations, resolve held requests through owner review and revoke temporary or broad grants. Drain and freeze writes, then back up. Run signed 0.1.20 on the same bindings and stores. Keep the migration ledger through 0126, operation keys, grants, revocations, signatures, decisions, history, receipts, returns, allocations and audit.\n\nKeep payment writes and dependent jobs paused on 0.1.20. Its receipt capacity includes deposit allocations but its schedule hides the deposit row and its exact read lacks application evidence. Keep staff write routes closed and schedulers off until a compatible Worker is restored and finance has reconciled the records. Never replay or resend.",
+  "agentUpdateInstructions": "Pause jobs, retries and callers, drain writes and back up before upgrading. Apply 0127_followup_freshness.sql then 0128_agent_deliveries.sql after 0126. Discard cached pages and detail.\n\nTo roll back, pause jobs and callers again. With the original grants still active, look up delivery receipts and reconcile submitted, pending and uncertain mail with the owner. Resolve review holds and check receipts, allocations and returns. Revoke all delivery and private grants, including expired ones. Check that untouched pending invitations are held. Drain in-flight work, recheck outcomes, freeze writers and back up. Run signed 0.1.21 on the same stores and bindings with jobs detached and write routes closed. Keep both migrations, the ledger through 0128, files, grants, revocations, operation keys, approvals, signatures, receipts, returns, delivery history and audit. The prior Worker cannot enforce delegated dispatch checks or inspect these receipts. Keep it isolated until compatible code and reconciliation are complete. Never replay or resend.",
   "contractChanges": {
-    "PAY-007": "Finance staff can explicitly allocate an eligible received offline payment to a frozen deposit. The schedule distinguishes original capacity from net remaining after returns.",
-    "REPORT-004": "Exact read_settlements includes lifetime application evidence, unapplied amounts and uncertain reversals. List, period and cash coverage semantics stay unchanged."
+    "FOLLOW-002": "Opt-in waiting flags and guarded due-row details preserve paging and invalidate stale continuations on saved text changes.",
+    "FOLLOW-004": "Private readers can distinguish waiting threads on the sent revision from the working revision.",
+    "PROP-002": "Delegated first invitations use native freezing and dispatch with live approval and recipient checks.",
+    "AI-003": "Separate local grants for private follow-up detail and first delivery. Inspect the preview or recover the original receipt without sending.",
+    "SURFACE-001": "Registry metadata distinguishes review requests from delegated delivery. Full parity remains unproved."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.20"
+  "previousVersion": "0.1.21"
 }

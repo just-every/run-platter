@@ -54,8 +54,8 @@ export async function lab(t, roles = []) {
  const rpc = (method, params, grant = reader) => h.send(endpoint, { jsonrpc: '2.0', id: ++sequence, method, params }, '',
   { authorization: 'Bearer ' + grant.token, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' })
  const call = (args, name = tool, grant) => rpc('tools/call', { name, arguments: args }, grant)
- const read = async (args = {}, name = tool) => {
-  const r = await call(args, name)
+ const read = async (args = {}, name = tool, grant = reader) => {
+  const r = await call(args, name, grant)
   assert.equal(r.status, 200)
   assert.equal(r.headers.get('cache-control'), 'no-store')
   assert.equal(r.value.error, undefined)
@@ -63,6 +63,7 @@ export async function lab(t, roles = []) {
   if (name === tool) {
    assert.ok(!/private|@|client|title|label|action|resolution|draft|subject|body|note|scope|signer|recipient|share|viewId|section|invoice|deposit|charge|token|\/p\//i.test(r.text))
    assert.ok(!r.text.includes(reader.token))
+   assert.ok(!r.text.includes(grant.token))
   }
   return JSON.parse(r.value.result.content[0].text)
  }
@@ -128,4 +129,31 @@ export async function parity(read, native, limit = 2) {
   ...(termEnd ? { termEnd } : {}), currency, valueCents,
  })))
  return rows
+}
+
+export const privateScopes = ['proposals.read', 'followups.private.read']
+export const guard = row => ({ ...reference(row), followupStamp: row.followupStamp })
+
+export async function managerLab(t, roles) {
+ const worker = await lab(t, roles)
+ const manager = await worker.issue(privateScopes)
+ const list = (args = {}) => worker.read({ period: 'due', ...args }, tool, manager)
+ const inspect = row => worker.read(guard(row), 'read_proposal', manager)
+ const refused = async (input, code = 409, grant = manager) => {
+  const { result } = (await worker.call(input, 'read_proposal', grant)).value
+  assert.equal(result.isError, true)
+  assert.ok(result.content[0].text.endsWith('(' + code + ')'))
+  assert.doesNotMatch(result.content[0].text, /private|@|[a-f0-9]{64}/i)
+  return result
+ }
+ const stale = async (page, row, limit) => {
+  await worker.conflict({ period: 'due', limit, cursor: page.nextCursor }, manager)
+  await refused(guard(row))
+ }
+ const waiting = async cookie => {
+  const r = await worker.h.send('/api/platter/questions', undefined, cookie ?? worker.h.owner)
+  assert.equal(r.status, 200)
+  return r.value.questions
+ }
+ return { ...worker, manager, list, inspect, refused, stale, waiting }
 }

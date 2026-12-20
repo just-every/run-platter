@@ -30,7 +30,7 @@ export async function principal(request:Request,env:Bindings,agent=false,rest=fa
 }
 // p_rest_keys stores immutable scope arrays. Namespace agent rights so even an
 // older Worker refuses these keys at both its legacy and REST entry points.
-const agentScopes = ['proposals.read','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write'] as const
+const agentScopes = ['proposals.read','followups.private.read','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver'] as const
 const preparation = ['proposals.read','proposals.write','requests.write']
 const legacy = [...preparation,'settlements.read']
 const policyScope = 'review:policy'
@@ -39,7 +39,7 @@ const policyScope = 'review:policy'
 const noDeadline = Number.MAX_SAFE_INTEGER
 export const maxDeadline = 8640000000000000
 
-function grantDetails(raw:string|null) {
+export function grantDetails(raw:string|null) {
  if(raw===null)return {agent:true,scopes:legacy,review:'required'}
  const stored:string[]=JSON.parse(raw)
  const agent=stored[0].startsWith('agent:')
@@ -55,9 +55,11 @@ export async function issueCredential(db:D1Database,a:Actor,p:Record<string,unkn
  const scopes=!rest&&p.scopes===undefined&&p.review===undefined?preparation:p.scopes
  const allowed:readonly string[]=rest?restScopes:agentScopes
  need(Array.isArray(scopes)&&scopes.length&&new Set(scopes).size===scopes.length&&scopes.every(v=>allowed.includes(v)),'Choose distinct supported scopes')
+ need(!scopes.includes('followups.private.read')||scopes.includes('proposals.read'),'Private follow-ups also require proposals.read')
  need(!installation||scopes.includes('proposals.write'),'A booking installation requires proposals.write')
+ need(!scopes.includes('proposals.deliver')||!rest&&scopes.includes('proposals.read'),'Select proposal read access to inspect and deliver an offer')
  const review=p.review===undefined?'required':p.review
- need(review==='required'||review==='policy'&&(scopes.includes('proposals.write')||scopes.includes('discovery.write')),'Choose required review or workspace policy for drafting')
+ need(review==='required'||review==='policy'&&(scopes.includes('proposals.write')||scopes.includes('discovery.write')||scopes.includes('proposals.deliver')),'Choose required review or workspace policy for drafting or delivery')
  const at=await currentTime(db),expiresAt=p.expiresAt??null
  need(expiresAt===null||typeof expiresAt==='number'&&Number.isSafeInteger(expiresAt)&&expiresAt>at&&expiresAt<=maxDeadline,'Choose a future expiry in epoch milliseconds or null for no deadline')
  const id=crypto.randomUUID(),token=(rest?'platter_rest_':'platter_agent_')+secret()

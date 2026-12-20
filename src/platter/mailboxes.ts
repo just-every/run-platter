@@ -4,6 +4,7 @@ import { completionAuthority } from './completion-mail'
 import { mailboxMime, type MailAttachment } from '../mail.server.mjs'
 import { reminderPolicy, reminderQuiet } from './reminders'
 import { currentTime } from './expiry-time'
+import { verifyDelivery } from './delivery-intent'
 import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
@@ -98,8 +99,15 @@ export async function sendingActor(env:Bindings,row:any,verifyDeposit=false){
   if(reminder.kind==='scheduled')need(!reminderQuiet(at,reminder.time_zone,await reminderPolicy(env.DB)),'Scheduled reminders wait for quiet hours to end',403)
   if(reminder.kind==='scheduled')need(await env.DB.prepare('SELECT 1 FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version WHERE s.proposal_id=? AND s.revision=? AND s.version=? AND s.enabled=1 AND s.sender_id=?').bind(proposal.id,proposal.revision,reminder.settings_version,a.id).first(),'Scheduled reminder consent changed',403)
  }
- if(row.requires_approval)need(proposal.revision===row.proposal_revision&&(await approvalPlan(env.DB,proposal,a)).complete,'Approve this revision under the current policy before sending',403)
  await recoveryMailAuthority(env,row,verifyDeposit)
+ if(row.requires_approval || row.delegated){
+  const plan=await approvalPlan(env.DB,proposal,a)
+  need(proposal.revision===row.proposal_revision&&plan.complete,'Approve this revision under the current policy before sending',403)
+  if(row.delegated){
+   try{await verifyDelivery(env,row,proposal,plan)}
+   catch{need(false,'Delegated invitation no longer authorized. Review the original delivery.',403)}
+  }
+ }
  return a
 }
 export async function memberMailbox(env:Bindings,a:Actor){

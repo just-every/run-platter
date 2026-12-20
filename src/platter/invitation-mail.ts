@@ -19,7 +19,7 @@ export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:
 export function invitationMail(
  env: Bindings, actor: Actor, input: Record<string, unknown>,
  offer: { id: string; title: string; revision: number; client_locale?: string },
- recipient: string, shareUrl: string, at: number, smsOnly=false,
+ recipient: string, shareUrl: string, at: number, smsOnly=false, mailId=crypto.randomUUID(),
 ): D1PreparedStatement[] {
  if(smsOnly)return [env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actor.id,actor.role,'sms.invitation.prepare',offer.id,at)]
  let subject: string, message: string, body: string
@@ -40,8 +40,8 @@ export function invitationMail(
  need(!replies||resendReplyAvailable(env),'Email replies are not configured',409)
  if(replies)body+='\n\n'+clientText("You may reply once from this invited address to add a plain-text message to the proposal. The full reply, including quoted text, is visible to the firm’s proposal collaborators. Remove private reply addresses and attachments before sending. This email is a record only, never an approval, signature or proposal state change. The From address is a claim, not proven client identity. Automatic replies and bulk mail are discarded. Only one reply is recorded per invitation; the owner receives one in-app notice if the limit is reached. A fresh invitation replaces this reply address.",clientLocale(offer))
  return [
-  queueMail(env, offer.id, recipient, subject, body, actor.id, null, crypto.randomUUID(), true, replies),
+  queueMail(env, offer.id, recipient, subject, body, actor.id, null, mailId, true, replies),
   env.DB.prepare('INSERT INTO p_invitation_messages(id,proposal_id,revision,recipient,subject,message,queued_at,actor_id) VALUES(?,?,?,?,?,?,?,?)')
-   .bind(crypto.randomUUID(), offer.id, offer.revision, recipient, subject, message, at, actor.id),
+   .bind(crypto.randomUUID(), offer.id, offer.revision, recipient, subject, message, at, actor.keyId ? 'agent:'+actor.keyId : actor.id),
  ]
 }

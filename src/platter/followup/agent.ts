@@ -2,8 +2,16 @@ import { agentAuthority, hash, need, type Actor } from '../model'
 import { scope } from '../permissions'
 import { waitingQuestionSql } from '../questions'
 import { followupQueue } from './queue'
+import { threadStatements, waitingThreads } from './threads'
 
 type PageRequest = { owner?: string; period?: string; limit?: number; cursor?: string }
+type DetailRequest = { id: string; revision: number; version: number; followupStamp: string }
+
+export function canReadPrivateFollowups(actor: Actor): boolean {
+ return actor.role === 'agent' && Boolean(actor.keyId) &&
+  actor.scopes?.includes('proposals.read') === true && actor.scopes.includes('followups.private.read')
+}
+
 export const cursorPattern = '^[1-9][0-9]{0,9}[.][a-f0-9]{64}$'
 
 type Offer = {
@@ -11,15 +19,17 @@ type Offer = {
  sales_owner_id: string | null; ownerTimeZone: string | null; currency: string
  options: string; deposit_bps: number; payment_terms: string | null
  negotiating: number; activeWithdrawal: number; waitingQuestion: number
+ sentRevision: number | null; marker: string | null
  sentAt: number | null; deadlineAt: number | null; accepted: number
  totalCents: number | null; firstYearCents: number | null
 }
 
 // Read only the facts the queue needs. A pending negotiation supplies the working
 // revision and pricing, while withdrawal and question history refer to the sent offer.
-function offers(db: D1Database, actor: Actor) {
- const visible = scope(actor, 'view')
+function offers(db: D1Database, visible: { sql: string; values: unknown[] }, privateAccess: boolean) {
  return db.prepare(`SELECT p.id, p.version, p.status, p.created_at, p.sales_owner_id, m.time_zone AS ownerTimeZone,
+   CASE WHEN p.status='sent' THEN p.revision END AS sentRevision,
+   ${privateAccess ? '(SELECT marker FROM p_followup_changes WHERE proposal_id=p.id)' : 'NULL'} AS marker,
    n.proposal_id IS NOT NULL AS negotiating, COALESCE(n.revision,p.revision) AS revision,
    COALESCE(json_extract(n.snapshot,'$.currency'),p.currency) AS currency,
    CASE WHEN a.proposal_id IS NOT NULL THEN '[]'
@@ -39,42 +49,74 @@ function offers(db: D1Database, actor: Actor) {
 }
 
 // Check the grant, clock, zones and all scoped queue inputs in one D1 batch.
-// No workspace state hydration, tracking reads, staff text or per-offer queries.
-async function currentQueue(db: D1Database, actor: Actor, filters: PageRequest) {
- const guard = agentAuthority(actor), visible = scope(actor, 'view')
+// Listing never selects private text. A guarded detail reads it in this
+// same snapshot, with the live grant and folder predicate on the exact ID.
+async function currentQueue(db: D1Database, actor: Actor, filters: PageRequest, id?: string) {
+ need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
+ const privateAccess = canReadPrivateFollowups(actor)
+ const guard = agentAuthority(actor), view = scope(actor, 'view')
+ if (id !== undefined) need(privateAccess, 'This grant cannot read follow-up detail', 403)
+ const visible = id === undefined ? view : {
+  sql: `p.id=? AND (${view.sql}) AND ${guard.sql}`, values: [id, ...view.values, ...guard.values],
+ }
  const related = (fields: string, table: string) => db.prepare(
   `SELECT ${fields} FROM ${table} f JOIN p_proposals p ON p.id=f.proposal_id WHERE ${visible.sql}`
  ).bind(...visible.values)
- const [access, proposals, records, notices, renewals] = await db.batch([
+ const [access, proposals, records, notices, renewals, questions, answers] = await db.batch([
   db.prepare(`SELECT MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0)) AS now,
    COALESCE((SELECT time_zone FROM p_installation_settings WHERE singleton=1),'UTC') AS defaultZone,
    (SELECT time_zone FROM p_members WHERE operator_id=?) AS personalZone WHERE ${guard.sql}`)
    .bind(Date.now(), actor.id, ...guard.values),
-  offers(db, actor),
-  related('f.proposal_id,f.revision,f.due_date,f.closed_at', 'p_followups'),
+  offers(db, visible, privateAccess),
+  related('f.proposal_id,f.revision,f.due_date,f.closed_at' + (id === undefined ? '' : ',f.action'), 'p_followups'),
   related('f.proposal_id,f.closed_at', 'p_bounce_notices'),
   related('f.proposal_id,f.due_date,f.closed_at,f.term_end', 'p_renewal_followups'),
+  ...(id === undefined ? [] : threadStatements(db, visible)),
  ])
  need(access.results.length === 1, 'Agent access ended', 401)
+ if (id !== undefined) need(proposals.results.length, 'Proposal not found', 404)
  const { now, defaultZone, personalZone } = access.results[0] as { now: number; defaultZone: string; personalZone: string | null }
  const inputs = (proposals.results as Offer[]).map(p => ({
   ...p, options: JSON.parse(p.options), ownerTimeZone: p.ownerTimeZone ?? defaultZone,
   expiry: { sentAt: p.sentAt, deadlineAt: p.deadlineAt },
   acceptance: p.accepted ? { totalCents: p.totalCents, selection: { fees: { firstYearCents: p.firstYearCents } } } : undefined,
  }))
- return followupQueue(inputs, records.results, notices.results, personalZone ?? defaultZone, now, renewals.results, filters)
+ const queue = followupQueue(inputs, records.results, notices.results, personalZone ?? defaultZone, now, renewals.results, filters)
+ const summaries = queue.rows.map(publicRow)
+ if (!privateAccess) return { ...queue, rows: summaries, detail: undefined }
+ const byId = new Map(inputs.map(p => [p.id, p]))
+ const rows = await Promise.all(summaries.map(async summary => {
+  if (summary.reason === 'renewal' || summary.period === 'upcoming') return summary
+  const { sentRevision, waitingQuestion, marker } = byId.get(summary.id)!
+  const due = { ...summary, sentRevision, waitingQuestion: Boolean(waitingQuestion) }
+  const followupStamp = await hash(JSON.stringify(['due-v1', actor.id, actor.keyId, queue.today, queue.timeZone, due, marker]))
+  return { ...due, followupStamp }
+ }))
+ const detail = id === undefined ? undefined : {
+  action: queue.rows[0]?.scheduled ? queue.rows[0].action : null,
+  questions: waitingThreads(questions, answers),
+ }
+ return { ...queue, rows, detail }
+}
+
+// Explicit projection for both grants. Never spread a native queue row.
+function publicRow({ id, revision, version, ownerId, ownerToday, dueDate, period, timeZone,
+ scheduled, reason, engagement, termEnd, currency, valueCents }: ReturnType<typeof followupQueue>['rows'][number]) {
+ return { id, revision, version, ownerId, ownerToday, dueDate, period, timeZone, scheduled, reason, engagement,
+  ...(reason === 'renewal' ? { termEnd } : {}), currency, valueCents }
+}
+
+export async function readAgentFollowup(db: D1Database, actor: Actor, input: DetailRequest) {
+ const { rows, detail } = await currentQueue(db, actor, { period: 'due' }, input.id)
+ const row = rows[0]
+ need(detail && row && 'followupStamp' in row && row.revision === input.revision && row.version === input.version &&
+  row.followupStamp === input.followupStamp, 'Follow-up changed. Discard prior pages and restart without a cursor.', 409)
+ return { ...row, ...detail }
 }
 
 export async function readAgentFollowups(db: D1Database, actor: Actor, input: PageRequest) {
- need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  const { owner, period, limit = 50, cursor } = input
- const { rows: native, count, totals, today, timeZone } = await currentQueue(db, actor, { owner, period })
- // Whitelist the projection before paging. In particular, action is free text.
- const rows = native.map(({ id, revision, version, ownerId, ownerToday, dueDate, period, timeZone,
-  scheduled, reason, engagement, termEnd, currency, valueCents }) => ({
-  id, revision, version, ownerId, ownerToday, dueDate, period, timeZone, scheduled, reason, engagement,
-  ...(reason === 'renewal' ? { termEnd } : {}), currency, valueCents,
- }))
+ const { rows, count, totals, today, timeZone } = await currentQueue(db, actor, { owner, period })
 
  if (!cursor && count <= limit) return { rows, count, totals, today, timeZone, nextCursor: null }
 

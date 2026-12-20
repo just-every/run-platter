@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.22 (20 Dec 2026)
+
+Owners can give local Platter agents two independent permissions alongside `proposals.read`. Existing keys gain neither. With `followups.private.read`, page through due follow-ups and check `waitingQuestion` even when a bounce takes priority. Pass the row’s ID, revision, version and `followupStamp` to `read_proposal` for saved actions and waiting threads. Restart from page one on a stale read.
+
+With `proposals.deliver`, inspect one eligible priced offer belonging to the issuing owner. Check the exact revision, recipient, terms and current approval policy before using `platter.proposals.send` for its first native invitation. Keep the operation key and use `inspect_delivery` with that key alone to check an uncertain result. Submission does not establish delivery or acceptance. `request_send` still only queues review. Neither permission grants approval, acceptance, signature or payment authority. Signed Business access remains unsupported.
+
+Pause jobs, retries and callers, drain writes and back up before upgrading. Apply 0127_followup_freshness.sql then 0128_agent_deliveries.sql after 0126. Discard cached pages and detail.
+
+To roll back, pause jobs and callers again. With the original grants still active, look up delivery receipts and reconcile submitted, pending and uncertain mail with the owner. Resolve review holds and check receipts, allocations and returns. Revoke all delivery and private grants, including expired ones. Check that untouched pending invitations are held. Drain in-flight work, recheck outcomes, freeze writers and back up. Run signed 0.1.21 on the same stores and bindings with jobs detached and write routes closed. Keep both migrations, the ledger through 0128, files, grants, revocations, operation keys, approvals, signatures, receipts, returns, delivery history and audit. The prior Worker cannot enforce delegated dispatch checks or inspect these receipts. Keep it isolated until compatible code and reconciliation are complete. Never replay or resend.
+
 ## 0.1.21 (20 Dec 2026)
 
 With a local Platter bearer grant for `settlements.read`, call `read_settlements` with a visible proposal `id`. Check `agreements[0].application` for the frozen obligations, receipt and allocation references, reversals, unapplied cents and limits. On a USD 2,400 agreement with a 25% deposit, USD 600 applied to a milestone leaves `depositShortfallCents` at zero while `application.remainingDepositCents` is still 60000. A partial return on a split receipt can leave both shares unknown. Treat null as unknown.

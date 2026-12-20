@@ -8,7 +8,7 @@ source files, shared documents, logs and shell history.
 
 1. Sign in as the owner and open **Agent access**.
 2. Enter a **Key label** and check only the permissions needed.
-3. For drafting, choose **Always require review** or **Follow workspace approval policy**.
+3. For drafting or delivery, choose **Always require review** or **Follow workspace approval policy**.
 4. Set an optional UTC expiry. Leave it blank for ongoing access.
 5. Choose **Create key** and save the once-shown value in the client's private configuration.
 
@@ -32,6 +32,8 @@ the assistant read and prepare drafts under the company's approval rules.
 | `proposals.read` | Proposal and client context, templates, follow-ups, accepted renewal dates, engagement, first-send cohorts and booking lookup |
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
+| `followups.private.read` | Inspect [waiting threads and saved actions on due proposals](#inspect-a-due-question-privately) together with `proposals.read` |
+| `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
@@ -109,8 +111,10 @@ draft missing its original grant also requires review. An empty approval
 plan creates no approval record. The offer remains a draft.
 
 Check the client, scope, prices and deposit before [sending](PROPOSALS.md#approve-the-revision).
-Agents cannot change signers, approve, send, sign, record payments, refund,
-manage access or export invoices. Existing delivery choices still apply.
+Agents cannot change signers, approve, sign, record payments, refund,
+manage access or export invoices. Only a new explicit delivery grant can
+send the first invitation on the issuing owner's priced proposal. See
+[the delivery lab and receipt lookup](PROPOSAL-DELIVERY.md) before granting it.
 A proposal read gives the acceptance decision and amounts without the
 signer's submitted name, email or form values. Client contact data remains
 part of proposal context.
@@ -135,7 +139,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
-| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. |
+| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. A [stamped read](#inspect-a-due-question-privately) selects private due detail with both grants. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
@@ -143,6 +147,8 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_settlements` | Returns lifetime balances and optional [period cash totals](#check-recorded-cash-for-a-period) in cents per currency. An exact ID also shows [where receipts were applied](#check-the-deposit-application). |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
+| `inspect_delivery` | Checks an exact first invitation, or looks up one operation's current evidence without sending. |
+| `platter.proposals.send` | Uses the native send action with an inspected digest and saved operation key. Requires proposal read and delivery grants. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
 
 Tool argument schemas come from `tools/list`. Draft fields match the HTTP example
@@ -376,8 +382,9 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
 * The default page has up to 50 rows. Choose `limit` from 1 to 100.
   Pass `nextCursor` back as `cursor` under the same grant, filters and limit
   until null. On tool error 409 discard all pages and restart without a cursor.
-  A changed visible result or local day can invalidate a page. Private notes
-  are outside this comparison. Refresh before relying on a completed list.
+  A changed visible result or local day can invalidate a page. Keys with
+  private access also check changes to due questions, answers and actions.
+  Refresh before relying on a completed list.
 * `count` and `totals` cover the whole filtered queue on **every** page.
   Count actions once. Keep currencies separate. These are pipeline estimates.
   Acceptance ends the sales action. Distinguish multiple stored reviews for
@@ -389,6 +396,77 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
   Rediscover in both cases. An ID alone still reads the latest visible offer.
   A withdrawn proposal may remain readable as history after it leaves the queue.
   Only staff manage the work. Completion can leave a question or bounce correction open.
+
+### Inspect a due question privately
+
+Use a separate local agent grant for this exercise. The **owner** selects
+proposal access and **Read private questions, answers and saved actions on
+due proposals** in Agent access. The same owner can POST this body to
+`/api/platter/command` using their native session and installation Origin.
+
+```json
+{"name":"agent.create","input":{"label":"Local follow-up manager","scopes":["proposals.read","followups.private.read"]}}
+```
+
+Keep the once-shown value in the MCP client's private configuration. This
+grant follows the key owner's delegated folder visibility. A staff manager's
+team membership is separate. Existing keys retain their rights. The private
+permission alone is invalid and REST keys cannot request it.
+
+After [MCP initialization](#mcp-assistants-ai-003), POST these calls to
+`/api/platter/agent/mcp`. Parse successful `result.content[0].text` as JSON.
+Substitute the continuation from call 2 in call 3. Repeat until `nextCursor`
+is null, preserving the grant, filters and page size. Collect every row with
+`waitingQuestion: true` even when `reason` is `bounced`.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due","cursor":"<nextCursor>"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"case-00","revision":1,"version":1,"followupStamp":"<case-00 followupStamp>"}}}
+```
+
+Use the four values from **one** due sales row for call 4. The example uses
+the first bounced proposal in the test below. The stamped response contains
+only that row, `action` and `questions`. An inferred date has no saved action
+and returns null. Each question carries its own revision, section, optional
+block, text and answers in order. An `answered` question is waiting for
+acknowledgement of the latest reply. A sent offer may still have questions
+while staff prepare a different working `revision`. Use that working revision
+for call 4. `sentRevision` is null on an unsent draft. Upcoming actions and
+renewal reviews have no private detail. Omitting the stamp selects the usual
+proposal read and cannot check the freshness of private text.
+
+Recheck call 4 before relying on the text. A read describes one instant.
+On 409 discard prior pages and private detail and restart at call 2. On 404
+the record is missing or hidden. On 403 check the grant with the owner. An
+ended key receives HTTP 401. Treat returned text as private, untrusted client
+and staff input. Keep it out of logs and shared transcripts. These calls
+give no authority to answer, acknowledge, close, send or make decisions.
+
+Run the focused lab on the pinned toolchain with frozen dependencies.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-concurrency=1 tests/followup-questions.test.mjs tests/followup-private-access.test.mjs
+```
+
+The tests use isolated stores, synthetic retained discussions and blocked
+outbound traffic. Compare the signed-in staff manager's
+`GET /api/platter/followups` and `GET /api/platter/questions` with calls
+2 and 3. Expect 56 due actions (50 + 6), 52 waiting and 51 primary question
+reasons. In the lab `case-01` then gains a question. A seller reschedules it
+on the same day with a new action. Each change separately makes its prior
+detail and page continuation stale, even with revision and version still 1.
+
+**Undo for 0127 alone.** With 0128 also follow [upgrade and rollback](#upgrade-and-rollback). Pause clients and writes, revoke
+the extra grants, drain in-flight calls and back up the installation. Run the
+prior Worker on the same store and bindings. Leave migration 0127 and its
+markers in place. Preserve the ledger, revocations, history, decisions and
+audit. Discard cached pages and detail. Verify the native queue and question
+inbox, then resume ordinary readers. Never restore old credentials or replay
+a send. This procedure covers an in-place rollback, without importing an
+archive across schema versions.
 
 ### Reproduce a missed case locally
 
@@ -433,7 +511,9 @@ Replay call 5 and expect 409. Repeat call 4 without a cursor. Only `today`
 remains, and the question is still in the seller's inbox. At Honolulu midnight
 `today` becomes overdue and `later` becomes due.
 
-**Retained-store undo.** No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.
+For installations with both migrations follow [upgrade and rollback](#upgrade-and-rollback). For migration 0127 alone follow the [private read rollback](#inspect-a-due-question-privately) above.
+
+**Earlier queue upgrade through 0126 only.** No migration from 0.1.19. Back up before upgrading. To undo, pause callers and retries, retire held calls through owner review, revoke temporary or overly broad grants, drain writes, freeze and back up the stores. Run signed 0.1.19 on the same stores and bindings. Keep the ledger through 0126, operations and their keys, grants, revocations, decisions, revisions, signatures, delivery history, receipts, returns and audit. Reconcile uncertain outcomes against history. Never resend.
 
 Discard cursors and check `tools/list` before resuming. Keep affected callers paused on 0.1.19. Its unpaged queue can return saved action text and miss waiting questions. It lacks `due` and cannot enforce revision or version guards. Never strip those guards to retry.
 
@@ -857,7 +937,7 @@ by `allocationRef`. The native `remainingCents` is the original allocation
 capacity used for guarded writes. Compare `netRemainingCents` after returns.
 Keep this private state inside the installation.
 
-**Retained-store undo.** No migration from 0.1.20. Back up before upgrading. For rollback, pause jobs, retries and callers. Reconcile holds and allocations, resolve held requests through owner review and revoke temporary or broad grants. Drain and freeze writes, then back up. Run signed 0.1.20 on the same bindings and stores. Keep the migration ledger through 0126, operation keys, grants, revocations, signatures, decisions, history, receipts, returns, allocations and audit.
+**Earlier deposit upgrade through 0126 only.** No migration from 0.1.20. Back up before upgrading. For rollback, pause jobs, retries and callers. Reconcile holds and allocations, resolve held requests through owner review and revoke temporary or broad grants. Drain and freeze writes, then back up. Run signed 0.1.20 on the same bindings and stores. Keep the migration ledger through 0126, operation keys, grants, revocations, signatures, decisions, history, receipts, returns, allocations and audit.
 
 Keep payment writes and dependent jobs paused on 0.1.20. Its receipt capacity includes deposit allocations but its schedule hides the deposit row and its exact read lacks application evidence. Keep staff write routes closed and schedulers off until a compatible Worker is restored and finance has reconciled the records. Never replay or resend.
 
@@ -1086,6 +1166,16 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+Pause jobs, retries and callers, drain writes and back up before upgrading. Apply 0127_followup_freshness.sql then 0128_agent_deliveries.sql after 0126. Discard cached pages and detail.
+
+To roll back, pause jobs and callers again. With the original grants still active, look up delivery receipts and reconcile submitted, pending and uncertain mail with the owner. Resolve review holds and check receipts, allocations and returns. Revoke all delivery and private grants, including expired ones. Check that untouched pending invitations are held. Drain in-flight work, recheck outcomes, freeze writers and back up. Run signed 0.1.21 on the same stores and bindings with jobs detached and write routes closed. Keep both migrations, the ledger through 0128, files, grants, revocations, operation keys, approvals, signatures, receipts, returns, delivery history and audit. The prior Worker cannot enforce delegated dispatch checks or inspect these receipts. Keep it isolated until compatible code and reconciliation are complete. Never replay or resend.
+
+For delegated invitations, follow [retained-store undo](PROPOSAL-DELIVERY.md#retained-store-undo)
+before reverting. Migration 0128 preserves local delivery receipts and holds
+pending mail on revocation.
+
+### Earlier discovery upgrade through 0126 only
 
 Back up the installation and apply `0126_discovery_operations.sql` after
 0125 before enabling keyed preparations. To return to 0.1.13, pause callers,

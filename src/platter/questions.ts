@@ -15,10 +15,11 @@ const limitMessage='This proposal has reached its limit of '+QUESTION_LIMIT+' qu
 const openThreadSql=`p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)`
 // A queue reader needs only the presence of an open or unacknowledged
 // thread. Match questionState's latest answer order, including timestamp ties.
-export const waitingQuestionSql = `EXISTS(SELECT 1 FROM p_questions q
- WHERE q.proposal_id=p.id AND ${openThreadSql}
+export const waitingThreadSql = `${openThreadSql}
  AND (SELECT a.acknowledged_at FROM p_question_answers a WHERE a.question_id=q.id
-      ORDER BY a.created_at DESC,a.id DESC LIMIT 1) IS NULL)`
+      ORDER BY a.created_at DESC,a.id DESC LIMIT 1) IS NULL`
+export const waitingQuestionSql = `EXISTS(SELECT 1 FROM p_questions q
+ WHERE q.proposal_id=p.id AND ${waitingThreadSql})`
 export interface QuestionAnswer {
  id:string; question_id:string; text:string; owner_id:string; owner_email:string;
  source:'app'|'email'; created_at:number; acknowledged_at:number|null

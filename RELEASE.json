@@ -1,13 +1,14 @@
 {
-  "version": "0.1.16",
-  "publicReleaseNotes": "Agents with settlements.read can give `read_settlements` a start date, an end date or both. Use `receivedFrom` and `receivedTo` in YYYY-MM-DD form. Both dates count. Read `period.totals` for each currency and check `undated` for missing dates and unresolved refunds. Agreement balances and top-level totals still cover all time.\n\nA confirmed refund counts on its own date, so a month can show negative net receipts even when the original payment was recorded earlier. Platter reports recorded evidence only. It cannot confirm bank or processor settlement.",
+  "version": "0.1.17",
+  "publicReleaseNotes": "Agents with proposals.read can use `read_proposal_cohort` to count visible proposals by their first recorded send. Supply both `firstSentFrom` and `firstSentTo` as YYYY-MM-DD dates in UTC. Both dates count. Resends and later revisions keep the original proposal in its first month.\n\nDecisions reflect the time of the read, including later acceptances. Check agreed cents by currency, unpriced signatures and undated history separately. A send event cannot confirm delivery or reading. Use `read_settlements` with settlements.read to check recorded payments and refunds.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.15. To roll back, pause period calls, writes and retries, drain pending work and run 0.1.15 on the same stores. Keep migration 0126 and its ledger entry, grants and revocations, operation records, approvals, requests, invitations, signatures, audit history, receipts and refunds. Reconcile uncertain operations before resuming. Do not resend invitations. Check tools/list before resuming date queries. The older Worker rejects date arguments.",
+  "agentUpdateInstructions": "Back up before updating. No migration is needed from 0.1.16. To roll back, pause cohort calls, writes and retries, drain pending work and run 0.1.16 on the same stores and bindings. Keep migration 0126 and the ledger, key history, grants and revocations, operations, requests, approvals, revisions, invitations, signatures, receipts, refunds and audit. Reconcile uncertain outcomes without resending. The previous Worker supports settlement periods but lacks this cohort tool. Check tools/list before resuming cohort calls.",
   "contractChanges": {
-    "AI-003": "read_settlements accepts optional inclusive receivedFrom and receivedTo dates and returns period.totals when either is supplied.",
-    "REPORT-004": "Scoped period totals separate currencies and undated evidence, count confirmed refunds on their own dates and preserve lifetime balances."
+    "AI-003": "read_proposal_cohort requires proposals.read and both inclusive UTC dates.",
+    "REPORT-001": "Visible proposals count once by first native send. Current decisions, agreed cents by currency and undated history are separate.",
+    "SURFACE-001": "The registry maps the read-only cohort tool to the proposal pipeline job under the existing grant."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.15"
+  "previousVersion": "0.1.16"
 }

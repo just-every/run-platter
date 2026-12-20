@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.17 (20 Dec 2026)
+
+Agents with proposals.read can use `read_proposal_cohort` to count visible proposals by their first recorded send. Supply both `firstSentFrom` and `firstSentTo` as YYYY-MM-DD dates in UTC. Both dates count. Resends and later revisions keep the original proposal in its first month.
+
+Decisions reflect the time of the read, including later acceptances. Check agreed cents by currency, unpriced signatures and undated history separately. A send event cannot confirm delivery or reading. Use `read_settlements` with settlements.read to check recorded payments and refunds.
+
+Back up before updating. No migration is needed from 0.1.16. To roll back, pause cohort calls, writes and retries, drain pending work and run 0.1.16 on the same stores and bindings. Keep migration 0126 and the ledger, key history, grants and revocations, operations, requests, approvals, revisions, invitations, signatures, receipts, refunds and audit. Reconcile uncertain outcomes without resending. The previous Worker supports settlement periods but lacks this cohort tool. Check tools/list before resuming cohort calls.
+
 ## 0.1.16 (20 Dec 2026)
 
 Agents with settlements.read can give `read_settlements` a start date, an end date or both. Use `receivedFrom` and `receivedTo` in YYYY-MM-DD form. Both dates count. Read `period.totals` for each currency and check `undated` for missing dates and unresolved refunds. Agreement balances and top-level totals still cover all time.

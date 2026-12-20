@@ -336,6 +336,25 @@ Until personal zones exist, due dates and "today" use the installation's IANA ti
 
 *Acceptance (current capabilities):* With the clock at 10 March, create the same seven amounts and due dates above, using a real bounce business record for C and a verified question for D. With engagement unavailable the exact order is A, C, D, B, F, E, G; the original viewed/unopened order is inherited above. Complete C with a logged call and retain its separate bounce correction; notify B and retain its open action; refuse a reason-free dismissal of E (400). Assert default actions, owner filtering, exact totals, expiry precedence, time-zone dates, deterministic sent-time/id ties, explicit reopening, acceptance and withdrawal closure, member/agent refusal, and logged actor/time/action custody. Extend REPORT-001's 30-proposal fixture with due filters, next action, sorting, counts and totals; exercise real screens at 1440/390 and restore open/completed actions through the public CLI.
 
+**Scoped MCP queue.** `platter.followups.list` uses the current owner-bound
+`proposals.read` grant and native view and folder scope on each call. It feeds
+the working revision, sales owner zone, saved dates, withdrawal, waiting-thread
+flag, bounce, expiry and accepted review facts to the native queue. Tracking is
+unavailable to agents. Open questions and answers awaiting acknowledgement
+share a reason. The projection excludes staff action and resolution text,
+questions, drafts, labels, reading evidence, client details and payment data.
+A saved action on a prior revision cannot schedule or close a newer one.
+
+`period: "due"` combines overdue and today before paging. Count and currency
+totals cover the filtered actions. Multiple dated reviews for the same
+accepted revision have distinct term ends, which break otherwise identical
+ties. Each continuation checks the grant, filters, limit, local dates and
+entire ordered set of visible rows again. A conflict returns 409 with no page.
+Discard prior results and restart. The separate `read_proposal` can check a
+returned revision and version against the current visible proposal. There
+is no historical read or new decision authority. See the
+[manager exercise](AGENT-ACCESS.md#reproduce-a-missed-case-locally).
+
 ## FOLLOW-003
 
 The sender (the proposal's sales owner, and its watchers under `SEND-005`) is told before a sent, unaccepted proposal expires and before an accepted agreement's term ends or renews. These are notices to the firm, separate from `SEND-013`'s expiry warning to unsigned signers, and each has its own setting: the sender's expiry notice is on by default 3 days before expiry, the renewal notice is on by default 30 days before the term ends, and the signer warning is on by default 1 day before expiry (`FOLLOW-006`). The owner or an admin changes each lead time or turns either notice off for the workspace (`TEAM-001`), and the sender changes them per proposal like the other delivery settings of `FOLLOW-006`. Each notice goes by the sender's channels under `SEND-005` and opens a follow-up (`FOLLOW-002`) due on the notice day; a renewal notice offers `RENEW-002`. A proposal accepted, declined or withdrawn before the notice day gets no expiry notice, and a changed expiry date moves the notice with it.

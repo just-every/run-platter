@@ -4,8 +4,8 @@ import { bookingIdentifier, findBookingProposals, opaqueId, proposalOrigin } fro
 import type { Bindings } from '../auth.server'
 import { command } from './commands'
 import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
-import { readFollowups, state } from './state'
-import { currentTime } from './expiry-time'
+import { state } from './state'
+import { cursorPattern, readAgentFollowups } from './followup/agent'
 import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
@@ -54,10 +54,19 @@ const tools = [
    offset: { type:'integer', minimum:0, maximum:Number.MAX_SAFE_INTEGER }, limit: { type: 'integer', minimum: 1, maximum: 100 },
   }),
  },
- { name: 'platter.followups.list', description: 'List open sales actions by proposal ID in due order. Filter by sales owner ID or unrecorded, and by period in each owner’s time zone. Value totals are pipeline estimates. For agreed amounts use read_proposal.acceptance. Neither proves payment.', inputSchema: schema({ owner: string, period: { type: 'string', enum: ['overdue', 'today', 'upcoming'] } }) },
+ {
+  name: 'platter.followups.list',
+  description: 'Find visible open sales work in native order. Use period due for overdue and today in each sales owner’s zone. ' +
+   'Filter by owner ID or unrecorded. scheduled separates saved dates from inferred creation dates. Engagement is unavailable. ' +
+   'Totals cover all matching actions by currency and do not prove payment or client intent. Pass nextCursor as cursor with the same filters and limit until null. ' +
+   'On 409 discard all pages and restart. Inspect with read_proposal using the returned id, revision and version.',
+  inputSchema: schema({ owner: string, period: { type: 'string', enum: ['due', 'overdue', 'today', 'upcoming'] },
+   limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: { ...string, pattern: cursorPattern } }),
+  annotations: { readOnlyHint: true },
+ },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
- { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
+ { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string, revision: integer, version: integer }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
   name: 'read_agreement_renewals',
@@ -113,6 +122,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
+ if (name === 'platter.followups.list') return readAgentFollowups(env.DB, actor, input)
  if (name === 'read_agreement_renewals') return readAgreementRenewals(env.DB, actor, input.period)
  if (name === 'read_proposal_cohort') return readProposalCohort(env.DB, actor, input.period)
  if (name === 'read_funded_proposal_cohort') return readFundedProposalCohort(env.DB, actor, input.period)
@@ -123,12 +133,6 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'search_proposals' && input.bookingId !== undefined)
   return findBookingProposals(env.DB, actor, input.installationId, input.bookingId, input.afterId, input.limit)
  const current = await state(env, actor, name==='read_proposal'||name==='read_engagement'?[input.id]:undefined)
- if (name === 'platter.followups.list') {
-  const queue = await readFollowups(env.DB, current.proposals, current.personalTimeZone, await currentTime(env.DB), { owner: input.owner, period: input.period })
-  const rows = queue.rows.map(({ id, revision, ownerId, action, reason, dueDate, period, timeZone, currency, valueCents }) =>
-   ({ id, revision, ownerId, action, reason, dueDate, period, timeZone, currency, valueCents }))
-  return { ...queue, rows }
- }
  if (name === 'search_templates') {
   const query = (input.query ?? '').toLocaleLowerCase()
   return { templates: [...current.starterTemplates, ...current.templates].filter(t => t.name.toLocaleLowerCase().includes(query)).map(t => ({ id: t.id, name: t.name, version: t.version })) }
@@ -144,6 +148,8 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  const found = current.proposals.find(p => p.id === input.id)
  need(found, 'Proposal not found', 404)
  if (name === 'read_proposal') {
+  need((input.revision === undefined || input.revision === found.revision) &&
+   (input.version === undefined || input.version === found.version), 'Proposal changed. Refresh before inspecting this revision.', 409)
   const { shareToken: _shareToken, ...safe } = found
   return { ...safe, origin: await proposalOrigin(env.DB, actor, found.id, found.revision) }
  }
@@ -213,6 +219,8 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  let input: Record<string, any>
  try {
   input = validArguments(params.arguments ?? {}, tool.inputSchema)
+  if (tool.name === 'platter.followups.list' && input.cursor !== undefined)
+   need(new RegExp(cursorPattern).test(input.cursor), 'Invalid follow-up cursor')
   if (tool.name === 'read_agreement_renewals') input = { period: renewalPeriod(input.renewalFrom, input.renewalTo) }
   if (tool.name === 'read_proposal_cohort') input = { period: firstSendPeriod(input.firstSentFrom, input.firstSentTo) }
   if (tool.name === 'read_funded_proposal_cohort') input = { period: fundingPeriod(input.firstSentFrom, input.firstSentTo, input.cutoff) }

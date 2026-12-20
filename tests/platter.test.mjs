@@ -1092,7 +1092,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   read_catalog:['platter.cat.manage_service_and_product_catalog',['CAT-001'],'agentCatalog',null],
   create_client:[null,['ACCESS-001'],'client.save',null],
   prepare_from_notes:['platter.drafts.prepare',['AI-001'],'proposal.prepare-discovery','proposal.created'],
-  'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'state',null],
+  'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'readAgentFollowups',null],
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],

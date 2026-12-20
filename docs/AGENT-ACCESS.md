@@ -132,10 +132,10 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_catalog` | Lists SKUs, names, units, recurrence and prices. |
 | `prepare_from_notes` | Matches timestamped requirements to catalog items. An optional operation key supports safe retry and receipt lookup. |
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
-| `platter.followups.list` | Lists open sales actions for visible proposals, optionally filtered by sales owner ID and due period. |
+| `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
-| `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
+| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
@@ -353,23 +353,95 @@ the credentials themselves never do.
 
 ## Find due follow-ups and confirm an acceptance
 
-Call `platter.followups.list` with `{}` for the ordered queue. To find work due
-through today, take the `overdue` and `today` rows. Each row uses the sales
-owner’s time zone. The top-level `today` uses the key owner’s time zone.
-For a narrower list, supply `{"period":"today","owner":"<sales owner ID>"}`.
-Both filters are optional. Use `upcoming` for future dates or `unrecorded`
-as the owner for unassigned proposals. Counts and currency totals reflect
-the filtered rows. Reading details and drafts stay private. An unavailable
-engagement reason tells you nothing about whether the client read the offer.
+Start with `platter.followups.list` and `{"period":"due"}` under
+`proposals.read`. This includes **overdue and today**. A today-only search
+misses earlier work. No proposal ID is needed. The tool lists work for the
+grant's current visibility. An owner-bound agent grant does not impersonate
+a signed-in manager. Filtering by sales owner cannot grant team or folder access.
 
-Use a row’s `id` with `read_proposal` to inspect the offer. Acceptance closes
-the sales action. A later renewal can have its own action. To find accepted
-quotes again, call `search_proposals` with `{"status":"accepted"}` and read the
-proposal by ID. Use `acceptance.optionId`, `totalCents`, `currency` and
-`depositCents` from the saved acceptance. Queue totals estimate pipeline
-value. The owner can export the deposit invoice and see its ID again under
-`invoice`. Neither acceptance nor export proves payment. Check **Recorded
-revenue** for money received.
+* Read each row's `dueDate`, `ownerToday`, `timeZone` and `period` together.
+  The top-level `today` uses the key owner's zone. An owner without a personal
+  zone uses the installation zone. A saved date has `scheduled: true`. Other
+  dates use the proposal's creation day in its sales owner's zone.
+* Omit `period` for all open work, or use `overdue`, `today` or `upcoming`
+  separately. Add `owner` with a returned `ownerId`, or `unrecorded` for
+  unassigned work. Use the returned order. Within a date a bounce comes
+  before a waiting question, then approaching expiry, renewal review and
+  unavailable engagement. A question may have an answer awaiting acknowledgement.
+  Agents have no reading evidence, even when staff have enabled tracking.
+  No reason establishes delivery, reading or intent.
+* The default page has up to 50 rows. Choose `limit` from 1 to 100.
+  Pass `nextCursor` back as `cursor` under the same grant, filters and limit
+  until null. On tool error 409 discard all pages and restart without a cursor.
+  A changed visible result or local day can invalidate a page. Private notes
+  are outside this comparison. Refresh before relying on a completed list.
+* `count` and `totals` cover the whole filtered queue on **every** page.
+  Count actions once. Keep currencies separate. These are pipeline estimates.
+  Acceptance ends the sales action. Distinguish multiple stored reviews for
+  one agreement by `termEnd`. For dates without reviews use
+  [read_agreement_renewals](#find-renewal-dates-after-acceptance).
+* Inspect one offer with `read_proposal` using the row's `id`, `revision` and
+  `version`. This separate proposal read can contain client details.
+  A changed revision or version gives 409. An unknown or hidden ID gives 404.
+  Rediscover in both cases. An ID alone still reads the latest visible offer.
+  A withdrawn proposal may remain readable as history after it leaves the queue.
+  Only staff manage the work. Completion can leave a question or bounce correction open.
+
+### Reproduce a missed case locally
+
+With frozen dependencies, run these commands in the checkout. The test creates
+and removes an isolated store. It uses the local auth outbox for sign-in and
+runs the product calls on the built Worker with outbound traffic blocked.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-name-pattern='manager finds' tests/followup-agent.test.mjs
+```
+
+The fixture clock is 2096-03-10 09:59:59.999 UTC. In Honolulu it is March 9.
+The manager and seller share a team. The seller dismissed revision 1 of
+`earlier` and prepared revision 2. As the manager, compare the ordered rows
+in `GET /api/platter/followups`. In the lab's privately configured MCP client
+POST each line to `/api/platter/agent/mcp` with the [MCP headers](#mcp-assistants-ai-003).
+Parse each tool response's `result.content[0].text` as JSON.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"followup-lab","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"today"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due","limit":1}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due","limit":1,"cursor":"<nextCursor from call 4>"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"earlier","revision":2,"version":2}}}
+```
+
+Call 3 finds only `today`. Call 4 counts two actions worth 104000 USD cents
+in total. Its first row is due March 8 with reason `question`. Substitute
+its continuation in call 5 to get March 9's scheduled action. Call 6 shows the negotiated
+revision 2 alongside `sentRevision: 1`. Match the manager's proposal before
+staff act. In this fixture only, the **seller session** posts this JSON to
+`/api/platter/command` with the installation Origin.
+
+```json
+{"name":"followup.complete","input":{"id":"earlier","action":"Private staff log"}}
+```
+
+Replay call 5 and expect 409. Repeat call 4 without a cursor. Only `today`
+remains, and the question is still in the seller's inbox. At Honolulu midnight
+`today` becomes overdue and `later` becomes due.
+
+**Retained-store undo.** Pause follow-up clients and revoke temporary access.
+Restore the previous Worker on the same store. Keep all history, staff decisions,
+revocations and the migration ledger. Discard cursors. The old list returns
+free-text actions, omits question evidence and has no pagination or `due`
+filter. It also lacks conditional proposal reads. Keep automated readers paused
+until the required schema and privacy checks are available again.
+
+For accepted quotes, search with `search_proposals` and `{"status":"accepted"}`
+and inspect a visible proposal by ID. Check `acceptance.optionId`, `totalCents`,
+`currency` and `depositCents`. The owner can export the deposit invoice and
+see its ID under `invoice`. Neither acceptance nor export proves payment.
+Check **Recorded revenue** separately.
 
 ## Find renewal dates after acceptance
 

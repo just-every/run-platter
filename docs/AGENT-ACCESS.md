@@ -138,7 +138,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_settlements` | Reconciles visible accepted agreements, deposit exports, receipts and refunds. Returns balances in cents by currency without client details. |
-| `prepare_proposal` | Prepares the current structured two-option draft for an existing client. |
+| `prepare_proposal` | Prepares one or more packages for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
 
@@ -147,6 +147,134 @@ above, except MCP uses a number for `depositPercent` (for example `25`). Reading
 analytics remain unavailable. For ordinary searches, pass `nextOffset` as
 `offset` until null. Each page returns up to 100 proposals and 100 clients.
 Results are live, so refresh if records change while paging.
+
+### Send one fixed-price service
+
+Use `prepare_proposal` with **one package** when the service and price are
+known. One required discovery line by itself still produces two choices.
+Equal prices leave the buyer with two different option IDs.
+
+#### Prepare the offer
+
+Work on the seller's installation. Confirm the owner, sending mailbox and
+existing client ID against the intended client and recipient. For a local
+fixture the owner can use `client.save` with
+`{"name":"Example Buyer","email":"buyer@example.test"}` and `catalog.save`
+with `{"sku":"CONSULT","name":"Consultation","unit":"hour","unitPrice":"100.00"}`.
+Use an isolated store with intercepted mail for exercises.
+
+With `catalog.read`, call `read_catalog` with `{}`. Check USD and exactly one
+matching CONSULT with unit hour, recurrence `one-off` and `unitCents: 10000`.
+Keep the catalog version for comparison. Use a `proposals.write` grant with
+required review. This is the whole MCP call for a known price and client.
+
+```json
+{
+  "jsonrpc":"2.0","id":1,"method":"tools/call",
+  "params":{"name":"prepare_proposal","arguments":{
+    "clientId":"<client-id>","title":"Consultation",
+    "scope":"One 60-minute consultation. Written report excluded.",
+    "depositPercent":25,
+    "packages":[{"id":"one","label":"CONSULT","price":"100.00"}]
+  }}
+}
+```
+
+Save the returned proposal ID, revision and version. On an uncertain result,
+reconcile before retrying. A second prepare can create another draft.
+The package label identifies the quoted service to the buyer. It does not
+enforce a live catalog price. Recheck the catalog and any workspace terms,
+tax, expiry or payment settings before approval. This example puts the
+service conditions in scope and requests a USD 25 deposit within the USD 100.
+
+**If starting from notes**, use `prepare_from_notes` with `discovery.write`
+and the following arguments. For retries use [receipt recovery](#recover-a-catalog-draft-after-a-lost-response).
+
+```json
+{"discoveryClientId":"<client-id>","discoveryTitle":"Consultation","discoveryDeposit":25,"discoveryNotes":"[01:02] Requirement: 1 x CONSULT"}
+```
+
+Resolve unmatched requests first. Here revision 1 has Core scope and
+Expanded scope at 10000 cents each. Keep that ID. Call `revise_proposal`
+with the same arguments as the single-package preparation above **plus**
+these fields, using the current version. Supply the replacement tables
+explicitly so no old lines carry over.
+
+```json
+{
+  "id":"<proposal-id>","version":1,
+  "pricingTables":[{"optionId":"one","name":"Catalog items","lines":[
+    {"name":"Consultation","quantity":"1","unit":"hour","unitPrice":"100.00"}
+  ]}]
+}
+```
+
+#### Approve and send separately
+
+Call `read_proposal` with `{"id":"<proposal-id>"}` using `proposals.read`.
+Match `client_id`, title, scope, revision, currency, `deposit_bps` 2500 and
+one option `one` labeled CONSULT at 10000 cents with no extras. Check the
+hour line if using notes. An agent can request review using `request_send`
+with ID and revision if granted `requests.write`.
+
+The human approver checks the current revision and follows all approval
+steps. The sender then checks approval, recipient and exact wording. These
+are separate owner-session POST bodies for `/api/platter/command` in the
+direct, single-approver example. Read the current version again after
+approval. A revision changes the offer and clears approval.
+
+```json
+{"name":"proposal.approve","input":{"id":"<proposal-id>","revision":1,"version":1}}
+```
+
+```json
+{"name":"proposal.send","input":{"id":"<proposal-id>","version":2,"mailSubject":"Consultation — revision 1","mailMessage":"Example Studio to Example Buyer. CONSULT x 1, USD 100.00, deposit USD 25.00. One 60-minute consultation. Written report excluded."}}
+```
+
+The notes example approved revision 2 at version 2 and sent at version 3
+with revision 2 in the subject. Always use live values. On 409 reread and
+reconcile. Never blindly resend. Approval covers the revision. The sender
+must independently check the free text against it. Platter appends the
+private invitation to that text. Omitting both mail fields sends the title,
+review instructions and link without the price for this example.
+
+Compare the owner's invitation history on that proposal and revision
+(actor, recipient, subject and message) to the local intercept's From, To,
+subject and exact text. Keep the send response, private link, verification
+code and session out of agent data and logs. History proves queueing.
+The intercept proves the payload submitted locally. Neither proves inbox
+delivery or reading.
+
+#### Check the buyer's decision
+
+The buyer opens the invitation, reviews the scope and amounts and verifies
+the recipient mailbox. Check the one available option and selected total
+and deposit. Only the buyer chooses whether to enter a name and consent
+to acceptance, decline with a reason, or leave the offer open.
+The verified buyer page and its data use the private invitation context.
+Compare the displayed revision, terms, option and amounts there. The
+acceptance form relies on that context, without a separate revision input.
+Decline checks the submitted revision and rejects a mismatch with 409.
+
+| Buyer action | Scoped readback for this proposal |
+| --- | --- |
+| Wait, even after verification | `status: sent`, no acceptance. Mail acceptance is a separate event. |
+| Decline | `pipelineStatus: declined`, `status: withdrawn`. The closed page returns 410, including on replay. |
+| Accept | `status: accepted`. Match `acceptance.revision`, `optionId: one`, USD, `totalCents: 10000`, `depositCents: 2500` and `acceptedAt`. Repeating acceptance returns the same decision. |
+
+Use a separate `settlements.read` grant for `read_settlements` with the
+same ID. Match the agreement by ID, revision, acceptance time, currency
+and amounts. With no payment there are no receipts, zero net received,
+10000 cents outstanding and 2500 cents deposit shortfall. A 404 before
+acceptance or after decline is also possible for an inaccessible record.
+Check visibility and proposal status separately. Recorded balances cannot
+confirm processor cash or bank settlement.
+
+Run `node --test tests/single-offer.test.mjs` after `pnpm run build:app`
+to reproduce with temporary stores. For a retained store revoke the grant
+or use Stop, resolve open requests separately and have the seller withdraw
+any unwanted unsigned offer. Keep accepted agreements and audit history.
+Reverting this guide and test requires no store changes.
 
 ### Recover a catalog draft after a lost response
 

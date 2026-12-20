@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "410b4c52e164dbe5c6ae2e045678a235eb9a18f40c534a468402a76112d5e437",
+      "sha256": "5acbd9149866ceea883812879e796ac7aeda194d8583915440a4df39fd1e16b3",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -4255,6 +4255,10 @@
     },
     "tests/signer-replacement-journey.mjs": {
       "sha256": "49393fcea6f999357a7d7435d8f5ae76d9761a25ee471db2fbd8f01345444ae0",
+      "executable": false
+    },
+    "tests/single-offer.test.mjs": {
+      "sha256": "d543339d41bbd5a5d68da96e5c5b5dc2328979ba6d421b28cbc0e670b524f3d5",
       "executable": false
     },
     "tests/site-documents.mjs": {

@@ -61,7 +61,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 
 | Tool | What it does |
 | --- | --- |
-| `search_proposals` | Searches title, scope and client, optionally by status; returns existing clients for drafting. |
+| `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
 | `platter.followups.list` | Lists open sales actions for visible proposals, optionally filtered by sales owner ID and due period. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
@@ -152,7 +152,7 @@ following calls use synthetic IDs. Substitute the actual proposal ID, booking
 pair and server versions. Use JSON and send the appropriate Bearer credential
 through private client configuration.
 
-### Read the exact proposal and settlement
+### Find proposals and read the exact proposal and settlement
 
 With a Platter MCP key, POST each request to `/api/platter/agent/mcp` using
 the [MCP headers](#mcp-assistants-ai-003). Initialize once, send the notification
@@ -166,7 +166,27 @@ and use the negotiated version on subsequent calls.
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 ```
 
-Parse `result.content[0].text` from each tool call as JSON.
+Parse `result.content[0].text` from each tool call as JSON. If you only know
+the upstream installation and booking, start with the exact, case-sensitive
+pair. Leave out `query` and `status`.
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_proposals","arguments":{"installationId":"desk_A716","bookingId":"bk_A401","limit":1}}}
+```
+
+Each entry in `proposals` contains only `id` and `originVersion`. Repeat with
+the same pair and `afterId` set to the returned `nextAfterId` until it is null.
+Pages use ascending proposal ID order and default to 50 results (1–100).
+Each call checks current visibility and the latest link before paging. Only
+a current integration entry qualifies. A human replacement, retirement or
+client change ends the match. Text in the offer or signer input cannot qualify.
+An empty page says nothing about inaccessible proposals or upstream records.
+
+For each result call `read_proposal`. Check that `origin.current` still has
+the same pair, `originVersion`, source `integration` and expected writer
+`actorId`. Pages and reads are live. If evidence changes, repeat discovery.
+For a priced acceptance, call `read_settlements` separately and recheck the
+origin there before relying on the figures.
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"<proposal-id>"}}}
@@ -178,8 +198,8 @@ Parse `result.content[0].text` from each tool call as JSON.
 
 Compare the proposal's `id`, `revision` and `acceptance` to the returned
 `agreements[0]`. The settlement exists only for a priced acceptance. Both
-exact reads include `origin` when history exists. List reads and searches
-do not expose the link. The usual live folder and settlement checks still
+exact reads include `origin` when history exists. Ordinary text searches and settlement lists
+omit private links. The usual live folder and settlement checks still
 apply. Neither MCP nor the agent command endpoint can write booking links.
 
 Read `origin.current.installationId` and `origin.current.bookingId` as a pair.

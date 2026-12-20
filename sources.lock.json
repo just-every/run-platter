@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "926d362ea2f91894a5001836f4c12fecab87eaf593249bb75b026975f89c7177",
+      "sha256": "a5232de230e9ac61528ea5296998018e9aae16ce3e683bf6d1d3af75c2f93067",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -2742,7 +2742,7 @@
       "executable": false
     },
     "src/platter/agent-registry.ts": {
-      "sha256": "df8e9e471081d51ea46810b1b346cb2dee20a3ce0c36f07bb7a95cdb3a9bacaf",
+      "sha256": "8f8e9f73fb5e65d96971dd54278b708f2e58ad7c6d53901fe543259aed6233bc",
       "executable": false
     },
     "src/platter/api/index.ts": {
@@ -3122,7 +3122,7 @@
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "99b97ef1ea93454479e6104480ed34025432b152f23c7a82b7cbc5b181418283",
+      "sha256": "8a4685e71a59c2fad8a8937de04776d4feff174b6e588fc1724b72e9f46e7fc8",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -3330,7 +3330,7 @@
       "executable": false
     },
     "src/platter/proposal-origin.ts": {
-      "sha256": "1da54396958418bba6217c59baa82b7bba719e3c5840e1d05d874f9524557553",
+      "sha256": "9e2a52c21b91d37be91d150a971524248fecb76ad8743c5a2c64a7bee707e37c",
       "executable": false
     },
     "src/platter/public-signing.ts": {
@@ -4218,7 +4218,7 @@
       "executable": false
     },
     "tests/settlement-journey.mjs": {
-      "sha256": "f3b8bc01f61cee8e1d95179a15ecc1d6dfe795b42abe1658aedab203887a51ec",
+      "sha256": "e91abc35c3163fe0f7b7fe91a3fc8403277faa5a79151125d93d7bdfe2144012",
       "executable": false
     },
     "tests/signature-marks-browser.mjs": {

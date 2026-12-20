@@ -14,6 +14,29 @@ type Entry = {
  actorId: string; role: string; recordedAt: number; afterAcceptance: number
 }
 
+// Compare every intervening revision, including switches back to the original client.
+const clientChanged = `SELECT 1 FROM p_revisions r
+ JOIN p_revisions first ON first.proposal_id=r.proposal_id AND first.revision=o.revision
+ WHERE r.proposal_id=o.proposal_id AND r.revision BETWEEN o.revision AND p.revision
+ AND json_extract(r.snapshot,'$.client_id') IS NOT json_extract(first.snapshot,'$.client_id')`
+
+export async function findBookingProposals(db: D1Database, actor: Actor, installationId: string, bookingId: string, afterId = '', limit = 50) {
+ const visible = scope(actor, 'view')
+ // Select the latest entry regardless of its source or pair. A correction,
+ // retirement or human replacement must disqualify every earlier match.
+ const { results } = await db.prepare(`SELECT p.id, o.origin_version AS originVersion
+  FROM p_proposals p JOIN p_proposal_origins o ON o.proposal_id=p.id
+  JOIN p_audit a ON a.id=o.audit_id
+  WHERE (${visible.sql}) AND p.id>? AND o.installation_id=? AND o.booking_id=?
+   AND a.actor_role='agent' AND a.action='proposal.origin' AND a.subject=p.id
+   AND o.origin_version=(SELECT max(latest.origin_version) FROM p_proposal_origins latest
+    WHERE latest.proposal_id=p.id AND latest.revision<=p.revision)
+   AND NOT EXISTS (${clientChanged})
+  ORDER BY p.id LIMIT ?`)
+  .bind(...visible.values, afterId, installationId, bookingId, limit + 1).all<{ id: string; originVersion: number }>()
+ return { proposals: results.slice(0, limit), nextAfterId: results.length > limit ? results[limit - 1].id : null }
+}
+
 // Origins belong to one proposal. Carry through edits, but never silently
 // associate a booking with a replacement client (even after switching back).
 export async function proposalOrigin(db: D1Database, actor: Actor, id: string, revision: number) {
@@ -31,11 +54,9 @@ export async function proposalOrigin(db: D1Database, actor: Actor, id: string, r
  }))
  const last = history.at(-1)
  if (!last) return undefined
- const changed = revision > last.revision && await db.prepare(`SELECT 1 FROM p_revisions r
-  JOIN p_revisions first ON first.proposal_id=r.proposal_id AND first.revision=?
-  WHERE r.proposal_id=? AND r.revision BETWEEN ? AND ?
-  AND json_extract(r.snapshot,'$.client_id') IS NOT json_extract(first.snapshot,'$.client_id') LIMIT 1`)
-  .bind(last.revision, id, last.revision, revision).first()
+ const changed = revision > last.revision && await db.prepare(`WITH
+  p(revision) AS (VALUES (?)), o(proposal_id, revision) AS (VALUES (?, ?))
+  SELECT 1 FROM p, o WHERE EXISTS (${clientChanged})`).bind(revision, id, last.revision).first()
  return { version: last.originVersion, current: last.bookingId && !changed ? last : null, history }
 }
 

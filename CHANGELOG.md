@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.10 (20 Dec 2026)
+
+Proposal editors can link, correct or retire a booking privately. Platter distinguishes human testimony from submissions by an integration bound to a booking installation. Keep booking IDs out of client-facing text. Platter does not convert or hide IDs already in that text.
+
+Agents can follow the link and its history with an exact proposal ID in `read_proposal` and, with payment access, `read_settlements`. Verify the booking independently. The link establishes neither attendance nor the cause of a sale. Changes leave signed revisions and receipts intact.
+
+Back up before updating. Apply `0125_proposal_origins.sql` after 0124. Archives retain history and exclude writer credentials and bindings. To roll back, stop connector writes, revoke the bound writer and run 0.1.9 on the same stores. Keep 0124 and 0125, all migration ledgers, receipts and history. The older version cannot display booking links.
+
 ## 0.1.9 (20 Dec 2026)
 
 Owners, admins and billing operators can record a confirmed partial or full return against a check, wire or ACH credit receipt. Enter the actual return date, amount and reason after confirming the return outside Platter. Recording it moves no money and contacts no provider.

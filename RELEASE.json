@@ -1,13 +1,17 @@
 {
-  "version": "0.1.9",
-  "publicReleaseNotes": "Owners, admins and billing operators can record confirmed partial or full returns against check, wire and ACH credit receipts. Scoped settlement reads show the return date, net receipts and outstanding balance by currency. Recording a return moves no money.",
-  "migrations": [],
+  "version": "0.1.10",
+  "publicReleaseNotes": "Proposal editors and installation-bound integrations can record private booking links. Exact proposal and settlement reads distinguish human testimony from integration submissions and retain corrections and retirement. Verify the booking separately.",
+  "migrations": [
+    "0125_proposal_origins.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Use rer 0.2.245 and the normal update procedure. No new migration is needed. For rollback, run 0.1.8 on the same stores. Keep migration 0124, all data and migration ledgers. Do not allocate reversed receipts on 0.1.8 because it overstates available cash.",
+  "agentUpdateInstructions": "Back up first. Preserve settings and branding. Use rer 0.2.245 and the normal update procedure to apply 0125_proposal_origins.sql after 0124. To roll back, stop connector writes, revoke the bound writer and run 0.1.9 on the same stores. Keep both migrations, ledgers, receipts and history. Booking links are hidden on 0.1.9.",
   "contractChanges": {
-    "PAY-007": "Finance operators can record confirmed offline returns. New allocations respect the remaining receipt.",
-    "REPORT-004": "Scoped settlement reads and recorded revenue include confirmed offline returns on their actual dates."
+    "HTTP-001": "A proposal writer bound to a booking installation can submit or retire a private reference within scope.",
+    "AI-003": "Exact proposal reads include private booking history when present.",
+    "REPORT-004": "Exact settlement reads include booking history within existing payment and folder permissions.",
+    "PORT-001": "Archives preserve booking history and audit attribution. Credentials and installation bindings stay local."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.8"
+  "previousVersion": "0.1.9"
 }

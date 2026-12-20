@@ -2,6 +2,23 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { installedApp } from './site-harness.mjs'
 
+async function acceptWithTypedSignature(page){
+ const signing=page.locator('#platter-acceptance')
+ const method=signing.locator('select[name="signatureMethod"]:enabled')
+ await method.waitFor()
+ assert.equal(await method.inputValue(),'typed')
+ await signing.getByRole('radio').first().check()
+ assert.equal(await signing.getByRole('checkbox').count(),1)
+ const consent=signing.locator('input[type="checkbox"][name="consent"]')
+ const adoption=signing.locator('input[type="checkbox"][name="signatureAdoption"]')
+ assert.ok(await adoption.isHidden())
+ assert.ok(await adoption.isDisabled())
+ await consent.check()
+ assert.ok(await consent.isChecked())
+ assert.equal(await adoption.isChecked(),false)
+ await signing.getByRole('button',{name:'Accept proposal',exact:true}).click()
+}
+
 export async function publicSigningBrowser() {
  const app=await installedApp({scheduled:true})
  let browser
@@ -114,14 +131,8 @@ export async function publicSigningBrowser() {
     await active.locator('input[name="add.print"]').check()
     await active.getByRole('button',{name:'Review package',exact:true}).click()
    }
-   // Let the deferred signature controls finish hiding image adoption for typed signatures.
-   await active.waitForLoadState('domcontentloaded')
    await active.getByLabel('Project reference',{exact:true}).fill('Reference '+i)
-   const signing=active.locator('#platter-acceptance')
-   await signing.getByRole('radio').first().check()
-   assert.equal(await signing.getByRole('checkbox').count(),1)
-   await signing.locator('input[type="checkbox"][name="consent"]').check()
-   await signing.getByRole('button',{name:'Accept proposal',exact:true}).click()
+   await acceptWithTypedSignature(active)
    assert.match(await active.locator('main').innerText(),/Waiting for the remaining recipients/)
    const assigned=await invite(ownerEmail,invitation.id)
    assert.equal(await outbox(manualViewer,'Your proposal: '+offer.title,invitation.id),null,
@@ -161,10 +172,7 @@ export async function publicSigningBrowser() {
   for(const {details,context,invitation,i} of agreements){
    const counter=await invite(ownerEmail,invitation.id),counterPage=await verify(owner,ownerEmail,counter)
    await counterPage.getByLabel('Your full name',{exact:true}).fill('Firm Owner')
-   const signing=counterPage.locator('#platter-acceptance')
-   await signing.getByRole('radio').first().check()
-   await signing.getByRole('checkbox').check()
-   await signing.getByRole('button',{name:'Accept proposal',exact:true}).click()
+   await acceptWithTypedSignature(counterPage)
    const r=await context.request.get(at(invitation.path+'/certificate.json'))
    assert.equal(r.status(),200)
    const certificate=await r.json()

@@ -4178,7 +4178,7 @@
       "executable": false
     },
     "tests/public-signing-browser.mjs": {
-      "sha256": "d88e1d1feb623bdb5d2be3823fa7d760879ec39692e325f2af14621973c9866c",
+      "sha256": "a1a7157f7a00854692e72ac0b77d96a52e54412ef1f92532006a7cb76d43bccd",
       "executable": false
     },
     "tests/recipients-browser.mjs": {
@@ -4234,7 +4234,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "cb94cf630c1bc082d134e585d0fa0831e25acbe421ab03ff1edabb03fb7b945c",
+      "sha256": "1724fa285f548f8743f6c309a5a908c9d09c94cad243088a64764dbed824885e",
       "executable": false
     },
     "tests/site-harness.mjs": {

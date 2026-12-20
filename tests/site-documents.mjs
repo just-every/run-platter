@@ -1683,17 +1683,24 @@ test('EDIT-013 mobile composer sends a fixed-page NDA and two recipients sign it
 
   for(const [name,email] of [['Avery Chen','avery@example.test'],['Morgan Lee','morgan@example.test']]){
    await page.getByText('Add recipient',{exact:true}).click()
-   const form=page.locator('form[action*="name=recipient.save"]').last()
+   const form=page.locator('form[action*="name=recipient.save"]').filter({has:page.getByRole('button',{name:'Add recipient slot',exact:true})})
    await form.getByLabel('Recipient name',{exact:true}).fill(name)
    await form.getByLabel('Recipient email',{exact:true}).fill(email)
    await form.getByRole('button',{name:'Add recipient slot'}).click()
+   await page.getByRole('link',{name:'Preview as '+name,exact:true}).waitFor()
   }
   const editor=page.locator('[data-document-editor]')
+  // The toolbar ships in HTML before the deferred editor binds Add block.
+  await page.locator('[data-document-editor][data-save-state="saved"]').waitFor()
+  const blocks=editor.locator('[data-block-id]')
   for(const [index,name] of ['Avery Chen','Morgan Lee'].entries()){
    for(const type of ['signature','field']){
     await editor.locator('[data-block-type]').selectOption(type)
+    const before=await blocks.count()
     await editor.getByRole('button',{name:'Add block',exact:true}).click()
-    const block=editor.locator('[data-block-id]').last()
+    const block=blocks.nth(before)
+    await block.waitFor()
+    assert.equal(await blocks.count(),before+1)
     await block.getByLabel('Block heading',{exact:true}).fill(name+' '+(type==='signature'?'signature':'date'))
     await block.getByLabel('Assigned recipient').selectOption({label:name+' · signer'})
     await block.getByLabel('Fixed PDF page').fill(String(index+1))

@@ -723,10 +723,12 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational tool list remains eight entries. Its metadata maps proposal search
-to `platter.proposals.search`, both template discovery and template drafting to
+The operational tool list has ten entries. Its metadata maps proposal search
+to `platter.proposals.search`, visible sales actions to `platter.followups.list`,
+both template discovery and template drafting to
 `platter.templates.start`, proposal and engagement reads to
-`platter.proposals.read`, structured draft preparation and revision to
+`platter.proposals.read`, the read-only `read_settlements` projection to
+`platter.report.manage_booked_billed_and_collected_revenue`, structured draft preparation and revision to
 `platter.drafts.prepare`, and owner-review requests to `platter.proposals.send`.
 The last mapping identifies the target job; it grants no sending authority.
 Search projections retain existing limits and visibility. Structured drafting

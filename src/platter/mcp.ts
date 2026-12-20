@@ -7,6 +7,7 @@ import { need, type Actor } from './model'
 import { requestSend } from './send-requests'
 import { recordAudit } from './audit'
 import { draftClassification } from './agent-classification'
+import { readSettlements } from './reports/recorded-revenue'
 import { agentRegistry, compatibilityTools, registryResource, registryUri } from './agent-registry'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
@@ -33,6 +34,7 @@ const tools = [
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
+ { name: 'read_settlements', description: 'Reconcile visible accepted agreements, optionally by proposal id. Returns client-free deposit export and receipt facts, refunds and outstanding balances in cents by currency. Exports add no cash. Only confirmed refunds reduce cash. Null dates are unknown.', inputSchema: schema({ id: string }), annotations: { readOnlyHint: true } },
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The owner must review, approve and send it.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
@@ -53,6 +55,7 @@ function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
 }
 
 async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
+ if (name === 'read_settlements') return readSettlements(env.DB, actor, input.id)
  if (name === 'request_send') return requestSend(env.DB, actor, input)
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
  if (name === 'prepare_proposal' || name === 'revise_proposal') return command(env, actor, name === 'prepare_proposal' ? 'proposal.prepare' : 'proposal.revise', input)

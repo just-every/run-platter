@@ -63,16 +63,18 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | --- | --- |
 | `search_proposals` | Searches title, scope and client, optionally by status; returns existing clients for drafting. |
 | `platter.followups.list` | Lists open sales actions for visible proposals, optionally filtered by sales owner ID and due period. |
+| `search_templates` | Finds built-in starters and the key owner's personal templates. |
+| `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads status, revision, version and the current offer without invitation credentials. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
+| `read_settlements` | Reconciles visible accepted agreements, deposit exports, receipts and refunds. Returns balances in cents by currency without client details. |
 | `prepare_proposal` | Prepares the current structured two-option draft for an existing client. |
 | `revise_proposal` | Saves a version-guarded draft revision, clearing previous approval. |
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
 
 Tool argument schemas come from `tools/list`. Draft fields match the HTTP example
-above, except MCP uses a number for `depositPercent` (for example `25`). Template
-drafting and reading analytics become available with EDIT-002 and TRACK-001/002;
-they are not simulated. Keys keep their existing draft-only authority, expiry,
+above, except MCP uses a number for `depositPercent` (for example `25`). Reading
+analytics remain unavailable. Keys keep their existing draft-only authority, expiry,
 owner binding and immediate revocation. No tool approves, sends, signs or refunds.
 
 The owner opens **Agent access → Agent send requests**, follows the proposal link,
@@ -102,6 +104,42 @@ proposal by ID. Use `acceptance.optionId`, `totalCents`, `currency` and
 value. The owner can export the deposit invoice and see its ID again under
 `invoice`. Neither acceptance nor export proves payment. Check **Recorded
 revenue** for money received.
+
+## Reconcile accepted agreements
+
+After initialization, find `read_settlements` in `tools/list`. Call it with
+`{}` to list visible priced agreements and totals per currency. To check one
+agreement, use its returned proposal ID in the same tool.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": { "name": "read_settlements", "arguments": { "id": "<proposal id>" } }
+}
+```
+
+Read `agreements` and `totals` from the JSON in `result.content[0].text`.
+The key owner must have payment access, and the agent's current proposal folder
+visibility applies. A scoped REST key cannot call MCP.
+
+An exported invoice contributes no cash. Each receipt lists its method, amount,
+date and refunds. Only succeeded refunds reduce `netReceivedCents`. A second
+request with the same confirmed Stripe refund ID appears as `needs_review`.
+Review `uncertainRefundCents` separately. `outstandingCents` is the unpaid agreement
+price after crediting net receipts and excluding card surcharges.
+`depositShortfallCents` shows how much more cash would cover the deposit.
+It does not assign money to an invoice or installment. Overpayments stay with
+their own agreements.
+
+These are all-time recorded amounts. For a period, use the **Recorded revenue**
+report. The receipt range applies separately to each receipt and confirmed
+refund, including both endpoints. A refund alone can give a period negative net
+cash. Stripe dates use the charge or refund object's creation timestamp in UTC.
+A null date means the date is unknown. Undated amounts appear only with both
+receipt bounds empty. The tool reads only events recorded in Platter. It never
+contacts Stripe or changes a payment.
 
 ## Computed draft facts
 

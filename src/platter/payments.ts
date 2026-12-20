@@ -2,6 +2,7 @@ import { shareOfflineInvoice } from './offline-invoice-view'
 import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-issue'
 import { offlineAccountingCommand } from './offline-accounting'
 import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequestId } from './payment-allocations'
+import { paidCharge, stripeEventDate } from './payment-evidence'
 import { permitted } from './permissions'
 import type { Bindings } from '../auth.server'
 import { providerCredential, connectedJson, providerFetch } from './connections'
@@ -15,7 +16,7 @@ export async function paymentState(env:Bindings,a:Actor){
 }
 async function chargeFor(env:Bindings,id:string){
  const credential=await providerCredential(env,'workspace:stripe'),charge=await connectedJson(env,credential,'https://api.stripe.com/v1/charges/'+encodeURIComponent(id))
- need(charge.id===id&&charge.paid===true&&charge.status==='succeeded'&&Number.isSafeInteger(charge.amount)&&charge.amount>0&&Number.isSafeInteger(charge.amount_refunded)&&charge.amount_refunded>=0&&charge.amount_refunded<=charge.amount,'Stripe did not confirm a refundable successful charge',409)
+ need(paidCharge(charge)&&charge.id===id&&Number.isSafeInteger(charge.amount)&&charge.amount>0&&Number.isSafeInteger(charge.amount_refunded)&&charge.amount_refunded>=0&&charge.amount_refunded<=charge.amount,'Stripe did not confirm a refundable successful charge',409)
  return {charge,credential,accountId:credential.secret.accountId}
 }
 export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
@@ -46,9 +47,15 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
   need(p.consent===true||p.consent==='yes','Confirm this Stripe charge belongs to the accepted deposit')
   const chargeId=text(p.chargeId,'the Stripe charge id',200),{charge,accountId}=await chargeFor(env,chargeId)
   need(charge.currency?.toUpperCase()===accepted.currency&&charge.amount===accepted.deposit_cents&&charge.metadata?.platter_proposal_id===id&&String(charge.metadata?.platter_revision)===String(accepted.revision),'The verified Stripe charge must match this accepted deposit, currency and revision',409)
-  const old=await db.prepare('SELECT * FROM p_payment_records WHERE provider_charge=?').bind(chargeId).first<any>();if(old){need(old.proposal_id===id,'Charge already belongs to another proposal',409);return{id:old.id,proposalId:id}}
+  const receivedOn=stripeEventDate(charge.created)
+  const old=await db.prepare('SELECT * FROM p_payment_records WHERE provider_charge=?').bind(chargeId).first<any>()
+  if(old){
+   need(old.method==='stripe'&&old.proposal_id===id&&old.revision===accepted.revision&&old.currency===accepted.currency&&old.cents===charge.amount&&old.reference===accountId,'Charge already belongs to a different agreement or account',409)
+   if(old.received_on===null&&receivedOn)await commit(db,a,[db.prepare('UPDATE p_payment_records SET received_on=? WHERE id=? AND received_on IS NULL').bind(receivedOn,old.id)])
+   return {id:old.id,proposalId:id}
+  }
   const recordId=crypto.randomUUID()
-  await commit(db,a,[db.prepare("INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,recorded_by,recorded_at) VALUES(?,?,?,?,?,'stripe',?,?,?,?)").bind(recordId,id,accepted.revision,accepted.currency,accepted.deposit_cents,chargeId,accountId,a.id,Date.now())])
+  await commit(db,a,[db.prepare("INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,received_on,recorded_by,recorded_at) VALUES(?,?,?,?,?,'stripe',?,?,?,?,?)").bind(recordId,id,accepted.revision,accepted.currency,accepted.deposit_cents,chargeId,accountId,receivedOn,a.id,Date.now())])
   return {id:recordId,proposalId:id}
  }
  need(name==='payment.refund','Unknown payment action',404)
@@ -60,13 +67,32 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
  const {charge,credential,accountId}=await chargeFor(env,payment.provider_charge)
  need(accountId===payment.reference&&charge.amount===payment.cents&&charge.currency?.toUpperCase()===payment.currency&&charge.metadata?.platter_proposal_id===payment.proposal_id&&String(charge.metadata?.platter_revision)===String(payment.revision),'Stripe deposit binding changed. Review the connection and charge.',409)
  need(cents<=charge.amount-charge.amount_refunded,'Refund exceeds the amount remaining at Stripe',409)
- await commit(db,a,[db.prepare("INSERT INTO p_refunds(id,payment_id,cents,reason,status,requested_by,requested_at) VALUES(?,?,?,?,'reserved',?,?)").bind(requestId,payment.id,cents,reason,a.id,Date.now()),db.prepare('UPDATE p_payment_records SET version=version+1 WHERE id=?').bind(payment.id)],false,{sql:'EXISTS(SELECT 1 FROM p_payment_records WHERE id=? AND version=?) AND ?<=?-(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=?)',values:[payment.id,payment.version,cents,payment.cents,payment.id]})
+ await commit(db,a,[
+  db.prepare("INSERT INTO p_refunds(id,payment_id,cents,reason,status,requested_by,requested_at) VALUES(?,?,?,?,'reserved',?,?)").bind(requestId,payment.id,cents,reason,a.id,Date.now()),
+  db.prepare('UPDATE p_payment_records SET version=version+1,received_on=COALESCE(received_on,?) WHERE id=?').bind(stripeEventDate(charge.created),payment.id),
+ ],false,{sql:'EXISTS(SELECT 1 FROM p_payment_records WHERE id=? AND version=?) AND ?<=?-(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=?)',values:[payment.id,payment.version,cents,payment.cents,payment.id]})
  // The reservation survives an uncertain provider response. Never issue this request again automatically.
- let status='needs_review',providerId:string|null=null
+ let status='needs_review',providerId:string|null=null,refundedOn:string|null=null
  try{
   const response=await providerFetch(env,credential,'https://api.stripe.com/v1/refunds',{method:'POST',redirect:'manual',headers:{'content-type':'application/x-www-form-urlencoded','idempotency-key':'platter-refund-'+requestId},body:new URLSearchParams({charge:payment.provider_charge,amount:String(cents)})})
-  if(response.ok){const value:any=await response.json();if(value.charge===payment.provider_charge&&value.amount===cents&&typeof value.id==='string'&&value.id.length<=200){providerId=value.id;status=value.status==='succeeded'?'succeeded':value.status==='pending'?'pending_provider':'needs_review'}}
+  if(response.ok){
+   const value:any=await response.json()
+   const sameCurrency=value.currency===undefined||typeof value.currency==='string'&&value.currency.toUpperCase()===payment.currency
+   if(value.charge===payment.provider_charge&&value.amount===cents&&sameCurrency&&typeof value.id==='string'&&value.id.trim().length>0&&value.id.length<=200){
+    providerId=value.id
+    status=value.status==='succeeded'?'succeeded':value.status==='pending'?'pending_provider':'needs_review'
+    if(status==='succeeded')refundedOn=stripeEventDate(value.created)
+   }
+  }
  }catch{/* Keep the reservation for explicit provider reconciliation. */}
- await db.prepare('UPDATE p_refunds SET status=?,provider_refund=?,completed_at=? WHERE id=? AND status=\'reserved\'').bind(status,providerId,Date.now(),requestId).run()
- return {id:requestId,proposalId:payment.proposal_id,status,message:status==='succeeded'?'Stripe confirmed the refund.':'Refund held for provider reconciliation. Check Stripe before taking further action.'}
+ // A second reservation cannot confirm another reversal with the same Stripe refund.
+ // Check and retain the outcome in one statement, including concurrent responses.
+ const saved=await db.prepare(`UPDATE p_refunds SET
+  status=CASE WHEN seen THEN 'needs_review' ELSE ? END,
+  provider_refund=?,completed_at=?,refunded_on=CASE WHEN seen THEN NULL ELSE ? END
+  FROM (SELECT EXISTS(SELECT 1 FROM p_refunds WHERE provider_refund=? AND status='succeeded') AS seen)
+  WHERE id=? AND status='reserved' RETURNING status`)
+  .bind(status,providerId,Date.now(),refundedOn,providerId,requestId).first<{status:string}>()
+ need(saved,'Check the existing refund before taking further action.',409)
+ return {id:requestId,proposalId:payment.proposal_id,status:saved.status,message:saved.status==='succeeded'?'Stripe confirmed the refund.':'Refund held for provider reconciliation. Check Stripe before taking further action.'}
 }

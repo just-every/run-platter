@@ -460,6 +460,15 @@ A dispute response has four separately recorded steps, and Platter never reports
 
 US clients often pay by check, wire or ACH credit. Invoices show remittance details, and the owner, an admin or a billing user (`TEAM-001`) records an offline payment with method, reference and date. It reconciles against the schedule and accounting like any other payment.
 
+On eligible single-client, tax-free agreements with collection off, the
+signed-in finance operator can choose the frozen deposit or an eligible
+installment for an existing receipt. Both require matching proposal, revision,
+currency, agreement and row hashes, receipt version, amount available and
+explicit consent. A deposit stays outside installment invoicing. An event
+milestone requires recorded owner completion. Confirmed returns preserve
+allocation history and reduce available receipt cash. They never free up
+the original allocation for automatic reuse.
+
 ## PAY-008
 
 When a scheduled amount is on net terms (net 15, net 30 or a custom number of days), Platter issues an invoice when its date arrives or its milestone is marked done, with its due date counted from that issue day and never created earlier (`ACCT-007`): an email to the billing contact (`SIGN-007`) with the invoice number, amount, due date, a PDF invoice and a pay link, using the invoice template of `SEND-006`. The pay link opens a page where the client pays by card or ACH (`PAY-001`, `PAY-009`) or reads remittance details for check and wire (`PAY-007`). An unpaid invoice is due through its due date and turns overdue the next day in the firm's time zone: it counts in the agreement's overdue total (`PAY-004`), opens a follow-up in the owner's queue (`FOLLOW-002`) and sends overdue reminders on the owner's schedule. A payment from the link is processing until the provider reports success and paid only on that evidence. When the accounting system is the invoice authority (`ACCT-004`), the invoice sent is the one in QuickBooks Online, Xero or Pantry, never a second one.
@@ -609,6 +618,18 @@ Reports show which templates, library items, packages and optional items appear 
 ## REPORT-004
 
 Reports show signed value, one-off and recurring (MRR and first-year value), invoiced, collected and overdue amounts by period and owner, reconciled with payments and accounting (`ACCT-004`).
+
+Only `read_settlements` with an exact proposal ID adds
+[application evidence](AGENT-ACCESS.md#check-the-deposit-application).
+The active settlement grant, sponsor payment authority and current folder
+scope must all allow the read. Apply the same scope and accepted revision
+to cash, schedule and allocations in one snapshot. Use integer minor units
+in the agreement currency. Keep agreement-wide cash coverage unchanged.
+Reconcile allocations to frozen rows by position and hash. Keep linked
+deposit receipts distinct from offline allocations, and exclude card fees.
+Only confirmed returns affect net amounts. If a partial return cannot be
+attributed to one share, keep the receipt amount and mark unknown shares
+as null. A missing history cannot establish that a deposit was paid.
 
 For `read_funded_proposal_cohort`, the unit is a visible proposal. A priced
 agreement accepted through the inclusive UTC cutoff counts once with a

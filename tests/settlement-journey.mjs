@@ -12,7 +12,7 @@ const built = { entry: 'dist/server/index.js', assetsDirectory: 'dist/client' }
 const agreement = (h, price) => allocationAgreement(h, { packages: [{ id: 'main', label: 'Delivery', price }], depositPercent: '25', paymentTerms: null })
 const advance = async (h, date) => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(date + 'T12:00:00Z'), cron: '*/15 * * * *' })
 
-function agent(h, key) {
+export function agent(h, key) {
  const call = (name, args, credential = key) => h.send('/api/platter/agent/mcp', {
   jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
  }, '', { authorization: 'Bearer ' + credential.token })
@@ -86,7 +86,7 @@ export async function splitSettlement(t) {
  assert.equal((await call('read_settlements', {})).status, 401)
 }
 
-async function persistentWorker(t, outboundService, settings = {}) {
+export async function persistentWorker(t, outboundService, settings = {}) {
  const root = await mkdtemp(join(tmpdir(), 'platter-settlement-'))
  const options = { ...built, root, outboundService, ...settings }
  let h
@@ -175,6 +175,13 @@ export async function linkedSettlement(t) {
  assert.equal(pending.status, 'pending_provider')
  const [held] = (await agent(h, key).read(id)).agreements
  assert.deepEqual([held.receivedCents, held.netReceivedCents, held.uncertainRefundCents, held.outstandingCents], [240000,230000,5000,10000])
+ const deposit = held.application.obligations[0]
+ assert.deepEqual([deposit.kind, deposit.appliedCents, deposit.reversedCents, deposit.netCents, held.application.remainingDepositCents],
+  ['deposit',60000,10000,50000,10000])
+ assert.equal(held.application.receipts.find(r => r.receiptId === payment.id).linkedDeposit, deposit.obligationRef)
+ assert.deepEqual(held.application.allocations, [])
+ assert.equal(held.application.unappliedCents, 180000)
+ assert.deepEqual(held.application.limits, ['no_frozen_schedule', 'uncertain_refund'])
  for (const response of [confirmed, { ...confirmed, id: 'synthetic-mismatch', currency: 'aud' }]) {
   evidence = response
   const result = await h.cmd('payment.refund', { ...refund, requestId: crypto.randomUUID() })
@@ -182,6 +189,7 @@ export async function linkedSettlement(t) {
  }
  const [review] = (await agent(h, key).read(id)).agreements
  assert.deepEqual([review.refundedCents, review.netReceivedCents, review.uncertainRefundCents], [10000,230000,25000])
+ assert.deepEqual(review.application, held.application)
  assert.deepEqual(review.receipts.find(r => r.id === payment.id).refunds.map(r => r.refundedOn), ['2099-03-01', null, null, null])
  assert.equal((await report(h, '2099-03-01')).totals[0].netReceivedCents, -10000)
 
@@ -546,7 +554,14 @@ export async function originUpgrade(t) {
  const old = await agent(h, key).read()
  const sql = await readFile('migrations/core/0125_proposal_origins.sql', 'utf8')
  await h.db.batch(unstable_splitSqlQuery(sql).map(statement => h.db.prepare(statement)))
- assert.deepEqual(await agent(h, key).read(id), old)
+ // Compare every prior field and the exact-only, still unallocated schedule.
+ const [schedule] = (await h.state()).paymentSchedules
+ const obligations = [schedule.deposit, ...schedule.rows].map(({ kind, amountCents, index, obligationRef }) =>
+  ({ kind, amountCents, rowIndex: index, obligationRef, appliedCents: 0, reversedCents: 0, netCents: 0, remainingCents: amountCents }))
+ const application = { currency: 'USD', remainingDepositCents: 30000, unappliedCents: 0, obligations, receipts: [], allocations: [], limits: [] }
+ assert.ok(!('application' in old.agreements[0]))
+ const expected = { ...old.agreements[0], application }
+ assert.deepEqual(await agent(h, key).read(id), { ...old, agreements: [expected] })
  const p = await agent(h, key).tool('read_proposal', { id })
  assert.equal(p.origin, undefined)
  assert.equal(p.scope, 'Booking bk_Pasted001')
@@ -571,5 +586,5 @@ export async function originUpgrade(t) {
  const { origin, ...money } = (await agent(h, key).read(id)).agreements[0]
  assert.equal(origin.current, null)
  assert.equal(origin.history.length, 2)
- assert.deepEqual(money, old.agreements[0])
+ assert.deepEqual(money, expected)
 }

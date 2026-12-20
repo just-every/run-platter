@@ -1,15 +1,19 @@
 import { proposalOrigin } from '../proposal-origin'
 import { actorById } from '../credentials'
-import { need, type Actor } from '../model'
+import { agentAuthority, need, type Actor } from '../model'
+import { add } from '../payment-application'
 import { financeRoles } from '../payment-allocations'
 import { scope } from '../permissions'
+import { applicationStatements, settlementApplication } from './settlement-application'
 
+export { add }
 export const revenueReaders=['owner','admin','manager','sales','viewer','billing']
 
 type Refund = { status: string; amountCents: number; refundedOn: string | null }
 type CashReceipt = { on: string | null; cents: number; refunds: Refund[]; refundedCents: number; uncertainRefundCents: number }
 type Receipt = Omit<CashReceipt, 'refunds'> & {
  id: string; method: string; feeCents: number; recordedAt: number
+ version: number; recordedRequest: boolean; boundDeposit: boolean
  refunds: (Refund & { completedAt: number | null })[]
 }
 export type Agreement = {
@@ -20,14 +24,8 @@ export type Agreement = {
 type EvidenceRow = {
  proposal_id: string; revision: number; accepted_at: number; currency: string; total_cents: number; deposit_cents: number
 } & ({ invoice_id: null } | { invoice_id: string; number: string; exported_at: number })
-  & ({ payment_id: null } | { payment_id: string; method: string; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null })
+  & ({ payment_id: null } | { payment_id: string; method: string; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null; version: number; recorded_request: number; bound_deposit: number })
   & ({ refund_cents: null } | { refund_cents: number; status: string; refunded_on: string | null; completed_at: number | null; provider_refund: string | null })
-
-export function add(a: number, b: number) {
- const n = a + b
- need(Number.isSafeInteger(n), 'Recorded revenue exceeds the exact reporting limit', 409)
- return n
-}
 
 // One scoped snapshot, including agreements with no export or receipts. A receipt
 // can have several refund rows. Never count its gross amount more than once.
@@ -36,6 +34,9 @@ function agreementStatement(db: D1Database, actor: Actor, id?: string) {
  return db.prepare(`SELECT a.proposal_id, a.revision, a.accepted_at, a.currency, a.total_cents, a.deposit_cents,
    i.id AS invoice_id, i.number, i.exported_at,
    r.id AS payment_id, r.method, r.received_on, r.recorded_at, r.cents, c.fee_cents,
+   r.version, r.request_id IS NOT NULL AS recorded_request,
+   r.method='stripe' AND r.provider_charge IS NOT NULL AND r.cents=a.deposit_cents+COALESCE(c.fee_cents,0)
+    AND (c.id IS NULL OR (c.status='succeeded' AND c.cents=r.cents AND c.deposit_cents=a.deposit_cents)) AS bound_deposit,
    f.cents AS refund_cents, f.status, f.refunded_on, f.completed_at, f.provider_refund
   FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=p.revision
   LEFT JOIN p_invoices i ON i.proposal_id=a.proposal_id AND i.currency=a.currency
@@ -64,7 +65,9 @@ function agreementEvidence(rows: D1Result) {
   if (!row.payment_id) continue
   let receipt = payments.get(row.payment_id)
   if (!receipt) {
-   receipt = { id: row.payment_id, method: row.method, recordedAt: row.recorded_at, on: row.received_on, cents: row.cents, feeCents: row.fee_cents ?? 0, refundedCents: 0, uncertainRefundCents: 0, refunds: [] }
+   receipt = {
+    version: row.version, recordedRequest: Boolean(row.recorded_request), boundDeposit: Boolean(row.bound_deposit),
+    id: row.payment_id, method: row.method, recordedAt: row.recorded_at, on: row.received_on, cents: row.cents, feeCents: row.fee_cents ?? 0, refundedCents: 0, uncertainRefundCents: 0, refunds: [] }
    payments.set(receipt.id, receipt)
    agreement.receipts.push(receipt)
   }
@@ -168,7 +171,13 @@ export async function prepareSettlements(db: D1Database, actor: Actor, id?: stri
 export async function readSettlements(db: D1Database, actor: Actor, query: SettlementQuery) {
  const { id } = query
  const source = await prepareSettlements(db, actor, id)
- const evidence = [...source.project(await source.statement.all()).values()]
+ const guard = agentAuthority(actor)
+ const [access, cash, terms, allocations] = await db.batch([
+  db.prepare(`SELECT 1 WHERE ${guard.sql}`).bind(...guard.values),
+  source.statement, ...(id ? applicationStatements(db, actor, id) : []),
+ ])
+ need(access.results.length === 1, 'Agent access ended', 401)
+ const evidence = [...source.project(cash).values()]
  const agreements = evidence.map(settlement)
  need(!id || agreements.length, 'Accepted agreement not found', 404)
  const currencies = [...new Set(agreements.map(a => a.currency))].sort()
@@ -181,7 +190,8 @@ export async function readSettlements(db: D1Database, actor: Actor, query: Settl
  // Keep origin history out of list reads, report exports and the receipt join.
  if (id) {
   const agreement = agreements[0]
-  return { agreements: [{ ...agreement, origin: await proposalOrigin(db, actor, id, agreement.revision) }], totals, ...period }
+  const application = await settlementApplication(evidence[0], terms, allocations)
+  return { agreements: [{ ...agreement, application, origin: await proposalOrigin(db, actor, id, agreement.revision) }], totals, ...period }
  }
  return { agreements, totals, ...period }
 }

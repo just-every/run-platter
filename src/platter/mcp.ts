@@ -87,6 +87,7 @@ const tools = [
   name: 'read_settlements',
   description: 'Reconcile visible accepted agreements in cents by currency without client details. Agreements and totals are lifetime balances. Deposit exports add no cash. ' +
    'Supply receivedFrom, receivedTo or both (inclusive YYYY-MM-DD) for separate period.totals. Each row counts receipts minus confirmed refunds on their own dates. Check its undated amounts for unknown dates and unresolved refunds excluded from period net. ' +
+   'depositShortfallCents measures agreement cash coverage only. Supply an exact proposal id for application.obligations, allocations, remainingDepositCents and unappliedCents. Check limits and uncertain refunds. Null amounts are unknown. ' +
    'An exact proposal id includes private booking history when linked. Verify upstream separately.',
   inputSchema: schema({ id: string, receivedFrom: receiptDate, receivedTo: receiptDate }), annotations: { readOnlyHint: true },
  },

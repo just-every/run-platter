@@ -52,10 +52,14 @@ function allocationControls(s:any,p:any,back:string,confirm:string){
  const schedule=s.paymentSchedules.find((x:any)=>x.proposalId===p.id)
  if(!schedule)return ''
  const receipts=s.paymentRecords.filter((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.currency===schedule.currency&&['check','wire','ach_credit'].includes(x.method)&&x.unallocatedCents>0)
- return '<h3>Accepted milestone reconciliation</h3><p>Allocations record received money against the frozen schedule. These informational milestones are not provider invoices.</p>'+schedule.rows.map((row:any)=>{
-  const history=s.paymentAllocations.filter((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.row_index===row.index)
-  return '<article data-payment-milestone="'+row.index+'"><h4>'+escape(row.label)+' · '+escape(row.status)+'</h4><p>'+escape(row.date??row.event)+' · Scheduled '+money(row.amountCents,schedule.currency)+' · Allocated '+money(row.allocatedCents,schedule.currency)+' · Remaining '+money(row.remainingCents,schedule.currency)+'</p>'+
-   '<ul>'+history.map((x:any)=>{const r=s.paymentRecords.find((r:any)=>r.id===x.payment_id);return '<li>'+money(x.cents,x.currency)+' · '+escape(r?.method)+' · '+escape(r?.reference)+' · '+escape(r?.received_on)+'</li>'}).join('')+'</ul>'+completionControl(s,p,schedule,row,back,confirm)+invoiceCreationControls(s,p,schedule,row,back,confirm)+accountingControls(s,p,schedule,row,history,back,confirm)+
+ const obligations=schedule.deposit?[schedule.deposit,...schedule.rows]:schedule.rows
+ return '<h3>Accepted payment schedule</h3><p>This schedule shows offline allocations only. Check linked Stripe deposits separately. Applying a receipt to a milestone leaves the deposit unchanged. Returns keep the original allocations for review.</p>'+obligations.map((row:any)=>{
+  const history=s.paymentAllocations.filter((x:any)=>x.obligationRef===row.obligationRef)
+  const controls=row.kind==='deposit'?'':completionControl(s,p,schedule,row,back,confirm)+invoiceCreationControls(s,p,schedule,row,back,confirm)+accountingControls(s,p,schedule,row,history,back,confirm)
+  const attribute=row.kind==='deposit'?'data-payment-deposit':'data-payment-milestone'
+  const remaining=row.netRemainingCents===null?'unknown after return':money(row.netRemainingCents,schedule.currency)
+  return '<article '+attribute+'="'+row.index+'"><h4>'+escape(row.label)+' · '+escape(row.status)+'</h4><p>'+escape(row.date??row.event)+' · Scheduled '+money(row.amountCents,schedule.currency)+' · Allocated '+money(row.allocatedCents,schedule.currency)+' · Remaining '+remaining+'</p>'+
+   '<ul>'+history.map((x:any)=>{const r=s.paymentRecords.find((r:any)=>r.id===x.payment_id);return '<li>'+money(x.cents,x.currency)+' · '+escape(r?.method)+' · '+escape(r?.reference)+' · '+escape(r?.received_on)+'</li>'}).join('')+'</ul>'+controls+
    (row.ready&&row.remainingCents>0&&receipts.length?form('payment.allocate',back,hidden('id',p.id)+hidden('revision',schedule.revision)+hidden('currency',schedule.currency)+hidden('agreementHash',schedule.agreementHash)+hidden('rowIndex',row.index)+hidden('rowHash',row.rowHash)+hidden('remainingCents',row.remainingCents)+hidden('requestId',crypto.randomUUID())+receipts.map((r:any)=>hidden('receiptVersion:'+r.id,r.version)).join('')+'<label>Received payment<select name="paymentId">'+receipts.map((r:any)=>'<option value="'+escape(r.id)+'">'+escape(r.method)+' · '+escape(r.reference)+' · '+money(r.unallocatedCents,r.currency)+' available</option>').join('')+'</select></label>'+field('Amount to allocate','amount','','required inputmode="decimal"')+confirm+'<button>Allocate received payment</button>'):'')+'</article>'
  }).join('')
 }

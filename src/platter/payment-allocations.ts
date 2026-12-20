@@ -2,6 +2,7 @@ import { calendarDate, currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
 import type { Bindings } from '../auth.server'
 import { commit, dollars, hash, need, text, type Actor } from './model'
+import { allocationEvidence, obligationAmounts, obligationRef, type Allocation } from './payment-application'
 import { permitted, scope } from './permissions'
 
 export const financeRoles = ['owner', 'admin', 'billing']
@@ -11,32 +12,71 @@ export function paymentRequestId(value: unknown) {
  return id
 }
 
-function allocationBoundary(agreement: any, collection: boolean) {
- const frozen = JSON.parse(agreement.snapshot), schedule = frozen.paymentSchedule
- // Allocation records received money only; frozen installments already subtract deposit credits.
- return !collection && !frozen.recipient_plan?.length && !frozen.selection?.tax && !frozen.tax &&
-  schedule?.rows?.length && schedule.rows.every((r: any) => ['deposit', 'milestone', 'balance', 'recurring', 'retainer'].includes(r.kind)) ? schedule : null
+type ScheduleRow = {
+ kind: 'deposit' | 'milestone' | 'balance' | 'recurring' | 'retainer'
+ label: string; amountCents: number; event?: string; date?: string; netDays: number
+}
+
+export function frozenSchedule(frozen: any, depositCents: number): { rows: ScheduleRow[] } | null {
+ const schedule = frozen?.paymentSchedule, rows = schedule?.rows
+ if (!Array.isArray(rows) || rows[0]?.kind !== 'deposit' || rows[0].amountCents !== depositCents ||
+     rows[0].event !== 'Acceptance') return null
+ return rows.every((row, index) => Number.isSafeInteger(row?.amountCents) && row.amountCents >= 0 &&
+  (!index || ['milestone', 'balance', 'recurring', 'retainer'].includes(row.kind))) ? schedule : null
+}
+
+function allocationBoundary(agreement: any) {
+ const frozen = JSON.parse(agreement.snapshot)
+ // Installments already subtract the deposit credit. Keep that separate
+ // from an explicit allocation to the deposit itself.
+ return !agreement.collection && !frozen.recipient_plan?.length && !frozen.selection?.tax && !frozen.tax
+  ? frozenSchedule(frozen, agreement.deposit_cents) : null
+}
+
+function requiresCompletion(row: ScheduleRow) {
+ return !row.date && !(row.event === 'Acceptance' && ['deposit', 'balance'].includes(row.kind))
 }
 
 export async function allocationState(env: Bindings, actor: Actor) {
  if (!financeRoles.includes(actor.role)) return { paymentAllocations: [], paymentSchedules: [] }
  const db = env.DB, visibility = scope(actor, 'view')
  const agreements = (await db.prepare(`SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id WHERE (${visibility.sql}) AND p.status='accepted' AND p.revision=a.revision ORDER BY a.proposal_id`).bind(...visibility.values).all<any>()).results
- const allocations = (await db.prepare(`SELECT x.* FROM p_payment_allocations x JOIN p_proposals p ON p.id=x.proposal_id WHERE (${visibility.sql}) ORDER BY x.allocated_at,x.id`).bind(...visibility.values).all<any>()).results
- const completions = (await db.prepare('SELECT * FROM p_payment_milestone_events').all<any>()).results
+ const records = (await db.prepare(`SELECT x.*, r.cents AS receiptCents,
+  (SELECT COALESCE(SUM(f.cents),0) FROM p_refunds f WHERE f.payment_id=r.id AND f.status='succeeded') AS refundedCents
+  FROM p_payment_allocations x JOIN p_proposals p ON p.id=x.proposal_id
+  JOIN p_payment_records r ON r.id=x.payment_id AND r.proposal_id=p.id AND r.revision=x.revision AND r.currency=x.currency
+  WHERE (${visibility.sql}) ORDER BY x.allocated_at,x.id`).bind(...visibility.values)
+   .all<Allocation & { receiptCents: number; refundedCents: number }>()).results
+ const receipts = new Map(records.map(r => [r.payment_id, { cents: r.receiptCents, refundedCents: r.refundedCents }]))
+ const allocations = await Promise.all(records.map(async ({ receiptCents, refundedCents, ...x }) => ({
+  ...x, ...await allocationEvidence(x, receiptCents, refundedCents),
+ })))
+ const completions = (await db.prepare(`SELECT e.* FROM p_payment_milestone_events e
+  JOIN p_proposals p ON p.id=e.proposal_id AND p.revision=e.revision WHERE (${visibility.sql})`)
+  .bind(...visibility.values).all<any>()).results
  const paymentSchedules = []
  for (const a of agreements) {
-  const schedule = allocationBoundary(a, Boolean(a.collection))
+  const schedule = allocationBoundary(a)
   if (!schedule) continue
   const agreementHash = await hash(a.snapshot), rows = []
+  let deposit
   for (const [index, row] of schedule.rows.entries()) {
-   if (!['milestone', 'recurring', 'retainer', 'balance'].includes(row.kind) || (!row.date && !row.event) || !Number.isSafeInteger(row.amountCents) || row.amountCents <= 0) continue
-   const rowHash = await hash(JSON.stringify(row)), allocatedCents = allocations.filter(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash).reduce((n, x) => n + x.cents, 0)
+   if ((!row.date && !row.event) || row.amountCents <= 0) continue
+   const rowHash = await hash(JSON.stringify(row)), ref = obligationRef(a.proposal_id, a.revision, a.currency, index)
+   const entries = allocations.filter(x => x.obligationRef === ref && x.row_hash === rowHash && x.agreement_hash === agreementHash)
+   const amounts = obligationAmounts(entries, receipts)
+   const allocatedCents = amounts.appliedCents
+   const netRemainingCents = amounts.netCents === null ? null : row.amountCents - amounts.netCents
    const completion = completions.find(x => x.proposal_id === a.proposal_id && x.revision === a.revision && x.row_index === index && x.row_hash === rowHash && x.agreement_hash === agreementHash)
-   const ready = Boolean(row.date || row.event === 'Acceptance' && row.kind === 'balance' || completion)
-   rows.push({ ...row, index, rowHash, ready, completion, allocatedCents, remainingCents: row.amountCents - allocatedCents, status: !ready ? 'awaiting completion' : allocatedCents === row.amountCents ? 'paid' : allocatedCents ? 'partially paid' : 'unpaid' })
+   const ready = !requiresCompletion(row) || Boolean(completion)
+   const status = !ready ? 'awaiting completion' : amounts.reversedCents !== 0 ? 'review return'
+    : allocatedCents === row.amountCents ? 'paid' : allocatedCents ? 'partially paid' : 'unpaid'
+   const item = { ...row, index, rowHash, obligationRef: ref, ready, completion, ...amounts, netRemainingCents, allocatedCents, remainingCents: row.amountCents - allocatedCents, status }
+   // Keep the installment list and the accounting/invoice boundary unchanged.
+   if (row.kind === 'deposit') deposit = item
+   else rows.push(item)
   }
-  if (rows.length) paymentSchedules.push({ proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, rows })
+  if (deposit || rows.length) paymentSchedules.push({ proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, deposit, rows })
  }
  return { paymentAllocations: allocations, paymentSchedules }
 }
@@ -47,6 +87,8 @@ export async function allocatePayment(env: Bindings, actor: Actor, input: Record
  const id = paymentRequestId(input.requestId), paymentId = text(input.paymentId, 'a received payment'), currency = text(input.currency, 'the agreement currency', 3)
  const revision = Number(input.revision), rowIndex = Number(input.rowIndex), paymentVersion = Number(input.paymentVersion ?? input['receiptVersion:' + paymentId]), remainingCents = Number(input.remainingCents)
  need(Number.isSafeInteger(revision) && revision > 0 && Number.isSafeInteger(rowIndex) && rowIndex >= 0 && Number.isSafeInteger(paymentVersion) && paymentVersion > 0 && Number.isSafeInteger(remainingCents) && remainingCents >= 0, 'Reload the agreement and received payment', 409)
+ // Only an explicit zero selects the deposit. Reject empty form fields and null before replay.
+ need(rowIndex !== 0 || input.rowIndex === 0 || input.rowIndex === '0', 'Choose the exact frozen obligation', 409)
  const agreementHash = text(input.agreementHash, 'the agreement hash', 64), rowHash = text(input.rowHash, 'the schedule row hash', 64), cents = dollars(input.amount)
  need(input.consent === true || input.consent === 'yes', 'Confirm this allocation explicitly')
  const intent = JSON.stringify({ proposalId: proposal.id, paymentId, revision, currency, agreementHash, rowIndex, rowHash, cents, paymentVersion, remainingCents })
@@ -57,9 +99,9 @@ export async function allocatePayment(env: Bindings, actor: Actor, input: Record
  }
  const accepted = await db.prepare('SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a WHERE a.proposal_id=?').bind(proposal.id).first<any>()
  need(accepted && proposal.status === 'accepted' && proposal.revision === revision && accepted.revision === revision && accepted.currency === currency && await hash(accepted.snapshot) === agreementHash, 'The accepted agreement changed. Reload before allocating.', 409)
- const schedule = allocationBoundary(accepted, Boolean(accepted.collection)), row = schedule?.rows[rowIndex]
- need(row && ['milestone', 'recurring', 'retainer', 'balance'].includes(row.kind) && (row.date || row.event) && Number.isSafeInteger(row.amountCents) && row.amountCents > 0 && await hash(JSON.stringify(row)) === rowHash, 'Choose a frozen installment from a tax-free, single-client agreement with collection off', 409)
- const eventRequired = !row.date && !(row.kind === 'balance' && row.event === 'Acceptance')
+ const schedule = allocationBoundary(accepted), row = schedule?.rows[rowIndex]
+ need(row && (row.date || row.event) && row.amountCents > 0 && await hash(JSON.stringify(row)) === rowHash, 'Choose a frozen obligation from a tax-free, single-client agreement with collection off', 409)
+ const eventRequired = requiresCompletion(row)
  const eventGuard = {sql:'EXISTS(SELECT 1 FROM p_payment_milestone_events WHERE proposal_id=? AND revision=? AND row_index=? AND agreement_hash=? AND row_hash=?)',values:[proposal.id,revision,rowIndex,agreementHash,rowHash]}
  if(eventRequired)need(await db.prepare('SELECT 1 WHERE '+eventGuard.sql).bind(...eventGuard.values).first(),'The owner must record milestone completion before allocating',409)
  const payment = await db.prepare('SELECT * FROM p_payment_records WHERE id=?').bind(paymentId).first<any>()

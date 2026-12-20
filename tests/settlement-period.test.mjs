@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { applicationJourney, splitReturns } from './settlement-application.mjs'
 import { harness } from './harness.mjs'
+
+test('REPORT-004 exact receipt applications follow the native ledger, access changes and restart', { timeout: 120000 }, applicationJourney)
+test('REPORT-004 split receipts, partial applications and ambiguous returns retain their limits', { timeout: 120000 }, splitReturns)
 
 const january = { receivedFrom: '2024-01-01', receivedTo: '2024-01-31' }
 const march = { receivedFrom: '2024-03-01', receivedTo: '2024-03-31' }
@@ -93,6 +97,10 @@ test('REPORT-004 built MCP separates period cash and undated evidence from lifet
  assert.deepEqual(lifetime.totals.map(cash), (await report({})).totals.map(cash))
  const [a] = (await read({ id: paid })).agreements
  assert.deepEqual([a.overpaidCents, a.outstandingCents, a.depositShortfallCents], [5500,0,0])
+ assert.deepEqual(a.application.limits, ['no_frozen_schedule', 'unknown_history', 'uncertain_refund'])
+ assert.equal(a.application.remainingDepositCents, null)
+ assert.equal(a.application.unappliedCents, null)
+ assert.ok(a.application.obligations.every(row => row.netCents === null))
  assert.deepEqual(a.receipts.find(r => r.id === 'last').refunds.map(r => r.status),
   ['succeeded','needs_review','succeeded','pending_provider','needs_review','reserved'])
  const usd = lifetime.totals.find(r => r.currency === 'USD')

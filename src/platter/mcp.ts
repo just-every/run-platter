@@ -1,3 +1,4 @@
+import { discoveryFields, operationPattern } from './discovery-operations'
 import { agentCatalog } from './catalog'
 import { bookingIdentifier, findBookingProposals, opaqueId, proposalOrigin } from './proposal-origin'
 import type { Bindings } from '../auth.server'
@@ -32,7 +33,11 @@ const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'o
 const tools = [
  { name:'read_catalog', description:'List catalog items, SKUs and prices in the workspace currency. Internal costs stay private.', inputSchema:schema({}), annotations:{readOnlyHint:true} },
  { name:'create_client', description:'Add a proposal contact. Creates no account and sends no invitation.', inputSchema:schema({name:string,email:{...string,maxLength:254}},['name','email']) },
- { name:'prepare_from_notes', description:'Prepare priced catalog packages from timestamped notes such as [04:12] Requirement: SKU. Review unmatched requests.', inputSchema:schema({discoveryClientId:string,discoveryTitle:string,discoveryDeposit:fields.depositPercent,discoveryNotes:{...string,maxLength:10000}},['discoveryClientId','discoveryTitle','discoveryDeposit','discoveryNotes']) },
+ { name:'prepare_from_notes', description:'Prepare catalog packages from timestamped notes such as [04:12] Requirement: SKU. Save a fresh operationKey before submission. Retry identical input with that key or supply only operationKey and recoverOnly: true for the original receipt. Without a key each submission creates a new draft.', inputSchema:{
+  ...schema({discoveryClientId:string,discoveryTitle:string,discoveryDeposit:fields.depositPercent,discoveryNotes:{...string,maxLength:10000},
+   operationKey:{...string,maxLength:128,pattern:operationPattern},recoverOnly:{type:'boolean',enum:[true]}}),
+  oneOf:[{required:discoveryFields,not:{required:['recoverOnly']}},{required:['operationKey','recoverOnly'],maxProperties:2}],
+ } },
  {
   name: 'search_proposals',
   description: 'Search current proposals by title, scope' + (proposalReferenceLabel ? ', client or ' + proposalReferenceLabel : ' or client') +
@@ -167,6 +172,10 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  let input: Record<string, any>
  try {
   input = validArguments(params.arguments ?? {}, tool.inputSchema)
+  if (tool.name === 'prepare_from_notes') {
+   if (input.recoverOnly) need(input.operationKey && Object.keys(input).length === 2, 'Recover with only operationKey and recoverOnly')
+   else need(discoveryFields.every(field => Object.hasOwn(input,field)), 'Missing required tool argument')
+  }
   if (tool.name === 'search_proposals' && ('installationId' in input || 'bookingId' in input || 'afterId' in input)) {
    bookingIdentifier(input.installationId)
    bookingIdentifier(input.bookingId)

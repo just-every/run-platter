@@ -118,7 +118,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "b935329345b5e53e738cbad5248895bc493776a2aa4745a5ef232cba462c9d03",
+      "sha256": "47c84adb793826051b18c13626b140b28df8362a08d256807af9b91ef2952533",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -270,7 +270,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "2fa6369fdbd1be4012a10bd36ea8e6f881e10de2b3120b34b79650223b1fc0f7",
+      "sha256": "718b4a9c017d987e647b12e46176e53b143bab2616ab5ad977483f85ec2cf3a2",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -811,6 +811,10 @@
     },
     "migrations/core/0125_proposal_origins.sql": {
       "sha256": "042b8f3c37548245e1057bc8acfee94e988c24c21f6045fa7e7ea545cbdb74b1",
+      "executable": false
+    },
+    "migrations/core/0126_discovery_operations.sql": {
+      "sha256": "77341bd1293eaa9567a665b2d31eddb69ab52c0f82a222c0d0e77eb454e3a7e0",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -2770,7 +2774,7 @@
       "executable": false
     },
     "src/platter/archive-policy.mjs": {
-      "sha256": "ff9a3c701aad46bda8b92b8098b3513273acd0176cf855bd5d81bda91c597f4b",
+      "sha256": "1da67105bc3685098bb26d8fe4f2f3caf5c4f1b2b6415a6ceb22178a621944c3",
       "executable": false
     },
     "src/platter/archiving/google-drive.ts": {
@@ -2838,7 +2842,7 @@
       "executable": false
     },
     "src/platter/commands.ts": {
-      "sha256": "8470bb15f1b900793535a040d79b4bcbd95e1ae1f6e4f6619bb8edd0720a109e",
+      "sha256": "543fa2f985c4bbb0afd6e7f30770abd80a3f97baecf35455544cd1ceeb4066c0",
       "executable": false
     },
     "src/platter/completion-mail.ts": {
@@ -2947,6 +2951,10 @@
     },
     "src/platter/discounts.ts": {
       "sha256": "71fd32159961b024cefd11596a1ab25bf9e54d5649798ce96d0d9aabf82f1492",
+      "executable": false
+    },
+    "src/platter/discovery-operations.ts": {
+      "sha256": "a6ed36e6329f83c3be80d7781ee4588105835989c0c18e1125811b0e6f53a5d9",
       "executable": false
     },
     "src/platter/discovery.ts": {
@@ -3122,7 +3130,7 @@
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "040f7f2cf473ef0adfc4298a794d78ff4e9eb9ef97935264ceb07d8f4a8f4ba0",
+      "sha256": "896a5d9028ffb91f558db9565a5b805cf725529d0570801d94ce3cae7a6bcd87",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -3130,7 +3138,7 @@
       "executable": false
     },
     "src/platter/model.ts": {
-      "sha256": "c5b86368cb5b03f432a1fa08c522b39040009bfa0763d72e632f687b1ded7289",
+      "sha256": "da6990413d332bc10a8cc47a8a14f305e5a2685b36b04a160b4ff9d139b28b9f",
       "executable": false
     },
     "src/platter/movein/betterproposals-export.ts": {
@@ -4007,6 +4015,10 @@
     },
     "tests/demo.test.mjs": {
       "sha256": "1b99a37b36dfb91accff1b6ba2fd40f758831124f79fef4e152db08e35b850bd",
+      "executable": false
+    },
+    "tests/discovery-recovery.test.mjs": {
+      "sha256": "a85cdcdbb90feadfbff4c90938e28536367ab0af28b9cf18d480d07b117f2bdc",
       "executable": false
     },
     "tests/document-fixture.mjs": {

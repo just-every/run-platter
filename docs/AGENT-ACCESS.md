@@ -130,7 +130,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | --- | --- |
 | `create_client` | Adds a client contact with a name and email. |
 | `read_catalog` | Lists SKUs, names, units, recurrence and prices. |
-| `prepare_from_notes` | Matches timestamped requirements to catalog items and returns unmatched requests. |
+| `prepare_from_notes` | Matches timestamped requirements to catalog items. An optional operation key supports safe retry and receipt lookup. |
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
 | `platter.followups.list` | Lists open sales actions for visible proposals, optionally filtered by sales owner ID and due period. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
@@ -148,12 +148,57 @@ analytics remain unavailable. For ordinary searches, pass `nextOffset` as
 `offset` until null. Each page returns up to 100 proposals and 100 clients.
 Results are live, so refresh if records change while paging.
 
-For a catalog draft use `prepare_from_notes` with `discoveryClientId`,
-`discoveryTitle`, `discoveryDeposit` (percentage) and `discoveryNotes`
-such as `[04:12] Requirement: 2 x DAY`. Substitute a real SKU. Check
-`unmatchedRequests` and read the resulting proposal before revising.
-Native agent commands for the same actions are `proposal.prepare-discovery`
-and `client.save` for adding a contact.
+### Recover a catalog draft after a lost response
+
+1. Use a key with `discovery.write`. Check that `tools/list` advertises
+   `operationKey` and `recoverOnly` for `prepare_from_notes`. Before submitting,
+   generate and durably save a fresh random UUID for this one preparation.
+   Keep it with the original arguments in private storage. The JSON-RPC ID
+   only pairs a request with a response.
+2. Submit the four discovery fields and that operation key. Substitute a
+   real client ID and catalog SKU in this synthetic example.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"prepare_from_notes","arguments":{"operationKey":"e7140b65-ec48-49ab-bdc7-2b9db2b68334","discoveryClientId":"client_1","discoveryTitle":"Studio","discoveryDeposit":25,"discoveryNotes":"[04:12] Requirement: 2 x DAY"}}}
+```
+
+3. If the response is lost, use the **same agent credential** on the same
+   installation. Look up the receipt without creating a proposal or resending notes.
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"prepare_from_notes","arguments":{"operationKey":"e7140b65-ec48-49ab-bdc7-2b9db2b68334","recoverOnly":true}}}
+```
+
+4. On success parse `result.content[0].text` as JSON. Save the original
+   `id`, `revision` and `version`. Check `unmatchedRequests` against your
+   private notes by timestamp, kind and reason. Agent receipts omit the
+   text. The classification also describes that original revision. For
+   current terms, client, approval and version use `read_proposal` with
+   `proposals.read`. Recovery never changes a revision, approval or send request.
+
+A missing or inaccessible receipt (404 in the tool error) can mean a write
+is still in flight, failed, or is outside current visibility. Retry the exact
+original arguments with the same operation key and credential to finish the
+operation if needed. Simultaneous identical submissions converge on one
+receipt. Changed client, title, notes (including whitespace) or deposit with
+a used key gives a conflict (409). Reconcile before changing anything.
+Use a new key only to intentionally create another proposal. Keys are
+case-sensitive, 1–128 ASCII letters, digits, hyphens or underscores, starting
+with a letter or digit. Never put notes or personal details in a key.
+
+The owner, issuing credential and live folder access matter. Expiry,
+revocation and Stop end recovery under that grant. A replacement credential
+has a separate namespace and can create another draft with the same operation
+key. Ask the owner to reconcile instead. A business export retains proposal
+history but omits local operation records and credentials.
+
+Without an operation key every submission creates a separate draft. After a
+timeout, search visible proposals and check with the owner before resubmitting.
+Similar content cannot establish which call succeeded. Adding a key later
+cannot recover an unkeyed call. The native agent commands for drafting from
+notes and adding a contact are `proposal.prepare-discovery` and `client.save`.
+
+### Request a send review
 
 The owner opens **Agent access → Agent send requests**, follows the proposal link,
 checks the exact revision and follows its approval rules before deciding whether to send. Requesting alone
@@ -264,8 +309,8 @@ If no proposal matches, verify the booking independently and check for
 unlinked drafts before creating one. Use a drafting key for `prepare_proposal`,
 `prepare_from_template` or `prepare_from_notes`. Give the returned ID, revision
 and version to the [bound booking writer](#write-from-the-booking-installation)
-and repeat the search. Creation is a new draft on each call. After an uncertain
-response, reconcile before retrying.
+and repeat the search. For notes, [save an operation key before submission](#recover-a-catalog-draft-after-a-lost-response).
+For other preparations or unkeyed calls, reconcile an uncertain result before retrying.
 
 For each result call `read_proposal`. Check that `origin.current` still has
 the same pair, `originVersion`, source `integration` and expected writer
@@ -394,10 +439,17 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
-No database migration is needed on an installation at 0125. Legacy keys
-retain the original review requirement and expiry. Before returning to the
-previous Worker, stop clients and use **Stop agent access** to revoke all
-keys. The older REST lists do not enforce the same proposal folder filtering.
+Back up the installation and apply `0126_discovery_operations.sql` after
+0125 before enabling keyed preparations. To return to 0.1.13, pause callers,
+drain in-flight requests and run the previous Worker on the same stores.
+Keep the migration, ledger, operation records and proposals intact. That
+Worker rejects the new MCP arguments. Never strip them or retry through
+an older native command. After upgrading again, verify the tool schema and
+look up pending receipts under their still-active original grants.
+
+Legacy keys retain the original review requirement and expiry. Before
+returning to a Worker that predates scoped access controls, stop clients
+and use **Stop agent access** to revoke all keys. The older REST lists do not enforce the same proposal folder filtering.
 Keep the database, migrations, files and ledger intact. Old code will require
 review for agent drafts. After upgrading again, grant fresh access explicitly.
 Business records and audit IDs remain in place throughout.

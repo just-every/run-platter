@@ -35,6 +35,7 @@ import { reminderCommand } from './reminders'
 import { disputeCommand } from './disputes'
 import { catalogInsertion, saveCatalog } from './catalog'
 import { changeOrderDraft, changeOrderRecipient, isChangeOrder } from './change-orders'
+import { discoveryOperation, unmatchedRequests } from './discovery-operations'
 import { discoveryDraft } from './discovery'
 import { assertSectionLocks, sectionLockCommand } from './section-locks'
 import { folderCommand, fileProposal } from './folders'
@@ -102,6 +103,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(questionRevision){name='proposal.negotiate';p=questionRevision.fields}
  await authorizeCommand(db,a,name,p)
  if(name==='proposal.duplicate'||name==='template.save')need(!await isChangeOrder(db,text(p.id,'proposal')),'A linked change order cannot be reused as another proposal or template',409)
+ const operation=name==='proposal.prepare-discovery'?await discoveryOperation(db,a,p):undefined
+ const receipt=await operation?.recover()
+ if(receipt)return receipt
  const discovery=name==='proposal.prepare-discovery'?await discoveryDraft(db,p.discoveryNotes):undefined
  const preparing=name==='proposal.prepare'||Boolean(discovery)
  if(discovery)p={clientId:p.discoveryClientId,title:p.discoveryTitle,depositPercent:p.discoveryDeposit,...discovery.fields}
@@ -261,8 +265,18 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   const baseGuard=old?{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved'))",values:[id,old.version]}:changeOrder?.guard??discovery?.catalogGuard
   const guard=old?baseGuard:baseGuard?withCurrency(baseGuard,currency):currencyGuard(currency)
   if(guard&&revisionGuard){guard.sql+=' AND ('+revisionGuard.sql+')';guard.values.push(...revisionGuard.values)}
-  await commit(db,a,writes,false,guard)
-  return{id,revision,version:(old?.version??0)+1,...(discovery?{unmatchedRequests:discovery.sources.filter(note=>note.unmatched)}:{})}
+  const version=(old?.version??0)+1
+  if(operation)writes.push(operation.insert(id,revision,version))
+  try{await commit(db,a,writes,false,guard)}
+  catch(error){
+   // A concurrent winner commits its receipt and draft together. Our whole batch rolled back.
+   if(operation && (error as {status?:number}).status===409){
+    const winner=await operation.recover()
+    if(winner)return winner
+   }
+   throw error
+  }
+  return{id,revision,version,...(discovery?{unmatchedRequests:a.role==='agent'?unmatchedRequests(discovery.sources):discovery.sources.filter(note=>note.unmatched)}:{})}
  }
  if(name==='invoice.export')return exportInvoice(db,a,p)
  if(name==='proposal.approve'||name==='proposal.send'){

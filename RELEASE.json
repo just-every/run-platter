@@ -1,17 +1,12 @@
 {
-  "version": "0.1.10",
-  "publicReleaseNotes": "Proposal editors and installation-bound integrations can record private booking links. Exact proposal and settlement reads distinguish human testimony from integration submissions and retain corrections and retirement. Verify the booking separately.",
-  "migrations": [
-    "0125_proposal_origins.sql"
-  ],
+  "version": "0.1.11",
+  "publicReleaseNotes": "Agents can find visible proposals by exact installation and booking IDs. Only current integration links qualify. Check the writer and booking independently. Settlement reads still require finance access.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Preserve settings and branding. Use rer 0.2.245 and the normal update procedure to apply 0125_proposal_origins.sql after 0124. To roll back, stop connector writes, revoke the bound writer and run 0.1.9 on the same stores. Keep both migrations, ledgers, receipts and history. Booking links are hidden on 0.1.9.",
+  "agentUpdateInstructions": "Back up first. Preserve settings and branding. Use rer 0.2.245 and the normal update procedure. No new migration is needed. For rollback stop exact booking searches and run 0.1.10 on the same stores. Keep migrations 0124 and 0125, ledgers, history and receipts. Read by proposal ID.",
   "contractChanges": {
-    "HTTP-001": "A proposal writer bound to a booking installation can submit or retire a private reference within scope.",
-    "AI-003": "Exact proposal reads include private booking history when present.",
-    "REPORT-004": "Exact settlement reads include booking history within existing payment and folder permissions.",
-    "PORT-001": "Archives preserve booking history and audit attribution. Credentials and installation bindings stay local."
+    "AI-003": "search_proposals accepts installationId and bookingId together and returns visible proposal IDs and origin versions for current integration links, with cursor pagination."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.9"
+  "previousVersion": "0.1.10"
 }

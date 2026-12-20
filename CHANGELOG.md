@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.11 (20 Dec 2026)
+
+Agents can now find proposals with `search_proposals` using an exact, case-sensitive `installationId` and `bookingId` together. Each page includes only visible proposals with a current integration link. Follow `nextAfterId` with `afterId` until it is null. Human testimony and past links stay out of the results.
+
+Use `read_proposal` to check the pair, origin version and writer. Verify the booking upstream. A link does not establish attendance or explain a sale. With finance access, call `read_settlements` separately to distinguish a deposit export from confirmed receipts.
+
+No migration is needed from 0.1.10. To roll back, stop exact booking searches and run 0.1.10 on the same stores. Keep 0124, 0125, the migration ledger, all history and receipts. Exact reads by proposal ID still work.
+
 ## 0.1.10 (20 Dec 2026)
 
 Proposal editors can link, correct or retire a booking privately. Platter distinguishes human testimony from submissions by an integration bound to a booking installation. Keep booking IDs out of client-facing text. Platter does not convert or hide IDs already in that text.

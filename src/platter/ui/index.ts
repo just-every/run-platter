@@ -23,11 +23,15 @@ import { clientsPage } from './clients'
 import { proposalEyebrow, proposalPage, proposalsPage } from './proposals'
 import { escape, inCurrency, inZone, panel, type Feedback } from './shared'
 import { document } from './shell'
+import type { Actor } from '../model'
 import { currencyPanel } from './currency'
 export { renderClient } from './client'
 
 export function renderMissing(): Response {
   return document('Page not found', '<p>This page is unavailable. Check the link or return to your proposals.</p><a href="/app">Go to proposals</a>', { status: 404 })
+}
+export function renderProposalUnavailable(actor: Actor, status = 404): Response {
+  return document('Proposal unavailable', '<p>Check the link or find the proposal in your list.</p><a href="/app">Go to proposals</a>', { actor, path: '/app/proposal', status })
 }
 const eyebrow = (text: string) => `<p class="eyebrow">${escape(text)}</p>`
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
@@ -38,7 +42,7 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
   // A refused composer save is shown in the composer's own band, not over the page.
   const composerRefusal = feedback?.error && /^package:/.test(feedback.field ?? '') ? feedback : undefined
   return inCurrency(state.workspaceCurrency, () => inZone(zone, () => {
-    let content: string | null
+    let content: string
     let title: string
     let above = ''
     let layout = ''
@@ -53,14 +57,15 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
       case '/app/proposal': {
         const id = url.searchParams.get('id') ?? ''
         title = state.proposals?.find((p: any) => String(p.id) === id)?.title ?? 'Proposal'; above = proposalEyebrow(state, id); layout = 'proposal-page'
-        content = proposalPage(state, id, url.searchParams, feedback)+crmSourcePanel(state,id); break
+        const page = proposalPage(state, id, url.searchParams, feedback)
+        if (page === null) return renderProposalUnavailable(state.actor)
+        content = page + crmSourcePanel(state, id); break
       }
       case '/app/clients': title = 'Clients'; above = eyebrow(`Clients · ${count((state.clients ?? []).length, 'client')} on file`); layout = 'clients-page'; content = clientsPage(state); break
       case '/app/import': title = 'Import'; above = eyebrow('Move in · documents, clients and catalog'); content = importPage(state, feedback); break
       case '/app/access': title = 'Agent access'; above = eyebrow('Agents · keys and send requests'); content = accessPage(state); break
       default: return renderMissing()
     }
-    if (content === null) return renderMissing()
     content=electronicRequestNotices(state)+content
     if (state.actor?.role === 'owner' && url.pathname === '/app/proposal' && state.outbox?.length) {
       content += panel('Local development mail', `<p>Messages captured locally for this installation.</p><ul class="records">${state.outbox.map((message: any) => `<li><article><h3>${escape(message.subject)}</h3><p>To: ${escape(message.recipient)} · ${escape(message.status)}</p><p class="preserve">${escape(message.body)}</p></article></li>`).join('')}</ul>`)

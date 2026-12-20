@@ -24,6 +24,39 @@ async function audited(h,action,actor,role,subject){const query=new URLSearchPar
 async function draft(h){const client=await h.cmd('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'});const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id});return{client,p}}
 async function sent(h){const{client,p}=await draft(h);await h.cmd('proposal.approve',{id:p.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:p.id,version:2});return{client,p,path:new URL(share.shareUrl).pathname}}
 async function verified(h,path){let r=await h.send(path+'/action?name=code.request',{});assert.equal(r.status,200,r.text);const mail=(await h.state()).outbox.find(x=>x.subject.includes('verification code'));const code=mail.body.match(/\b\d{6}\b/)[0];r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);assert.ok(r.cookie);return r.cookie}
+test('Broken proposal links lead back to the list without opening or changing a draft',async t=>{
+ const h=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',cf:false})
+ t.after(()=>h.close())
+ const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})
+ assert.equal(setup.status,303)
+ const {p}=await draft(h),link='/app/proposal?id='+p.id
+ const open=path=>h.send(path,undefined,h.owner)
+ const before=(await h.state()).proposals[0]
+ assert.equal((await h.send('/app/proposal?id=')).status,303)
+ assert.equal((await open(link)).status,200)
+ for(const suffix of ['','?id=','?id=%20','?id=stale-reference','?id=&id='+p.id,'?id='+p.id+'&id=other']){
+  const page=await open('/app/proposal'+suffix)
+  assert.equal(page.status,404,suffix)
+  assert.match(page.headers.get('content-type'),/^text\/html/)
+  assert.match(page.text,/<h1>Proposal unavailable<\/h1>/)
+  assert.match(page.text,/<a href="\/app">Go to proposals<\/a>/)
+  assert.doesNotMatch(page.text,/\bnull\b|stale-reference|<form/)
+  for(const value of [p.id,offer.title,offer.scope])assert.ok(!page.text.includes(value))
+ }
+ const views=await h.db.prepare("SELECT subject FROM p_audit WHERE action='proposal.view'").all()
+ assert.deepEqual(views.results,[{subject:p.id}])
+ const list=await open('/app')
+ assert.equal(list.status,200)
+ assert.ok(list.text.includes('href="'+link+'"'))
+ const editor=await open(link)
+ assert.equal(editor.status,200)
+ assert.ok(editor.text.includes(offer.scope))
+ const {proposals}=await h.state()
+ assert.equal(proposals.length,1)
+ const snapshot=row=>[row.id,row.title,row.scope,row.options.map(o=>o.cents),row.revision,row.version,row.status]
+ assert.deepEqual(snapshot(proposals[0]),snapshot(before))
+})
+
 test('SEND-009 a single-signer public submission keeps its own identity and copies template delivery defaults',()=>run(async h=>{
  const {p,client}=await draft(h)
  const saved=await h.cmd('template.save',{id:p.id,version:1,name:'Public studio package'})

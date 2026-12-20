@@ -1,3 +1,4 @@
+import { credentialLifetime, bookingPolicy } from './agent-policy.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
@@ -1074,10 +1075,13 @@ test('FOLLOW-002 MCP follows visible sales actions until verified acceptance',()
  assert.equal((await list()).status,401)
 }))
 
+test('ACCESS-001 durable grants and exact deadlines on built agent and REST doors',credentialLifetime)
+test('ACCESS-001 built booking, delegated preparation, elected review and independent settlement across restart',bookingPolicy)
+
 test('AI-003 MCP client searches, drafts, reads engagement and queues exact revisions without authority to approve/send/sign/refund',async()=>{
  const outbound=[],h=await harness({entry:'tests/mcp-discovery-worker.ts',outboundService:request=>{outbound.push(request.url);return new Response(null,{status:503})}})
  try{
- const endpoint='/api/platter/agent/mcp',key=await h.cmd('agent.create',{label:'MCP assistant'})
+ const endpoint='/api/platter/agent/mcp',key=await h.cmd('agent.create',{label:'MCP assistant',scopes:['proposals.read','proposals.write','requests.write','settlements.read','discovery.write','clients.write','catalog.read']})
  let sequence=0
  const transport=async(method,params={},token=key.token,extra={})=>h.send(endpoint,{jsonrpc:'2.0',id:++sequence,method,params},'',{authorization:'Bearer '+token,accept:'application/json, text/event-stream','mcp-protocol-version':'2025-06-18',...extra})
  const rpc=async(method,params={})=>{const r=await transport(method,params);assert.equal(r.status,200,r.text);assert.ok(!r.value.error,r.text);return r.value.result}
@@ -1086,9 +1090,12 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Platter acceptance MCP client',version:'1'}})
  assert.equal(initialized.protocolVersion,'2025-06-18');assert.ok(initialized.capabilities.tools)
  const notified=await h.send(endpoint,{jsonrpc:'2.0',method:'notifications/initialized'},'',{authorization:'Bearer '+key.token});assert.equal(notified.status,202);assert.equal(notified.text,'')
- const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['platter.followups.list','prepare_from_template','prepare_proposal','read_engagement','read_proposal','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
+ const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['create_client','platter.followups.list','prepare_from_notes','prepare_from_template','prepare_proposal','read_catalog','read_engagement','read_proposal','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
  assert.equal(listed.tools.find(t=>t.name==='read_settlements').annotations.readOnlyHint,true)
  const expectedMappings={
+  read_catalog:['platter.cat.manage_service_and_product_catalog',['CAT-001'],'agentCatalog',null],
+  create_client:[null,['ACCESS-001'],'client.save',null],
+  prepare_from_notes:['platter.drafts.prepare',['AI-001'],'proposal.prepare-discovery','proposal.created'],
   'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'state',null],
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],

@@ -28,6 +28,13 @@ export function catalogPriceLine(item:CatalogItem,quantity:unknown,term:unknown,
   ...recurrenceInput({interval:item.default_recurrence,term,startsOn}),
  }
 }
+// Price lookup for a scoped integration, without costs, source IDs or accounts.
+export async function agentCatalog(db:D1Database,a:Actor){
+ need(a.role==='agent'&&a.scopes?.includes('catalog.read'),'Catalog read access required',403)
+ const currency=await workspaceCurrency(db)
+ const {results}=await db.prepare('SELECT sku,name,description,unit,unit_cents AS unitCents,default_recurrence AS recurrence,version FROM p_priced_catalog ORDER BY name,id').all()
+ return {currency,items:results}
+}
 export async function catalogState(db:D1Database,a:Actor){
  if(!catalogReaders.includes(a.role))return []
  const rows=await catalogPricingRows(db)

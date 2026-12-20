@@ -131,7 +131,7 @@ export function preparedLine(state: any, p: any): string {
   const agent = by.startsWith('agent:') || p.preparedByName === 'Agent'
   const person = (state.reportPeople ?? []).find((x: any) => x.email === (p.preparedByName || by))?.name
   const who = agent ? `<strong>${escape(key?.label ?? 'Agent')}</strong> (agent)` : `<strong>${escape(person || p.preparedByName || by)}</strong>`
-  const next = p.status === 'draft' ? (agent ? ' · a person approves before it is sent' : ' · awaiting approval') : ''
+  const next = p.status === 'draft' ? (p.approval?.complete ? ' · no further approval required' : ' · awaiting approval') : ''
   return `<p class="agent-line">${agent ? '<img src="/brand/mark-32.svg" width="26" height="26" alt="">' : '<span class="person-dot" aria-hidden="true"></span>'}<span>${who} prepared revision ${escape(p.revision)}${revision ? ` · ${date(revision.prepared_at)}` : ''}${next}</span></p>`
 }
 

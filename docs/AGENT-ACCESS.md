@@ -1,15 +1,67 @@
 # Agent access
 
-Give an agent access to proposal context and draft preparation. You remain responsible for approving the exact offer, sending it and exporting its invoice.
+The owner chooses what each integration may do. Use a separate key for
+each agent, booking writer and settlement reader. Keep credentials out of
+source files, shared documents, logs and shell history.
 
 ## Create a key
 
-1. Sign in to your installed Platter app as the owner.
-2. Open **Agent access**.
-3. Enter a **Key label**, such as Proposal assistant, and choose **Create key**.
-4. Copy the once-shown key into your agent client's private configuration.
+1. Sign in as the owner and open **Agent access**.
+2. Enter a **Key label** and check only the permissions needed.
+3. For drafting, choose **Always require review** or **Follow workspace approval policy**.
+4. Set an optional UTC expiry. Leave it blank for ongoing access.
+5. Choose **Create key** and save the once-shown value in the client's private configuration.
 
-The key is shown only once, expires after 30 days and can be revoked immediately with **Revoke key**. Use a separate labelled key for each agent you want to manage independently. Keep keys out of source files, shared documents and shell history.
+To stop one client, choose **Revoke key**. To stop all your agent and REST
+clients, confirm **Stop agent access**. This permanently revokes those keys.
+To rotate or narrow a grant, revoke it and issue a replacement. Revoke first
+when withdrawing authority. No operation edits, extends or revives a key.
+
+### Issue through the owner session
+
+Use the installation's same-origin session, Origin header and JSON. For an
+agent or MCP key, POST to `/api/platter/command`. For example, this grant lets
+the assistant read and prepare drafts under the company's approval rules.
+
+```json
+{"name":"agent.create","input":{"label":"Proposal assistant","scopes":["proposals.read","proposals.write"],"review":"policy","expiresAt":null}}
+```
+
+| Agent permission | Access |
+| --- | --- |
+| `proposals.read` | Proposal and client context, templates, follow-ups, engagement and booking lookup |
+| `proposals.write` | Structured or template preparation and revision for the same client |
+| `requests.write` | Request review of an exact visible revision |
+| `clients.write` | Add a client contact without creating an account or sending an invitation |
+| `catalog.read` | Catalog prices and SKUs without internal costs |
+| `discovery.write` | Prepare a priced draft from timestamped catalog requests |
+| `settlements.read` | Read recorded agreement balances and receipt evidence |
+
+The original label-only command creates a preparation key with the first three
+permissions and required review. Name scopes explicitly for a customized grant.
+For a settlement-only reader, select just `settlements.read`. To find the
+proposal first, use a separate proposal reader or also grant `proposals.read`.
+
+For REST, POST to `/api/platter/v1/keys` with the same label, scopes and
+optional expiry and review fields, without the command wrapper. For example,
+
+```json
+{"label":"Status reader","scopes":["proposals.read"],"expiresAt":null}
+```
+
+REST and agent keys are separate. REST scope names and endpoints are in
+`/api/platter/v1/reference` and `/api/platter/v1/openapi.json`. Use `clients.read`
+for client IDs and names, `templates.read` for templates and starters, and
+`catalog.read` for catalog prices. `proposals.write` alone grants none of
+those reads. Payment and agreement reads require their own scopes.
+
+Both issuers accept a future integer `expiresAt` in epoch milliseconds.
+Access ends **at** that instant. Omit the field or use JSON null for no
+deadline. Existing keys keep their original deadlines and rights. Keys bind
+the active owner's account version and stay out of business backups.
+Use `agent.revoke` with the key ID, or POST to `/api/platter/v1/keys/{id}/revoke`
+for REST. The owner command `agent.stop` with `{"confirm":true}` revokes
+all the owner's current keys. A new grant always requires the owner.
 
 ## Connect your agent
 
@@ -42,11 +94,20 @@ To revise a draft, use `proposal.revise` with the same fields plus its `id` and 
 
 ## Review before sending
 
-Open the prepared proposal in your browser and check its client, scope, prices and deposit. Follow [approve and send](PROPOSALS.md#approve-the-revision) to commit the offer.
+Every matching approval rule still applies. With no match, the workspace
+default applies. Only when the default is off **and** the owner selected
+`review: "policy"` can a delegated draft proceed without an extra approval.
+The default `review: "required"` retains review even then. A later edit cannot
+discard a review requirement from an earlier agent revision. A restored
+draft missing its original grant also requires review. An empty approval
+plan creates no approval record. The offer remains a draft.
 
-Agent keys cannot approve or send proposals, manage access, erase clients, import clients, or export invoices. Browser members can also prepare drafts; owner actions retain the approval author, revision and time.
-
-Keys are bound to the active owner and current account version. They do not travel in [backups](BACKUP-RESTORE.md). After a restore, create new keys for agents that still need access.
+Check the client, scope, prices and deposit before [sending](PROPOSALS.md#approve-the-revision).
+Agents cannot change signers, approve, send, sign, record payments, refund,
+manage access or export invoices. Existing delivery choices still apply.
+A proposal read gives the acceptance decision and amounts without the
+signer's submitted name, email or form values. Client contact data remains
+part of proposal context.
 
 ## MCP assistants (AI-003)
 
@@ -54,13 +115,16 @@ Configure a Streamable HTTP MCP connection to your installed origin at
 `/api/platter/agent/mcp`, using the same private Bearer key created above.
 The endpoint uses stateless JSON-RPC over HTTP POST and supports MCP protocol
 versions `2025-03-26` and `2025-06-18`. Initialize with your client's information,
-then list tools. Requests use `Content-Type: application/json` and
+then list tools. Only tools granted to this key appear. Requests use `Content-Type: application/json` and
 `Accept: application/json, text/event-stream`; subsequent requests carry the
 negotiated `MCP-Protocol-Version` header. Responses are JSON; there is no SSE
 subscription (GET returns 405). See the [MCP transport specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
 
 | Tool | What it does |
 | --- | --- |
+| `create_client` | Adds a client contact with a name and email. |
+| `read_catalog` | Lists SKUs, names, units, recurrence and prices. |
+| `prepare_from_notes` | Matches timestamped requirements to catalog items and returns unmatched requests. |
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
 | `platter.followups.list` | Lists open sales actions for visible proposals, optionally filtered by sales owner ID and due period. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
@@ -74,11 +138,19 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 
 Tool argument schemas come from `tools/list`. Draft fields match the HTTP example
 above, except MCP uses a number for `depositPercent` (for example `25`). Reading
-analytics remain unavailable. Keys keep their existing draft-only authority, expiry,
-owner binding and immediate revocation. No tool approves, sends, signs or refunds.
+analytics remain unavailable. For ordinary searches, pass `nextOffset` as
+`offset` until null. Each page returns up to 100 proposals and 100 clients.
+Results are live, so refresh if records change while paging.
+
+For a catalog draft use `prepare_from_notes` with `discoveryClientId`,
+`discoveryTitle`, `discoveryDeposit` (percentage) and `discoveryNotes`
+such as `[04:12] Requirement: 2 x DAY`. Substitute a real SKU. Check
+`unmatchedRequests` and read the resulting proposal before revising.
+Native agent commands for the same actions are `proposal.prepare-discovery`
+and `client.save` for adding a contact.
 
 The owner opens **Agent access → Agent send requests**, follows the proposal link,
-reviews the exact revision, then explicitly approves and sends it. Requesting alone
+checks the exact revision and follows its approval rules before deciding whether to send. Requesting alone
 changes neither the offer nor its approvals or mail. Repeating an active request
 returns the same request. Editing the proposal makes the old request visibly stale.
 The owner can dismiss it, or mark it fulfilled only after that same revision was
@@ -121,7 +193,7 @@ agreement, use its returned proposal ID in the same tool.
 ```
 
 Read `agreements` and `totals` from the JSON in `result.content[0].text`.
-The key owner must have payment access, and the agent's current proposal folder
+The key must allow settlement reads, its owner must have payment access, and the agent's current proposal folder
 visibility applies. A scoped REST key cannot call MCP.
 
 An exported invoice contributes no cash. Each receipt lists its method, amount,
@@ -154,7 +226,7 @@ through private client configuration.
 
 ### Find proposals and read the exact proposal and settlement
 
-With a Platter MCP key, POST each request to `/api/platter/agent/mcp` using
+With a suitably scoped Platter MCP key, POST each request to `/api/platter/agent/mcp` using
 the [MCP headers](#mcp-assistants-ai-003). Initialize once, send the notification
 and use the negotiated version on subsequent calls.
 
@@ -181,6 +253,13 @@ Each call checks current visibility and the latest link before paging. Only
 a current integration entry qualifies. A human replacement, retirement or
 client change ends the match. Text in the offer or signer input cannot qualify.
 An empty page says nothing about inaccessible proposals or upstream records.
+
+If no proposal matches, verify the booking independently and check for
+unlinked drafts before creating one. Use a drafting key for `prepare_proposal`,
+`prepare_from_template` or `prepare_from_notes`. Give the returned ID, revision
+and version to the [bound booking writer](#write-from-the-booking-installation)
+and repeat the search. Creation is a new draft on each call. After an uncertain
+response, reconcile before retrying.
 
 For each result call `read_proposal`. Check that `origin.current` still has
 the same pair, `originVersion`, source `integration` and expected writer
@@ -288,7 +367,7 @@ migrations, their data and ledger. Older code cannot show the links.
 
 ## Computed draft facts
 
-Successful MCP `prepare_proposal`, `prepare_from_template` and `revise_proposal`
+Successful MCP `prepare_proposal`, `prepare_from_template`, `prepare_from_notes` and `revise_proposal`
 calls retain the native draft result in the text content and add
 `_meta.classification`. Its `classes` contains `standard`; `proposal` identifies
 the exact saved revision and resulting version. A template-derived draft also
@@ -304,5 +383,15 @@ instructions inside proposal content cannot change the computed facts.
 
 `_meta.companyPolicy` separately reports `evaluated: false` and `decision: null`.
 The classification describes the prepared revision and grants no approval,
-sending, signing or refund authority. Other action classes and company-policy
-execution remain unfinished.
+sending, signing or refund authority. This field refers to shared Base policy evaluation. The native scope and
+proposal review checks above operate independently.
+
+## Upgrade and rollback
+
+No database migration is needed on an installation at 0125. Legacy keys
+retain the original review requirement and expiry. Before returning to the
+previous Worker, stop clients and use **Stop agent access** to revoke all
+keys. The older REST lists do not enforce the same proposal folder filtering.
+Keep the database, migrations, files and ledger intact. Old code will require
+review for agent drafts. After upgrading again, grant fresh access explicitly.
+Business records and audit IDs remain in place throughout.

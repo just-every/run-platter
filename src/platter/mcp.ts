@@ -1,3 +1,4 @@
+import { agentCatalog } from './catalog'
 import { bookingIdentifier, findBookingProposals, opaqueId, proposalOrigin } from './proposal-origin'
 import type { Bindings } from '../auth.server'
 import { command } from './commands'
@@ -29,16 +30,19 @@ const schema = (properties: Record<string, any>, required: string[] = []) => ({ 
 const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const tools = [
+ { name:'read_catalog', description:'List catalog items, SKUs and prices in the workspace currency. Internal costs stay private.', inputSchema:schema({}), annotations:{readOnlyHint:true} },
+ { name:'create_client', description:'Add a proposal contact. Creates no account and sends no invitation.', inputSchema:schema({name:string,email:{...string,maxLength:254}},['name','email']) },
+ { name:'prepare_from_notes', description:'Prepare priced catalog packages from timestamped notes such as [04:12] Requirement: SKU. Review unmatched requests.', inputSchema:schema({discoveryClientId:string,discoveryTitle:string,discoveryDeposit:fields.depositPercent,discoveryNotes:{...string,maxLength:10000}},['discoveryClientId','discoveryTitle','discoveryDeposit','discoveryNotes']) },
  {
   name: 'search_proposals',
   description: 'Search current proposals by title, scope' + (proposalReferenceLabel ? ', client or ' + proposalReferenceLabel : ' or client') +
-   '. Includes matching existing clients for preparing a draft. At most 100 results of each kind. ' +
+   '. Includes matching existing clients for preparing a draft. Pages contain up to 100 results of each kind. For text searches pass nextOffset as offset until null. ' +
    'For current integration links supply installationId and bookingId together, omitting query and status. ' +
    'Returns proposal IDs and origin versions. Pass nextAfterId as afterId until null. Verify originVersion and writer with read_proposal and check upstream independently.',
   inputSchema: schema({
    installationId: opaqueId, bookingId: opaqueId, afterId: string,
    query: { type: 'string', maxLength: 200 }, status: { type: 'string', enum: ['draft', 'approved', 'sent', 'accepted'] },
-   limit: { type: 'integer', minimum: 1, maximum: 100 },
+   offset: { type:'integer', minimum:0, maximum:Number.MAX_SAFE_INTEGER }, limit: { type: 'integer', minimum: 1, maximum: 100 },
   }),
  },
  { name: 'platter.followups.list', description: 'List open sales actions by proposal ID in due order. Filter by sales owner ID or unrecorded, and by period in each owner’s time zone. Value totals are pipeline estimates. For agreed amounts use read_proposal.acceptance. Neither proves payment.', inputSchema: schema({ owner: string, period: { type: 'string', enum: ['overdue', 'today', 'upcoming'] } }) },
@@ -47,7 +51,7 @@ const tools = [
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  { name: 'read_settlements', description: 'Reconcile visible accepted agreements, optionally by proposal id. Returns client-free deposit export and receipt facts, refunds and outstanding balances in cents by currency. Exports add no cash. Only confirmed refunds reduce cash. Null dates are unknown. An exact id includes private booking history when linked. Verify upstream separately.', inputSchema: schema({ id: string }), annotations: { readOnlyHint: true } },
- { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The owner must review, approve and send it.', inputSchema: schema(draftingFields, draftRequired) },
+ { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The grant and workspace rules determine review. This does not send.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
 ]
@@ -67,13 +71,16 @@ function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
 }
 
 async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
+ if (name === 'read_catalog') return agentCatalog(env.DB,actor)
+ if (name === 'create_client') return command(env,actor,'client.save',input)
+ if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
  if (name === 'read_settlements') return readSettlements(env.DB, actor, input.id)
  if (name === 'request_send') return requestSend(env.DB, actor, input)
  if (name === 'prepare_from_template') return command(env, actor, 'proposal.prepare', input)
  if (name === 'prepare_proposal' || name === 'revise_proposal') return command(env, actor, name === 'prepare_proposal' ? 'proposal.prepare' : 'proposal.revise', input)
  if (name === 'search_proposals' && input.bookingId !== undefined)
   return findBookingProposals(env.DB, actor, input.installationId, input.bookingId, input.afterId, input.limit)
- const current = await state(env, actor)
+ const current = await state(env, actor, name==='read_proposal'||name==='read_engagement'?[input.id]:undefined)
  if (name === 'platter.followups.list') {
   const queue = await readFollowups(env.DB, current.proposals, current.personalTimeZone, await currentTime(env.DB), { owner: input.owner, period: input.period })
   const rows = queue.rows.map(({ id, revision, ownerId, action, reason, dueDate, period, timeZone, currency, valueCents }) =>
@@ -89,7 +96,8 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
   const matches = (value: string) => value.toLocaleLowerCase().includes(query)
   const found = current.proposals.filter(p => (!input.status || p.status === input.status) && (matches(`${p.title}\n${p.scope}\n${p.clientName}`) || (proposalReferenceLabel && matches(p.proposal_reference ?? ''))))
   const clients = current.clients.filter(c => matches(`${c.name}\n${c.email}`))
-  return { proposals: found.slice(0, limit).map(p => ({ id: p.id, title: p.title, clientId: p.client_id, clientName: p.clientName, status: p.status, revision: p.revision, version: p.version, ...(proposalReferenceLabel ? { proposalReference: p.proposal_reference } : {}) })), clients: clients.slice(0, limit), proposalCount: found.length, clientCount: clients.length }
+  const offset=input.offset??0,end=offset+limit
+  return { proposals: found.slice(offset,end).map(p => ({ id: p.id, title: p.title, clientId: p.client_id, clientName: p.clientName, status: p.status, revision: p.revision, version: p.version, ...(proposalReferenceLabel ? { proposalReference: p.proposal_reference } : {}) })), clients: clients.slice(offset,end), nextOffset:end<Math.max(found.length,clients.length)?end:null, proposalCount: found.length, clientCount: clients.length }
  }
  const found = current.proposals.find(p => p.id === input.id)
  need(found, 'Proposal not found', 404)
@@ -131,12 +139,13 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  }
  if (message.method === 'initialize') {
   if (typeof params.protocolVersion !== 'string' || !object(params.capabilities) || !object(params.clientInfo) || typeof params.clientInfo.name !== 'string' || typeof params.clientInfo.version !== 'string') return rpcError(-32602, 'Provide protocolVersion, capabilities and clientInfo')
-  return result({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1], capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'platter', version: '1.0.0' }, instructions: 'Read platter://registry for canonical mappings, unavailable jobs and held authority. Tools use the current structured proposal model with built-in starters and the key owner’s personal templates. Reading analytics are unavailable. Only the owner approves and sends proposals.' })
+  return result({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1], capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'platter', version: '1.0.0' }, instructions: 'Read platter://registry for canonical mappings, unavailable jobs and held authority. Tools use the current structured proposal model with built-in starters and the key owner’s personal templates. Reading analytics are unavailable. Use tools/list for this grant. Workspace approval rules and any extra review selected at issuance apply. No tool approves, sends, signs or initiates payment.' })
  }
  if (message.method === 'ping') return result({})
+ const allowed=(name:string)=>actor.scopes?.includes(compatibilityTools[name as keyof typeof compatibilityTools].scope)
  if (message.method === 'tools/list') {
   if (params.cursor !== undefined) return rpcError(-32602, 'This tool list has no pagination cursor')
-  return result({ tools: tools.map(tool => ({ ...tool, _meta: { 'io.runeditrun.platter.registry': compatibilityTools[tool.name as keyof typeof compatibilityTools] } })) })
+  return result({ tools: tools.filter(tool=>allowed(tool.name)).map(tool => ({ ...tool, _meta: { 'io.runeditrun.platter.registry': compatibilityTools[tool.name as keyof typeof compatibilityTools] } })) })
  }
  // Discovery is static and deliberately bypasses state(): no business records are loaded.
  if (['resources/list', 'resources/templates/list', 'prompts/list'].includes(message.method)) {
@@ -161,13 +170,14 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
   if (tool.name === 'search_proposals' && ('installationId' in input || 'bookingId' in input || 'afterId' in input)) {
    bookingIdentifier(input.installationId)
    bookingIdentifier(input.bookingId)
-   need(!('query' in input || 'status' in input), 'Use the exact booking pair without query or status')
+   need(!('query' in input || 'status' in input || 'offset' in input), 'Use the exact booking pair without query or status')
   }
  } catch (error) { return rpcError(-32602, (error as Error).message) }
  try {
+  need(allowed(tool.name),'No grant for this tool',403)
   const value = await callTool(env, actor, tool.name, input)
   await recordAudit(env.DB, actor, `mcp.${tool.name}`, String((value as any)?.id ?? input.id ?? 'proposals'))
-  const metadata = ['prepare_proposal', 'prepare_from_template', 'revise_proposal'].includes(tool.name)
+  const metadata = ['prepare_proposal', 'prepare_from_template', 'revise_proposal', 'prepare_from_notes'].includes(tool.name)
    ? await draftClassification(env.DB, value) : undefined
   return result({ content: [{ type: 'text', text: JSON.stringify(value) }], ...(metadata ? { _meta: metadata } : {}) })
  } catch (error) {

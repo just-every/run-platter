@@ -131,7 +131,7 @@ const settlementAmounts = [
 
 export async function readSettlements(db: D1Database, actor: Actor, id?: string) {
  // The key owner must have payment access. Keep the agent's narrower folder scope.
- need(actor.role === 'agent' && actor.keyId, 'An agent credential is required', 403)
+ need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('settlements.read'), 'Settlement access is required', 403)
  const sponsor = await actorById(db, actor.id)
  need(sponsor && financeRoles.includes(sponsor.role), 'Payment access is required', 403)
  const agreements = Array.from((await agreementEvidence(db, actor, id)).values(), settlement)

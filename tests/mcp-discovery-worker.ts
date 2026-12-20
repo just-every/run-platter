@@ -11,6 +11,8 @@ export default {
     const db = new Proxy(env.DB, {
      get(target, key) {
       if (key === 'prepare') return (sql: string) => {
+       // Credential expiry uses the same monotonic clock as the write guard.
+       if (sql === 'SELECT observed_at FROM p_expiry_clock WHERE singleton=1') return target.prepare(sql)
        const tables = [...sql.matchAll(/\b(?:FROM|JOIN)\s+(\w+)/gi)].map(match => match[1])
        if (!/^SELECT\b/i.test(sql.trim()) || !tables.length || tables.some(table => !['p_agent_keys', 'oa_operators', 'p_rest_keys'].includes(table))) throw new Error('Discovery attempted business-record access')
        return target.prepare(sql)

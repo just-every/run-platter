@@ -12,7 +12,7 @@ Each Platter offer has a scope of work, two USD prices (or the original GST-free
 
 For example, a Brand photography offer can have Essentials at $2,400.00 and Campaign at $4,200.00. A 25% deposit is $600.00 for Essentials or $1,050.00 for Campaign. The client accepts one option.
 
-Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The owner controls approval, sending and invoice export.
+Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The workspace policy and key settings determine review. Only authorized people can approve, send or export invoices.
 
 ## Link a booking privately
 
@@ -39,13 +39,13 @@ These schedules are informational. Saving or accepting one creates no automatic 
 
 ## Approve the revision
 
-Check the client's email, scope, both offered prices and deposit percentage. Choose **Approve this revision** when they are correct. The proposal records who approved it and when.
+Check the client's email, scope, both offered prices and deposit percentage. When a step names you, choose **Approve this revision** once they are correct. The proposal records who approved it and when.
 
-To change a draft or approved offer, edit **Revise proposal** and choose **Save revision**. Saving clears the previous approval. The owner must approve the revised offer before sending.
+To change a draft or approved offer, edit **Revise proposal** and choose **Save revision**. Saving clears the previous approval. Complete any steps required by the current policy for the revised offer.
 
 ## Send the offer
 
-Choose **Send approved proposal**. Sending freezes the scope, options and prices. The **Shared offer** section shows the mail status, and **Open client proposal** opens the private invitation.
+Choose **Send approved proposal** or **Send proposal** when no approval is required. Sending freezes the scope, options and prices. The **Shared offer** section shows the mail status, and **Open client proposal** opens the private invitation.
 
 On a configured deployment, the client receives mail through your configured sender. **Accepted by provider** means the sender accepted the message; it does not prove delivery to the recipient. An uncertain sending attempt is retained without an automatic retry.
 

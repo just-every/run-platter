@@ -1,3 +1,4 @@
+import { splitSettlement, linkedSettlement } from './settlement-journey.mjs'
 import { memberRecovery } from './member-recovery.mjs'
 import { duplicatePackagesJourney } from './packages-journey.mjs'
 import { acceptRevenue } from './revenue-fixture.mjs'
@@ -916,6 +917,9 @@ test('EDIT-004 and EDIT-005 native variable fill, editable Word import, fixed-pa
  const {documentImportBrowser,pandadocContentBrowser}=await import('./document-import-browser.mjs');await documentImportBrowser();await pandadocContentBrowser()
 })
 
+
+test('REPORT-004 built MCP reconciles exported deposits and split receipts within the live folder scope', { timeout: 120000 }, splitSettlement)
+test('REPORT-004 built MCP and dated reports retain the Stripe receipt and later refund across restart', { timeout: 120000 }, linkedSettlement)
 
 test('REPORT-004 booked snapshots and independent receipt periods export and schedule the visible report', {timeout:120000}, async()=>{
  const {harness}=await import('./harness.mjs')

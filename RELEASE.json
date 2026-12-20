@@ -1,12 +1,14 @@
 {
-  "version": "0.1.7",
-  "publicReleaseNotes": "Agents can use platter.followups.list to find open sales actions on visible proposals, filter by sales owner and due period, and see pipeline totals by currency. Accepted amounts and payments remain separate.",
-  "migrations": [],
+  "version": "0.1.8",
+  "publicReleaseNotes": "Agents with payment access can use read_settlements to reconcile visible agreements, exported deposits, receipts, confirmed refunds and outstanding balances by currency. Recorded revenue and CSV reports count each payment and confirmed refund on its own date.",
+  "migrations": [
+    "0124_refund_dates.sql"
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Install the frozen dependencies with rer 0.2.245 and use the normal update procedure. No database migration is needed.",
+  "agentUpdateInstructions": "Back up first. Preserve local settings and branding. Use rer 0.2.245 and the normal update procedure to apply 0124_refund_dates.sql. To roll back, run 0.1.7 on the same stores and keep migration 0124, its data and the migration ledger.",
   "contractChanges": {
-    "FOLLOW-002": "Authorized MCP clients can read the visible follow-up queue by sales owner and due period."
+    "REPORT-004": "Agents can read settlement evidence within their folder scope. Date filters count receipts and confirmed refunds independently."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.6"
+  "previousVersion": "0.1.7"
 }

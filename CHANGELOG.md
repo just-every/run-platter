@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.8 (20 Dec 2026)
+
+Agents with payment access can use `read_settlements` to reconcile visible accepted agreements by currency. The tool shows exported deposits, receipts, refunds and outstanding balances without client details. Exporting an invoice adds no cash.
+
+Recorded revenue and CSV reports now count each payment and confirmed refund on its own date. Stripe dates use UTC. Amounts with unknown dates appear only when both receipt date filters are empty.
+
+Back up before updating. Apply `0124_refund_dates.sql` to add a nullable refund date. To roll back, run 0.1.7 on the same stores and keep migration 0124, its data and the migration ledger.
+
+<!-- hosted-d1-upgrade -->
+
 ## 0.1.7 (19 Dec 2026)
 
 Agents can use `platter.followups.list` to find open sales actions on visible proposals, filter by sales owner and due period, and see pipeline totals by currency. Accepted amounts and payments remain separate.

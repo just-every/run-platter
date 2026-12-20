@@ -1,5 +1,4 @@
 import { acceptRevenue } from './revenue-fixture.mjs'
-import { splitSettlement, linkedSettlement } from './settlement-journey.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
@@ -3072,9 +3071,6 @@ test('TEAM-001 provider connections verify accounts, seal credentials, enforce a
   for(const cookie of [h.owner,...Object.values(people).map(p=>p.cookie)]){const s=await h.state(cookie);assert.doesNotMatch(JSON.stringify(s),/synthetic-platter-210[45678]|synthetic-platter-4105|sealed|webhookSecret/);const page=await h.send(cookie===h.owner?'/app/settings':'/app/team',undefined,cookie);assert.doesNotMatch(page.text,/synthetic-platter-210[45678]/)}
  }finally{await h.close()}
 })
-
-test('REPORT-004 built MCP reconciles exported deposits and split receipts within the live folder scope', { timeout: 120000 }, splitSettlement)
-test('REPORT-004 built MCP and dated reports retain the Stripe receipt and later refund across restart', { timeout: 120000 }, linkedSettlement)
 
 test('TEAM-001 billing records received payments and refunds a verified Stripe deposit; sales cannot call Stripe and retries or uncertain outcomes cannot double refund',async()=>{
  const calls=[];let accepted,refunded=0,uncertain=false,providerHook

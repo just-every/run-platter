@@ -1,5 +1,6 @@
 import { acceptRevenue } from './revenue-fixture.mjs'
 import {previewBusiness} from './approval-preview-fixture.mjs'
+import { approvalMidnight, unchangedApprovalState } from './approval-refusals.mjs'
 import { collectionLifecycle, collectionFees, collectionMethodInheritance, depositEdge, failureNoticesJourney } from './collection-journey.mjs'
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib'
 import { richLibraryPropagation, richLibrarySource } from './library-fixture.mjs'
@@ -2777,6 +2778,8 @@ test('FOLLOW-005 / SEND-010 / FOLLOW-002 verified decline and owner loss close o
  }finally{await h.close()}
 })
 
+test('TEAM-001 / APPROVE-003 / APPROVE-001 built Worker refusals across UTC midnight preserve approval state', approvalMidnight)
+
 test('TEAM-001 / APPROVE-003 / APPROVE-001 role scopes, collaborator rights, policy, sequential amount and parallel legal approvals through HTTP',()=>run(async h=>{
  assert.equal((await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})).status,303)
  const people={owner:{cookie:h.owner,...(await h.state()).actor}},red=await h.cmd('team.create',{name:'Sales East'}),blue=await h.cmd('team.create',{name:'Sales West'})
@@ -2791,7 +2794,7 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 role scopes, collaborator rights, pol
  const client=await h.cmd('client.save',{name:'Synthetic client',email:'client@synthetic-platter.example'})
  const prepare=(person='sales',extra={})=>h.cmd('proposal.prepare',{...offer,clientId:client.id,...extra},people[person].cookie)
  const current=async id=>(await h.state()).proposals.find(p=>p.id===id)
- const unchanged=async fn=>{const tables=['p_approval_policy','p_approval_rules','p_proposals','p_revisions','p_approvals','p_approval_decisions','p_mail','p_audit','p_collaborators','p_personal_templates','p_agent_keys'];const read=()=>Promise.all(tables.map(t=>h.db.prepare('SELECT * FROM '+t+' ORDER BY rowid').all().then(r=>r.results)));const visible=async()=>{const s=await h.state();return {approvalSettings:s.approvalSettings,proposals:s.proposals,revisions:s.revisions}};const before=await read(),shown=await visible();await fn();assert.deepEqual(await read(),before,'refusal writes neither business state nor audit or mail');assert.deepEqual(await visible(),shown,'the complete owner-visible policy, proposals and decisions are unchanged')}
+ const unchanged=fn=>unchangedApprovalState(h,fn)
  const outside=await prepare('other',{title:'Private west proposal'}),inside=await prepare('sales',{title:'East proposal'})
  assert.equal((await h.send('/app/proposal?id='+outside.id,undefined,people.manager.cookie)).status,403)
  assert.equal((await h.send('/app/proposal?id='+inside.id,undefined,people.manager.cookie)).status,200)

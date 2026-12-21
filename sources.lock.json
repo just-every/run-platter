@@ -3966,7 +3966,7 @@
       "executable": false
     },
     "tests/approval-refusals.mjs": {
-      "sha256": "41a22b1fca9c403a88575395403c77be2a192c71b720ab1057696f2fa003d8ef",
+      "sha256": "f1ec8125bdf62c6bb7b249cfb2bf6d6d1711d70cf72a24d69e08cc7aaf6f0733",
       "executable": false
     },
     "tests/approval-request.mjs": {
@@ -4270,7 +4270,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "327af8584094d592915e06f9172c2f381d80c79d6175012043bebe19dc23431c",
+      "sha256": "3cde21377a5ccd9023a651bc8fc42bc59774597302f8396f5e7efe113927adf3",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

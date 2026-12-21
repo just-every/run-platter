@@ -50,7 +50,7 @@ export async function unchangedApprovalState(h, fn) {
 
 export async function approvalMidnight(t) {
  let outbound = 0
- const h = await harness({ entry: 'dist/server/index.js', assetsDirectory: 'dist/client', cf: false,
+ const h = await harness({ cf: false,
   outboundService: () => { outbound++; assert.fail('Unexpected outbound request') } })
  t.after(async () => { await h.close(); assert.equal(outbound, 0) })
  const tick = async iso => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(iso), cron: '*/15 * * * *' })

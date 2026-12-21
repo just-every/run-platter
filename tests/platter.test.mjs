@@ -2778,7 +2778,7 @@ test('FOLLOW-005 / SEND-010 / FOLLOW-002 verified decline and owner loss close o
  }finally{await h.close()}
 })
 
-test('TEAM-001 / APPROVE-003 / APPROVE-001 built Worker refusals across UTC midnight preserve approval state', approvalMidnight)
+test('TEAM-001 / APPROVE-003 / APPROVE-001 Worker refusals across UTC midnight preserve approval state', approvalMidnight)
 
 test('TEAM-001 / APPROVE-003 / APPROVE-001 role scopes, collaborator rights, policy, sequential amount and parallel legal approvals through HTTP',()=>run(async h=>{
  assert.equal((await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:h.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'})).status,303)

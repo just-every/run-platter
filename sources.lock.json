@@ -82,7 +82,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "97bf4388d07e745fff03633dd69ffded10e421930d74c352665c3304720ab891",
+      "sha256": "515de4a064700af2cfd03af2cf7906f695c5f4ce785189eb76c46fc9ba85aa63",
       "executable": false
     },
     "AGENTS.md": {
@@ -102,7 +102,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "bdc9a5f7fdc7e1c6dd54b93930998716e66a88be995e59b034d9d27db6c487d7",
+      "sha256": "2108b134083a88461c8445dc9bdc75971581865434e760deb56b222fabe689b7",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,11 +122,15 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "b909085c77b7195efd273acae3b658a2f02cfd8736e74b519c1c660f38c36952",
+      "sha256": "493f676c24abe397b2d1b4aa8cab6595213993d4b0de9f347b5c1c46e419f778",
       "executable": false
     },
     "docs/AGREEMENT-BALANCE.md": {
       "sha256": "8539744df719b516fe02bddd4a6cb08e71d55142b197f1dc34e64aec08dd1b3d",
+      "executable": false
+    },
+    "docs/AGREEMENT-HISTORY.md": {
+      "sha256": "0f85a4b987531a11e5069ceb4a23373522fe7f62f3983ff2c4e362ac7351ece7",
       "executable": false
     },
     "docs/AGREEMENT-QUESTIONS.md": {
@@ -142,7 +146,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "278c3d9b761670193696ffd4999e6e65bd17207ab8997943fbcb96bb916525c6",
+      "sha256": "a553b0d266d2cd151f98186c39043347fdf3b76b676a5fab5a950791749b138b",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -2790,7 +2794,7 @@
       "executable": false
     },
     "src/platter/agreement-questions.ts": {
-      "sha256": "9b6d32b34fafc10045b401735f270704631c5866e711952efe4a471adc2aa3df",
+      "sha256": "f655b61924167dc7e35f78e1dbff9007ba835f4e2514a8041dbd984f36d8f9e9",
       "executable": false
     },
     "src/platter/api/index.ts": {
@@ -3094,7 +3098,7 @@
       "executable": false
     },
     "src/platter/followup/agent.ts": {
-      "sha256": "0d4ba81b507fb4083488d484be393ff85e097ce18729876ee7806c53d2301bbf",
+      "sha256": "9d5f28114135278f6d75b4f4b15712d0c00dabba16384dfc219bffa7181ad932",
       "executable": false
     },
     "src/platter/followup/commands.ts": {
@@ -3194,7 +3198,7 @@
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "afa94221d53ff0af4a38aa923fd667d0861ca85136909f80c793d0b319bc108c",
+      "sha256": "c3452133f7c0eb6822d07d1e91fcb9794889e9575a03f692bd0607f89a5773cc",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -3994,7 +3998,7 @@
       "executable": false
     },
     "tests/agreement-questions.test.mjs": {
-      "sha256": "e0d0877c7580eaf3d5850d89f6a6cec2197ef27090024a49807d27d77f958031",
+      "sha256": "fe31536331858730053b8ecc53dd971d41181d6904fc8b89f05a7d5118e5caef",
       "executable": false
     },
     "tests/agreement-renewals.test.mjs": {
@@ -4122,7 +4126,7 @@
       "executable": false
     },
     "tests/deposit-gaps-undo.mjs": {
-      "sha256": "c1ca888d2db7cb8cee8ee758dc3bdb068811966cbd6393f737c97d68778f227b",
+      "sha256": "d37836fcbcdce0a3ab810b6089562f0ba574714a3b2da633c104e831cc76ae4f",
       "executable": false
     },
     "tests/deposit-gaps.test.mjs": {

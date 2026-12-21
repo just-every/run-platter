@@ -68,15 +68,43 @@ export const unpaidAgreementSql = `${signedAgreementSql} AND ${paymentSql(outsta
 const currentBasisSql = paymentSql(`${outstandingSql} AND ${receiptBasisSql}=
  COALESCE((SELECT receipts FROM p_agreement_question_basis WHERE question_id=q.id),'[]')`)
 
-export const agreementThreadSql = `p.status='accepted' AND q.proposal_id=p.id AND q.revision=p.revision
+const signedQuestionSql = `p.status='accepted' AND q.proposal_id=p.id AND q.revision=p.revision
  AND q.client_id=p.client_id AND q.section='pricing'
  AND EXISTS(SELECT 1 FROM p_audit event WHERE event.id=q.id AND event.action='${agreementQuestionEvent}'
-  AND event.actor_role='client' AND event.actor_id=q.client_id AND event.subject=q.id)
- AND EXISTS(SELECT 1 FROM p_acceptances a JOIN p_shares s ON s.proposal_id=a.proposal_id AND s.revision=a.revision
-  JOIN p_clients c ON c.id=p.client_id WHERE ${signedAgreementSql}
-  AND q.created_at>=a.accepted_at AND lower(q.client_email)=lower(a.email)
-  AND lower(COALESCE(s.recipient,c.email))=lower(a.email)
-  AND ${currentBasisSql})`
+  AND event.actor_role='client' AND event.actor_id=q.client_id AND event.subject=q.id)`
+
+const signedRecipientSql = `JOIN p_shares s ON s.proposal_id=a.proposal_id AND s.revision=a.revision
+ JOIN p_clients c ON c.id=p.client_id WHERE ${signedAgreementSql}
+ AND lower(COALESCE(s.recipient,c.email))=lower(a.email)`
+const signerQuestionSql = `q.created_at>=a.accepted_at AND lower(q.client_email)=lower(a.email)`
+
+export const agreementThreadSql = `${signedQuestionSql}
+ AND EXISTS(SELECT 1 FROM p_acceptances a ${signedRecipientSql} AND ${signerQuestionSql} AND ${currentBasisSql})`
+
+// History requires positive evidence of a signed ask and a changed basis.
+// Never apply the legacy empty-basis assumption or invert the waiting filter.
+// 0129 writes compact JSON with the nine fields in receiptBasisSql per receipt.
+// Compute current evidence once. Only the requested page needs private text.
+export function closedQuestionStatement(db: D1Database, visible: { sql: string; values: unknown[] }, start: number, limit: number) {
+ return db.prepare(`WITH agreement AS MATERIALIZED (
+   SELECT a.proposal_id,a.email,a.accepted_at,${paymentSql(receiptBasisSql)} AS receipts
+   FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id
+   ${signedRecipientSql} AND ${visible.sql}
+  )
+  SELECT q.id,q.created_at,b.receipts,
+   CASE WHEN row_number() OVER ordered=1 THEN a.receipts END AS currentReceipts,
+   CASE WHEN row_number() OVER ordered BETWEEN ? AND ? THEN q.text END AS text
+  FROM agreement a JOIN p_proposals p ON p.id=a.proposal_id JOIN p_questions q ON q.proposal_id=p.id
+  JOIN p_agreement_question_basis b ON b.question_id=q.id
+  WHERE ${signedQuestionSql} AND ${signerQuestionSql}
+   AND NOT EXISTS(SELECT 1 FROM p_question_answers r WHERE r.question_id=q.id)
+   AND b.receipts<>a.receipts
+   AND CASE WHEN json_valid(b.receipts) THEN json_type(b.receipts)='array' AND json(b.receipts)=b.receipts
+    AND NOT EXISTS(SELECT 1 FROM json_each(b.receipts) item
+     WHERE CASE WHEN item.type='array' THEN json_array_length(item.value)<>9 ELSE 1 END) END
+  WINDOW ordered AS (ORDER BY q.created_at,q.id) ORDER BY q.created_at,q.id`)
+  .bind(...visible.values, start + 1, start + limit)
+}
 
 export type AgreementReply = {
  id: string; revision: number; version: number; acceptedAt: number

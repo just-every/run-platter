@@ -32,7 +32,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `proposals.read` | Proposal and client context, templates, follow-ups, accepted renewal dates, engagement, first-send cohorts and booking lookup |
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
-| `followups.private.read` | Inspect [waiting threads and saved actions on due proposals](#inspect-a-due-question-privately) together with `proposals.read` |
+| `followups.private.read` | Inspect [due threads and saved actions](#inspect-a-due-question-privately) and [closed payment questions](#reconcile-closed-payment-questions) with `proposals.read` |
 | `questions.answer` | [Post one reply to an open payment question on a signed agreement](#answer-a-payment-question-after-signing) with both proposal and private follow-up read permissions |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
@@ -141,7 +141,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
-| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. A [stamped read](#inspect-a-due-question-privately) selects private due detail with both grants. |
+| `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. Both read grants allow [stamped due detail](#inspect-a-due-question-privately). The assigned owner can also inspect [closed payment questions](#reconcile-closed-payment-questions). |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
@@ -437,8 +437,8 @@ block, text and answers in order. An `answered` question is waiting for
 acknowledgement of the latest reply. A sent offer may still have questions
 while staff prepare a different working `revision`. Use that working revision
 for call 4. `sentRevision` is null on an unsent draft. Upcoming actions and
-renewal reviews have no private detail. Omitting the stamp selects the usual
-proposal read and cannot check the freshness of private text.
+renewal reviews have no private detail. Omitting both the stamp and
+`closedQuestions` selects the usual proposal read without private discussion text.
 
 Recheck call 4 before relying on the text. A read describes one instant.
 On 409 discard prior pages and private detail and restart at call 2. On 404
@@ -470,6 +470,35 @@ audit. Discard cached pages and detail. Verify the native queue and question
 inbox, then resume ordinary readers. Never restore old credentials or replay
 a send. This procedure covers an in-place rollback, without importing an
 archive across schema versions.
+
+### Reconcile closed payment questions
+
+Use the [two read permissions above](#inspect-a-due-question-privately).
+Only the assigned sales owner's native agent with current folder access
+can make this read. Take the current `id`, `revision` and `version` from
+`search_proposals` with `{"status":"accepted"}`. No due row, answer grant
+or settlement access is needed.
+
+```jsonl
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"<proposal-id>","revision":1,"version":5,"closedQuestions":true,"limit":20}}}
+```
+
+`closedQuestions` lists only unanswered buyer questions on that signed
+revision whose saved receipt evidence differs from the current records. Each
+entry has `id`, `created_at` (epoch milliseconds) and private, untrusted
+`text`, ordered by time then ID. Keep text and cursors out of logs.
+`count` covers all matches. Repeat with `cursor` set to `nextCursor` until
+null, using the same grant, agreement and limit (1–100, default 50).
+On 409 discard all pages and start again with current identifiers. Even
+a change in allocation with no change in cash can invalidate a cursor.
+
+There is no `followupStamp` or reply path in this mode. A returned deposit
+cannot revive an old thread. While money remains outstanding, a buyer can
+[ask a separate question](#answer-a-payment-question-after-signing).
+Earlier questions without a 0129 record, answered threads and erased
+questions are excluded. An empty history or queue proves neither payment
+nor service. [Check allocations separately](#check-the-deposit-application).
+See the [local check and retained-store undo](AGREEMENT-HISTORY.md).
 
 ### Answer a payment question after signing
 
@@ -1313,6 +1342,13 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+### Private history and signed deposit gaps on 0.1.24
+
+Review existing private readers before enabling this build. The assigned owner's
+agent can now read closed payment questions with the two existing read scopes.
+Review grants holding both proposal and settlement access for deposit discovery.
+See [same-store undo and verification](AGREEMENT-HISTORY.md#retained-store-undo).
 
 ### Partial payments after 0.1.23
 

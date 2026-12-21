@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { agent } from './settlement-journey.mjs'
 import { allocationInput, receiptInput } from './payment-allocation-fixture.mjs'
-import { fields, guard, instant, managerLab, privateScopes, reference, tool } from './followup-agent-lab.mjs'
+import { endpoint, fields, guard, instant, managerLab, privateScopes, reference, tool } from './followup-agent-lab.mjs'
 
 const replyTool = 'platter.questions.answer'
 const scopes = [...privateScopes, 'questions.answer']
@@ -94,7 +95,7 @@ function reply(detail, text = answer) {
 async function unchanged(h) {
  const tables = ['p_proposals','p_revisions','p_approvals','p_approval_decisions','p_acceptances','p_signature_facts',
   'p_recipient_signatures','p_expiry','p_shares','p_invitation_messages','p_public_signing_links','p_public_signing_submissions',
-  'p_mail','p_question_reply_keys','p_notification_outbox','p_sms_runs','p_followups','p_followup_actions','p_send_requests',
+  'p_mail','p_question_reply_keys','p_watchers','p_watcher_authority','p_notification_outbox','p_sms_runs','p_followups','p_followup_actions','p_send_requests',
   'p_agent_deliveries','p_collection_intents','p_payment_records','p_payment_allocations','p_refunds','p_invoices']
  const read = async () => (await h.db.batch(tables.map(t => h.db.prepare('SELECT * FROM ' + t + ' ORDER BY rowid'))))
   .map(r => JSON.stringify(r.results))
@@ -682,4 +683,322 @@ test('FOLLOW-004 a concurrent recorded return fences replies and leaves only que
  if (after) assert.deepEqual((await seller.get(id)).questions.map(q => q.text), [extra])
  else assert.deepEqual((await seller.list()).rows, [])
  await seller.refuse(reply(first))
+})
+
+const historyInput = row => ({ ...reference(row), closedQuestions: true })
+const history = (lab, row, options = {}, grant = lab.manager) =>
+ lab.read({ ...historyInput(row), ...options }, 'read_proposal', grant)
+const historical = ({ id, created_at, text }) => ({ id, created_at, text })
+
+test('FOLLOW-004 closed questions reconcile the signed buyer separately from milestone allocation and fresh answers', async t => {
+ const lab = await managerLab(t)
+ const { h, read, issue, waiting, manager, tick } = lab
+ const seller = await desk(lab)
+ const finance = await issue(['settlements.read'])
+ const buyer = await direct(lab, { paymentTerms: milestone, beforeSigning: async ({ path, cookie }) => {
+  assert.equal((await h.send(path + '/action?name=question.create',
+   { revision: 1, section: 'pricing', text: 'Pre-signing price discussion' }, cookie)).status, 200)
+ } })
+ const { id } = buyer
+ assert.equal((await buyer.ask()).status, 200)
+ const old = await seller.get(id)
+ const closed = () => history(lab, old)
+ const expectHistory = async questions => {
+  assert.deepEqual(await closed(), { ...reference(old), closedQuestions: questions.map(historical),
+   count: questions.length, nextCursor: null })
+ }
+ await expectHistory([])
+ const receipt = await h.cmd('payment.record', receiptInput(id, 'wire', '50'))
+ await expectHistory(old.questions)
+ await h.cmd('payment.allocate', await allocationInput(h, id, receipt.id, '50'))
+ const [balance] = (await read({ id }, 'read_settlements', finance)).agreements
+ assert.deepEqual([balance.currency, balance.totalCents, balance.depositCents, balance.outstandingCents,
+  balance.application.remainingDepositCents, balance.application.unappliedCents], ['USD', 50000, 12500, 45000, 12500, 0])
+ assert.deepEqual(balance.application.obligations.map(o => [o.kind, o.netCents]), [['deposit', 0], ['milestone', 5000]])
+ await seller.refuse(reply(old))
+ assert.deepEqual((await seller.list()).rows, [])
+ assert.deepEqual(await waiting(), [])
+ await h.cmd('notification.watch', { id, version: 0, email: true, events: ['comment'], consent: true })
+ const check = await unchanged(h)
+ await expectHistory(old.questions)
+ assert.equal((await buyer.ask({ text: balanceQuestion })).status, 200)
+ const fresh = await seller.get(id)
+ assert.deepEqual(fresh.questions.map(q => [q.text, q.status]), [[balanceQuestion, 'open']])
+ await seller.refuse({ ...reply(fresh), questionId: old.questions[0].id })
+ await expectHistory(old.questions)
+ for (const surface of [(await buyer.view('')).text, await seller.list(), await read({ id }, 'read_proposal', manager),
+  await read({}, 'search_proposals', manager), (await h.send('/api/platter/agent/context', undefined, '',
+   { authorization: 'Bearer ' + manager.token })).value, (await h.send('/api/platter/audit', undefined, h.owner)).value]) {
+  assert.ok(!JSON.stringify(surface).includes(question))
+ }
+ const saved = await read(reply(fresh, balanceAnswer), replyTool, seller.key)
+ await expectHistory(old.questions)
+ assert.equal((await buyer.send('question.acknowledge', { questionId: saved.questionId, answerId: saved.answerId })).status, 200)
+ await tick(instant + 1)
+ await check()
+
+ assert.equal((await buyer.ask({ text: 'Another question' })).status, 200)
+ const answered = await seller.get(id)
+ await read(reply(answered), replyTool, seller.key)
+ await tick(instant + 2)
+ assert.equal((await buyer.ask({ text: 'Still outstanding?' })).status, 200)
+ const pending = await seller.get(id)
+ const open = pending.questions.find(q => q.status === 'open')
+ await h.cmd('payment.record', receiptInput(id, 'check', '450'))
+ await seller.refuse({ ...reply(pending), questionId: open.id })
+ assert.equal((await buyer.ask()).status, 409)
+ assert.deepEqual((await seller.list()).rows, [])
+ await expectHistory([...old.questions, open])
+ assert.equal(await h.db.prepare('SELECT COUNT(*) AS n FROM p_question_answers').first('n'), 2)
+})
+
+test('FOLLOW-004 closed questions stay closed when the recorded deposit is returned and a new question becomes due', async t => {
+ const lab = await managerLab(t)
+ const { h, issue, read, tick } = lab
+ const seller = await desk(lab)
+ const buyer = await direct(lab)
+ const { id } = buyer
+ assert.equal((await buyer.ask()).status, 200)
+ const first = await seller.get(id)
+ const deposit = await h.cmd('payment.record', receiptInput(id, 'check', '125'))
+ await tick(instant + 1)
+ assert.equal((await buyer.ask({ text: 'Was my deposit received?' })).status, 200)
+ const second = await seller.get(id)
+ assert.deepEqual(second.questions.map(q => q.text), ['Was my deposit received?'])
+ const returned = await h.cmd('payment.reverse', { id, paymentId: deposit.id, requestId: crypto.randomUUID(),
+  revision: 1, currency: 'USD', amount: '125', reversedOn: '2030-01-16', reason: 'Synthetic return', consent: true })
+ assert.equal(returned.status, 'succeeded')
+ const [balance] = (await read({ id }, 'read_settlements', await issue(['settlements.read']))).agreements
+ assert.deepEqual([balance.netReceivedCents, balance.outstandingCents], [0, 50000])
+ const stale = [...first.questions, ...second.questions]
+ assert.deepEqual((await history(lab, first)).closedQuestions, stale.map(historical))
+ assert.deepEqual((await seller.list()).rows, [])
+ await seller.refuse(reply(first))
+ await seller.refuse(reply(second))
+ assert.equal((await buyer.ask({ text: 'What is recorded now?' })).status, 200)
+ const fresh = await seller.get(id)
+ assert.deepEqual(fresh.questions.map(q => q.text), ['What is recorded now?'])
+ for (const q of stale) await seller.refuse({ ...reply(fresh), questionId: q.id })
+ assert.deepEqual((await history(lab, fresh)).closedQuestions, stale.map(historical))
+ assert.equal(await h.db.prepare('SELECT COUNT(*) AS n FROM p_question_answers').first('n'), 0)
+})
+
+test('FOLLOW-004 closed questions page across clock ties and reject changed evidence even with identical results', async t => {
+ const lab = await managerLab(t)
+ const { h, issue, refused, conflict } = lab
+ const buyer = await direct(lab, { paymentTerms: milestone })
+ const { id } = buyer
+ for (const text of ['First private question', 'Second private question', 'Third private question'])
+  assert.equal((await buyer.ask({ text })).status, 200)
+ const row = await lab.inspect((await lab.list()).rows[0])
+ const expected = row.questions.map(historical)
+ assert.equal(new Set(expected.map(q => q.created_at)).size, 1)
+ assert.deepEqual(expected.map(q => q.id), expected.map(q => q.id).sort())
+ const receipt = await h.cmd('payment.record', receiptInput(id, 'wire', '50'))
+ const page = cursor => history(lab, row, { limit: 1, cursor })
+ const next = cursor => ({ ...historyInput(row), limit: 1, cursor })
+ const first = await page()
+ const second = await page(first.nextCursor)
+ const last = await page(second.nextCursor)
+ assert.deepEqual(await page(first.nextCursor), second)
+ assert.deepEqual([first.count, second.count, last.count, last.nextCursor], [3, 3, 3, null])
+ assert.deepEqual([first, second, last].flatMap(r => r.closedQuestions), expected)
+ const continuation = next(first.nextCursor)
+ await refused(continuation, 409, await issue(privateScopes))
+ await refused({ ...continuation, limit: 2 })
+ await refused(next(first.nextCursor.replace(/^1\./, '2.')))
+ await conflict({ limit: 1, cursor: first.nextCursor }, lab.manager)
+ await h.cmd('payment.allocate', await allocationInput(h, id, receipt.id, '50'))
+ await refused(continuation)
+ assert.deepEqual((await history(lab, row)).closedQuestions, expected)
+ const allocated = next((await page()).nextCursor)
+ // Retained pending evidence changes without a cash change or a receipt version bump.
+ await h.db.prepare(`INSERT INTO p_refunds(id,payment_id,cents,reason,status,requested_by,requested_at)
+  VALUES('pending',?,100,'Internal reason','reserved',?,?)`).bind(receipt.id, lab.owner, instant).run()
+ await refused(allocated)
+ const pending = next((await page()).nextCursor)
+ await h.db.prepare("UPDATE p_refunds SET status='needs_review' WHERE id='pending'").run()
+ await refused(pending)
+ const corrected = next((await page()).nextCursor)
+ await h.db.prepare("UPDATE p_questions SET text='Corrected private text' WHERE id=?").bind(expected[2].id).run()
+ await refused(corrected)
+ const erased = next((await page()).nextCursor)
+ await h.db.prepare('DELETE FROM p_questions WHERE id=?').bind(expected[2].id).run()
+ await refused(erased)
+ assert.deepEqual((await history(lab, row)).closedQuestions, expected.slice(0, 2))
+ assert.equal(await h.db.prepare('SELECT count(*) AS n FROM p_agreement_question_basis WHERE question_id=?')
+  .bind(expected[2].id).first('n'), 0)
+ const audit = await h.send('/api/platter/audit?actor=agent:' + lab.manager.id, undefined, h.owner)
+ assert.equal(audit.status, 200)
+ assert.ok(!audit.text.includes(first.nextCursor) && !audit.text.includes('private question'))
+})
+
+test('AI-003 closed questions require both private read scopes, current folder, assignment and live owner', async t => {
+ const lab = await managerLab(t, ['sales'])
+ const { h, call, reader, manager, rpc, issue, refused, member, owner, tick } = lab
+ const staff = await member('sales', [])
+ const prepare = async options => {
+  const buyer = await direct(lab, options)
+  assert.equal((await buyer.ask()).status, 200)
+  assert.equal((await buyer.ask({ text: 'Private history' })).status, 200)
+  const row = (await lab.list()).rows.find(r => r.id === buyer.id)
+  await h.cmd('payment.record', receiptInput(buyer.id, 'wire', '50'))
+  return row
+ }
+ const foreign = await prepare({ staff: staff.cookie })
+ await refused(historyInput(foreign), 403)
+ const row = await prepare()
+ const args = historyInput(row)
+ const discover = async grant => (await rpc('tools/list', {}, grant)).value.result.tools.find(t => t.name === 'read_proposal')
+ const schema = (await discover(manager)).inputSchema
+ assert.deepEqual(schema.properties.closedQuestions.enum, [true])
+ assert.deepEqual(schema.dependentRequired.closedQuestions, ['revision', 'version'])
+ assert.deepEqual(schema.not.required, ['followupStamp', 'closedQuestions'])
+ const ask = (input, grant = manager) => call(input, 'read_proposal', grant)
+ const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_proposal', arguments: args } }
+ assert.equal((await h.send(endpoint, request)).status, 401)
+ assert.equal((await h.send(endpoint, request, h.owner)).status, 401)
+ for (const change of [{ revision: undefined }, { version: undefined }, { closedQuestions: false },
+  { closedQuestions: 'true' }, { followupStamp: row.followupStamp }, { limit: 101 }, { limit: 0 }, { cursor: 'bad' },
+  { closedQuestions: undefined, limit: 1 }, { closedQuestions: undefined, cursor: '1.' + '0'.repeat(64) }, { owner }])
+  assert.equal((await ask({ ...args, ...change })).value.error.code, -32602)
+ for (const grant of [reader, await issue(['settlements.read']), await issue(['proposals.read', 'settlements.read']),
+  await h.cmd('agent.create', { label: 'Default' })]) {
+  assert.equal((await discover(grant))?.inputSchema.properties.closedQuestions, undefined)
+  await refused(args, 403, grant)
+ }
+ const rest = await h.send('/api/platter/v1/keys', { label: 'Ordinary', scopes: ['proposals.read'] }, h.owner)
+ assert.equal((await ask(args, rest.value)).status, 403)
+ await refused({ ...args, revision: row.revision + 1 })
+ await refused({ ...args, version: row.version + 1 })
+ const first = await history(lab, row, { limit: 1 })
+ const next = { ...args, limit: 1, cursor: first.nextCursor }
+ assert.equal(first.count, 2)
+ const team = await h.cmd('team.create', { name: 'Restricted' })
+ const folder = await h.cmd('folder.save', { kind: 'proposal', name: 'Limited', teams: [team.id], shareConsent: true })
+ await h.cmd('proposal.folder', { ...reference(row), folderId: folder.id, shareConsent: true })
+ await refused(args, 404)
+ await refused(next, 404)
+ await h.cmd('team.member', { teamId: team.id, operatorId: owner })
+ assert.deepEqual(await history(lab, row, { limit: 1 }), first)
+ const temporary = await issue(privateScopes, instant + 1000)
+ assert.equal((await history(lab, row, {}, temporary)).count, 2)
+ await tick(instant + 1000)
+ assert.equal((await ask(args, temporary)).status, 401)
+ await h.cmd('agent.revoke', { id: manager.id })
+ assert.equal((await ask(next)).status, 401)
+ const active = await issue(privateScopes)
+ assert.equal((await history(lab, row, {}, active)).count, 2)
+ await h.db.prepare('UPDATE oa_operators SET version=version+1 WHERE id=?').bind(owner).run()
+ assert.equal((await ask(args, active)).status, 401)
+})
+
+test('FOLLOW-004 closed questions require retained buyer, creation and basis evidence after tracking erasure', async t => {
+ const lab = await managerLab(t)
+ const { h, client } = lab
+ const buyer = await direct(lab)
+ const { id } = buyer
+ await h.cmd('tracking.settings', { enabled: 'yes', consent: 'yes', alerts: 'no', retentionDays: 30, quietMinutes: 5 })
+ await buyer.view()
+ const views = () => h.db.prepare('SELECT count(*) n FROM p_views WHERE proposal_id=?').bind(id).first('n')
+ assert.ok(await views())
+ for (const text of ['Kept', 'No basis', 'Invalid basis', 'Malformed receipt', 'Different buyer', 'Wrong event', 'Earlier question'])
+  assert.equal((await buyer.ask({ text })).status, 200)
+ const row = await lab.inspect((await lab.list()).rows[0])
+ const byText = text => row.questions.find(q => q.text === text)
+ await h.cmd('payment.record', receiptInput(id, 'check', '125'))
+ const before = await history(lab, row)
+ assert.equal(before.count, 7)
+ await h.cmd('client.erase', { id: client, confirmName: 'Private buyer' }, h.owner, 409)
+ await h.cmd('tracking.erase', { id, confirm: 'erase' })
+ assert.equal(await views(), 0)
+ assert.deepEqual(await history(lab, row), before)
+ // Retained records missing proof must never acquire history by exclusion from the queue.
+ await h.db.batch([
+  h.db.prepare('DELETE FROM p_agreement_question_basis WHERE question_id=?').bind(byText('No basis').id),
+  h.db.prepare("UPDATE p_agreement_question_basis SET receipts='invalid' WHERE question_id=?").bind(byText('Invalid basis').id),
+  h.db.prepare("UPDATE p_agreement_question_basis SET receipts='[null]' WHERE question_id=?").bind(byText('Malformed receipt').id),
+  h.db.prepare("UPDATE p_questions SET client_email='other@example.test' WHERE id=?").bind(byText('Different buyer').id),
+  h.db.prepare("UPDATE p_audit SET actor_role='agent' WHERE id=?").bind(byText('Wrong event').id),
+  h.db.prepare('UPDATE p_questions SET created_at=? WHERE id=?').bind(buyer.acceptedAt - 1, byText('Earlier question').id),
+ ])
+ assert.deepEqual((await history(lab, row)).closedQuestions, [historical(byText('Kept'))])
+ await h.db.prepare("UPDATE p_shares SET recipient='other@example.test' WHERE proposal_id=?").bind(id).run()
+ assert.deepEqual((await history(lab, row)).closedQuestions, [])
+ assert.equal(await views(), 0)
+ await h.cmd('agent.stop', { confirm: true })
+ assert.equal((await lab.call(historyInput(row), 'read_proposal', lab.manager)).status, 401)
+})
+
+test('FOLLOW-004 / REPORT-004 assigned agent separates closed history, actionable detail and a signed deposit gap', async t => {
+ const lab = await managerLab(t)
+ const { h, owner, issue, reader, manager, tick, refused } = lab
+ const finance = agent(h, await issue(['settlements.read']))
+ const funding = await issue(['proposals.read', 'settlements.read'])
+ const combined = await issue([...privateScopes, 'settlements.read'])
+ const discovery = async grant => {
+  const tools = (await lab.rpc('tools/list', {}, grant)).value.result.tools
+  const fields = name => tools.find(t => t.name === name).inputSchema.properties
+  return [Boolean(fields('read_proposal').closedQuestions), Boolean(fields(tool).view)]
+ }
+ assert.deepEqual(await discovery(manager), [true, false])
+ assert.deepEqual(await discovery(funding), [false, true])
+ assert.deepEqual(await discovery(combined), [true, true])
+ const denied = (await lab.call({ view: 'depositGaps' }, tool, manager)).value.result
+ assert.equal(denied.isError, true)
+ assert.match(denied.content[0].text, /403/)
+ const seller = await desk(lab, combined)
+ const writer = await desk(lab)
+ const buyer = await direct(lab, { deadline: true, paymentTerms: milestone })
+ const { id } = buyer
+ await direct(lab, { paymentTerms: milestone }) // Force a real funding continuation.
+ for (const offer of ['later', 'last']) {
+  await lab.retained(offer)
+  await lab.schedule(offer, '2096-03-15')
+ }
+ const pages = async (grant, view) => {
+  const list = cursor => agent(h, grant).tool(tool, { view, limit: 1, cursor })
+  const first = await list()
+  assert.ok(first.nextCursor)
+  const last = await list(first.nextCursor)
+  assert.deepEqual([first.count, last.count, last.nextCursor], [2, 2, null])
+  return [first, last]
+ }
+ const ordinary = async () => {
+  const sales = agent(h, reader)
+  return [
+   await sales.tool('read_proposal', { id }), await sales.tool('search_proposals', { status: 'accepted' }),
+   await pages(reader), await pages(funding), await finance.read(id),
+   await pages(funding, 'depositGaps'), await pages(combined, 'depositGaps'),
+  ]
+ }
+ const before = await ordinary()
+ assert.equal((await buyer.ask()).status, 200)
+ assert.deepEqual(await ordinary(), before)
+ const old = await writer.get(id)
+ const receipt = await h.cmd('payment.record', receiptInput(id, 'wire', '50'))
+ await h.cmd('payment.allocate', await allocationInput(h, id, receipt.id, '50'))
+ await tick(nextDay + 1)
+ assert.deepEqual((await seller.list()).rows, [])
+ const applied = await ordinary()
+ assert.equal((await buyer.ask({ text: balanceQuestion })).status, 200)
+ const current = await seller.get(id)
+ assert.deepEqual(current.questions.map(q => [q.text, q.status]), [[balanceQuestion, 'open']])
+ const closed = await history(lab, current, {}, combined)
+ assert.deepEqual(closed, { ...reference(current), closedQuestions: old.questions.map(historical), count: 1, nextCursor: null })
+ assert.deepEqual(await history(lab, current, {}, manager), closed)
+ await refused(historyInput(current), 403, funding)
+ await writer.refuse(reply(old))
+ const fresh = await writer.get(id)
+ await writer.refuse({ ...reply(fresh), questionId: old.questions[0].id })
+ const results = await pages(combined, 'depositGaps')
+ const gap = results.flatMap(p => p.rows).find(r => r.id === id)
+ assert.ok(gap.offerDeadlineAt > gap.acceptedAt && results[0].observedAt > gap.offerDeadlineAt)
+ assert.deepEqual([gap.ownerId, gap.revision, gap.acceptedAt], [owner, current.revision, current.acceptedAt])
+ assert.deepEqual([gap.currency, gap.totalCents, gap.receivedCents, gap.remainingDepositCents,
+  gap.depositShortfallCents, gap.outstandingCents], ['USD', 50000, 5000, 12500, 7500, 45000])
+ const exact = await finance.read(id)
+ assert.deepEqual(await agent(h, funding).read(id), exact)
+ assert.deepEqual(exact.agreements[0].application.obligations.map(o => [o.kind, o.netCents]), [['deposit', 0], ['milestone', 5000]])
+ assert.deepEqual(await ordinary(), applied)
 })

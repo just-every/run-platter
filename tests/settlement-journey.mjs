@@ -1,6 +1,6 @@
 import { unstable_splitSqlQuery } from 'wrangler'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyMigrations } from './d1-template.mjs'
@@ -548,12 +548,22 @@ export async function originUpgrade(t) {
  const outboundService = () => assert.fail('Unexpected outbound request')
  const h = await harness({ ...built, migrateThrough: '0124_refund_dates.sql', outboundService })
  t.after(() => h.close())
+ // Isolate 0125 on the 0124 origin schema. The current Worker also needs
+ // the independent follow-up, delivery and question tables to render the
+ // staff and signed buyer pages while creating the pre-origin agreement.
+ const originMigration = '0125_proposal_origins.sql'
+ const apply = async file => {
+  const sql = await readFile('migrations/core/' + file, 'utf8')
+  await h.db.batch(unstable_splitSqlQuery(sql).map(statement => h.db.prepare(statement)))
+ }
+ for (const file of (await readdir('migrations/core')).filter(f => f.endsWith('.sql') && f > originMigration).sort())
+  await apply(file)
+ assert.equal(await h.db.prepare("SELECT name FROM sqlite_master WHERE name='p_proposal_origins'").first(), null)
  const { id, path, cookie } = await allocationAgreement(h, { scope: 'Booking bk_Pasted001' })
  const invoice = await h.cmd('invoice.export', { id })
  const key = await h.cmd('agent.create', { label: 'Existing reader', scopes: ['proposals.read', 'settlements.read'] })
  const old = await agent(h, key).read()
- const sql = await readFile('migrations/core/0125_proposal_origins.sql', 'utf8')
- await h.db.batch(unstable_splitSqlQuery(sql).map(statement => h.db.prepare(statement)))
+ await apply(originMigration)
  // Compare every prior field and the exact-only, still unallocated schedule.
  const [schedule] = (await h.state()).paymentSchedules
  const obligations = [schedule.deposit, ...schedule.rows].map(({ kind, amountCents, index, obligationRef }) =>

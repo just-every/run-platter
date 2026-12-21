@@ -7,7 +7,7 @@ import { commit, exact, fail, hash, need, text, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
 import { prepareReplyNotice } from './question-reply-mail'
 import { draftQuestion, type QuestionDraft } from './question-drafts'
-import { agreementQuestionEvent, agreementThreadSql, unpaidAgreementSql } from './agreement-questions'
+import { agreementQuestionEvent, agreementThreadSql, saveQuestionBasis, unpaidAgreementSql } from './agreement-questions'
 
 export type QuestionSection = 'scope' | 'pricing' | 'terms'
 /** One sent revision accepts this many questions in any rolling day, bounding stored threads and owner notices. */
@@ -142,7 +142,7 @@ export async function createQuestion(env:Bindings,c:ClientContext,input:Record<s
    SELECT 1 FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id
    WHERE p.id=? AND lower(a.email)=lower(?) AND a.accepted_at=? AND ${unpaidAgreementSql}))`)
    .bind(c.row.id,c.row.clientEmail,Number(input.acceptedAt))
-  await atomic([signed,insert,audit(db,c.row.client_id,'client',agreementQuestionEvent,id,at,id)],guard,
+  await atomic([signed,insert,saveQuestionBasis(db,id,c.row.id),audit(db,c.row.client_id,'client',agreementQuestionEvent,id,at,id)],guard,
    [c.row.id,c.row.revision,c.row.client_id,c.share.session_hash,at,c.row.clientEmail,...budget.values])
   return {id:c.row.id,questionId:id,message:'Question saved. Check this agreement for the answer.'}
  }

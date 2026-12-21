@@ -1,5 +1,17 @@
 # Changes
 
+## 0.1.24 (21 Dec 2026)
+
+Verified buyers can ask a fresh payment question on their signed agreement after a partial payment, even after the offer deadline. A receipt, allocation or return closes earlier threads. Full payment closes the form. Review existing private readers and reply grants before upgrading. The assigned owner's agent can post one answer per open question with proposals.read, followups.private.read and questions.answer together. The buyer reads and acknowledges the answer on the same private page. No notice, collection action, new checkout or change to terms.
+
+With USD 50 recorded against a milestone on a USD 500 agreement, USD 450 remains outstanding. The USD 125 deposit remains unallocated and recorded credit is USD 75 short of the deposit. Check read_settlements separately. These figures establish neither bank settlement nor processor availability.
+
+Pause imports, calls, decisions, scheduled work, queue producers, dispatch and retries outside the Worker. Drain and freeze writers, including staff, and back up the closed stores. Apply 0129_agreement_question_basis.sql after 0128. Discard cached pages, stamps and prepared replies. Check grants and reconcile the private queue against the signed agreements.
+
+For rollback, keep that isolation in place even under Stop and with empty queues. During controlled maintenance, inspect each original delivery by operation key under its original active grants. Match accepted, pending and uncertain submissions. Reconcile answers, receipts, allocations and returns. Resolve native review holds and withdraw unwanted unsigned invitations without notice. Verify link denial and recheck receipts before retiring temporary or overly broad grants. Confirm pending mail is held. Isolate unresolved work. Drain, freeze all writers and back up again.
+
+Run signed 0.1.23 in isolation on the same stores and bindings. Keep 0129 and its ledger, evidence, erasures, files, keys, grants, revocations, decisions, receipts and audit. Questions after a receipt become history only. Questions without receipts may still be actionable. Keep write routes, legacy watchers and delayed dispatch closed until compatible code and reconciliation are in place. Never replay or resend.
+
 ## 0.1.23 (21 Dec 2026)
 
 A verified buyer can ask a new payment question on the original signed, unpaid agreement even after the offer or public form expires. Earlier threads stay closed. Existing private follow-up readers can now see these questions. Review those grants before upgrading. Only the assigned owner's local agent with proposals.read, followups.private.read and the new questions.answer grant together can reply once. The buyer returns to the same page to read and acknowledge the reply. Neither action sends a notice. No new payment link, collection authority or change to terms.

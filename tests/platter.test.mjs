@@ -4438,16 +4438,64 @@ test('AUTO-004 signed lifecycle webhooks retry, log, redact and stop on revocati
   assert.deepEqual(row.internalPricing.lines.map(l=>[l.unitCostCents,l.costCents,l.marginCents]),[[413729,620594,879406],[31729,63458,136542],[832941,832941,1167059]])
   assert.deepEqual(row.internalPricing.packages.map(o=>[o.revenueCents,o.costCents,o.marginCents]),[[1500000,620594,879406],[2000000,832941,1167059]])
   assert.deepEqual([row.internalPricing.total.costCents,row.internalPricing.total.marginCents],[620594,879406])
-  const privateAmounts=['413729','620594','879406','31729','63458','136542','832941','1167059','95187','715781','1084219','204813','4137.29','6205.94','8794.06','317.29','634.58','1365.42','8329.41','11670.59','951.87','7157.81','10842.19','2048.13']
-  const costFree=value=>{
-   assert.doesNotMatch(value,/internalPricing|unitCost|unit_cost|costCents|cost_cents|margin/i)
-   for(const amount of privateAmounts){assert.ok(!value.includes(amount),'private amount excluded: '+amount);const [whole,fraction]=amount.split('.');if(fraction)assert.ok(!value.includes(Number(whole).toLocaleString('en-US')+'.'+fraction),'formatted private amount excluded: '+amount)}
+  assert.deepEqual(row.internalPricing.lines.map(l=>l.marginBps),[5863,6827,5835])
+  const privateCents=[413729,620594,879406,31729,63458,136542,832941,1167059,95187,715781,1084219,204813]
+  const privateBps=[5863,6827,5835,6023]
+  const privateUnits=[...privateCents,...privateBps]
+  const formatted=privateUnits.map(n=>n.toLocaleString('en-US'))
+  for(const cents of privateCents){
+   const dollars=(cents/100).toFixed(2),[whole,fraction]=dollars.split('.')
+   formatted.push(dollars,Number(whole).toLocaleString('en-US')+'.'+fraction)
   }
+  const costFree=(surface,value)=>{
+   assert.ok(!/internal[_ -]?pricing|(?:internal|unit)[_ -]?cost|cost[_ -]?cents|\bcost\b|margin/i.test(value),surface+' exposed a private field')
+   // Read whole integers, UUIDs and hex identifiers. A timestamp or ID containing
+   // the digits of a cost is a different value. Never drop a field or text region.
+   const tokens=value.match(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b|\b[\da-f]{32}(?:[\da-f]{32})?\b|\d+/gi)??[]
+   const integers=new Set(tokens.map(Number))
+   const decimals=new Set(value.match(/\d+\.\d+/g))
+   for(const bps of privateBps)assert.ok(!decimals.has((bps/100).toFixed(2)),surface+' exposed formatted rate '+bps)
+   for(const n of privateUnits)assert.ok(!integers.has(n),surface+' exposed private amount '+n)
+   for(const amount of formatted)assert.ok(!value.includes(amount),surface+' exposed formatted amount '+amount)
+  }
+  // Inject one leak at a time into copies of each actual response. Use neutral
+  // names for amounts and null for fields so neither check can cover for the other.
+  const checkSurface=(surface,value,json=true)=>{
+   costFree(surface,value)
+   const reject=(field,leak,reason)=>{
+    const extra=json?JSON.stringify({[field]:leak}):field+': '+leak
+    const changed=json?'{"original":'+value+',"extra":'+extra+'}':value+' '+extra
+    assert.throws(()=>costFree(surface,changed),reason,surface+' missed '+extra)
+   }
+   for(const field of ['internalPricing','internal_pricing','unitCost','unitCostCents','unit_cost','unit_cost_cents','cost','costCents','cost_cents','margin','marginCents','marginBps','margin_cents','margin_bps'])
+    reject(field,null,/exposed a private field/)
+   for(const n of privateUnits){
+    reject('detail',n,/exposed private amount/)
+    reject('detail',String(n),/exposed private amount/)
+    reject('detail',n.toLocaleString('en-US'),/exposed formatted amount/)
+   }
+   for(const cents of privateCents){
+    reject('detail',cents/100,/exposed formatted amount/)
+    reject('detail','USD '+(cents/100).toFixed(2),/exposed formatted amount/)
+    reject('detail','$'+(cents/100).toLocaleString('en-US',{minimumFractionDigits:2}),/exposed formatted amount/)
+   }
+   for(const bps of privateBps)reject('detail',(bps/100).toFixed(2)+'%',/exposed formatted rate/)
+  }
+  checkSurface('identifier and timestamp collisions',JSON.stringify({
+   id:'a63458bc-5863-4137-8abc-123456789abc',eventId:'a31729bc'.repeat(4),
+   verifiedAt:'2026-12-21T04:33:58.630Z',
+  }))
   await h.send('/auth/invite',{email:h.auth.MAIL_FROM,displayName:'Synthetic sales',role:'member',returnTo:'/app'},h.owner)
   const sales=await h.signIn(h.auth.MAIL_FROM),salesActor=(await h.state(sales)).actor
   await h.cmd('member.set',{operatorId:salesActor.id,version:0,role:'sales',teams:[]})
   await h.cmd('proposal.share',{id:p.id,operatorId:salesActor.id})
-  assert.equal((await current(sales)).internalPricing,undefined);costFree(JSON.stringify(await current(sales)))
+  const checkSales=async surface=>{
+   const state=await h.state(sales),proposal=state.proposals.find(r=>r.id===p.id)
+   assert.equal(proposal.internalPricing,undefined)
+   checkSurface(surface,JSON.stringify(state))
+   return proposal
+  }
+  await checkSales('sales draft')
   await h.cmd('pricing.cost',{id:p.id,version:row.version,lineKey:row.internalPricing.lines[0].key,unitCost:'0'},sales,403)
   assert.deepEqual((await current()).internalPricing,row.internalPricing,'a refused sales edit changes no private amounts')
   await h.cmd('proposal.approve',{id:p.id,version:row.version,revision:row.revision})
@@ -4457,30 +4505,57 @@ test('AUTO-004 signed lifecycle webhooks retry, log, redact and stop on revocati
   assert.equal(unverified.status,401);const refused=await current();assert.equal(refused.acceptance,undefined)
   assert.deepEqual([refused.version,refused.revision,refused.status,refused.internalPricing],[unsigned.version,unsigned.revision,unsigned.status,unsigned.internalPricing],'unverified acceptance leaves the sent revision and private amounts unchanged')
   const cookie=await verified(h,path),query='?optionId=main&add.rush=yes&qty.rush=3'
-  const data=await h.send(path+'/data.json'+query,undefined,cookie);assert.equal(data.status,200,data.text);assert.equal(data.value.selection.totalCents,1800000);costFree(data.text)
-  const page=await h.send(path+query,undefined,cookie);assert.equal(page.status,200);costFree(page.text)
+  const data=await h.send(path+'/data.json'+query,undefined,cookie);assert.equal(data.status,200,data.text);assert.equal(data.value.selection.totalCents,1800000);checkSurface('client JSON',data.text)
+  const page=await h.send(path+query,undefined,cookie);assert.equal(page.status,200);checkSurface('client HTML',page.text,false)
   const file=await h.mf.dispatchFetch(h.origin+path+'/download.pdf'+query,{headers:{cookie}});assert.equal(file.status,200)
-  const publicPdf=(await pdfPages(await file.arrayBuffer())).join(' ');assert.match(publicPdf,/18,?000\.00/);costFree(publicPdf)
+  const publicPdf=(await pdfPages(await file.arrayBuffer())).join(' ');assert.match(publicPdf,/18,?000\.00/);checkSurface('client PDF',publicPdf,false)
   const accepted=await h.send(path+'/action?name=accept',{name:'Synthetic Signer',optionId:'main',items:[{id:'rush',quantity:3}],consent:true},cookie);assert.equal(accepted.status,200)
+  checkSurface('acceptance response',accepted.text)
   row=await current();assert.equal(row.acceptance.totalCents,1800000)
   assert.deepEqual([row.internalPricing.total.revenueCents,row.internalPricing.total.costCents,row.internalPricing.total.marginCents,row.internalPricing.total.marginBps],[1800000,715781,1084219,6023])
   assert.deepEqual([row.internalPricing.lines[1].quantity,row.internalPricing.lines[1].costCents,row.internalPricing.lines[1].marginCents],['3',95187,204813])
-  const acceptedData=await h.send(path+'/data.json',undefined,cookie);assert.equal(acceptedData.status,200);costFree(acceptedData.text)
-  const acceptedPage=await h.send(path,undefined,cookie);assert.equal(acceptedPage.status,200);costFree(acceptedPage.text)
-  costFree(JSON.stringify(await current(sales)))
+  const observed=[unsigned.internalPricing,row.internalPricing].flatMap(pricing=>
+   [...pricing.lines,...pricing.packages,pricing.total].flatMap(item=>
+    [item.unitCostCents,item.costCents,item.marginCents,item.marginBps].filter(n=>n!==undefined)))
+  assert.deepEqual(new Set(observed),new Set(privateUnits),'cover every owner cost, margin and rate before and after acceptance')
+  const acceptedData=await h.send(path+'/data.json',undefined,cookie);assert.equal(acceptedData.status,200);checkSurface('accepted client JSON',acceptedData.text)
+  const acceptedPage=await h.send(path,undefined,cookie);assert.equal(acceptedPage.status,200);checkSurface('accepted client HTML',acceptedPage.text,false)
+  for(const artifact of ['agreement.pdf','certificate.pdf']){
+   const response=await h.mf.dispatchFetch(h.origin+path+'/'+artifact,{headers:{cookie}})
+   assert.equal(response.status,200)
+   const text=(await pdfPages(await response.arrayBuffer())).join(' ')
+   assert.match(text,/Synthetic Signer/)
+   checkSurface(artifact,text,false)
+  }
+  const certificate=await h.send(path+'/certificate.json',undefined,cookie)
+  assert.equal(certificate.status,200)
+  checkSurface('certificate JSON',certificate.text)
+  const salesAccepted=await checkSales('accepted sales state')
+  assert.equal(salesAccepted.acceptance.totalCents,1800000)
+  // Reproduce the substring failure in the sales view of a real PDF download.
+  // The optional item cost was 2 × 31729 before signing, and is now 3 × 31729.
+  const downloadedAt=1797827634580
+  await h.db.prepare('UPDATE p_pdf_downloads SET downloaded_at=? WHERE proposal_id=?').bind(downloadedAt,p.id).run()
+  const collision=await checkSales('accepted sales state with timestamp collision')
+  assert.deepEqual(collision.pdfDownloads.map(d=>d.downloaded_at),[downloadedAt])
+  assert.ok(JSON.stringify(collision.pdfDownloads[0].downloaded_at).includes('63458'))
+  assert.equal(collision.acceptance.totalCents,1800000)
+  assert.throws(()=>costFree('download',JSON.stringify({...collision.pdfDownloads[0],downloaded_at:63458})),/exposed private amount 63458/)
   const now=Date.now()+1000,cron=async at=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
   await cron(now)
   let log=await api('/deliveries');assert.equal(log.status,200);assert.deepEqual(log.value.map(d=>d.type).sort(),['proposal.approved','proposal.created','proposal.revised','proposal.revised','proposal.revised','proposal.sent','proposal.signed'])
   assert.ok(log.value.every(d=>d.status==='retry'&&d.attempts===1&&d.httpStatus===503),'all failed deliveries are retained for retry')
+  checkSurface('retry log',log.text)
   const sentEvent=received.find(r=>JSON.parse(r.body).type==='proposal.sent'),signedEvent=received.find(r=>JSON.parse(r.body).type==='proposal.signed')
   assert.ok(sentEvent&&signedEvent)
   const expected=[['proposal.created',1,'draft'],['proposal.revised',2,'draft'],['proposal.revised',3,'draft'],['proposal.revised',4,'draft'],['proposal.approved',4,'approved'],['proposal.sent',4,'sent'],['proposal.signed',4,'accepted']]
   assert.deepEqual(received.map(r=>{const e=JSON.parse(r.body);return [e.type,e.data.revision,e.data.status]}).sort(),expected.sort(),'the receiver sees every priced lifecycle projection')
-  const checkRequests=()=>{for(const r of received){const event=JSON.parse(r.body);assert.equal(r.url,hook.url);assert.equal(r.headers['platter-event-id'],event.id);assert.equal(r.headers['platter-signature'],'v1='+createHmac('sha256',hook.secret).update(r.headers['platter-timestamp']+'.'+r.body).digest('hex'));assert.notEqual(r.headers['platter-signature'],'v1='+createHmac('sha256',hook.secret).update(r.headers['platter-timestamp']+'.'+r.body+' ').digest('hex'));assert.deepEqual(Object.keys(event).sort(),['data','id','occurredAt','type']);assert.ok(Number.isSafeInteger(event.occurredAt));assert.deepEqual(Object.keys(event.data).sort(),['id','revision','status']);assert.equal(event.data.id,p.id);assert.ok(expected.some(([type,revision,status])=>event.type===type&&event.data.revision===revision&&event.data.status===status));assert.doesNotMatch(r.body,/cost|margin|email|token|secret|scope/i);costFree(r.body)}}
+  const checkRequests=()=>{for(const r of received){const event=JSON.parse(r.body);assert.equal(r.url,hook.url);assert.equal(r.headers['platter-event-id'],event.id);assert.equal(r.headers['platter-signature'],'v1='+createHmac('sha256',hook.secret).update(r.headers['platter-timestamp']+'.'+r.body).digest('hex'));assert.notEqual(r.headers['platter-signature'],'v1='+createHmac('sha256',hook.secret).update(r.headers['platter-timestamp']+'.'+r.body+' ').digest('hex'));assert.deepEqual(Object.keys(event).sort(),['data','id','occurredAt','type']);assert.ok(Number.isSafeInteger(event.occurredAt));assert.deepEqual(Object.keys(event.data).sort(),['id','revision','status']);assert.equal(event.data.id,p.id);assert.ok(expected.some(([type,revision,status])=>event.type===type&&event.data.revision===revision&&event.data.status===status));assert.doesNotMatch(r.body,/cost|margin|email|token|secret|scope/i);checkSurface('webhook',r.body)}}
   checkRequests()
   const firstBodies=new Map(received.map(r=>[JSON.parse(r.body).id,r.body]))
   refuse=false;await cron(now+60001)
   log=await api('/deliveries');assert.ok(log.value.every(d=>d.status==='delivered'&&d.attempts===2&&d.httpStatus===204))
+  checkSurface('delivery log',log.text)
   assert.equal(received.filter(r=>JSON.parse(r.body).id===JSON.parse(sentEvent.body).id).length,2,'retry keeps the same event id')
   assert.equal(received.length,14);checkRequests()
   for(const [id,body] of firstBodies)assert.deepEqual(received.filter(r=>JSON.parse(r.body).id===id).map(r=>r.body),[body,body],'every retry keeps the same cost-free body')

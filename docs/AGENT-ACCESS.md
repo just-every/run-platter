@@ -523,21 +523,38 @@ Replace the example values with live results from **one** row and question.
    resend blindly. A 404 can mean loss of visibility, 403 insufficient
    authority or wrong assignment, and HTTP 401 an ended grant.
 
-Only a new pricing question from the verified recipient recorded on a
-priced, signed agreement with no recorded receipt qualifies. In-person and
-paper signatures are outside this flow. A receipt, even partial, ends this
-reply path. Check recorded balances separately with `settlements.read`.
-Platter cannot confirm funds outside its records. The existing
-20-question limit per revision per rolling day applies. Signing closes all
-earlier offer discussions. Closing the public form or passing the original
-offer deadline leaves a valid agreement intact. The buyer still needs their
-original private page. There is no reissue, new checkout, invitation,
-payment, term change or outbound answer.
+Only the verified recipient on the priced agreement can start a new
+payment question. Mailbox and SMS verification qualify. In-person and
+paper signatures are outside this flow. The original offer deadline and
+public form closure do not affect the signed agreement. The buyer needs
+the current private link. The limit remains 20 questions per revision
+per rolling day.
 
-**Retained-store rollback.** Follow [upgrade and rollback](#upgrade-and-rollback)
-before retiring any grants. Signed 0.1.22 shows agreement questions as history.
-Its watchers can queue delayed comment alerts even for answered questions.
-See the [local proof and checks](AGREEMENT-QUESTIONS.md).
+**After a partial payment**, use a separate `settlements.read` grant to
+[check the exact agreement](#check-the-deposit-application). A positive
+`outstandingCents` allows a fresh question. A receipt, allocation or return
+can close an earlier thread even if the outstanding amount stays the same.
+The buyer keeps the history. A new stamp cannot revive an old question.
+If the balance reaches zero there is no question or acknowledgement form.
+
+For example, a USD 500 agreement has a USD 125 deposit. Platter records
+USD 50 received and applied entirely to a milestone.
+
+| What the buyer wants to know | Exact settlement field | USD |
+| --- | --- | ---: |
+| How much cash is recorded after confirmed returns? | `netReceivedCents` | 50 |
+| How much of the signed price remains? | `outstandingCents` | 450 |
+| How much of the receipt is still unapplied? | `application.unappliedCents` | 0 |
+| How much of the deposit remains unallocated? | `application.remainingDepositCents` | 125 |
+| How far below the deposit is the recorded credit? | `depositShortfallCents` | 75 |
+
+Read `application.limits` and uncertain returns before answering. An
+unknown application stays unknown. These figures describe Platter's records.
+They establish neither bank settlement nor a way to pay. No reply issues an
+invitation, changes the agreement, creates a checkout or moves money.
+
+See [local results and retained-store undo](AGREEMENT-BALANCE.md) and
+[upgrade and rollback](#upgrade-and-rollback).
 
 ### Reproduce a missed case locally
 
@@ -1237,6 +1254,18 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+### Partial payments after 0.1.23
+
+Review private readers and reply grants. They now cover fresh questions after partial payments.
+
+Pause imports, calls, decisions, scheduled work, queue producers, dispatch and retries outside the Worker. Drain and freeze writers, including staff, and back up the closed stores. Apply 0129_agreement_question_basis.sql after 0128. Discard cached pages, stamps and prepared replies. Check grants and reconcile the private queue against the signed agreements.
+
+For rollback, keep that isolation in place even under Stop and with empty queues. During controlled maintenance, inspect each original delivery by operation key under its original active grants. Match accepted, pending and uncertain submissions. Reconcile answers, receipts, allocations and returns. Resolve native review holds and withdraw unwanted unsigned invitations without notice. Verify link denial and recheck receipts before retiring temporary or overly broad grants. Confirm pending mail is held. Isolate unresolved work. Drain, freeze all writers and back up again.
+
+Run signed 0.1.23 in isolation on the same stores and bindings. Keep 0129 and its ledger, evidence, erasures, files, keys, grants, revocations, decisions, receipts and audit. Questions after a receipt become history only. Questions without receipts may still be actionable. Keep write routes, legacy watchers and delayed dispatch closed until compatible code and reconciliation are in place. Never replay or resend.
+
+### Earlier upgrade from 0.1.22 to 0.1.23
 
 Review existing private readers before upgrading. They will see waiting agreement questions.
 

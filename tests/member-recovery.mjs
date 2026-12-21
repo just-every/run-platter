@@ -44,7 +44,12 @@ async function invite(page, h, width) {
  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth))
  assert.ok(!page.url().includes(token))
  assert.ok(await page.evaluate(t => ![localStorage,sessionStorage].some(store => JSON.stringify(store).includes(t)), token))
- await page.reload()
+ // The field can paint before deferred platter.js replaces the invitation POST
+ // in history. Reloading that POST issues a new link and revokes this one.
+ await page.waitForURL(h.origin+'/app/team')
+ const reload = await page.reload()
+ assert.equal(reload.request().method(),'GET')
+ assert.equal(await field.count(),0)
  assert.ok(!(await page.content()).includes(token))
  for (const path of ['/api/platter/state','/api/platter/audit']) {
   const result = await h.send(path, undefined, h.owner)

@@ -1343,12 +1343,17 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
-### Private history and signed deposit gaps on 0.1.24
+### Private history and signed deposit gaps in 0.1.25
 
-Review existing private readers before enabling this build. The assigned owner's
-agent can now read closed payment questions with the two existing read scopes.
-Review grants holding both proposal and settlement access for deposit discovery.
-See [same-store undo and verification](AGREEMENT-HISTORY.md#retained-store-undo).
+Agents with proposals.read and settlements.read can find signed deposit gaps with platter.followups.list. On a USD 500 agreement, applying USD 50 to a milestone leaves the USD 125 deposit unallocated. Recorded credit falls USD 75 short of the deposit and USD 450 remains outstanding. Check read_settlements for the evidence. These figures establish no external payment, work or reservation.
+
+Separately, the assigned sales owner's agent with proposals.read and followups.private.read can use read_proposal to recover unanswered payment questions closed by changed receipt, allocation or return evidence. History grants no reply. Only a fresh question can become due on the new basis. Review standing grants and native sharing before upgrading. Collaborators with proposal access can see the discussion in the app.
+
+Keep imports paused. Isolate calls, human and agent decisions, retries, queues, jobs, mail watchers and delayed dispatch outside the Worker, even under Stop. Drain and freeze all writers and back up closed stores and bindings. Keep the native ledger through 0129 unchanged. Discard cached pages, stamps and prepared replies. Review both read combinations, answer and delivery grants, folder access and collaborators before adoption.
+
+Before retiring access, use controlled maintenance to inspect each original delivery by operation key with its original active grant. Match accepted, pending and uncertain effects against receipts. Reconcile signatures, questions, replies, receipts, allocations and returns. Resolve native review holds separately. Withdraw unwanted unsigned links without notice, verify page, data and code denial, and recheck receipts. Retire temporary and excessive grants, including expired ones. Check held mail and isolate unresolved work. Drain and freeze all writers again and take a fresh backup.
+
+For undo, run signed 0.1.24 and its assets in isolation on the same stores and bindings. Keep migrations, ledger, evidence, erasures, files, keys, grants, revocations, operations, decisions, receipts, audit and held mail intact. Rediscover tools without depositGaps and closedQuestions. Verify current threads, buyer history, exact settlements and denied access. Maintain the external freeze through reconciliation. Never replay or resend.
 
 ### Partial payments after 0.1.23
 

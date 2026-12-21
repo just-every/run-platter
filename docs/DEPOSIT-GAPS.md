@@ -50,7 +50,8 @@ It cannot reserve funds or hold a snapshot across requests.
 
 ## Undo on the same store
 
-Pause callers using the view, discard pages and restore the saved base
+Follow the [isolation and reconciliation sequence](AGENT-ACCESS.md#upgrade-and-rollback).
+Discard pages and restore the saved base
 Worker and assets with the same bindings and stores. Keep the ledger,
 credentials, revocations and audit. Run discovery again. The base rejects
 the new argument with JSON-RPC -32602. Keep those callers paused. Use exact

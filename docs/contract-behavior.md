@@ -677,6 +677,12 @@ Only confirmed returns affect net amounts. If a partial return cannot be
 attributed to one share, keep the receipt amount and mark unknown shares
 as null. A missing history cannot establish that a deposit was paid.
 
+With both proposal and settlement reads, [depositGaps](AGENT-ACCESS.md#find-signed-deposit-gaps)
+uses the same scoped evidence as exact reads for each current priced agreement.
+It pages allocation gaps, credit shortfalls and cases requiring review without
+discussion text or work dates. A changed visible result invalidates the cursor.
+Use the exact settlement read for individual obligations and origin history.
+
 For `read_funded_proposal_cohort`, the unit is a visible proposal. A priced
 agreement accepted through the inclusive UTC cutoff counts once with a
 positive dated receipt, regardless of receipt count or subsequent returns.

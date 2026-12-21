@@ -915,6 +915,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 5. Exercise owner/client/queue/agreement at 1440 and 390.
 6. Export and restore answered and open threads through the public CLI, excluding genuine issued reply capabilities.
 7. A separately authorized local manager can inspect the current waiting threads and saved next action of one due proposal through the guarded FOLLOW-002 read. Preserve each question’s original revision and ordered answers until the latest answer is acknowledged. Exclude drafts, contact fields and reply authority.
+8. With both private detail reads, let the assigned sales owner’s agent inspect unanswered signed questions closed by changed 0129 evidence. Separate these from current due threads. Reject stale replies, lost visibility and changed continuations. Keep private history out of ordinary agent reads. Check native collaborator visibility separately.
 
 #### FOLLOW-005 — Decline reasons and won or lost outcomes
 
@@ -1417,6 +1418,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 1. Accept and pay a fixture of agreements and see booked, invoiced, collected and overdue totals match payments and the QuickBooks Online fake.
 2. For a visible first-send cohort, count agreements with a positive dated receipt separately from agreements with positive net through the cutoff. Reconcile split receipts, partial and full returns, unresolved or duplicate refunds, disputes, undated amounts and later entries in cents per currency. Separate current facts from dated reconstruction. See [recorded amounts](docs/contract-behavior.md#report-004).
 3. On an exact settlement read, distinguish agreement cash coverage from application to a frozen obligation. A USD 600 receipt applied entirely to a milestone of a USD 2,400 agreement with a 25% deposit leaves zero cash shortfall and USD 600 remaining on the deposit. Compare the same net amount applied to the deposit. Preserve stable links, partial applications, unapplied funds, confirmed returns, uncertainty and live access restrictions.
+4. With proposal and settlement reads, page visible signed deposit gaps independently of sales follow-ups. On USD 500 with a USD 125 deposit and USD 50 applied to a milestone, reconcile USD 125 still to allocate, USD 75 credit shortfall and USD 450 outstanding with exact settlement evidence. Require review for uncertain evidence and restart on changed results.
 
 #### REPORT-005 — Report export and scheduled delivery
 

@@ -8,7 +8,7 @@ export function accessPage(state: any): string {
   const keys = state.agentKeys ?? []
   const rights = [
     ['proposals.read', 'Read proposal and client context, templates and follow-ups'],
-    ['followups.private.read', 'Read private questions, answers and saved actions on due proposals and signed agreements (also select proposal access)'],
+    ['followups.private.read', 'Read private due questions, answers and saved actions, plus closed unanswered payment questions on my signed agreements (also select proposal access)'],
     ['questions.answer', 'Post one buyer-visible reply per open payment question on my signed agreements with a balance due, including after partial payment (also select both reads above). No email.'],
     ['proposals.write', 'Prepare and revise proposal drafts'],
     ['requests.write', 'Request review of a revision'],
@@ -16,7 +16,7 @@ export function accessPage(state: any): string {
     ['clients.write', 'Create client contacts'],
     ['catalog.read', 'Read catalog prices'],
     ['discovery.write', 'Draft from discovery notes'],
-    ['settlements.read', 'Read settlement evidence'],
+    ['settlements.read', 'Read settlement evidence and, with proposal access, list signed deposit gaps'],
   ]
   const options = rights.map(([scope, label]) => `<label class="choice"><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
   const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>

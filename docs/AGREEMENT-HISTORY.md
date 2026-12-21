@@ -61,9 +61,9 @@ live providers, dispatch, remote infrastructure, full suite or CI checks.
 
 ## Retained-store undo
 
-Pause callers, scheduled work and dispatch. Drain writes and back up.
-Discard pages, stamps and prepared replies. Review existing grants and
-retire temporary access. Restore the retained 0.1.24 Worker and assets
+Follow the [isolation and reconciliation sequence](AGENT-ACCESS.md#upgrade-and-rollback).
+Inspect deliveries and resolve native holds before retiring any grant.
+Keep imports, watchers, dispatch and retries frozen outside the Worker. Restore the retained 0.1.24 Worker and assets
 with the same bindings and stores, keeping 0129, evidence, erasures,
 credentials, revocations and audit. Disable both optional arguments and
 rediscover tools. Verify buyer history, due detail, ordinary search, exact

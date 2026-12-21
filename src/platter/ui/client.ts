@@ -111,15 +111,18 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
     if(view.certificateAvailable&&view.collection?.complete)html+=panel(ui('Agreement downloads'),ui`<p><a href="/p/${encodeURIComponent(token)}/agreement.pdf">Signed agreement PDF</a></p><p><a href="/p/${encodeURIComponent(token)}/certificate.pdf">Certificate of completion</a></p>`)
   } else if (view.status === 'accepted'&&!depositVerification) {
     html += panel(unpriced?ui('Document signed'):ui('Proposal accepted'), ui('<p>This agreement is complete and cannot be changed.</p>'))
-  } else if (!view.verified) {
+  }
+  // Reuse the original verification flow when a buyer returns after their
+  // session ends. The sign-in prompt is independent of question presence.
+  if (!view.verified&&(view.status!=='accepted'||depositVerification||(!unpriced&&!view.hosted&&!view.preview))) {
     const fragment=depositVerification?'#deposit-payment':''
-    const instructions=view.verificationMethod==='SMS code'?ui('<p>A verification code will be sent to the mobile number recorded with your consent. Texts respect your quiet hours. Reply STOP to stop or HELP for help.</p>'):ui`<p>A verification code will be sent to ${escape(view.clientEmail)}. ${ui(depositVerification?'Verify your email to review the deposit.':unpriced?'Verify your email to sign the document.':'Verify your email to accept this offer.')}</p>`
+    const instructions=view.verificationMethod==='SMS code'?ui('<p>A verification code will be sent to the mobile number recorded with your consent. Texts respect your quiet hours. Reply STOP to stop or HELP for help.</p>'):ui`<p>A verification code will be sent to ${escape(view.clientEmail)}. ${ui(depositVerification?'Verify your email to review the deposit.':view.status==='accepted'?'Verify your email to review the agreement.':unpriced?'Verify your email to sign the document.':'Verify your email to accept this offer.')}</p>`
     const verification=panel(view.verificationMethod==='SMS code'?ui('Verify by text'):ui('Verify your email'),instructions+
       publicForm('code.request',ui('<button>Send verification code</button>'),fragment)+
       publicForm('code.verify',field(view.verificationMethod==='SMS code'?ui('Text verification code'):ui('Email verification code'),'code','','required autocomplete="one-time-code" inputmode="numeric"')+
         (view.verificationMethod==='SMS code'?ui('<button>Verify text code</button>'):ui('<button>Verify email</button>')),fragment))
     html += depositVerification?'<div id="deposit-payment">'+verification+'</div>':verification
-  } else if (!view.expiry?.expired&&maySign) {
+  } else if (view.verified&&!view.acceptance&&view.status!=='accepted'&&!view.expiry?.expired&&maySign) {
     const signIntro = view.hosted ? ui('<p>Confirm the name shown above and sign for yourself.</p>')
       : ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+
         (unpriced?ui(' is verified. Review this revision and sign below.</p>'):ui(' is verified. Choose one option and confirm your acceptance below.</p>'))

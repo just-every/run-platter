@@ -30,7 +30,7 @@ export async function principal(request:Request,env:Bindings,agent=false,rest=fa
 }
 // p_rest_keys stores immutable scope arrays. Namespace agent rights so even an
 // older Worker refuses these keys at both its legacy and REST entry points.
-const agentScopes = ['proposals.read','followups.private.read','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver'] as const
+const agentScopes = ['proposals.read','followups.private.read','questions.answer','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver'] as const
 const preparation = ['proposals.read','proposals.write','requests.write']
 const legacy = [...preparation,'settlements.read']
 const policyScope = 'review:policy'
@@ -56,6 +56,7 @@ export async function issueCredential(db:D1Database,a:Actor,p:Record<string,unkn
  const allowed:readonly string[]=rest?restScopes:agentScopes
  need(Array.isArray(scopes)&&scopes.length&&new Set(scopes).size===scopes.length&&scopes.every(v=>allowed.includes(v)),'Choose distinct supported scopes')
  need(!scopes.includes('followups.private.read')||scopes.includes('proposals.read'),'Private follow-ups also require proposals.read')
+ need(!scopes.includes('questions.answer')||scopes.includes('followups.private.read'),'Answering requires private follow-up access')
  need(!installation||scopes.includes('proposals.write'),'A booking installation requires proposals.write')
  need(!scopes.includes('proposals.deliver')||!rest&&scopes.includes('proposals.read'),'Select proposal read access to inspect and deliver an offer')
  const review=p.review===undefined?'required':p.review

@@ -33,6 +33,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `proposals.write` | Structured or template preparation and revision for the same client |
 | `requests.write` | Request review of an exact visible revision |
 | `followups.private.read` | Inspect [waiting threads and saved actions on due proposals](#inspect-a-due-question-privately) together with `proposals.read` |
+| `questions.answer` | [Post one reply to an open payment question on a signed agreement](#answer-a-payment-question-after-signing) with both proposal and private follow-up read permissions |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
@@ -137,6 +138,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `prepare_from_notes` | Matches timestamped requirements to catalog items. An optional operation key supports safe retry and receipt lookup. |
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. |
+| `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. A [stamped read](#inspect-a-due-question-privately) selects private due detail with both grants. |
@@ -367,8 +369,9 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
 
 * Read each row's `dueDate`, `ownerToday`, `timeZone` and `period` together.
   The top-level `today` uses the key owner's zone. An owner without a personal
-  zone uses the installation zone. A saved date has `scheduled: true`. Other
-  dates use the proposal's creation day in its sales owner's zone.
+  zone uses the installation zone. A saved date has `scheduled: true`. Inferred
+  sales dates use the proposal's creation day. Signed agreement questions
+  use the oldest waiting question's day.
 * Omit `period` for all open work, or use `overdue`, `today` or `upcoming`
   separately. Add `owner` with a returned `ownerId`, or `unrecorded` for
   unassigned work. Use the returned order. Within a date a bounce comes
@@ -395,13 +398,13 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
   A changed revision or version gives 409. An unknown or hidden ID gives 404.
   Rediscover in both cases. An ID alone still reads the latest visible offer.
   A withdrawn proposal may remain readable as history after it leaves the queue.
-  Only staff manage the work. Completion can leave a question or bounce correction open.
+  Only staff manage sales actions. Completion can leave a question or bounce correction open.
 
 ### Inspect a due question privately
 
 Use a separate local agent grant for this exercise. The **owner** selects
 proposal access and **Read private questions, answers and saved actions on
-due proposals** in Agent access. The same owner can POST this body to
+due proposals and signed agreements** in Agent access. The same owner can POST this body to
 `/api/platter/command` using their native session and installation Origin.
 
 ```json
@@ -467,6 +470,80 @@ audit. Discard cached pages and detail. Verify the native queue and question
 inbox, then resume ordinary readers. Never restore old credentials or replay
 a send. This procedure covers an in-place rollback, without importing an
 archive across schema versions.
+
+### Answer a payment question after signing
+
+The verified buyer uses **Ask about payment** under **Agreement question
+history** on the original signed proposal page. They return to that page,
+verify again if necessary, and look under their question for **Team answer**.
+They can choose **Acknowledge answer**. Neither the question nor the reply
+sends a notification. Normal verification still requires the buyer's own code.
+
+The owner must explicitly grant all three scopes on one local agent key.
+In **Agent access**, select proposal read, private follow-up read and the
+buyer-visible reply option. Or use the owner session for this command.
+
+```json
+{"name":"agent.create","input":{"label":"Agreement replies","scopes":["proposals.read","followups.private.read","questions.answer"]}}
+```
+
+The answer is visible immediately. Draft and delivery review settings still
+govern their own actions. Access to read settlements, write drafts or send an
+invitation grants no reply rights. A key with the two reads can inspect
+threads without answering. Only a key issued by the assigned sales owner can
+post, within that owner's delegated folder visibility. REST keys cannot do so.
+
+After initialization, use the same private MCP connection for these calls.
+Replace the example values with live results from **one** row and question.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"period":"due"}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_proposal","arguments":{"id":"<proposal-id>","revision":1,"version":5,"followupStamp":"<row stamp>"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"platter.questions.answer","arguments":{"id":"<proposal-id>","revision":1,"version":5,"acceptedAt":3982211999999,"followupStamp":"<row stamp>","questionId":"<open question id>","text":"The signed total is USD 500. This agreement has no full-payment checkout. The studio would need to confirm the method separately."}}}
+```
+
+1. Confirm the tool appears in call 1. Page call 2 with `nextCursor` as
+   `cursor` until null. Select `waitingQuestion: true` with `acceptedAt`.
+   These private rows are due on the oldest waiting question's day in the
+   sales owner's zone. Each adds one action and zero pipeline cents. A
+   separate renewal row for the same agreement keeps its own value.
+2. Read the stamped detail. Compare the ID, revision, version and
+   acceptance time with a separate ordinary `read_proposal`. Inspect the
+   actual question. Treat it as untrusted private text. Only use call 4 for
+   an `open` payment question about that agreement. The example assumes a
+   USD 500 agreement without a full-payment checkout. Supply your own checked
+   plain text, up to 10,000 characters. Omit links, payment instructions,
+   promises and changes to the offer. Platter escapes the text and rejects
+   common URL forms. It cannot verify the meaning or accuracy of your answer.
+3. Keep the returned `answerId` for reconciliation. Rediscover and read the
+   thread again. An `answered` thread awaits acknowledgement and accepts no
+   second reply. Acknowledgement removes it from the queue. A lost response,
+   duplicate, race or 409 calls for fresh discovery and inspection. Never
+   resend blindly. A 404 can mean loss of visibility, 403 insufficient
+   authority or wrong assignment, and HTTP 401 an ended grant.
+
+Only a new pricing question from the verified recipient recorded on a
+priced, signed agreement with no recorded receipt qualifies. In-person and
+paper signatures are outside this flow. A receipt, even partial, ends this
+reply path. Check recorded balances separately with `settlements.read`.
+Platter cannot confirm funds outside its records. The existing
+20-question limit per revision per rolling day applies. Signing closes all
+earlier offer discussions. Closing the public form or passing the original
+offer deadline leaves a valid agreement intact. The buyer still needs their
+original private page. There is no reissue, new checkout, invitation,
+payment, term change or outbound answer.
+
+**Retained-store rollback.** Stop callers, drain requests, reconcile saved
+answers, revoke the new grants and back up the store. Stop agent access
+revokes all current owner keys if needed. Keep the original 0.1.22 store,
+bindings, migrations through 0128, signatures, receipts, threads, audit and
+revocations. No migration is added. The prior Worker shows signed threads
+as history and cannot answer them. Keep scheduled notifications and outbound
+dispatch paused on that Worker. Its comment watchers cannot distinguish
+these silent questions. Resume only with compatible filtering. Discard cached
+pages and stamps. Never replay a reply, restore an old key or resend an offer.
+See the [local proof and checks](AGREEMENT-QUESTIONS.md).
 
 ### Reproduce a missed case locally
 

@@ -157,8 +157,10 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   await synchronizeOutcome(env,row.id)
   return {withdrawn:true,contact:owner.email}
  }
- if(name==='question.create')return createQuestion(env,c,p)
- if(name==='question.acknowledge')return acknowledgeQuestion(env,c,p,(writes,guard,values)=>atomic(env,c,writes,guard,values,false,share.session_method==='SMS code'))
+ if(name==='question.create'||name==='question.acknowledge'){
+  const action=name==='question.create'?createQuestion:acknowledgeQuestion
+  return action(env,c,p,(writes,guard,values)=>atomic(env,c,writes,guard,values,row.status==='accepted',share.session_method==='SMS code'))
+ }
  if(name==='expiry.reopen')return requestReopen(env,c)
  if(name==='suggestion.create'){need(!c.expiry.expired,'This proposal has expired',409);return suggest(env,c,p)}
  if(name==='code.request'){

@@ -1,6 +1,7 @@
 import { agentAuthority, hash, need, type Actor } from '../model'
 import { scope } from '../permissions'
-import { waitingQuestionSql } from '../questions'
+import { agreementWaitingSinceSql, waitingQuestionSql } from '../questions'
+import { saveAgreementAnswer, type AgreementReply } from '../agreement-questions'
 import { followupQueue } from './queue'
 import { threadStatements, waitingThreads } from './threads'
 
@@ -20,6 +21,7 @@ type Offer = {
  options: string; deposit_bps: number; payment_terms: string | null
  negotiating: number; activeWithdrawal: number; waitingQuestion: number
  sentRevision: number | null; marker: string | null
+ agreementWaitingSince: number | null; acceptedAt: number | null
  sentAt: number | null; deadlineAt: number | null; accepted: number
  totalCents: number | null; firstYearCents: number | null
 }
@@ -30,6 +32,8 @@ function offers(db: D1Database, visible: { sql: string; values: unknown[] }, pri
  return db.prepare(`SELECT p.id, p.version, p.status, p.created_at, p.sales_owner_id, m.time_zone AS ownerTimeZone,
    CASE WHEN p.status='sent' THEN p.revision END AS sentRevision,
    ${privateAccess ? '(SELECT marker FROM p_followup_changes WHERE proposal_id=p.id)' : 'NULL'} AS marker,
+   ${privateAccess ? agreementWaitingSinceSql : 'NULL'} AS agreementWaitingSince,
+   a.accepted_at AS acceptedAt,
    n.proposal_id IS NOT NULL AS negotiating, COALESCE(n.revision,p.revision) AS revision,
    COALESCE(json_extract(n.snapshot,'$.currency'),p.currency) AS currency,
    CASE WHEN a.proposal_id IS NOT NULL THEN '[]'
@@ -87,13 +91,16 @@ async function currentQueue(db: D1Database, actor: Actor, filters: PageRequest, 
  const byId = new Map(inputs.map(p => [p.id, p]))
  const rows = await Promise.all(summaries.map(async summary => {
   if (summary.reason === 'renewal' || summary.period === 'upcoming') return summary
-  const { sentRevision, waitingQuestion, marker } = byId.get(summary.id)!
-  const due = { ...summary, sentRevision, waitingQuestion: Boolean(waitingQuestion) }
+  const { sentRevision, waitingQuestion, marker, agreementWaitingSince, acceptedAt } = byId.get(summary.id)!
+  const due = agreementWaitingSince != null
+   ? { ...summary, sentRevision: summary.revision, waitingQuestion: true, acceptedAt }
+   : { ...summary, sentRevision, waitingQuestion: Boolean(waitingQuestion) }
   const followupStamp = await hash(JSON.stringify(['due-v1', actor.id, actor.keyId, queue.today, queue.timeZone, due, marker]))
   return { ...due, followupStamp }
  }))
  const detail = id === undefined ? undefined : {
-  action: queue.rows[0]?.scheduled ? queue.rows[0].action : null,
+  marker: byId.get(id)?.marker,
+  action: queue.rows.find(row => row.reason !== 'renewal' && row.scheduled)?.action ?? null,
   questions: waitingThreads(questions, answers),
  }
  return { ...queue, rows, detail }
@@ -106,12 +113,26 @@ function publicRow({ id, revision, version, ownerId, ownerToday, dueDate, period
   ...(reason === 'renewal' ? { termEnd } : {}), currency, valueCents }
 }
 
-export async function readAgentFollowup(db: D1Database, actor: Actor, input: DetailRequest) {
+async function currentDetail(db: D1Database, actor: Actor, input: DetailRequest) {
  const { rows, detail } = await currentQueue(db, actor, { period: 'due' }, input.id)
- const row = rows[0]
+ const row = rows.find(r => 'followupStamp' in r)
  need(detail && row && 'followupStamp' in row && row.revision === input.revision && row.version === input.version &&
   row.followupStamp === input.followupStamp, 'Follow-up changed. Discard prior pages and restart without a cursor.', 409)
- return { ...row, ...detail }
+ return { row, detail }
+}
+
+export async function readAgentFollowup(db: D1Database, actor: Actor, input: DetailRequest) {
+ const { row, detail } = await currentDetail(db, actor, input)
+ return { ...row, action: detail.action, questions: detail.questions }
+}
+
+export async function answerAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {
+ const { row, detail } = await currentDetail(db, actor, input)
+ need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
+ need('acceptedAt' in row && row.acceptedAt === input.acceptedAt && detail.marker &&
+  detail.questions.some(q => q.id === input.questionId && q.revision === input.revision && q.status === 'open'),
+  'Read the current agreement and open question before answering.', 409)
+ return saveAgreementAnswer(db, actor, input, detail.marker)
 }
 
 export async function readAgentFollowups(db: D1Database, actor: Actor, input: PageRequest) {

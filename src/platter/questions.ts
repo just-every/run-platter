@@ -7,6 +7,7 @@ import { commit, exact, fail, hash, need, text, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
 import { prepareReplyNotice } from './question-reply-mail'
 import { draftQuestion, type QuestionDraft } from './question-drafts'
+import { agreementQuestionEvent, agreementThreadSql, unpaidAgreementSql } from './agreement-questions'
 
 export type QuestionSection = 'scope' | 'pricing' | 'terms'
 /** One sent revision accepts this many questions in any rolling day, bounding stored threads and owner notices. */
@@ -15,11 +16,14 @@ const limitMessage='This proposal has reached its limit of '+QUESTION_LIMIT+' qu
 const openThreadSql=`p.status='sent' AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=q.revision)`
 // A queue reader needs only the presence of an open or unacknowledged
 // thread. Match questionState's latest answer order, including timestamp ties.
-export const waitingThreadSql = `${openThreadSql}
- AND (SELECT a.acknowledged_at FROM p_question_answers a WHERE a.question_id=q.id
-      ORDER BY a.created_at DESC,a.id DESC LIMIT 1) IS NULL`
+const discussableSql = `((${openThreadSql}) OR (${agreementThreadSql}))`
+const unacknowledgedSql = `(SELECT a.acknowledged_at FROM p_question_answers a WHERE a.question_id=q.id
+ ORDER BY a.created_at DESC,a.id DESC LIMIT 1) IS NULL`
+export const waitingThreadSql = `${discussableSql} AND ${unacknowledgedSql}`
 export const waitingQuestionSql = `EXISTS(SELECT 1 FROM p_questions q
- WHERE q.proposal_id=p.id AND ${waitingThreadSql})`
+ WHERE q.proposal_id=p.id AND ${openThreadSql} AND ${unacknowledgedSql})`
+export const agreementWaitingSinceSql = `CASE WHEN p.status='accepted' THEN
+ (SELECT MIN(q.created_at) FROM p_questions q WHERE q.proposal_id=p.id AND (${agreementThreadSql}) AND ${unacknowledgedSql}) END`
 export interface QuestionAnswer {
  id:string; question_id:string; text:string; owner_id:string; owner_email:string;
  source:'app'|'email'; created_at:number; acknowledged_at:number|null
@@ -42,10 +46,10 @@ export async function questionState(db:D1Database,id?:string,includeDrafts=false
  if(id!==undefined){filters.push('q.proposal_id=?');values.push(id)}
  const where=filters.length?' WHERE '+filters.join(' AND '):''
  const questions=(await db.prepare(`SELECT q.*,p.title,c.name AS clientName,
-  NOT (${openThreadSql}) AS decided
+  NOT ${discussableSql} AS decided
   ${includeDrafts?',r.snapshot AS sentSnapshot':''}
   FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id JOIN p_clients c ON c.id=q.client_id
-  ${includeDrafts?'LEFT JOIN p_revisions r ON r.proposal_id=q.proposal_id AND r.revision=q.revision':''}${where}
+  ${includeDrafts?"LEFT JOIN p_revisions r ON p.status='sent' AND r.proposal_id=q.proposal_id AND r.revision=q.revision":''}${where}
   ORDER BY q.created_at,q.id`).bind(...values).all<Omit<QuestionThread,'answers'|'status'> & {decided:number;sentSnapshot?:string}>()).results
  const answers=(await db.prepare(`SELECT a.id,a.question_id,a.text,a.owner_id,a.owner_email,a.source,a.created_at,a.acknowledged_at FROM p_question_answers a JOIN p_questions q ON q.id=a.question_id${where} ORDER BY a.created_at,a.id`).bind(...values).all<QuestionAnswer>()).results
  const grouped=new Map<string,QuestionAnswer[]>()
@@ -62,7 +66,10 @@ export async function questionState(db:D1Database,id?:string,includeDrafts=false
 export async function clientQuestionState(db:D1Database,c:ClientContext) {
  if(!c.verified)return {questions:[]}
  const state=await questionState(db,c.row.id)
- return {questions:state.questions.filter(q=>q.revision<=c.row.revision&&q.client_id===c.row.client_id&&q.client_email.toLowerCase()===c.row.clientEmail.toLowerCase())}
+ const canAskAboutPayment=c.row.status==='accepted' && Boolean(await db.prepare(`SELECT 1 FROM p_proposals p
+  JOIN p_acceptances a ON a.proposal_id=p.id WHERE p.id=? AND p.revision=? AND lower(a.email)=lower(?)
+  AND ${unpaidAgreementSql}`).bind(c.row.id,c.row.revision,c.row.clientEmail).first())
+ return {canAskAboutPayment,questions:state.questions.filter(q=>q.revision<=c.row.revision&&q.client_id===c.row.client_id&&q.client_email.toLowerCase()===c.row.clientEmail.toLowerCase())}
 }
 
 async function activeOwner(db:D1Database,a:Actor) {
@@ -79,19 +86,24 @@ export async function openQuestions(db:D1Database,a:Actor) {
  return (await questionState(db)).questions.filter(q=>visible.has(q.proposal_id)&&(q.status==='open'||q.status==='answered'))
 }
 
-export async function acknowledgeQuestion(env:Bindings,c:ClientContext,input:Record<string,unknown>,
- atomic:(writes:D1PreparedStatement[],guard:string,values:unknown[])=>Promise<void>) {
+type ClientCommit = (writes:D1PreparedStatement[],guard:string,values:unknown[])=>Promise<void>
+export async function acknowledgeQuestion(env:Bindings,c:ClientContext,input:Record<string,unknown>,atomic:ClientCommit) {
  need(c.verified&&c.share.session_hash,'Verify your email before acknowledging an answer',401)
- need(c.row.status==='sent','This proposal has been decided',409)
  const questionId=text(input.questionId,'a question'),answerId=text(input.answerId,'an answer'),db=env.DB,at=await currentTime(db)
+ const agreement=c.row.status==='accepted'
  const guard=`p.id=? AND p.revision=? AND s.session_hash=?
   AND s.session_expires>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))
   AND lower(COALESCE(s.recipient,(SELECT email FROM p_clients WHERE id=p.client_id)))=lower(?)
   AND EXISTS(SELECT 1 FROM p_questions q WHERE q.id=? AND q.proposal_id=p.id AND q.client_id=p.client_id
    AND lower(q.client_email)=lower(?) AND q.revision<=p.revision
-   AND ${openThreadSql}
+   AND ${agreement?"p.status='accepted'":openThreadSql}
    AND ?=(SELECT a.id FROM p_question_answers a WHERE a.question_id=q.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1))`
  await atomic([
+  // Keep the agreement check in this transaction but outside the nested
+  // verification query, within D1's expression depth limit.
+  ...(agreement?[db.prepare(`INSERT INTO p_guard(ok) VALUES(EXISTS(
+   SELECT 1 FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id
+   WHERE q.id=? AND p.id=? AND (${agreementThreadSql})))`).bind(questionId,c.row.id)]:[]),
   db.prepare('UPDATE p_question_answers SET acknowledged_at=? WHERE id=? AND acknowledged_at IS NULL').bind(at,answerId),
   db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) SELECT ?,?,'client','question.acknowledge',?,? WHERE changes()=1")
    .bind(crypto.randomUUID(),c.row.client_id,questionId,at),
@@ -100,10 +112,16 @@ export async function acknowledgeQuestion(env:Bindings,c:ClientContext,input:Rec
 }
 
 /** A current sent revision remains discussable while its acceptance is expired. */
-export async function createQuestion(env:Bindings,c:ClientContext,input:Record<string,unknown>) {
+export async function createQuestion(env:Bindings,c:ClientContext,input:Record<string,unknown>,atomic:ClientCommit) {
  need(c.verified&&c.share.session_hash,'Verify your email before asking a question',401)
- need(c.row.status==='sent','Ask questions on the current sent proposal',409)
  need(Number(input.revision)===c.row.revision,'This offer changed. Reload before asking.',409)
+ const agreement=c.row.status==='accepted'
+ if(agreement){
+  need(input.section==='pricing' && (typeof input.acceptedAt==='number'||typeof input.acceptedAt==='string') &&
+   Number.isSafeInteger(Number(input.acceptedAt)),'Reload the current agreement before asking.',409)
+  need(Object.keys(input).every(k=>['revision','acceptedAt','section','text','items'].includes(k)),
+   'Only the payment question can be submitted')
+ }else need(c.row.status==='sent' && input.acceptedAt===undefined,'Reload the current proposal before asking.',409)
  const requested=String(input.section),block=requested.startsWith('block:')?selectedDocument(c.row.document,(c as any).optionId,(c as any).selection?.items??[]).blocks.find(b=>b.id===requested.slice(6)&&b.type!=='page_break'):undefined
  need(['scope','pricing','terms'].includes(requested)||block,'Choose a current visible proposal section')
  const section=block?'scope':requested
@@ -111,6 +129,23 @@ export async function createQuestion(env:Bindings,c:ClientContext,input:Record<s
  const budget={sql:`(SELECT COUNT(*) FROM p_questions WHERE proposal_id=? AND revision=? AND created_at>?)<${QUESTION_LIMIT}`,values:[c.row.id,c.row.revision,at-QUESTION_WINDOW]}
  const withinBudget=async()=>Boolean((await db.prepare(`SELECT ${budget.sql} AS ok`).bind(...budget.values).first<{ok:number}>())?.ok)
  need(await withinBudget(),limitMessage,429)
+ const insert=db.prepare('INSERT INTO p_questions(id,proposal_id,revision,client_id,client_email,section,text,created_at,block_id,block_title,language) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+  .bind(id,c.row.id,c.row.revision,c.row.client_id,c.row.clientEmail,section,body,at,block?.id??null,block?.title||block?.type||null,clientLocale(c.row))
+ if(agreement){
+  // Recheck the native buyer session and signed recipient in the same batch.
+  // No reply capability, mail or notification is created for this thread.
+  const guard=`p.id=? AND p.revision=? AND p.client_id=? AND p.status='accepted' AND s.session_hash=?
+   AND s.session_expires>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))
+   AND lower(COALESCE(s.recipient,(SELECT email FROM p_clients WHERE id=p.client_id)))=lower(?)
+   AND ${budget.sql}`
+  const signed=db.prepare(`INSERT INTO p_guard(ok) VALUES(EXISTS(
+   SELECT 1 FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id
+   WHERE p.id=? AND lower(a.email)=lower(?) AND a.accepted_at=? AND ${unpaidAgreementSql}))`)
+   .bind(c.row.id,c.row.clientEmail,Number(input.acceptedAt))
+  await atomic([signed,insert,audit(db,c.row.client_id,'client',agreementQuestionEvent,id,at,id)],guard,
+   [c.row.id,c.row.revision,c.row.client_id,c.share.session_hash,at,c.row.clientEmail,...budget.values])
+  return {id:c.row.id,questionId:id,message:'Question saved. Check this agreement for the answer.'}
+ }
  const owners=(await db.prepare("SELECT id,email,version FROM oa_operators WHERE role='owner' AND status='active' ORDER BY id").all<{id:string;email:string;version:number}>()).results
  need(owners.length,'An active owner is required to receive questions',409)
  // Commit binds the exact invitation, verified session, client, sent revision, and notified owner mailboxes.
@@ -118,7 +153,7 @@ export async function createQuestion(env:Bindings,c:ClientContext,input:Record<s
  const ownerChecks=owners.map(()=>"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND email=? AND version=? AND role='owner' AND status='active')").join(' AND ')
  try { await db.batch([
   db.prepare(`INSERT INTO p_guard(ok) VALUES((${guard}) AND (${ownerChecks}) AND ${budget.sql})`).bind(c.token,c.row.id,c.row.revision,c.row.client_id,c.row.clientEmail,c.share.session_hash,at,...owners.flatMap(o=>[o.id,o.email,o.version]),...budget.values),
-  db.prepare('INSERT INTO p_questions(id,proposal_id,revision,client_id,client_email,section,text,created_at,block_id,block_title,language) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,c.row.id,c.row.revision,c.row.client_id,c.row.clientEmail,section,body,at,block?.id??null,block?.title||block?.type||null,clientLocale(c.row)),
+  insert,
   ...(await Promise.all(owners.map(owner=>prepareReplyNotice(env,owner,{id,proposal_id:c.row.id,revision:c.row.revision,section:block?.title||block?.type||section,text:body,title:c.row.title})))).flat(),
   audit(db,c.row.client_id,'client','question.create',id,at),
   db.prepare('DELETE FROM p_guard')
@@ -207,6 +242,6 @@ export async function questionCommand(env:Bindings,a:Actor,name:string,input:Rec
  // Source and message identity are chosen by the server; app clients cannot impersonate inbound mail.
  return recordAnswer(env,a,{id:input.id,questionId:input.questionId,text:input.text,sourceId:input.requestId})
 }
-function audit(db:D1Database,actorId:string,role:string,action:string,subject:string,at:number) {
- return db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actorId,role,action,subject,at)
+function audit(db:D1Database,actorId:string,role:string,action:string,subject:string,at:number,id=crypto.randomUUID()) {
+ return db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(id,actorId,role,action,subject,at)
 }

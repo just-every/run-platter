@@ -681,6 +681,26 @@ const mailTranslations:Record<string,string[]> = {
 }
 for(const [key,values] of Object.entries(mailTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 const paymentTranslations:Record<string,string[]> = {
+ 'Your payment question': ['Su pregunta sobre el pago', 'Votre question sur le paiement', 'Ihre Frage zur Zahlung', 'Sua pergunta sobre o pagamento'],
+ 'Ask about payment': ['Preguntar sobre el pago', 'Poser une question sur le paiement', 'Frage zur Zahlung stellen', 'Perguntar sobre o pagamento'],
+ 'Check this page for the answer. No email will be sent.': [
+  'Consulte la respuesta en esta página. No se enviará ningún correo.',
+  'Consultez la réponse sur cette page. Aucun e-mail ne sera envoyé.',
+  'Die Antwort erscheint auf dieser Seite. Es wird keine E-Mail gesendet.',
+  'Consulte a resposta nesta página. Nenhum e-mail será enviado.'
+ ],
+ 'Question saved. Check this agreement for the answer.': [
+  'Pregunta guardada. Consulte la respuesta en este acuerdo.',
+  'Question enregistrée. Consultez la réponse dans cet accord.',
+  'Frage gespeichert. Die Antwort finden Sie in dieser Vereinbarung.',
+  'Pergunta salva. Consulte a resposta neste acordo.'
+ ],
+ 'Verify your email to review the agreement.': [
+  'Verifique su correo para consultar el acuerdo.',
+  'Vérifiez votre adresse e-mail pour consulter l’accord.',
+  'Bestätigen Sie Ihre E-Mail-Adresse, um die Vereinbarung einzusehen.',
+  'Verifique seu e-mail para consultar o acordo.'
+ ],
  "Card": [
   "Tarjeta",
   "Carte",

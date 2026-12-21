@@ -14,7 +14,15 @@ export function followupQueue(proposals:any[], records:any[], notices:any[], zon
  const rows:any[]=proposals.flatMap<any>(p=>{
   if(p.acceptance){
    const ownerZone=p.ownerTimeZone??zone,ownerToday=todayIn(ownerZone)
-   return renewalFollowups.filter(r=>r.proposal_id===p.id&&!r.closed_at).map(r=>({id:p.id,title:p.title,ownerId:p.sales_owner_id,owner:p.sales_owner_name||'Not recorded',revision:p.revision,version:p.version,currency:p.currency,valueCents:p.acceptance.selection?.fees?.firstYearCents??p.acceptance.totalCents,dueDate:r.due_date,timeZone:ownerZone,ownerToday,action:r.action,reason:'renewal',engagement:'unavailable',scheduled:true,sentAt:p.expiry?.sentAt??null,period:r.due_date<ownerToday?'overdue':r.due_date===ownerToday?'today':'upcoming',termEnd:r.term_end}))
+   const reviews=renewalFollowups.filter(r=>r.proposal_id===p.id&&!r.closed_at).map(r=>({id:p.id,title:p.title,ownerId:p.sales_owner_id,owner:p.sales_owner_name||'Not recorded',revision:p.revision,version:p.version,currency:p.currency,valueCents:p.acceptance.selection?.fees?.firstYearCents??p.acceptance.totalCents,dueDate:r.due_date,timeZone:ownerZone,ownerToday,action:r.action,reason:'renewal',engagement:'unavailable',scheduled:true,sentAt:p.expiry?.sentAt??null,period:r.due_date<ownerToday?'overdue':r.due_date===ownerToday?'today':'upcoming',termEnd:r.term_end}))
+   // Only the private projection supplies this date. An agreement question
+   // is due independently of renewals and adds no new pipeline value.
+   if(p.agreementWaitingSince==null)return reviews
+   const dueDate=localDate(p.agreementWaitingSince,ownerZone)
+   return [...reviews,{id:p.id,revision:p.revision,version:p.version,ownerId:p.sales_owner_id,
+    timeZone:ownerZone,ownerToday,dueDate,period:dueDate<ownerToday?'overdue':'today',
+    scheduled:false,reason:'question',engagement:'unavailable',sentAt:p.expiry?.sentAt??null,
+    currency:p.currency,valueCents:0}]
   }
   if((p.activeWithdrawal&&!p.negotiating)||p.status==='withdrawn')return []
   const saved=records.find(r=>r.proposal_id===p.id&&r.revision===p.revision)

@@ -4,7 +4,7 @@ import { recordAudit } from '../audit'
 import { fail, need, type Actor } from '../model'
 import { permitted, scope } from '../permissions'
 import { checkInput, inputProposal, replaceInput, requestInputs, withdrawInput } from './ask'
-import { inputItems, inputSummary, isOpen, latest, proposalInputs } from './model'
+import { inputItems, inputSummary, isOpen, proposalInputs, refused } from './model'
 import { discardInputNotice, draftInputNotice, inputNotices, sendInputNotice } from './notices'
 
 /** The proposal page. Forms submit text, so read them into the same input an agent sends. */
@@ -53,9 +53,9 @@ export async function proposalInputState(db: D1Database, actor: Actor, proposalI
 export async function downloadInput(db: D1Database, actor: Actor, proposalId: string, answerId: string) {
  const row = actor.role === 'agent' ? await inputProposal(db, actor, proposalId) : await permitted(db, actor, proposalId)
  const item = (await proposalInputs(db, row.id)).find(entry => entry.answers.some(answer => answer.id === answerId))
- const file = item?.answers.find(answer => answer.id === answerId)?.file
- need(item && file, 'File not found', 404)
- need(latest(item)?.rights?.granted !== false, 'The buyer has not given permission to use this file', 403)
+ const answer = item?.answers.find(entry => entry.id === answerId), file = answer?.file
+ need(item && answer && file, 'File not found', 404)
+ need(!refused(item, answer), 'The buyer has not given permission to use this file', 403)
  const response = await downloadAttachment(db, file)
  await recordAudit(db, actor, 'input.download', row.id)
  return response

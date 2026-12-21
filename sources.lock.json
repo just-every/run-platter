@@ -82,7 +82,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "021597f27f568e030ade4b6e2f4108f006e798844bf8efc9e16fe388ecd577b2",
+      "sha256": "f0ef2de387fba9b26fa0807a56d72a600563999d9b2d3adba15df31d39a13652",
       "executable": false
     },
     "AGENTS.md": {
@@ -94,7 +94,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e7f3ac7903a628ff7ed4d6b9db1e54ea05d6adfd76caf85a7fcf3c5269d9031d",
+      "sha256": "7b45d1e70a29b1cf77d6bb38ace4e6bb0fcee2adb296dc321a0c0f8516dae2d7",
       "executable": false
     },
     "composition.lock.json": {
@@ -102,7 +102,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9263f574fefe22602f3b31c520bbce72677ed1972f8815b4d56d908fd3c317a3",
+      "sha256": "a2bba7508add1e7754533ae40b7450ffba9668f4d27a3f9612ea2f3f37396f06",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "6b694dc12de73ab9a307d23d15b83fc12d656bd491950ecc2efbfce69ada45ba",
+      "sha256": "3dc67080216900c6933bbe8c1dad7edd7dfcaf7ee1b56481e4474629dc5b3cf7",
       "executable": false
     },
     "docs/AGREEMENT-BALANCE.md": {
@@ -138,7 +138,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "ebde737fc5f6738ea298f03c6008a5860fec39e6125c31a11728fea4e1e3d29b",
+      "sha256": "bc0a5cf5227c56eff558e51a073f9055a55f3919471a071df1d9ca092d1a9826",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -146,7 +146,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "e96441c5a3d1e6e91ecd048b7354fba52d65aed7e351d667813951697b37781e",
+      "sha256": "04ff58de4520893d827955f3a6d0c73cbeb62bf5559eadfd9105886dbcf5f037",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -878,7 +878,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d8b6d86644486925620eddff2a62695bbd8a52710de9be61dc68c40ee546a24c",
+      "sha256": "f9bb69a49d737c70f2b66ea4f2b55429818ad0215fe17badbaf15424bc96bb0e",
       "executable": false
     },
     "packaging.json": {
@@ -1546,7 +1546,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "1f5563ca2b307eacd3320b6351d4039a52192fe52cea6609c510f1fa2702498b",
+      "sha256": "11f2b3b2ac0282d34ed5e0ea4c63c7615d103f1399c140565e381a56dea1fbc8",
       "executable": false
     },
     "rer-project.json": {
@@ -1734,7 +1734,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "b1c058eb5282a92fb38520780b300bee0f833288c72f6aa842924993892b6ebc",
+      "sha256": "a7e7569c737335a296d389cdfaed46b63c60ea9c3fbbe07180f23677fdc9e46e",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -3142,7 +3142,7 @@
       "executable": false
     },
     "src/platter/inputs/answer.ts": {
-      "sha256": "0436c211d1e750bdc40e0bd7c1d57e9188631360fb8f833d3e12c199b6965628",
+      "sha256": "b67f38e5112607796032bb2fbcd192bd8d0616f745caac0c0336e3f3507938c3",
       "executable": false
     },
     "src/platter/inputs/ask.ts": {
@@ -3150,11 +3150,11 @@
       "executable": false
     },
     "src/platter/inputs/index.ts": {
-      "sha256": "df1254485ba3ca6ebfa73b485f8cfda8c6175da357d04d23aa987468bd864b40",
+      "sha256": "cb9b5a87f74f09ab0dfc12575d523d2da2bf204403ca1ac56281f9f68293d2a8",
       "executable": false
     },
     "src/platter/inputs/model.ts": {
-      "sha256": "678098e64b626e8feea1b00f95af35440c25247a5e53ea4aa4382b96382dd2c8",
+      "sha256": "bb49d1425f6a96495929c757da2d8cef7aae4481f7bd5517f280f9c4bb11c832",
       "executable": false
     },
     "src/platter/inputs/notice-authority.ts": {
@@ -3502,7 +3502,7 @@
       "executable": false
     },
     "src/platter/reminders.ts": {
-      "sha256": "a65b07c916609381d10fa039d66440e551ab34073f00ab591ca010713d31de68",
+      "sha256": "39e21c0107903ca06c09a427ce7a9a35aa0ffede81368a64ba17159a84a1f194",
       "executable": false
     },
     "src/platter/reports/agreement-renewals.ts": {
@@ -3770,7 +3770,7 @@
       "executable": false
     },
     "src/platter/ui/inputs.ts": {
-      "sha256": "58981504a96c74f72599dcf1dd0debe10582347be41c47a6c1ade2a119b2350f",
+      "sha256": "3bb66f467a2d5a181e347bbe2dd4e7dd53f4275936ce7ffb8a41f83567718563",
       "executable": false
     },
     "src/platter/ui/internal-pricing.ts": {
@@ -4438,7 +4438,7 @@
       "executable": false
     },
     "tests/requested-inputs.test.mjs": {
-      "sha256": "b562bf9c75634a93105c384106f6fb0be25eb5649dfe214e7678a94dc88eccd2",
+      "sha256": "7b46f2c09e6bc855cd0cec2fc2cdf7cb48e0a42fca7d89ac3b2ad15a03eaf9a4",
       "executable": false
     },
     "tests/revenue-fixture.mjs": {

@@ -1088,14 +1088,14 @@ Core · target · **partial** · Cites BASE-AGENT-006, BASE-AGENT-008, BASE-MAIL
 
 **Acceptance.**
 1. Through the MCP door with a granted key, ask for a file, a fact and a permission. The verified buyer sends some, refuses one and says one is not available; the agent reads each status and who owes what. A key without the grant, another buyer and an unverified visitor are refused.
-2. A replacement file keeps the earlier one as history and needs its own check. The buyer takes permission back and the file is no longer usable or downloadable.
+2. A replacement file keeps the earlier one as history and needs its own check. The buyer takes permission back and the file is no longer usable or downloadable, whatever they answer next.
 3. An unanswered item reads as expired after its due date. Asking again or withdrawing closes the old item and retains it.
 4. Asking, answering and checking on a signed agreement leave the offer, acceptance, payments and outbound mail unchanged.
 5. An agent’s reminder stays a draft until a person sends it. The send respects opt-out, one reminder per day and a held mail sender.
 6. A proposal with nothing asked, or with required items outstanding, never reads as ready.
 7. Exercise the buyer and firm screens at 1440 and 390.
 
-**Evidence.** `src/platter/inputs/`; `src/platter/ui/inputs.ts`; `tests/requested-inputs.test.mjs` — “FOLLOW-012 an agent asks a buyer for what a job needs and never mistakes an ask for an arrival” and “FOLLOW-012 items on a signed agreement change no money or terms, and only a person sends the reminder”; `tests/requested-inputs-undo.mjs` checks a retained store.
+**Evidence.** `src/platter/inputs/`; `src/platter/ui/inputs.ts`; `tests/requested-inputs.test.mjs` — “FOLLOW-012 an agent asks a buyer for what a job needs and never mistakes an ask for an arrival” “FOLLOW-012 items on a signed agreement change no money or terms, and only a person sends the reminder”, “FOLLOW-012 a refused or taken back file stays closed whatever the buyer sends next, and is retained with the proposal” and “FOLLOW-012 an item reminder and a manual reminder share one place in the day”; `tests/requested-inputs-undo.mjs` checks a retained store.
 **Gap.** Delivered: agent and staff requests, buyer answers, checks, permission statements and withdrawal, expiry, replacement and held reminders. Missing “FOLLOW-012 complete requested items journey”: brand formats such as SVG and design archives, file scanning, and permanent browser coverage of both screens.
 
 #### FOLLOW-005 — Decline reasons and won or lost outcomes

@@ -1,6 +1,6 @@
 import { renderingLocale, ui } from '../locales'
-import { permissionStatement, rightsStatement } from '../inputs/answer'
-import type { InputAnswer, InputItem, InputStatus, InputSummary } from '../inputs/model'
+import { ownStatement, permissionStatement, rightsStatement } from '../inputs/answer'
+import { refused, type InputAnswer, type InputItem, type InputStatus, type InputSummary } from '../inputs/model'
 import { acceptedFiles } from '../inputs/upload'
 import { area, date, escape, field, form, hidden, panel, proposalPath } from './shared'
 
@@ -38,7 +38,7 @@ function staffAnswer(id: string, answer: InputAnswer, usableFile: boolean) {
 
 function staffItem(p: any, item: InputItem, note = '') {
  const path = proposalPath(p.id), ids = hidden('id', p.id) + hidden('itemId', item.id), answers = item.answers, current = answers.at(-1)
- const allowed = current?.rights?.granted !== false, canAct = p.canSend && isOpen(item)
+ const allowed = (answer: InputAnswer) => !refused(item, answer), canAct = p.canSend && isOpen(item)
  const check = canAct && item.status === 'received' ? form('input.check', path, ids + hidden('answerId', current!.id) +
   field('Note (the buyer reads this if it does not fit)', 'note', '', 'maxlength="1000"') +
   '<div class="actions"><button name="fits" value="yes">Fits the job</button><button class="secondary" name="fits" value="no">Does not fit</button></div>') : ''
@@ -48,8 +48,8 @@ function staffItem(p: any, item: InputItem, note = '') {
  const earlier = answers.slice(0, -1).reverse()
  return (note ? `<p class="preserve">Note to the buyer: ${escape(note)}</p>` : '') + `<article class="input-item" id="item-${escape(item.id)}"><h3>${escape(item.name)}</h3>
   <p>${pill(item.status, staffStatus[item.status])} ${kindNames[item.kind]} · ${item.required ? 'Required' : 'Optional'} · Due ${day(item.dueOn)}</p>
-  ${item.detail ? `<p class="preserve">${escape(item.detail)}</p>` : ''}${current ? staffAnswer(p.id, current, allowed) : ''}${check}
-  ${earlier.length ? `<details class="quiet-disclosure"><summary>Earlier answers (${earlier.length})</summary>${earlier.map(answer => staffAnswer(p.id, answer, allowed)).join('')}</details>` : ''}${change}</article>`
+  ${item.detail ? `<p class="preserve">${escape(item.detail)}</p>` : ''}${current ? staffAnswer(p.id, current, allowed(current)) : ''}${check}
+  ${earlier.length ? `<details class="quiet-disclosure"><summary>Earlier answers (${earlier.length})</summary>${earlier.map(answer => staffAnswer(p.id, answer, allowed(answer))).join('')}</details>` : ''}${change}</article>`
 }
 
 export function staffInputs(p: any) {
@@ -113,7 +113,7 @@ function buyerItem(item: BuyerItem, publicForm: PublicForm, note: string) {
   : `<p class="muted">${ui('You answered')} ${date(answer.receivedAt)}</p>` + (answer.file ? `<p>${escape(answer.file.filename)} · ${size(answer.file.size)}</p>` : '') +
    (answer.text ? `<p class="preserve">${escape(answer.text)}</p>` : '') + (answer.proceedWithout ? `<p>${ui('You asked the firm to go ahead without it.')}</p>` : '') +
    (answer.check && !answer.check.fits ? `<p class="band caution">${escape(answer.check.note)}</p>` : '')
- const revoke = answer?.rights?.granted ? publicForm('input.permission', hidden('itemId', item.id) + ui('<button class="secondary">Take back permission to use this</button>')) : ''
+ const revoke = ownStatement(item.answers)?.rights?.granted && !item.answeredByAnother ? publicForm('input.permission', hidden('itemId', item.id) + ui('<button class="secondary">Take back permission to use this</button>')) : ''
  const heading = `<h3>${escape(item.name)}</h3><p>${pill(item.status, ui(buyerStatus[item.status]))}`
  if (!isOpen(item)) return `<article class="input-item">${heading}</p>${sent}${revoke}</article>`
  const answering = answerForm(item, publicForm)

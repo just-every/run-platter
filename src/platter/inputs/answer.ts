@@ -4,7 +4,7 @@ import { currentTime, localDate } from '../expiry-time'
 import { clientLocale, clientText } from '../locales'
 import { need, text } from '../model'
 import { installationZone } from '../reports/report-state'
-import { auditInput, isOpen, latest, proposalInputs, type InputItem } from './model'
+import { auditInput, isOpen, latest, proposalInputs, type InputAnswer, type InputItem } from './model'
 import type { ReceivedFile } from './upload'
 
 type Buyer = {
@@ -110,13 +110,17 @@ export async function answerInputItem(env: Bindings, c: Buyer, p: Record<string,
  return thanks
 }
 
+/** The latest yes or no. Saying "I do not have this" afterwards does not replace it. */
+export const ownStatement = (answers: InputAnswer[]) => answers.findLast(answer => answer.rights)
+
 /** Taking permission back always works, including for an item the firm has since closed. */
 export async function withdrawPermission(env: Bindings, c: Buyer, p: Record<string, unknown>, atomic: BuyerCommit) {
- const item = await buyerItem(env.DB, c, p.itemId), prior = latest(item)
- need(prior?.rights && prior.email.toLowerCase() === c.row.clientEmail.toLowerCase(), 'There is no permission of yours to take back', 409)
+ const item = await buyerItem(env.DB, c, p.itemId), mine = (answer?: InputAnswer) => answer?.email.toLowerCase() === c.row.clientEmail.toLowerCase()
+ const last = latest(item), prior = ownStatement(item.answers.filter(mine))
+ need(last && mine(last) && prior?.rights, 'There is no permission of yours to take back', 409)
  const done = { message: 'Permission taken back. The firm can no longer use this item.' }
  if (!prior.rights.granted) return done
- await save(env, c, item, { kind: 'sent', text: prior.text, fileId: prior.file?.id ?? null, rights: false, statement: prior.rights.statement, proceedWithout: false },
+ await save(env, c, item, { kind: last.kind, text: last.text, fileId: prior.file?.id ?? null, rights: false, statement: prior.rights.statement, proceedWithout: last.proceedWithout },
   [], { sql: '1', values: [] }, 'input.permission', await currentTime(env.DB), atomic)
  return done
 }

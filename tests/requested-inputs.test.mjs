@@ -191,6 +191,61 @@ test('FOLLOW-012 items on a signed agreement change no money or terms, and only 
  assert.equal((await mail()).length, 1)
 })
 
+test('FOLLOW-012 a refused or taken back file stays closed whatever the buyer sends next, and is retained with the proposal', async t => {
+ const { h, key, use, id, send, item } = await setup(t)
+ await use('request', { id, items: [items[0], items[3]], dueOn: '2096-03-20' })
+ const { path, cookie, buyer } = await send()
+ const download = async (name, answer) => (await h.mf.dispatchFetch(h.origin + (await item(name)).answers.at(answer).file.download, { headers: { authorization: 'Bearer ' + key.token } })).status
+ const takeBack = async name => (await h.send(path + '/action?name=input.permission', { itemId: (await item(name)).itemId }, cookie)).status
+
+ // Refused, then "I do not have this". The refusal still covers the file.
+ assert.equal((await buyer.answer('Old brochure', { rights: 'no' }, { name: 'brochure.png', bytes: png('brochure') })).status, 200)
+ assert.equal(await download('Old brochure', 0), 403)
+ assert.equal((await buyer.answer('Old brochure', { reply: 'unavailable', proceed: 'yes' })).status, 200)
+ assert.equal(await download('Old brochure', 0), 403)
+
+ // Taken back, then a different file sent with permission. Only the new file opens.
+ assert.equal((await buyer.answer('Logo', { rights: 'yes' }, { name: 'first.png', bytes: png('first') })).status, 200)
+ assert.equal(await takeBack('Logo'), 200)
+ assert.equal((await buyer.answer('Logo', { rights: 'yes' }, { name: 'second.png', bytes: png('second') })).status, 200)
+ assert.deepEqual([await download('Logo', 0), await download('Logo', -1)], [403, 200])
+ assert.equal((await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes',
+  headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })).status, 303)
+ const screen = (await h.send('/app/proposal?id=' + id, undefined, h.owner)).text, { answers } = await item('Logo')
+ assert.deepEqual(answers.map(answer => screen.includes(`href="/api/platter/inputs/${id}/${answer.answerId}"`)), [false, false, true])
+
+ // Permission given with a file can still be taken back after saying "I do not have this".
+ assert.equal((await buyer.answer('Logo', { reply: 'unavailable', proceed: 'yes' })).status, 200)
+ assert.equal(await download('Logo', 2), 200)
+ assert.ok((await buyer.view()).includes('Take back permission to use this'))
+ assert.equal(await takeBack('Logo'), 200)
+ assert.equal(await download('Logo', 2), 403)
+ const logo = await item('Logo')
+ assert.deepEqual([logo.status, logo.answers.at(-1).proceedWithout, logo.answers.length], ['unavailable', true, 5])
+ assert.ok(!(await buyer.view()).includes('Take back permission to use this'))
+
+ // A client with a proposal is retained, and erasing engagement keeps the answers.
+ const { client_id: clientId } = await h.db.prepare('SELECT client_id FROM p_proposals WHERE id=?').bind(id).first()
+ await h.cmd('client.erase', { id: clientId, confirmName: 'Private buyer' }, h.owner, 409)
+ await h.cmd('tracking.erase', { id, confirm: 'erase' })
+ assert.deepEqual(await item('Logo'), logo)
+})
+
+test('FOLLOW-012 an item reminder and a manual reminder share one place in the day', async t => {
+ const { h, use, id, send, item, tick } = await setup(t)
+ await use('request', { id, items: [items[0]], dueOn: '2096-03-20' })
+ await send()
+ const { version } = (await h.state()).proposals.find(proposal => proposal.id === id)
+ await h.cmd('reminder.configure', { id, version, enabled: false, timeZone: 'Etc/UTC', cap: 0 })
+ const manual = (requestId, status) => h.cmd('reminder.send', { id, requestId, subject: 'Your proposal', message: 'Have you had a look?' }, h.owner, status)
+ await h.cmd('input.send-notice', { id, message: 'Could you send the logo?' })
+ await manual('synthetic-inputs-1', 429)
+ await tick(Date.parse('2096-03-12T09:00Z'))
+ await manual('synthetic-inputs-2', 200)
+ await h.cmd('input.send-notice', { id, message: 'Again' }, h.owner, 429)
+ assert.equal((await item('Logo')).status, 'owed')
+})
+
 test('FOLLOW-012 a reminder stays held without a mail sender and is withheld if the buyer opts out before one exists', async t => {
  const root = await mkdtemp(join(tmpdir(), 'inputs-held-')), delivered = []
  let h

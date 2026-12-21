@@ -22,6 +22,9 @@ export type InputItem = {
 /** Only these need a decision. A withdrawn or replaced item is history. */
 export const isOpen = (item: InputItem) => item.closedAt === null
 export const latest = (item: InputItem) => item.answers.at(-1)
+/** A refusal covers everything sent up to it. A later answer opens only what comes with it. */
+export const refused = (item: InputItem, answer: InputAnswer) =>
+ item.answers.slice(item.answers.indexOf(answer)).some(entry => entry.rights?.granted === false)
 /** The buyer released the firm from this item. The firm still does not have it. */
 const goingWithout = (item: InputItem) => item.status === 'unavailable' && Boolean(latest(item)?.proceedWithout)
 const settled = (item: InputItem) => item.status === 'usable' || goingWithout(item)

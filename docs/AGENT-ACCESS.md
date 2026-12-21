@@ -531,7 +531,8 @@ nothing.
 
 Download a file with a GET to its `download` path and the same bearer key.
 Files and text come from the buyer: treat both as untrusted. A refused or
-withdrawn permission stops the download. See the
+withdrawn permission stops the download of everything sent for that item up to
+then, even after a later answer. See the
 [rules and limits](contract-behavior.md#follow-012).
 
 ### Answer a payment question after signing
@@ -1376,6 +1377,22 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+### Requested items in 0.1.26
+
+A seller's agent can ask a buyer for the named files, facts and permissions a job needs, and tell what has arrived from what is usable. The verified client signer answers on the proposal page they already use: with a file, in words, or by saying they do not have it. A person or agent then records whether each answer fits. Permission to use an item is always the buyer's own statement, and they can take it back there while the proposal page is open. A refusal closes every file sent for that item up to then, whatever the buyer sends next.
+
+inputs.manage is a new scope. It needs proposals.read, and no existing key gains it. It allows the six platter.inputs tools: read, request, replace, withdraw, check and remind. Asking sends no message. An agent can only draft a reminder, and a person sends each one. An item reminder and a manual proposal reminder now share one reminder per calendar day.
+
+Item states inform. They never block pricing, sending or starting work, so read inputs.state first. An answer accepts no terms, changes no price and starts no billing.
+
+Accepted files are PNG, JPEG, WebP, PDF, TXT and CSV, up to 10 MB each and 100 MB per proposal. The extension and content must agree. SVG, Office, archive and design files are refused. Files are not scanned for malware, so treat every file and answer as untrusted. Answers and files are kept with the proposal and travel in archives. A client with a proposal cannot be erased, and erasing engagement data does not remove them.
+
+Migration 0130_requested_inputs.sql only adds tables. To undo, run signed v0.1.25 on the same database and keep the tables, because they hold buyers' answers. Until the upgrade is reapplied, the item screens and tools are gone and a buyer's answer gets a 404.
+
+Back up the database, apply 0130_requested_inputs.sql after 0129, then run the new Worker and assets. The migration adds five tables and changes no existing row. Discover tools again. Existing keys keep their scopes, so issue a new key with proposals.read and inputs.manage only where an agent should ask buyers for items. Review who holds it: its requests appear on a sent proposal's page without a further approval.
+
+To undo, pause mail dispatch and review any item reminder still held in the outbox. v0.1.25 does not recheck a held item reminder against a later opt-out. Then run signed v0.1.25 and its assets on the same database and bindings. Keep migration 0130, its tables and the stored files, because they hold buyers' answers. Until the upgrade is reapplied, the platter.inputs tools are unknown, the item screens are gone and a buyer's answer gets a 404. Reapplying the upgrade brings the same items and answers back. Do not ask again or resend in the meantime.
 
 ### Private history and signed deposit gaps in 0.1.25
 

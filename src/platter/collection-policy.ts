@@ -24,7 +24,11 @@ async function savedSettings(db: D1Database, id: string) {
 export async function collectionPolicy(db: D1Database, id: string): Promise<CollectionPolicy> {
  const policy = await db.prepare('SELECT completion FROM p_collection_policy WHERE proposal_id=?').bind(id).first<{completion: CollectionCompletion}>()
  const { settings } = await savedSettings(db, id)
- return { enabled: Boolean(policy), completion: policy?.completion ?? 'off', methods: methodsInput(settings.paymentMethods ?? []) }
+ return policyFromSettings(policy?.completion,settings)
+}
+
+export function policyFromSettings(completion: CollectionCompletion | undefined, settings: Record<string,unknown>): CollectionPolicy {
+ return { enabled: Boolean(completion), completion: completion ?? 'off', methods: methodsInput(settings.paymentMethods ?? []) }
 }
 
 export async function collectionPolicyCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>) {

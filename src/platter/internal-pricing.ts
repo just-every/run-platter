@@ -1,6 +1,7 @@
 import { allocateNet, discountedCents, percentBps } from './discounts'
 import type { Bindings } from '../auth.server'
 import { commit, dollars, exact, hash, need, snapshot, text, type Actor } from './model'
+import { groupRows } from './proposal-rows'
 import { permitted } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { editablePackages, pricingInput, type PriceLine, type PriceTable } from './pricing'
@@ -26,11 +27,25 @@ export const startTemplateCosts=(db:D1Database,template:string,id:string)=>db.pr
 export const flatCostKey=(optionId:string)=>hash(JSON.stringify(['package',optionId]))
 export const optionalCostKey=(optionId:string,itemId:string,label:string)=>hash(JSON.stringify(['optional',optionId,itemId,label]))
 export const tableCostKey=(optionId:string,tableIndex:number,lineIndex:number,tableName:string,line:{name:string;description:string;unit:string})=>hash(JSON.stringify([optionId,tableIndex,lineIndex,tableName,line.name,line.description,line.unit]))
+export async function proposalPricing(db: D1Database, a: Actor, working: {id:string;revision:number}[]) {
+ if (!costReaders.includes(a.role)) return
+ const revisions = JSON.stringify(working.map(p => [p.id,p.revision]))
+ const rows = (await db.prepare(`SELECT c.proposal_id,c.line_key,c.unit_cost_cents
+  FROM json_each(?) w JOIN p_internal_costs c
+  ON c.proposal_id=json_extract(w.value,'$[0]') AND c.revision=json_extract(w.value,'$[1]')`).bind(revisions).all<any>()).results
+ const costsFor = groupRows(rows,'proposal_id')
+ return (row:any,accepted:any) => priceLines(row,costsFor(row.id),accepted?.revision===row.revision ? accepted : undefined)
+}
+
 export async function internalPricing(db:D1Database,row:any,a:Actor){
  if(!costReaders.includes(a.role))return undefined
- const options=typeof row.options==='string'?JSON.parse(row.options):row.options
  const [costs,accepted]=await Promise.all([db.prepare('SELECT line_key,unit_cost_cents FROM p_internal_costs WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).all<any>(),db.prepare('SELECT option_id,snapshot FROM p_acceptances WHERE proposal_id=? AND revision=?').bind(row.id,row.revision).first<any>()])
- const records=costs.results,acceptedItems=accepted?JSON.parse(accepted.snapshot).selection?.items??[]:[],lines:any[]=[]
+ return priceLines(row,costs.results,accepted)
+}
+
+async function priceLines(row:any,records:any[],accepted:any){
+ const options=typeof row.options==='string'?JSON.parse(row.options):row.options
+ const acceptedItems=accepted?JSON.parse(accepted.snapshot).selection?.items??[]:[],lines:any[]=[]
  const add=(key:string,option:any,table:string,name:string,quantity:string,unit:string,revenueCents:number,extra:any={})=>{
   const record=records.find(r=>r.line_key===key),unitCostCents=record?.unit_cost_cents??null,[whole,fraction='']=quantity.split('.'),mills=BigInt(whole)*1000n+BigInt(fraction.padEnd(3,'0')),extended=unitCostCents===null?null:((BigInt(unitCostCents)*mills+500n)/1000n)*BigInt(extra.installments??1)
   need(extended===null||extended<=BigInt(Number.MAX_SAFE_INTEGER),'Internal cost exceeds the supported range')

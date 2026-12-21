@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { commit, need, type Actor } from './model'
 import { permitted } from './permissions'
+import { groupRows } from './proposal-rows'
 import { currentTime } from './expiry-time'
 import { providerCredential } from './connections'
 
@@ -107,11 +108,13 @@ export async function holdInterruptedFailureNotices(env:Bindings){
    WHERE status='sending' AND updated_at<? AND mail_id IN (SELECT id FROM p_mail WHERE status='uncertain' AND held_reason='delivery_interrupted')`).bind(at,before),
  ])
 }
-export async function failureHistory(db:D1Database,id:string){
- return (await db.prepare(`SELECT f.provider_attempt AS attempt,f.reason,f.attempted_at AS attemptedAt,f.observed_at AS observedAt,
+export async function failureHistories(db:D1Database,ids:string[]){
+ const rows=(await db.prepare(`SELECT f.proposal_id,f.provider_attempt AS attempt,f.reason,f.attempted_at AS attemptedAt,f.observed_at AS observedAt,
  (SELECT status FROM p_payment_failure_deliveries d WHERE d.failure_id=f.id AND d.party='client') AS clientStatus,
  (SELECT status FROM p_payment_failure_deliveries d WHERE d.failure_id=f.id AND d.party='firm') AS firmStatus
- FROM p_payment_failures f WHERE f.proposal_id=? ORDER BY f.observed_at,f.id`).bind(id).all<any>()).results.map(row=>({...row,reason:failureReason(row.reason)}))
+ FROM p_payment_failures f WHERE f.proposal_id IN (SELECT value FROM json_each(?)) ORDER BY f.observed_at,f.id`).bind(JSON.stringify(ids)).all<any>()).results
+ const failuresFor = groupRows(rows,'proposal_id')
+ return (id:string) => failuresFor(id).map(({proposal_id,...row}) => ({...row,reason:failureReason(row.reason)}))
 }
 export async function failureNoticeSettings(db:D1Database,actor:Actor){
  if(actor.role!=='owner')return []

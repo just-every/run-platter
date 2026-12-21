@@ -7,6 +7,7 @@ import { currentTime, localDate } from './expiry-time'
 import { expiryFor, expiryOpenSql } from './expiry'
 import { authority, commit, exact, hash, need, text, type Actor } from './model'
 import { hostedStepGuard, type HostedSigning } from './hosted-session'
+import { groupRows } from './proposal-rows'
 import { permitted, senders } from './permissions'
 import { reminderPolicy } from './reminders'
 import { afterQuietHours, reminderSlots } from './reminder-schedule'
@@ -168,20 +169,32 @@ export async function enqueueSms(env:Bindings,ctx:Awaited<ReturnType<typeof live
  await commit(db,a,[db.prepare('INSERT INTO p_sms_runs(id,proposal_id,revision,phone,time_zone,actor_id,kind,slot,settings_version,message,queued_at,due_at,status,request_id,assent_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,\'queued\',?,?)').bind(id,row.id,row.revision,c.phone,c.time_zone,a.id,kind,slot,extra?.settingsVersion??null,message,at,due,requestId,c.assent_id),audit(db,a,'sms.'+kind,row.id,at)],false,{sql:guard.sql+(extra?' AND '+extra.sql:''),values:[...guard.values,...(extra?.values??[])]})
  return id
 }
-export async function smsState(env:Bindings,a:Actor,id:string){
- const db=env.DB
- const consent=await db.prepare('SELECT * FROM p_sms_consent WHERE proposal_id=?').bind(id).first<any>()
- const assents=(await db.prepare('SELECT * FROM p_sms_assents WHERE proposal_id=? ORDER BY recorded_at,id').bind(id).all()).results
- const revocations=(await db.prepare('SELECT * FROM p_sms_revocations WHERE proposal_id=? ORDER BY revoked_at,id').bind(id).all()).results
- const suppression=consent?await db.prepare('SELECT * FROM p_sms_optouts WHERE phone=?').bind(consent.phone).first():null
- const authorization=await db.prepare('SELECT assent_id FROM p_sms_authority WHERE proposal_id=?').bind(id).first<any>()
- let authorized=false
- if(authorization?.assent_id)for(const purpose of purposes){try{const ctx=await smsContext(env,id,purpose,purpose==='completion');authorized=ctx.a.id===a.id;if(authorized)break}catch(error){if(![400,403,409].includes((error as any).status))throw error}}
- const reenables=(await db.prepare('SELECT * FROM p_sms_reenable_history WHERE proposal_id=? ORDER BY reenabled_at,id').bind(id).all()).results
- const hosted=await Promise.all((await db.prepare(`SELECT c.slot_id,a.assent_id,a.revoked_at,f.phone,f.revision,o.stopped_at
-  FROM p_hosted_sms_choices c LEFT JOIN p_hosted_sms_authority a ON a.proposal_id=c.proposal_id AND a.slot_id=c.slot_id
-  LEFT JOIN p_sms_assents f ON f.id=a.assent_id LEFT JOIN p_sms_optouts o ON o.phone=f.phone
-  WHERE c.proposal_id=?`).bind(id).all<any>()).results.map(async setting=>{
+// Only load history for proposals the current sender can access. An assent
+// still has to pass the live authority checks before it can be shown as active.
+export async function smsStates(env: Bindings, a: Actor, ids: string[]) {
+ const db = env.DB, visible = JSON.stringify(ids)
+ const filter = 'proposal_id IN (SELECT value FROM json_each(?))'
+ const [consentFor,assentsFor,revocationsFor,authorityFor,reenablesFor,choicesFor,messagesFor,codesFor] = (await db.batch<any>([
+  db.prepare(`SELECT * FROM p_sms_consent WHERE ${filter}`).bind(visible),
+  db.prepare(`SELECT * FROM p_sms_assents WHERE ${filter} ORDER BY recorded_at,id`).bind(visible),
+  db.prepare(`SELECT * FROM p_sms_revocations WHERE ${filter} ORDER BY revoked_at,id`).bind(visible),
+  db.prepare(`SELECT proposal_id,assent_id FROM p_sms_authority WHERE ${filter}`).bind(visible),
+  db.prepare(`SELECT * FROM p_sms_reenable_history WHERE ${filter} ORDER BY reenabled_at,id`).bind(visible),
+  db.prepare(`SELECT c.proposal_id,c.slot_id,a.assent_id,a.revoked_at,f.phone,f.revision,o.stopped_at
+   FROM p_hosted_sms_choices c LEFT JOIN p_hosted_sms_authority a ON a.proposal_id=c.proposal_id AND a.slot_id=c.slot_id
+   LEFT JOIN p_sms_assents f ON f.id=a.assent_id LEFT JOIN p_sms_optouts o ON o.phone=f.phone
+   WHERE c.${filter}`).bind(visible),
+  db.prepare(`SELECT proposal_id,id,revision,phone,kind,message,queued_at,due_at,status,assent_id
+   FROM p_sms_runs WHERE ${filter} ORDER BY queued_at,id`).bind(visible),
+  db.prepare(`SELECT proposal_id,id,revision,generation,queued_at,status,assent_id
+   FROM p_sms_code_runs WHERE ${filter} ORDER BY queued_at,id`).bind(visible),
+ ])).map(({results}) => groupRows(results,'proposal_id'))
+ return async (id: string) => {
+  const consent = consentFor(id)[0] ?? null, authorization = authorityFor(id)[0]
+  const suppression = consent ? await db.prepare('SELECT * FROM p_sms_optouts WHERE phone=?').bind(consent.phone).first() : null
+  let authorized=false
+  if(authorization?.assent_id)for(const purpose of purposes){try{const ctx=await smsContext(env,id,purpose,purpose==='completion');authorized=ctx.a.id===a.id;if(authorized)break}catch(error){if(![400,403,409].includes((error as any).status))throw error}}
+  const hosted = await Promise.all(choicesFor(id).map(async ({proposal_id,...setting}) => {
    let current=false
    if(setting.assent_id&&setting.revoked_at===null){
     try{await hostedSmsContext(env,id,setting.slot_id);current=true}catch(error){
@@ -190,11 +203,17 @@ export async function smsState(env:Bindings,a:Actor,id:string){
    }
    return {...setting,current,canReenable:a.role==='owner'&&setting.stopped_at!==null&&Boolean(await reenableEligibility(env,setting.phone))}
   }))
- return {hosted,consent,assents,revocations,reenables,suppression,canReenable:a.role==='owner',reenablement:consent&&suppression?Boolean(await reenableEligibility(env,consent.phone)):false,authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,messages:(await db.prepare('SELECT id,revision,phone,kind,message,queued_at,due_at,status,assent_id FROM p_sms_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results,codes:(await db.prepare('SELECT id,revision,generation,queued_at,status,assent_id FROM p_sms_code_runs WHERE proposal_id=? ORDER BY queued_at,id').bind(id).all()).results}
+  return {hosted,consent,assents:assentsFor(id),revocations:revocationsFor(id),reenables:reenablesFor(id),
+   suppression,canReenable:a.role==='owner',reenablement:consent&&suppression?Boolean(await reenableEligibility(env,consent.phone)):false,
+   authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,
+   messages:messagesFor(id).map(({proposal_id,...message}) => message),
+   codes:codesFor(id).map(({proposal_id,...code}) => code)}
+ }
 }
 export async function smsHistory(env:Bindings,a:Actor,id:unknown){
  const row=await permitted(env.DB,a,id,'send');need(senders.includes(a.role),'Only proposal senders read SMS history',403)
- return smsState(env,a,row.id)
+ const smsFor = await smsStates(env,a,[row.id])
+ return smsFor(row.id)
 }
 /** Claim before transport; ambiguous results are held and never automatically retried. */
 export async function flushSms(env:Bindings){

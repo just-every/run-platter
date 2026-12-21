@@ -4,21 +4,21 @@ import { failureNoticeSettings } from './payment-failure-notices'
 import { renewalNoticeState } from './notifications/renewal'
 import { expiryNoticeState } from './notifications/expiry'
 import { xeroState } from './accounting/xero-jobs'
-import { smsState, smsTransportConfigured } from './sms'
+import { smsStates, smsTransportConfigured } from './sms'
 import { syncHistory } from './crm/hubspot-sync'
 import { notificationSettingsState, requestStates } from './notifications/commands'
 import { archiveState } from './archiving/jobs'
 import { taxSettings } from './taxes'
-import { recipientSignatures, recipientPlan } from './recipients'
-import { engagement as engagementDetails } from './tracking/index'
+import { proposalSignatures, recipientPlan } from './recipients'
+import { engagement as engagementDetails, proposalEngagement } from './tracking/index'
 import { trackingState, trackingSettings, senderAlerts, purgeTracking } from './tracking'
 import { collaborationStates } from './collaboration'
 import { surchargeSettings } from './collection-fees'
-import { collectionView } from './collection'
-import { collectionPolicy } from './collection-policy'
+import { proposalCollections } from './collection'
+import { policyFromSettings, type CollectionCompletion } from './collection-policy'
 import { outcomeSettings, crmOutcomeState } from './outcomes'
 import { ensurePdfSearch } from './documents/pdf-search'
-import { mediaFiles } from './documents/media'
+import { proposalMedia } from './documents/media'
 import { documentOf } from './documents/blocks'
 import { agentDeliveryDefaults } from './reminder-message-defaults'
 import { reminderTemplates } from './reminder-messages'
@@ -35,7 +35,7 @@ import { allocationState } from './payment-allocations'
 import { paymentState } from './payments'
 import { connectionState } from './connections'
 import { workspaceDefaults } from './workspace'
-import { internalPricing } from './internal-pricing'
+import { proposalPricing } from './internal-pricing'
 import { libraryState } from './library'
 import { scope, senders, editors, reporters, teamState } from './permissions'
 import { approvalSettings, proposalApprovals } from './approvals'
@@ -51,7 +51,7 @@ import { pdfState } from './documents/client-pdf'
 import { businessState } from './business-records'
 import { deliveryState } from './delivery'
 import { vendorDocuments } from './attachments'
-import { suggestionState } from './suggestions'
+import { proposalSuggestions } from './suggestions'
 import { sendRequests } from './send-requests'
 import type { Bindings } from '../auth.server'
 import { agentKeys } from './credentials'
@@ -113,6 +113,7 @@ async function salesInputs(env: Bindings, a: Actor, view: 'app' | 'queue' | 'pip
   return {original,p,withdrawn}
  })
  const approvalFor = await proposalApprovals(db, working.map(w => w.p), a)
+ const engagementFor = a.role === 'owner' && view === 'app' ? await proposalEngagement(db,a,proposals.map(p => p.id)) : undefined
 
  async function project({original,p,withdrawn}: typeof working[number]) {
   const expiry = expiryFor(original)
@@ -120,7 +121,9 @@ async function salesInputs(env: Bindings, a: Actor, view: 'app' | 'queue' | 'pip
   const editable = ['draft','approved'].includes(p.status)
   const engagement = trackingPolicy.enabled && ['sent','accepted'].includes(p.status) && (canReport || canWork)
    ? (viewed.some(v => v.proposal_id === p.id && v.revision === p.revision) ? 'viewed' : 'unopened') : 'unavailable'
-  const details = a.role === 'owner' && (view === 'app' || (view === 'queue' && engagement === 'viewed'))
+  const details = engagementFor ? engagementFor(p.id)
+   : a.role === 'owner' && view === 'queue' && engagement === 'viewed'
+    ? (({settings,...rest}) => rest)(await engagementDetails(env,a,p.id,false)) : undefined
   const acceptance = accepted.results.find(x => x.proposal_id === p.id)
   const awaitingApproval = editable && approval.required && !approval.complete
   const summary = {
@@ -130,7 +133,7 @@ async function salesInputs(env: Bindings, a: Actor, view: 'app' | 'queue' | 'pip
     : expiry.expired ? 'expired' : awaitingApproval ? 'awaiting-approval' : p.status === 'sent' && engagement === 'viewed' ? 'viewed' : p.status,
    ownerTimeZone:memberZones.find(m => m.operator_id === p.sales_owner_id)?.time_zone ?? defaultZone,
    canSend:canWork && sendIds.has(p.id),
-   ...(details ? {engagementDetails:(({settings,...rest}) => rest)(await engagementDetails(env,a,p.id,false))} : {}),
+   ...(details ? {engagementDetails:details} : {}),
    questions:questions.filter(q => q.proposal_id === p.id),
    folderId:filing.find(f => f.proposal_id === p.id)?.folder_id ?? null,
    attachmentText:copyAttachmentSearch(p.attachments,pdfText), document:documentOf(p),
@@ -139,7 +142,7 @@ async function salesInputs(env: Bindings, a: Actor, view: 'app' | 'queue' | 'pip
    invoice:invoices.results.find(x => x.proposal_id === p.id),
    ...(revenue && revenueReaders.includes(a.role) ? {recordedRevenue:revenue.get(p.id) ?? {receivedCents:0,refundedCents:0,netReceivedCents:0,uncertainRefundCents:0,exportedDepositCents:0}} : {}),
   }
-  return {p, summary, approval, expiry}
+  return {p, summary, approval, expiry, acceptance}
  }
  return {proposals, working, project, personalTimeZone, logicalNow, trackingPolicy, canWork, canReport, sendIds,
   defaultZone, outcomes, withdrawals, tracking, accepted, filing}
@@ -163,7 +166,15 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
   defaultZone, outcomes, withdrawals, tracking, accepted, filing} = await salesInputs(env,a,'app',candidateIds)
  const clients=(await db.prepare('SELECT * FROM p_clients ORDER BY name,id').all()).results
  const sectionLocks=(await db.prepare('SELECT * FROM p_proposal_locks UNION ALL SELECT * FROM p_proposal_block_locks ORDER BY section').all<any>()).results
- const savedDefaults=(await db.prepare('SELECT * FROM p_proposal_defaults').all<any>()).results
+ const ids = proposals.map(p => p.id), visibleIds = JSON.stringify(ids)
+ const [defaults,policies] = await db.batch<any>([
+  db.prepare('SELECT * FROM p_proposal_defaults WHERE proposal_id IN (SELECT value FROM json_each(?))').bind(visibleIds),
+  db.prepare('SELECT proposal_id,completion FROM p_collection_policy WHERE proposal_id IN (SELECT value FROM json_each(?))').bind(visibleIds),
+ ])
+ const savedDefaults = new Map(defaults.results.map(r => [r.proposal_id,JSON.parse(r.settings)]))
+ const completions = new Map<string,CollectionCompletion>(policies.results.map(r => [r.proposal_id,r.completion]))
+ const owner = a.role==='owner' ? {env,actor:a} : undefined
+ const collectionFor = a.role==='agent' ? undefined : await proposalCollections(db,ids,Boolean(owner),owner)
  const testMail=(await db.prepare("SELECT actor_id,subject AS proposal_id,occurred_at FROM p_audit WHERE action='proposal.test-mail' ORDER BY occurred_at DESC,id DESC").all<any>()).results
  const replacements=a.role==='agent'?[]:(await db.prepare('SELECT * FROM p_signer_replacements ORDER BY replaced_at,id').all<any>()).results
  const invitationMessages=a.role==='agent'?[]:(await db.prepare('SELECT * FROM p_invitation_messages ORDER BY queued_at DESC,id DESC').all<any>()).results
@@ -171,8 +182,14 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const delivery=await deliveryState(env,a)
  const deliveries=(await db.prepare("SELECT proposal_id,status FROM p_mail WHERE subject LIKE 'Your proposal:%' ORDER BY created_at DESC").all<any>()).results
  const shares=canWork?await db.prepare('SELECT proposal_id,token,slot_id,embed_origin FROM p_shares').all<any>():{results:[]}
- const approvalRequests=await requestStates(env,a,proposals.map(p=>p.id))
- const visible=new Set(proposals.map(p=>p.id))
+ const approvalRequests=await requestStates(env,a,ids)
+ const visible=new Set(ids)
+ // Use working prices during negotiations and keep signatures on the sent revision.
+ const pricesFor = await proposalPricing(db,a,working.map(w => w.p))
+ const signaturesFor = a.role==='agent' ? undefined : await proposalSignatures(db,proposals)
+ const mediaFor = editors.includes(a.role) ? await proposalMedia(db,ids) : undefined
+ const suggestionsFor = await proposalSuggestions(db,ids)
+ const smsFor = canWork ? await smsStates(env,a,ids.filter(id => sendIds.has(id))) : undefined
  const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
   .filter(link=>visible.has(link.proposalId))
  const changeOrders=visibleOrders.filter(link=>visible.has(link.agreementId))
@@ -191,10 +208,34 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const proposalFolderNames=await proposalFolders(db,a)
  const collaboration=await collaborationStates(db,a,visible)
  const result={...await offlineAccountingState(env,a),...await allocationState(env,a),electronicRequests:a.role==='owner'?(await db.prepare('SELECT r.*,p.title FROM p_electronic_requests r JOIN p_proposals p ON p.id=r.proposal_id WHERE r.proposal_id IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC').bind(JSON.stringify([...visible])).all<any>()).results:[],paymentFailureNotices:await failureNoticeSettings(db,a),notificationSettings:await notificationSettingsState(env,a),...await documentMoveinState(db,a),origin:env.AUTH_ORIGIN,tracking,trackingAlerts:await senderAlerts(db,a),collaborationPeople:a.role==='agent'?undefined:Object.fromEntries([...collaboration].map(([id,value])=>[id,value.people])),collaborationRoutes:['owner','admin'].includes(a.role)?(await db.prepare('SELECT r.id,r.provider,r.kind,r.destination,c.route_id AS enabled FROM p_notification_routes r JOIN p_notification_route_authority auth ON auth.route_id=r.id LEFT JOIN p_collaboration_routes c ON c.route_id=r.id').all<any>()).results:[],outcomeSettings:senders.includes(a.role)?await outcomeSettings(db):undefined,crmOutcomes:await crmOutcomeState(db,a),reminderTemplates:await reminderTemplates(db,a),reminderPolicy:reminders.policy,replyCapNotices,clientMailRepliesAvailable:resendReplyAvailable(env),smsTransportAvailable:smsTransportConfigured(env),disputes:await disputeState(env,a),catalogItems:await catalogState(db,a),resourceFolders:[...await resourceFolders(db,a),...await proposalFolders(db,a)],paymentRecords:await paymentState(env,a),archiving:await archiveState(env,a),connections:await connectionState(env,a),driveOAuth:Boolean(env.GOOGLE_DRIVE_CLIENT_ID&&env.GOOGLE_DRIVE_CLIENT_SECRET),mailboxOAuth:{gmail:Boolean(env.GOOGLE_MAIL_CLIENT_ID&&env.GOOGLE_MAIL_CLIENT_SECRET),microsoft:Boolean(env.MICROSOFT_MAIL_CLIENT_ID&&env.MICROSOFT_MAIL_CLIENT_SECRET)},...(['owner','admin'].includes(a.role)?{collectionFees:await surchargeSettings(db),taxSettings:a.role==='owner'?await taxSettings(db):undefined,workspaceDefaults:await workspaceDefaults(db)}:{}),libraryItems:await libraryState(db,a),personalTimeZone,workspaceCurrency:await workspaceCurrency(db),...await teamState(db,a),...(['owner','admin'].includes(a.role)?{approvalSettings:await approvalSettings(db)}:{}),...await businessState(db,a),...await reportState(env,a),actor:{id:a.id,email:a.email,role:a.role},clients,openQuestions:canWork?await openQuestions(db,a):[],mailTransport:env.MAIL_PROVIDER,bounceNotices:delivery.bounceNotices,deliveryEventsAvailable:['resend','sendgrid'].includes(env.MAIL_PROVIDER??'')&&Boolean(env.MAIL_WEBHOOK_KEY),vendorDocuments:['owner','admin'].includes(a.role)?await vendorDocuments(db):[],importedClients:a.role==='owner'?(await db.prepare('SELECT DISTINCT client_id FROM p_import_client_revisions').all<any>()).results.map(r=>r.client_id):[],sendRequests:a.role==='owner'?await sendRequests(db,a):[],revisions:await revisionHistory(db,visible,a.role!=='agent'),proposals:await Promise.all(working.map(async row=>{
-  const {original}=row
-  const {p,summary,approval,expiry}=await project(row)
-  const costs=await internalPricing(db,p,a);const deliveryDefault=savedDefaults.find(d=>d.proposal_id===p.id);const reminder=reminders.settings.find(s=>s.proposal_id===p.id&&s.revision===p.revision),provisional=['draft','approved'].includes(p.status)||Boolean(p.negotiating),previewSentAt=provisional?logicalNow:expiry.sentAt,previewZone=provisional?defaultZone:expiry.timeZone,previewExpiry=provisional?expiryDeadline(expiry.mode,expiry.days,expiry.date,previewSentAt,previewZone):{expiresOn:expiry.date,deadlineAt:expiry.deadlineAt},claimed=reminders.runs.filter(r=>r.proposal_id===p.id&&r.revision===p.revision&&r.recipient===reminder?.recipient&&r.kind==='scheduled'),reminderSettings=reminder?JSON.parse(reminder.settings):null,preview={expiryDate:previewExpiry.expiresOn,timeZone:previewZone,provisional,reminders:reminder&&previewSentAt!==null?reminderSlots(reminderSettings,previewSentAt,reminder.time_zone,{date:previewExpiry.expiresOn,deadlineAt:previewExpiry.deadlineAt},reminders.policy).filter(slot=>!claimed.some(r=>r.slot===slot.id)).map(slot=>({...slot,at:afterQuietHours(Math.max(slot.at,logicalNow),reminder.time_zone,reminders.policy)})).filter(slot=>previewExpiry.deadlineAt===null||slot.at<previewExpiry.deadlineAt).slice(0,Math.max(0,reminderSettings.cap-claimed.length)).map(slot=>({slot:slot.id,date:localDate(slot.at,reminder.time_zone)})):[]};
-  return {...summary,canChooseClientLanguage:a.role==='owner',...(canWork&&sendIds.has(p.id)?{sms:await smsState(env,a,p.id)}:{}),...(a.role!=='agent'?{recipientLinks:recipientPlan(p).length&&sendIds.has(p.id)?shares.results.filter(s=>s.proposal_id===p.id):[],recipientSignatures:await recipientSignatures(db,p.id,original.revision)}:{}),collaboration:a.role==='agent'?undefined:{threads:collaboration.get(p.id)?.threads??[]},collection:a.role==='agent'?undefined:await collectionView(db,p.id,accepted.results.find(x=>x.proposal_id===p.id),a.role==='owner',a.role==='owner'?{env,actor:a}:undefined),collectionPolicy:await collectionPolicy(db,p.id),collectionPolicyEditable:['owner','admin'].includes(a.role),folderVersion:filing.find(f=>f.proposal_id===p.id)?.version??0,folderName:proposalFolderNames.find(f=>f.id===filing.find(f=>f.proposal_id===p.id)?.folder_id)?.name??null,documentMedia:editors.includes(a.role)?await mediaFiles(db,p.id):[],lockedSections:sectionLocks.filter(l=>l.proposal_id===p.id).map(l=>l.section),...(deliveryDefault?{deliveryDefaults:a.role==='agent'?agentDeliveryDefaults(JSON.parse(deliveryDefault.settings)):JSON.parse(deliveryDefault.settings)}:{}),...(costs?{internalPricing:costs}:{}),approvalRequests:approvalRequests.get(p.id)??[],canEditExternal:['owner','admin'].includes(a.role),canEdit:editors.includes(a.role),canUnlock:['owner','admin','manager'].includes(a.role)&&sendIds.has(p.id),canApprove:approval.steps.some(s=>s.canApprove),...(a.role!=='agent'?{signerReplacements:replacements.filter(m=>m.proposal_id===p.id),invitationMessages:invitationMessages.filter(m=>m.proposal_id===p.id)}:{}),testMail:testMail.filter(t=>t.proposal_id===p.id&&(a.role==='owner'||t.actor_id===a.id)),outcomes:outcomes.filter(o=>o.proposal_id===p.id),withdrawals:withdrawals.filter(w=>w.proposal_id===p.id),pdfDownloadsEnabled:pdf.settings.find(r=>r.proposal_id===p.id)?.enabled!==0,pdfDownloads:pdf.downloads.filter(r=>r.proposal_id===p.id),attachments:typeof p.attachments==='string'?JSON.parse(p.attachments):p.attachments??[],...await suggestionState(db,p.id),...(a.role!=='agent'?{deliveryPreview:preview,deliveryChanges:deliveryChanges.filter(c=>c.proposal_id===p.id)}:{}),reminderSettings:a.role==='agent'?null:reminders.settings.find(s=>s.proposal_id===p.id)??null,reminderRuns:a.role==='agent'?[]:reminders.runs.filter(r=>r.proposal_id===p.id),reminderOptouts:a.role==='agent'?[]:reminders.optouts.filter(r=>r.proposal_id===p.id),mailReplies:a.role==='agent'?[]:mailReplies.filter(m=>m.proposal_id===p.id),mailAttributions:mailAttributions.filter(m=>m.proposal_id===p.id),deliveries:delivery.deliveries.filter(d=>d.proposal_id===p.id),delivery:delivery.deliveries.find(d=>d.proposal_id===p.id)?.status??deliveries.find(d=>d.proposal_id===p.id)?.status,preparedByName:p.prepared_by.startsWith('agent:')?'Agent':p.prepared_by,shareToken:sendIds.has(p.id)?shares.results.find(x=>x.proposal_id===p.id)?.token:undefined}
+  const {p,summary,approval,expiry,acceptance}=await project(row)
+  const costs = await pricesFor?.(p,acceptance)
+  const deliveryDefault = savedDefaults.get(p.id)
+  const collectionPolicy = policyFromSettings(completions.get(p.id),deliveryDefault ?? {})
+  const collection = await collectionFor?.(p.id,acceptance,() => collectionPolicy)
+  const reminder=reminders.settings.find(s=>s.proposal_id===p.id&&s.revision===p.revision),provisional=['draft','approved'].includes(p.status)||Boolean(p.negotiating),previewSentAt=provisional?logicalNow:expiry.sentAt,previewZone=provisional?defaultZone:expiry.timeZone,previewExpiry=provisional?expiryDeadline(expiry.mode,expiry.days,expiry.date,previewSentAt,previewZone):{expiresOn:expiry.date,deadlineAt:expiry.deadlineAt},claimed=reminders.runs.filter(r=>r.proposal_id===p.id&&r.revision===p.revision&&r.recipient===reminder?.recipient&&r.kind==='scheduled'),reminderSettings=reminder?JSON.parse(reminder.settings):null,preview={expiryDate:previewExpiry.expiresOn,timeZone:previewZone,provisional,reminders:reminder&&previewSentAt!==null?reminderSlots(reminderSettings,previewSentAt,reminder.time_zone,{date:previewExpiry.expiresOn,deadlineAt:previewExpiry.deadlineAt},reminders.policy).filter(slot=>!claimed.some(r=>r.slot===slot.id)).map(slot=>({...slot,at:afterQuietHours(Math.max(slot.at,logicalNow),reminder.time_zone,reminders.policy)})).filter(slot=>previewExpiry.deadlineAt===null||slot.at<previewExpiry.deadlineAt).slice(0,Math.max(0,reminderSettings.cap-claimed.length)).map(slot=>({slot:slot.id,date:localDate(slot.at,reminder.time_zone)})):[]};
+  return {...summary,
+   canChooseClientLanguage:a.role==='owner',
+   ...(smsFor&&sendIds.has(p.id)?{sms:await smsFor(p.id)}:{}),
+   ...(signaturesFor?{recipientLinks:recipientPlan(p).length&&sendIds.has(p.id)?shares.results.filter(s=>s.proposal_id===p.id):[],recipientSignatures:signaturesFor(p.id)}:{}),
+   collaboration:a.role==='agent'?undefined:{threads:collaboration.get(p.id)?.threads??[]},
+   collection,collectionPolicy,collectionPolicyEditable:['owner','admin'].includes(a.role),
+   folderVersion:filing.find(f=>f.proposal_id===p.id)?.version??0,folderName:proposalFolderNames.find(f=>f.id===filing.find(f=>f.proposal_id===p.id)?.folder_id)?.name??null,
+   documentMedia:mediaFor?.(p.id)??[],
+   lockedSections:sectionLocks.filter(l=>l.proposal_id===p.id).map(l=>l.section),
+   ...(deliveryDefault?{deliveryDefaults:a.role==='agent'?agentDeliveryDefaults(deliveryDefault):deliveryDefault}:{}),
+   ...(costs?{internalPricing:costs}:{}),approvalRequests:approvalRequests.get(p.id)??[],
+   canEditExternal:['owner','admin'].includes(a.role),canEdit:editors.includes(a.role),canUnlock:['owner','admin','manager'].includes(a.role)&&sendIds.has(p.id),canApprove:approval.steps.some(s=>s.canApprove),
+   ...(a.role!=='agent'?{signerReplacements:replacements.filter(m=>m.proposal_id===p.id),invitationMessages:invitationMessages.filter(m=>m.proposal_id===p.id)}:{}),
+   testMail:testMail.filter(t=>t.proposal_id===p.id&&(a.role==='owner'||t.actor_id===a.id)),outcomes:outcomes.filter(o=>o.proposal_id===p.id),withdrawals:withdrawals.filter(w=>w.proposal_id===p.id),
+   pdfDownloadsEnabled:pdf.settings.find(r=>r.proposal_id===p.id)?.enabled!==0,pdfDownloads:pdf.downloads.filter(r=>r.proposal_id===p.id),
+   attachments:typeof p.attachments==='string'?JSON.parse(p.attachments):p.attachments??[],
+   ...suggestionsFor(p.id),
+   ...(a.role!=='agent'?{deliveryPreview:preview,deliveryChanges:deliveryChanges.filter(c=>c.proposal_id===p.id)}:{}),
+   reminderSettings:a.role==='agent'?null:reminders.settings.find(s=>s.proposal_id===p.id)??null,reminderRuns:a.role==='agent'?[]:reminders.runs.filter(r=>r.proposal_id===p.id),reminderOptouts:a.role==='agent'?[]:reminders.optouts.filter(r=>r.proposal_id===p.id),
+   mailReplies:a.role==='agent'?[]:mailReplies.filter(m=>m.proposal_id===p.id),mailAttributions:mailAttributions.filter(m=>m.proposal_id===p.id),
+   deliveries:delivery.deliveries.filter(d=>d.proposal_id===p.id),delivery:delivery.deliveries.find(d=>d.proposal_id===p.id)?.status??deliveries.find(d=>d.proposal_id===p.id)?.status,
+   preparedByName:p.prepared_by.startsWith('agent:')?'Agent':p.prepared_by,shareToken:sendIds.has(p.id)?shares.results.find(x=>x.proposal_id===p.id)?.token:undefined}
  })),agentKeys:await agentKeys(db,a),importJobs:a.role==='owner'?await importJobs(db,a):[],outbox:a.role==='owner'&&capturesMail(env)?(await db.prepare('SELECT id,proposal_id,recipient,subject,body,status FROM p_mail ORDER BY created_at DESC LIMIT 30').all()).results:[]}
  const noticeState={...await expiryNoticeState(env,a,sendIds),...await renewalNoticeState(env,a,sendIds)}
  for(const row of result.proposals){

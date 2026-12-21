@@ -1,5 +1,5 @@
 import { clientLocale, clientText } from './locales'
-import { recordPaymentFailure, failureHistory } from './payment-failure-notices'
+import { recordPaymentFailure, failureHistories } from './payment-failure-notices'
 import { paidCharge, stripeEventDate } from './payment-evidence'
 import { depositRecoveryView } from './deposit-recovery'
 import { currentTime } from './expiry-time'
@@ -8,7 +8,8 @@ import { dispatchMail } from './mail'
 import { collectionQuote } from './collection-fees'
 import type { Bindings } from '../auth.server'
 import { providerCredential, providerFetch, type ProviderCredential } from './connections'
-import { collectionPolicy } from './collection-policy'
+import { groupRows } from './proposal-rows'
+import { collectionPolicy, type CollectionPolicy } from './collection-policy'
 import { need, fail, type Actor } from './model'
 
 // A fixed Stripe intent cannot collect a reduced balance after another receipt.
@@ -18,13 +19,32 @@ const receiptValues=(accepted:DepositBinding,intentId:string|null)=>[accepted.pr
 const otherReceipt=(db:D1Database,accepted:DepositBinding,intentId:string|null)=>db.prepare(otherReceiptSql).bind(...receiptValues(accepted,intentId)).first()
 const recordedPayment='A payment is already recorded. Contact the firm before attempting another payment.'
 
-export async function collectionView(db:D1Database,id:string,accepted?:any,showFailures=false,owner?:{env:Bindings;actor:Actor}){
- const frozen=accepted?JSON.parse(accepted.snapshot).collectionPolicy:null
- const policy=accepted?(frozen??{enabled:false,completion:'off',methods:[]}):await collectionPolicy(db,id)
- const saved=await db.prepare('SELECT id,method,status,cents,deposit_cents,fee_cents,billing_state,currency,authorization,authorized_at,provider_mandate FROM p_collection_intents WHERE proposal_id=? AND revision=?').bind(id,accepted?.revision??0).first<any>()
- const {id:intentId,...intent}=saved??{}
- const otherPaymentRecorded=showFailures&&policy.enabled&&accepted?.deposit_cents>0&&saved?.status!=='succeeded'&&Boolean(await otherReceipt(db,accepted,intentId??null))
- return {...policy,payment:saved?intent:null,otherPaymentRecorded,failures:showFailures?await failureHistory(db,id):[],...(owner&&saved?{recovery:await depositRecoveryView(owner.env,owner.actor,id)}:{}),agreementState:!accepted?'unsigned':!policy.enabled||policy.completion==='due'||accepted.deposit_cents===0||intent?.status==='succeeded'&&Boolean(intent.authorized_at)?'complete':'waiting_for_payment',complete:!policy.enabled||policy.completion==='due'||accepted?.deposit_cents===0||intent?.status==='succeeded'&&Boolean(intent.authorized_at)}
+type CollectionOwner = {env:Bindings;actor:Actor}
+export async function collectionView(db:D1Database,id:string,accepted?:any,showFailures=false,owner?:CollectionOwner){
+ const viewFor = await proposalCollections(db,[id],showFailures,owner)
+ return viewFor(id,accepted,() => collectionPolicy(db,id))
+}
+
+// Keep signed policy snapshots independent of today's editable defaults.
+// Only the matching revision can contribute an intent to a collection view.
+export async function proposalCollections(db:D1Database,ids:string[],showFailures:boolean,owner?:CollectionOwner){
+ const rows = (await db.prepare(`SELECT proposal_id,revision,id,method,status,cents,deposit_cents,fee_cents,billing_state,
+  currency,authorization,authorized_at,provider_mandate FROM p_collection_intents
+  WHERE proposal_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<any>()).results
+ const intentsFor = groupRows(rows,'proposal_id')
+ const failuresFor = showFailures ? await failureHistories(db,ids) : undefined
+ return async (id:string,accepted:any,currentPolicy:() => CollectionPolicy | Promise<CollectionPolicy>) => {
+  const frozen=accepted?JSON.parse(accepted.snapshot).collectionPolicy:null
+  const policy=accepted?(frozen??{enabled:false,completion:'off',methods:[]}):await currentPolicy()
+  const saved=intentsFor(id).find(r=>r.revision===(accepted?.revision??0))
+  const {proposal_id,revision,id:intentId,...intent}=saved??{}
+  const otherPaymentRecorded=showFailures&&policy.enabled&&accepted?.deposit_cents>0&&saved?.status!=='succeeded'&&Boolean(await otherReceipt(db,accepted,intentId??null))
+  const complete = !policy.enabled || policy.completion==='due' || accepted?.deposit_cents===0 ||
+   intent?.status==='succeeded' && Boolean(intent.authorized_at)
+  return {...policy,payment:saved?intent:null,otherPaymentRecorded,failures:failuresFor?.(id)??[],
+   ...(owner&&saved?{recovery:await depositRecoveryView(owner.env,owner.actor,id)}:{}),
+   agreementState:!accepted?'unsigned':complete?'complete':'waiting_for_payment',complete}
+ }
 }
 
 export async function readCollectionIntent(env:Bindings,credential:ProviderCredential,saved:any){

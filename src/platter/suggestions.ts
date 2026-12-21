@@ -4,12 +4,27 @@ import { copyCosts } from './internal-pricing'
 import { expiryOpenSql, currentTime } from './expiry'
 import type { Bindings } from '../auth.server'
 import { commit, exact, need, proposal, snapshot, text, type Actor } from './model'
+import { groupRows } from './proposal-rows'
 import { pendingNegotiation } from './negotiation'
 
+export async function proposalSuggestions(db:D1Database,ids:string[]){
+ const visible = JSON.stringify(ids), filter = 'proposal_id IN (SELECT value FROM json_each(?1))'
+ const [suggestions,sections] = await db.batch<any>([
+  db.prepare(`SELECT * FROM p_suggestions WHERE ${filter} UNION ALL
+   SELECT * FROM p_block_suggestions WHERE ${filter} ORDER BY created_at,id`).bind(visible),
+  db.prepare(`SELECT proposal_id,revision,section FROM p_suggestion_sections WHERE ${filter} UNION ALL
+   SELECT proposal_id,revision,section FROM p_block_suggestion_sections WHERE ${filter}`).bind(visible),
+ ])
+ const suggestionsFor = groupRows(suggestions.results,'proposal_id'), sectionsFor = groupRows(sections.results,'proposal_id')
+ return (id:string,revision?:number) => {
+  const matches = (r:any) => revision===undefined || r.revision===revision
+  return {suggestions:suggestionsFor(id).filter(matches),
+   suggestionSections:sectionsFor(id).filter(matches).map(({revision,section}) => ({revision,section}))}
+ }
+}
 export async function suggestionState(db:D1Database,id:string,revision?:number){
- const rows=(await db.prepare('SELECT * FROM p_suggestions WHERE proposal_id=? UNION ALL SELECT * FROM p_block_suggestions WHERE proposal_id=? ORDER BY created_at,id').bind(id,id).all<any>()).results
- const sections=(await db.prepare('SELECT revision,section FROM p_suggestion_sections WHERE proposal_id=? UNION ALL SELECT revision,section FROM p_block_suggestion_sections WHERE proposal_id=?').bind(id,id).all<any>()).results
- return {suggestions:revision===undefined?rows:rows.filter(r=>r.revision===revision),suggestionSections:sections.filter(r=>revision===undefined||r.revision===revision)}
+ const suggestionsFor = await proposalSuggestions(db,[id])
+ return suggestionsFor(id,revision)
 }
 function replace(source:string,original:string,replacement:string){need(source.includes(original)&&source.indexOf(original)===source.lastIndexOf(original),'Select text that occurs exactly once in this section',409);return source.replace(original,()=>replacement)}
 export async function suggest(env:Bindings,c:any,input:Record<string,unknown>){

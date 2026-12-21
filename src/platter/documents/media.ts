@@ -1,12 +1,24 @@
 import { PDFDocument } from 'pdf-lib'
 import { copyAttachments, downloadAttachment, prepareAttachment, type AttachmentRef } from '../attachments'
 import { commit, exact, need, snapshot, type Actor } from '../model'
+import { groupRows } from '../proposal-rows'
 import { permitted } from '../permissions'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { documentOf, type ProposalDocument } from './blocks'
 export const documentMediaIds=(document:ProposalDocument)=>[...new Set([document.fixedPdf?.fileId,document.brand?.logoId,...document.blocks.flatMap(b=>[b.assetId,b.posterId,...(b.images??[]).map(i=>i.assetId)])].filter((v):v is string=>Boolean(v)))]
 export const copyDocumentMedia=(db:D1Database,source:string,destination:string,document:ProposalDocument)=>{const ids=documentMediaIds(document);return db.prepare('INSERT INTO p_document_media(proposal_id,file_id) SELECT ?,file_id FROM p_document_media WHERE proposal_id=? AND file_id IN ('+(ids.map(()=>'?').join(',')||'NULL')+')').bind(destination,source,...ids)}
-export async function mediaFiles(db:D1Database,id:string){return (await db.prepare('SELECT f.id,f.filename,f.media_type AS mediaType,f.size,f.sha256 FROM p_attachment_files f JOIN p_document_media m ON m.file_id=f.id WHERE m.proposal_id=? ORDER BY f.created_at,f.id').bind(id).all<AttachmentRef>()).results}
+export async function proposalMedia(db:D1Database,ids:string[]){
+ const files = (await db.prepare(`SELECT m.proposal_id,f.id,f.filename,f.media_type AS mediaType,f.size,f.sha256
+  FROM p_attachment_files f JOIN p_document_media m ON m.file_id=f.id
+  WHERE m.proposal_id IN (SELECT value FROM json_each(?)) ORDER BY f.created_at,f.id`)
+  .bind(JSON.stringify(ids)).all<AttachmentRef & {proposal_id:string}>()).results
+ const filesFor = groupRows(files,'proposal_id')
+ return (id:string) => filesFor(id).map(({proposal_id,...file}) => file)
+}
+export async function mediaFiles(db:D1Database,id:string){
+ const filesFor = await proposalMedia(db,[id])
+ return filesFor(id)
+}
 export async function validateDocumentMedia(db:D1Database,document:ProposalDocument,id?:string){
  const files=id?await mediaFiles(db,id):[]
  const image=(file?:AttachmentRef)=>Boolean(file&&['image/png','image/jpeg'].includes(file.mediaType))

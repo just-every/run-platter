@@ -3,6 +3,7 @@ import { copyCosts } from './internal-pricing'
 import { documentOf, fieldSlot, type ProposalDocument } from './documents/blocks'
 import type { Bindings } from '../auth.server'
 import { commit, email, exact, need, secret, snapshot, text, type Actor } from './model'
+import { groupRows } from './proposal-rows'
 import { permitted } from './permissions'
 import { currentTime } from './expiry-time'
 import { invitationMail } from './invitation-mail'
@@ -28,8 +29,18 @@ export function bindRecipientFields(document:ProposalDocument,plan:Recipient[]):
   ?{...block,recipientRole:'slot',recipientId:signer.id}
   :block)}
 }
+export async function proposalSignatures(db:D1Database, proposals:{id:string;revision:number}[]){
+ const revisions = JSON.stringify(proposals.map(p => [p.id,p.revision]))
+ const rows = (await db.prepare(`SELECT s.*,v.voided_at,v.reason AS void_reason
+  FROM json_each(?) w JOIN p_recipient_signatures s
+   ON s.proposal_id=json_extract(w.value,'$[0]') AND s.revision=json_extract(w.value,'$[1]')
+  LEFT JOIN p_void_signatures v ON v.proposal_id=s.proposal_id AND v.revision=s.revision
+  ORDER BY s.signed_at,s.slot_id`).bind(revisions).all<any>()).results
+ return groupRows(rows,'proposal_id')
+}
 export async function recipientSignatures(db:D1Database,id:string,revision:number){
- return (await db.prepare('SELECT s.*,v.voided_at,v.reason AS void_reason FROM p_recipient_signatures s LEFT JOIN p_void_signatures v ON v.proposal_id=s.proposal_id AND v.revision=s.revision WHERE s.proposal_id=? AND s.revision=? ORDER BY s.signed_at,s.slot_id').bind(id,revision).all<any>()).results
+ const signaturesFor = await proposalSignatures(db,[{id,revision}])
+ return signaturesFor(id)
 }
 export function recipientInput(input:any,a:Actor):Recipient[]{
  need(Array.isArray(input)&&input.length>0,'Add at least one signer')

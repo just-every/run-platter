@@ -185,6 +185,10 @@
       "sha256": "78e3d0d96dd58bc6b237a959bc59adce416f3f8e53a6fe2e4957649b86e4d375",
       "executable": false
     },
+    "docs/SEARCH-RUNTIME.md": {
+      "sha256": "e81c2ebb4acfdada43620043ce8c8530f1724cacb0b18422b4ce93f17fd6a3de",
+      "executable": false
+    },
     "docs/SMS-AND-NOTIFICATIONS.md": {
       "sha256": "6440c5888ca7f1cfcc1be05d06df63e83f451e2348361aa7ab7f001e2205b272",
       "executable": false
@@ -2870,11 +2874,11 @@
       "executable": false
     },
     "src/platter/collection-policy.ts": {
-      "sha256": "f04bde0ea2d522561e8e9252fc985a4dfc63e8d0dfe5f08944524ec0594e15ab",
+      "sha256": "d963324bc1f762d33cf427b2641378e34299a215ed7a6f007b6a2cb075b36181",
       "executable": false
     },
     "src/platter/collection.ts": {
-      "sha256": "c093f94bdee0da330ad6b6226eca872d54d583b52ae5c0c5f28c1dca587b23da",
+      "sha256": "0df75d6c4ab8ccc0760d115f8dac5b79dd5fdda30f65fb50cc4a76876171a1e9",
       "executable": false
     },
     "src/platter/commands.ts": {
@@ -3030,7 +3034,7 @@
       "executable": false
     },
     "src/platter/documents/media.ts": {
-      "sha256": "b92fcb5dd086ccca45bd09b39fa9e84666890abcc304d2f4c07c99b216f82f42",
+      "sha256": "722a1b0dd0edac3e95baa7fcfffa755931d080a6f5445d905bfe4630a62e9e38",
       "executable": false
     },
     "src/platter/documents/offer-pdf.ts": {
@@ -3122,7 +3126,7 @@
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
-      "sha256": "f7a6599924fc53140256bedd52b024678e1a620837543ef0cc596e81237183fe",
+      "sha256": "542ad585b249cfd1719669c92da400688217e325a6d4ddc9cf9209eb88cfcc08",
       "executable": false
     },
     "src/platter/invitation-mail.ts": {
@@ -3366,7 +3370,7 @@
       "executable": false
     },
     "src/platter/payment-failure-notices.ts": {
-      "sha256": "590d640da1a45ce5933b472ef5b3e6d1f4386014136efb8e4dffd61663f9010d",
+      "sha256": "636f54ec8cb99f06a4c6e386e6ca4a670a09192bb0e92dd4aaca5571d000e513",
       "executable": false
     },
     "src/platter/payment-terms.ts": {
@@ -3397,6 +3401,10 @@
       "sha256": "9e2a52c21b91d37be91d150a971524248fecb76ad8743c5a2c64a7bee707e37c",
       "executable": false
     },
+    "src/platter/proposal-rows.ts": {
+      "sha256": "9a69d23dc16977b22d99e9a26765a8f513d9903d801f7b46eb4e4ba84458cf3e",
+      "executable": false
+    },
     "src/platter/proposal-send.ts": {
       "sha256": "f1e3aaed8632c2d2845fba8b779d74b0c50b4d0d6c3cca2a2cec7d5e0a87dfbe",
       "executable": false
@@ -3422,7 +3430,7 @@
       "executable": false
     },
     "src/platter/recipients.ts": {
-      "sha256": "6fe6bbf530aa6eb49f6846dca561452602e02d0c3570a7a7bd53e712ff9567fc",
+      "sha256": "7533bd3ae698bd725ee89c68eb241f2a371de60408f2bf446553afdc1fa6eb70",
       "executable": false
     },
     "src/platter/recurring.ts": {
@@ -3526,7 +3534,7 @@
       "executable": false
     },
     "src/platter/sms.ts": {
-      "sha256": "dc0c11a0b2c8eb1ef18feda9209442b9caffa8ee8a89d9954dda144f0fd6f472",
+      "sha256": "3eab1bc6a74c66049c887302293f739922c2036347a61c030a74dccb5432be9c",
       "executable": false
     },
     "src/platter/starter-templates.ts": {
@@ -3534,11 +3542,11 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "fdebd4378a49ae5238b65f43d71e97b7591ac32627ebf049cd5b6be839724c3a",
+      "sha256": "f5829b38222e4f5a164f8d25eb160a4cb7996e353cbc5f40d47aae8fe26b0af3",
       "executable": false
     },
     "src/platter/suggestions.ts": {
-      "sha256": "2ba023e33e60a9c210135cdb364d58eef3a6108aa7046319ac1612907dfb011e",
+      "sha256": "ab395a72e1129f425571be891140faed8f31ce41edeae181e588d87a8bdc4e25",
       "executable": false
     },
     "src/platter/taxes.ts": {
@@ -3558,7 +3566,7 @@
       "executable": false
     },
     "src/platter/tracking/index.ts": {
-      "sha256": "3e140a77db00506e1db7b25f6bebca3b3531b29dbdd015880f8dab5bd27dc40c",
+      "sha256": "aa869ca2a9cd500b50182d5c1b59979c49957ff8f1a102cfc51ff8b76e302ad3",
       "executable": false
     },
     "src/platter/tracking/stakeholders.ts": {

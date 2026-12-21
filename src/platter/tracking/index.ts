@@ -2,6 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { commit, hash, need, proposal, text, type Actor, snapshot, isUnpriced } from '../model'
 import { currentTime } from '../expiry-time'
 import { documentSelection, selectionItems } from '../selection'
+import { groupRows } from '../proposal-rows'
 import { trackingSettings, purgeTracking } from '../tracking'
 import { documentOf } from '../documents/blocks'
 
@@ -63,11 +64,40 @@ export async function attachmentOpen(env:Bindings,c:any,viewId:string,file:{id:s
 export async function engagement(env:Bindings,a:Actor,id:string,prune=true){
  need(a.role==='owner','Only the owner reads detailed engagement',403)
  await proposal(env.DB,id);if(prune)await purgeTracking(env.DB,await currentTime(env.DB))
- const views=(await env.DB.prepare('SELECT v.*,r.snapshot AS source FROM p_views v JOIN p_revisions r ON r.proposal_id=v.proposal_id AND r.revision=v.revision WHERE v.proposal_id=? ORDER BY v.viewed_at,v.id').bind(id).all<any>()).results
- const reading=(await env.DB.prepare('SELECT r.* FROM p_tracking_reading r JOIN p_views v ON v.id=r.view_id WHERE v.proposal_id=? ORDER BY r.view_id,r.section').bind(id).all<any>()).results
- const choices=(await env.DB.prepare('SELECT r.* FROM p_tracking_choices r JOIN p_views v ON v.id=r.view_id WHERE v.proposal_id=? ORDER BY r.view_id,r.sequence').bind(id).all<any>()).results
- const attachments=(await env.DB.prepare('SELECT r.* FROM p_tracking_attachment_opens r JOIN p_views v ON v.id=r.view_id WHERE v.proposal_id=? ORDER BY r.opened_at,r.id').bind(id).all<any>()).results
- const details=views.map(({source,...v})=>{const labels=sections(JSON.parse(source));return {...v,reading:reading.filter(r=>r.view_id===v.id).map(r=>({...r,label:labels.get(r.section)??r.section})),choices:choices.filter(r=>r.view_id===v.id).map(r=>({...r,items:JSON.parse(r.items)})),attachments:attachments.filter(r=>r.view_id===v.id)}})
+ const details = await proposalEngagement(env.DB,a,[id])
+ return {...details(id),settings:await trackingSettings(env.DB)}
+}
+
+// App state already checked visibility and ran retention for this request.
+// Keep every retained revision, including stakeholders without a recorded view.
+export async function proposalEngagement(db: D1Database, a: Actor, ids: string[]) {
+ need(a.role==='owner','Only the owner reads detailed engagement',403)
+ const visible = JSON.stringify(ids)
+ const filter = 'v.proposal_id IN (SELECT value FROM json_each(?))'
+ const [views, readings, choices, attachments, stakeholders] = await db.batch<any>([
+  db.prepare(`SELECT v.*,r.snapshot AS source FROM p_views v JOIN p_revisions r
+   ON r.proposal_id=v.proposal_id AND r.revision=v.revision WHERE ${filter} ORDER BY v.viewed_at,v.id`).bind(visible),
+  db.prepare(`SELECT r.* FROM p_tracking_reading r JOIN p_views v ON v.id=r.view_id WHERE ${filter} ORDER BY r.view_id,r.section`).bind(visible),
+  db.prepare(`SELECT r.* FROM p_tracking_choices r JOIN p_views v ON v.id=r.view_id WHERE ${filter} ORDER BY r.view_id,r.sequence`).bind(visible),
+  db.prepare(`SELECT r.* FROM p_tracking_attachment_opens r JOIN p_views v ON v.id=r.view_id WHERE ${filter} ORDER BY r.opened_at,r.id`).bind(visible),
+  db.prepare('SELECT * FROM p_tracking_stakeholders WHERE proposal_id IN (SELECT value FROM json_each(?)) ORDER BY verified_at,id').bind(visible),
+ ])
+ const viewsFor = groupRows(views.results,'proposal_id'), stakeholdersFor = groupRows(stakeholders.results,'proposal_id')
+ const readingsFor = groupRows(readings.results,'view_id'), choicesFor = groupRows(choices.results,'view_id')
+ const attachmentsFor = groupRows(attachments.results,'view_id')
+ return (id: string) => {
+  const details = viewsFor(id).map(({source,...v}) => {
+   const labels = sections(JSON.parse(source))
+   return {...v,
+    reading:readingsFor(v.id).map(r => ({...r,label:labels.get(r.section) ?? r.section})),
+    choices:choicesFor(v.id).map(r => ({...r,items:JSON.parse(r.items)})),
+    attachments:attachmentsFor(v.id)}
+  })
+  return {stakeholders:stakeholdersFor(id),views:details,recipients:recipientTotals(details)}
+ }
+}
+
+function recipientTotals(details: any[]) {
  const recipients:any[]=[]
  for(const view of details){
   let recipient=recipients.find(r=>r.recipient===view.recipient&&r.revision===view.revision)
@@ -76,5 +106,5 @@ export async function engagement(env:Bindings,a:Actor,id:string,prune=true){
   for(const r of view.reading){let total=recipient.reading.find((x:any)=>x.section===r.section);if(!total){total={section:r.section,label:r.label,milliseconds:0};recipient.reading.push(total)}total.milliseconds+=r.milliseconds}
   recipient.choices.push(...view.choices);recipient.attachments.push(...view.attachments)
  }
- return {stakeholders:(await env.DB.prepare('SELECT * FROM p_tracking_stakeholders WHERE proposal_id=? ORDER BY verified_at,id').bind(id).all<any>()).results,settings:await trackingSettings(env.DB),views:details,recipients}
+ return recipients
 }

@@ -4238,7 +4238,7 @@
       "executable": false
     },
     "tests/member-recovery.mjs": {
-      "sha256": "5115ea9c7bea148773a774aca12f1876a20ce20e2a9611abc11d1235e3219054",
+      "sha256": "6b5f072e3b02411ad661100a0681ed1caf8cf1c31f9a1a9dd1390b802732aece",
       "executable": false
     },
     "tests/mobile-client-journey.mjs": {

@@ -82,7 +82,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "00ac9c720b5156531a51bded8cf926c8e82df7295659d1ce70d249da1558d203",
+      "sha256": "93cb03ca781379b26f57db29360eefd0237cda54fd52f0e936919456b6af7ef6",
       "executable": false
     },
     "AGENTS.md": {
@@ -102,7 +102,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b7d7021f352a3801871d4c2f65965279991fbfbd7568f73f39ea6f1ef9fae26d",
+      "sha256": "7a70b71df4b58e7c06f7b3246c42bd35f68b67c9f78026fe46ea510c9f106152",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "49af3e6455a6dabf5e7385f01ffa95c427fe4073c5443c60577b155324b40627",
+      "sha256": "ce5fde10230d8258cf85bd2a26808b6758be8914d40b94a56ca2e4ac574a83f7",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -134,7 +134,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "0827a8d7145fd7599fe471e2f565599b350caf6a332a02d985fbaf4df6ff423f",
+      "sha256": "76c08d30b8b9c144b0f6bd7329e9b6087ddcdfa147d6aa522fb6eac3bba59e6e",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -2762,7 +2762,7 @@
       "executable": false
     },
     "src/platter/agent-registry.ts": {
-      "sha256": "a0152a6371b4f214a8aaa8c68e18815af2fa67ed8d9ea95a8de9781101dfb6cb",
+      "sha256": "a6d0904ac6c69a3825f868172be3cbb9d94d084018af925addad65acbace1e03",
       "executable": false
     },
     "src/platter/api/index.ts": {
@@ -2874,7 +2874,7 @@
       "executable": false
     },
     "src/platter/credentials.ts": {
-      "sha256": "a6f1d57248bb2ec68c2dc42a15fbf349ce97887159ac24d42eade3180ba43b06",
+      "sha256": "4036cdf1079c97f300e6f746e49d2ecc09bc36134a5aca87b0069013ce0b8235",
       "executable": false
     },
     "src/platter/crm/hubspot-card.ts": {
@@ -3162,7 +3162,7 @@
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "ca7042f1cce8799754272d377de706e6096bf8393eb61458d7d2d711d6850c75",
+      "sha256": "3bddf3f8346276463a08f5283ddde80f713dbf4416958b918979858b3677e552",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -3489,6 +3489,10 @@
       "sha256": "e436a86cd832de364f48a53cdfeb2acfce8945d7e850d9b96b4ac70c595038cb",
       "executable": false
     },
+    "src/platter/signer-verification.ts": {
+      "sha256": "c5b8a440bed31d1cb79dff458783264d962a48c341a866f5aaea9ea0f7f7b558",
+      "executable": false
+    },
     "src/platter/signing-context.ts": {
       "sha256": "e02dc40c2bc3b79977aed7d43fde97d48a3cf52d6cc07d6e3f8aed77881710b2",
       "executable": false
@@ -3546,7 +3550,7 @@
       "executable": false
     },
     "src/platter/ui/admin.ts": {
-      "sha256": "9ed1da419b422dae9725f055f40fba9aa847c911187e2a12e3300ecf0d0ad7b0",
+      "sha256": "784fc10f612885a3cd46bb00d62e5039fcddb3d5775cb67160bf54976704bb60",
       "executable": false
     },
     "src/platter/ui/approvals.ts": {
@@ -4266,7 +4270,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "29a7af4a0b4e4a98c94bce5c4a10f2a53ccf73a75a2a31221995eb873fd6f6cc",
+      "sha256": "5f041cd4f15408d71e439c66e8e76b693f6c53c758e5c5c6801a30ff25a019ba",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {
@@ -4367,6 +4371,18 @@
     },
     "tests/signer-replacement-journey.mjs": {
       "sha256": "49393fcea6f999357a7d7435d8f5ae76d9761a25ee471db2fbd8f01345444ae0",
+      "executable": false
+    },
+    "tests/signer-verification-access.test.mjs": {
+      "sha256": "8e64104f9b7b534e23dfe9cb5c2d1633091b4472becb68f7a3ebdb280f09b47a",
+      "executable": false
+    },
+    "tests/signer-verification-lab.mjs": {
+      "sha256": "3fac68dd9eb0828af56c005c0def3b71df2232262f33ea0ead6bfc791ab3f052",
+      "executable": false
+    },
+    "tests/signer-verification.test.mjs": {
+      "sha256": "ab54ba986cf50c8c0c93f4fde4979b956d99b6b51902ef880abfe42c56b25243",
       "executable": false
     },
     "tests/single-offer.test.mjs": {

@@ -38,6 +38,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
 | `settlements.read` | Read recorded agreement balances and receipt evidence |
+| `signers.verification.read` | [Check verification on an exact accepted revision](#check-signer-verification) owned by the issuer, without names or contact details |
 
 The original label-only command creates a preparation key with the first three
 permissions and required review. Name scopes explicitly for a customized grant.
@@ -140,6 +141,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. A [stamped read](#inspect-a-due-question-privately) selects private due detail with both grants. |
+| `read_signer_verification` | Reads each required participant's [verification status and method](#check-signer-verification) for one accepted revision. Requires only `signers.verification.read`. |
 | `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
@@ -289,6 +291,87 @@ to reproduce with temporary stores. For a retained store revoke the grant
 or use Stop, resolve open requests separately and have the seller withdraw
 any unwanted unsigned offer. Keep accepted agreements and audit history.
 Reverting this guide and test requires no store changes.
+
+### Check signer verification
+
+Use a synthetic, isolated installation with mail and text intercepted. The
+owner supplies the proposal ID and accepted revision from the agreement.
+The ordinary `read_proposal` still gives the decision and amounts without
+verification evidence. A manager who only needs verification can use a
+separate key with no client search, proposal, settlement or sending rights.
+
+1. In **Agent access**, choose only **Check signer verification methods on
+   my accepted revisions**. The equivalent owner-session POST body for
+   `/api/platter/command` is below. Keep the returned credential private.
+
+```json
+{"name":"agent.create","input":{"label":"Verification desk","scopes":["signers.verification.read"]}}
+```
+
+2. Connect as described under [MCP assistants](#mcp-assistants-ai-003).
+   POST these JSON-RPC requests separately to `/api/platter/agent/mcp`.
+   Use the negotiated protocol version after initialization. Only
+   `read_signer_verification` should appear in this key's tool list.
+   Replace the sample ID and revision with the owner's exact pair.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"Local verification lab","version":"1"}}}
+```
+```json
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+```
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+```
+```json
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_signer_verification","arguments":{"id":"<proposal-id>","revision":2}}}
+```
+
+3. Check `result.isError` before parsing `result.content[0].text` as JSON.
+   Match `id`, `revision`, `status: accepted` and `acceptedAt` (epoch
+   milliseconds) to the agreement. Inspect **each** entry in `participants`.
+   Entries follow frozen recipient order, omitting viewers and CCs.
+   A client-side `approver` is distinct from a `signer`, a firm
+   `countersigner` and the firm's own price approval.
+
+| What Platter recorded | `nameStatus` | `signingMethod` | `verificationStatus` | `verificationMethod` |
+| --- | --- | --- | --- | --- |
+| Code verified through the invitation | claimed | electronic | channel_verified | mailbox code or SMS code |
+| Code verified on the host's device | claimed | in person | channel_verified | mailbox code or SMS code |
+| Name confirmed on the host's device without a code | claimed | in person | unverified | null |
+| Owner attested to an uploaded copy | owner_recorded | upload | unverified | null |
+| Missing or insufficient proof | claimed if recorded, otherwise unknown | null | unknown | null |
+
+Every `identityStatus` is `unproven`. A name is a claim. A code establishes
+access to a channel at signing. Neither establishes legal identity, authority
+to bind a client, account ownership or a link to another record. Never match
+by email. One verified participant says nothing about the others. A verified
+invitation without a completed acceptance gives no report.
+
+A changed revision, withdrawal, voided signatures or incomplete acceptance
+gives a 409 tool error. Reconcile with the owner before trying another
+revision. Missing, differently owned and inaccessible proposals share a 404.
+The grant requires the issuing sales owner and their current folder access.
+A missing permission gives 403. Expiry, revocation or Stop ends access with
+HTTP 401. A successful read leaves an ordinary agent audit entry. It cannot
+approve, sign, send, settle a balance or change an agreement.
+
+**Reproduce locally** after the pinned frozen install. Both test files use
+temporary stores, the built Worker and synthetic network intercepts. In a
+[Linux container without child reaping](../RUN-LOCALLY.md#run-in-a-linux-container-without-child-reaping),
+prefix each command with `python3 scripts/with-child-reaper.py`.
+
+```sh
+corepack pnpm@10.12.4 run build:app
+node --test --test-concurrency=1 tests/signer-verification.test.mjs tests/signer-verification-access.test.mjs
+```
+
+**Undo on a retained store.** Pause the reader, revoke its key in Agent
+access or submit `{"name":"agent.revoke","input":{"id":"<key-id>"}}` as the
+owner. Confirm a fresh call returns 401. Reissue only needed rights if the
+key was shared. Reverting the code requires no migration or record changes.
+Keep the agreement, audit and any existing holds. Tracking erasure remains
+independent. No signing evidence is cached by this tool.
 
 ### Recover a catalog draft after a lost response
 

@@ -1097,6 +1097,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],
   read_proposal:['platter.proposals.read',['HTTP-001','AI-003'],'state',null],
+  read_signer_verification:['platter.proposals.read',['AI-003','SIGN-001','SIGN-004','SIGN-006'],'readSignerVerification',null],
   read_engagement:['platter.proposals.read',['HTTP-001','AI-003'],'state',null],
   read_agreement_renewals:['platter.renew.manage_renewal_proposals_from_accepted_agreements',['RENEW-002'],'readAgreementRenewals',null],
   read_proposal_cohort:['platter.report.manage_proposal_pipeline_dashboard',['REPORT-001'],'readProposalCohort',null],

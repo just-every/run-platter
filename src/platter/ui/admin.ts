@@ -16,6 +16,7 @@ export function accessPage(state: any): string {
     ['catalog.read', 'Read catalog prices'],
     ['discovery.write', 'Draft from discovery notes'],
     ['settlements.read', 'Read settlement evidence'],
+    ['signers.verification.read', 'Check signer verification methods on my accepted revisions without names or contact details'],
   ]
   const options = rights.map(([scope, label]) => `<label class="choice"><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
   const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>

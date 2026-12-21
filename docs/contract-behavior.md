@@ -836,6 +836,19 @@ at write commit. See [agent access](AGENT-ACCESS.md) for scopes and rollback.
 
 The legacy stateless Streamable HTTP door uses the existing proposal context, draft and retained-send-request actions. Requests bind key, proposal and revision; replay returns one request, revision changes mark it stale, and fulfillment follows the exact sent revision. A request neither authorizes delivery nor changes proposal approval.
 
+The separate agent permission `signers.verification.read` enables only
+[`read_signer_verification`](AGENT-ACCESS.md#check-signer-verification).
+The read checks the active grant, recorded sales owner, folder audience,
+proposal ID and accepted revision together. It uses the acceptance's own
+signature facts for an individual and the frozen recipient slots and
+independent decisions for a group. The first signer's method cannot establish
+another participant's verification. A code requires a recorded check by
+signing time. A hosted name alone and an attested upload have no verified
+channel. Missing proof stays unknown. These results establish neither legal
+identity nor an account association. Ordinary proposal, engagement and
+settlement reads retain their existing projections. Only the ordinary audit
+entry persists from this read. No Business policy conformance is claimed.
+
 With both `proposals.read` and `proposals.deliver`, [local MCP delivery](PROPOSAL-DELIVERY.md)
 binds an inspected offer and recipient to the original grant. The native
 `proposal.send` transaction freezes that revision, queues the invitation
@@ -863,7 +876,7 @@ its compatibility tools and an explicit partial, unavailable or held status.
 A missing MCP handler is unavailable even where the native application implements
 the feature. Full canonical-job and role parity remains unproved.
 
-The operational list filters eighteen tools by the authenticated grant.
+The operational list filters nineteen tools by the authenticated grant.
 The joined cohort and both delivery tools list their permissions in `requiredScopes`. Discovery
 and direct calls require every listed permission.
 `read_catalog` exposes prices, `prepare_from_notes` uses the native timestamped
@@ -872,7 +885,7 @@ separate canonical contact creation job, so its mapping has a null job.
 The registry maps proposal search
 to `platter.proposals.search`, visible sales actions to `platter.followups.list`,
 both template discovery and template drafting to
-`platter.templates.start`, proposal and engagement reads to
+`platter.templates.start`, proposal, engagement and signer verification reads to
 `platter.proposals.read`, accepted renewal date discovery to
 `platter.renew.manage_renewal_proposals_from_accepted_agreements`, both first-send cohort reads to
 `platter.report.manage_proposal_pipeline_dashboard`, the read-only `read_settlements` projection to

@@ -30,7 +30,7 @@ export async function principal(request:Request,env:Bindings,agent=false,rest=fa
 }
 // p_rest_keys stores immutable scope arrays. Namespace agent rights so even an
 // older Worker refuses these keys at both its legacy and REST entry points.
-const agentScopes = ['proposals.read','followups.private.read','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver'] as const
+const agentScopes = ['proposals.read','followups.private.read','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver','signers.verification.read'] as const
 const preparation = ['proposals.read','proposals.write','requests.write']
 const legacy = [...preparation,'settlements.read']
 const policyScope = 'review:policy'

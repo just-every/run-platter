@@ -7,6 +7,7 @@ import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
 import { state } from './state'
 import { canReadPrivateFollowups, cursorPattern, readAgentFollowup, readAgentFollowups } from './followup/agent'
 import { need, type Actor } from './model'
+import { readSignerVerification } from './signer-verification'
 import { inspectDelivery } from './delivery-intent'
 import { deliveryOperation } from './delivery-receipt'
 import { requestSend } from './send-requests'
@@ -88,6 +89,13 @@ const tools = [
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
+ {
+  name: 'read_signer_verification', annotations: { readOnlyHint: true },
+  description: 'Check an exact accepted revision owned by this grant’s issuer. Participants follow the frozen plan in order. ' +
+   'Check each role separately. A claimed name or verified channel proves neither legal identity nor account linkage. ' +
+   'Unknown means insufficient evidence. A changed, withdrawn or incomplete revision has no report.',
+  inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']),
+ },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
   name: 'read_agreement_renewals',
@@ -159,6 +167,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
   const { id, revision, version, followupStamp } = input
   return readAgentFollowup(env.DB, actor, { id, revision, version, followupStamp })
  }
+ if (name === 'read_signer_verification') return readSignerVerification(env.DB, actor, input.id, input.revision)
  if (name === 'read_agreement_renewals') return readAgreementRenewals(env.DB, actor, input.period)
  if (name === 'read_proposal_cohort') return readProposalCohort(env.DB, actor, input.period)
  if (name === 'read_funded_proposal_cohort') return readFundedProposalCohort(env.DB, actor, input.period)

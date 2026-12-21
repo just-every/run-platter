@@ -157,6 +157,10 @@
       "sha256": "75aba0b2f520954455fa7de34c87e8932609641dda71fbf433f6d8f6f5b3c43a",
       "executable": false
     },
+    "docs/FOLLOWUP-RUNTIME.md": {
+      "sha256": "d6a4f6ceaf4af4db7fc8572986a2a3f881156da6fb83e27687050fcd3513a3e7",
+      "executable": false
+    },
     "docs/GETTING-STARTED.md": {
       "sha256": "2dd9413df7bbacf1fca1184d2193a5cc04a2ab6b9717bd467845611d7314d661",
       "executable": false
@@ -2798,7 +2802,7 @@
       "executable": false
     },
     "src/platter/approvals.ts": {
-      "sha256": "71f5121f404a9727dc5f7227c2839a9fe913d49d2209dc7fde35809e4f5aff3f",
+      "sha256": "bf7db8f5b234bb8203a2ecad2e7df6d4fcd956f7e99d40a87f656427f73acf08",
       "executable": false
     },
     "src/platter/archive-policy.d.mts": {
@@ -3074,7 +3078,7 @@
       "executable": false
     },
     "src/platter/expiry.ts": {
-      "sha256": "2ac81d705d176cb2b85b380d388baa5a4843228dffaf375520974cd69c9824df",
+      "sha256": "15e72f1ce5522af8e27a543198d6e0407b7ea07d248af99e7b0e0dd7ccc91051",
       "executable": false
     },
     "src/platter/folders.ts": {
@@ -3086,7 +3090,7 @@
       "executable": false
     },
     "src/platter/followup/commands.ts": {
-      "sha256": "5028f5bea1a13a0b175c9a7ad98703568552c2e279ade669e21df40d6c5d7839",
+      "sha256": "4e2daa52846d920976554c2284bc309c9c028cd54f193dc0395cf4044d010109",
       "executable": false
     },
     "src/platter/followup/drafts.ts": {
@@ -3114,7 +3118,7 @@
       "executable": false
     },
     "src/platter/http.ts": {
-      "sha256": "735afdacf6a7b03fb1ce23200f6d2f035c2cc05913dc1cf3dcc441dbc9851403",
+      "sha256": "b9c815839b79f42549300f5b94f0a0bd92107acc8ef7bc0633eb5097e9f761b5",
       "executable": false
     },
     "src/platter/internal-pricing.ts": {
@@ -3530,7 +3534,7 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "6273abb802a669decd019bf31f535c4c0ad6a1026bf99771251c7f57f1585970",
+      "sha256": "fdebd4378a49ae5238b65f43d71e97b7591ac32627ebf049cd5b6be839724c3a",
       "executable": false
     },
     "src/platter/suggestions.ts": {
@@ -4166,11 +4170,11 @@
       "executable": false
     },
     "tests/followup-reporting-browser.mjs": {
-      "sha256": "9eaf917a3ae82ad020606f61e14b011ca17597bb79d25509ce09d728b9028655",
+      "sha256": "0bea90e0be102e2c394fd0457f4362e0dbc3b604638d8052c4833c2cabdf1b91",
       "executable": false
     },
     "tests/followup-reporting-journey.mjs": {
-      "sha256": "779cb5bb21d08ef7dd9e4893b51e4a8abf5a17e67ae1d477c88c90d8d3333968",
+      "sha256": "e67a41110c338dc5d0f7ebbb7ac2b212824d4d346d69eeba9dd58da4dfb695a9",
       "executable": false
     },
     "tests/funded-cohort-history.mjs": {
@@ -4406,7 +4410,7 @@
       "executable": false
     },
     "tests/site-lifecycle.mjs": {
-      "sha256": "de885c7ac666123dd8795af09d9b5f90a183dbffab60c46c15626982ea2f4aa9",
+      "sha256": "1e5c892768bcd422ea7449cbde1a33b652b357d485ad482afac2f59e41422235",
       "executable": false
     },
     "tests/site.test.mjs": {

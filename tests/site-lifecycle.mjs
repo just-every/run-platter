@@ -693,7 +693,7 @@ test('MOB-001 / FOLLOW-002 desktop and phone schedule, notify, complete, dismiss
   for(const width of [1440,390]){
    edge=await browserEdge()
    const messages=[]
-   app=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin,unclaimed:true,auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9703'},outboundService:async request=>{messages.push(await request.json());return Response.json({id:'synthetic-platter-mail-'+messages.length})}})
+   app=await harness({entry:'dist/server/index.js',assetsDirectory:'dist/client',origin:edge.origin,unclaimed:true,auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-9703'},outboundService:async request=>{assert.ok(request.url==='https://api.resend.com/emails'&&request.method==='POST');messages.push(await request.json());return Response.json({id:'synthetic-platter-mail-'+messages.length})}})
    app.signIn=async email=>{
     const requested=await app.send('/auth/magic-link',{email});assert.equal(requested.status,202)
     const mail=messages.findLast(message=>[message.to].flat().includes(email)&&message.text?.includes('/auth/confirm?token='))
@@ -709,20 +709,81 @@ test('MOB-001 / FOLLOW-002 desktop and phone schedule, notify, complete, dismiss
     const capture=async (name,captureWidth=width)=>{await page.waitForLoadState('load');await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(screenshots)await page.screenshot({path:join(screenshots,`FOLLOW-002-${name}-${captureWidth}.png`),fullPage:true})}
     assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})).status(),303)
     await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
+    const tick=async instant=>(await app.mf.getWorker()).scheduled({scheduledTime:new Date(instant),cron:'*/15 * * * *'})
+    await tick('2027-03-10T12:00:00Z')
     const client=await command('client.save',{name:'Northstar Coffee',email:'avery@northstar.example'})
     const made=await command('proposal.prepare',{clientId:client.id,title:'Spring campaign photography',scope:'Two production days and a campaign usage licence for Northstar Coffee.',optionOne:'Studio essentials',priceOne:'2400',optionTwo:'Complete campaign',priceTwo:'6800',depositPercent:'25'})
+    const read=async path=>{
+     const response=await context.request.get(app.origin+'/api/platter/'+path)
+     assert.equal(response.status(),200)
+     return response.json()
+    }
+    const checkSales=async (action,dueDate,period)=>{
+     const queue=await read('followups'),due=period==='overdue'||period==='today'
+     assert.deepEqual(queue.rows.map(r=>[r.id,r.action,r.dueDate,r.period,r.scheduled]),
+      action?[[made.id,action,dueDate,period,true]]:[])
+     const report=await read('pipeline?dueFollowup=yes&sort=dueDate')
+     assert.deepEqual(report.rows.map(r=>[r.id,r.dueDate,r.dueFollowup,r.nextAction]),due?[[made.id,dueDate,true,'followup']]:[])
+     assert.deepEqual(report.totals,due?[{currency:'USD',count:1,valueCents:680000}]:[])
+    }
+    const prior=await read('followups')
+    assert.deepEqual(prior.rows.map(r=>[r.id,r.scheduled,r.period]),[[made.id,false,'today']])
     await page.goto(app.origin+'/app/proposal?id='+made.id)
     await page.getByLabel('Next action',{exact:true}).fill('Call Avery about the production dates');await page.getByLabel('Due date',{exact:true}).fill('2020-03-10');await page.getByRole('button',{name:'Save sales follow-up',exact:true}).click()
     assert.match(await page.locator('main').innerText(),/Call Avery about the production dates/);await capture('scheduled')
+    await checkSales('Call Avery about the production dates','2020-03-10','overdue')
+    const beforeNotify=messages.length
     await page.getByRole('button',{name:'Notify sales owner',exact:true}).click();assert.equal(await page.getByRole('button',{name:'Complete sales follow-up',exact:true}).count(),1)
+    assert.equal(messages.length,beforeNotify+1)
+    const notice=messages.at(-1)
+    assert.deepEqual([notice.to].flat(),[app.auth.OWNER_EMAIL])
+    assert.equal(notice.subject,'Sales follow-up: Spring campaign photography')
+    assert.equal(notice.text,'Call Avery about the production dates\nDue: 2020-03-10\nunavailable')
+    await checkSales('Call Avery about the production dates','2020-03-10','overdue')
     await page.goto(app.origin+'/app');assert.equal(await page.locator('[data-followup-id]').count(),1)
     await page.getByLabel('Due follow-up',{exact:true}).selectOption('yes');await page.getByLabel('Sort by',{exact:true}).selectOption('dueDate');await page.getByRole('button',{name:'Filter pipeline'}).click()
     assert.equal(await page.locator('[data-pipeline-count]').getAttribute('data-pipeline-count'),'1');assert.match(await page.locator('[data-pipeline-total="USD"]').innerText(),/6,800\.00 USD/);await capture('queue-and-pipeline')
     await page.getByRole('link',{name:'Follow up: Spring campaign photography',exact:true}).click();await page.getByLabel('Logged action',{exact:true}).fill('Called Avery and agreed on the production dates.');await page.getByRole('button',{name:'Complete sales follow-up',exact:true}).click()
     assert.match(await page.locator('main').innerText(),/Sales follow-up closed/);assert.match(await page.locator('main').innerText(),/Called Avery and agreed/);await capture('completed')
+    await checkSales()
     await page.getByLabel('Next action',{exact:true}).fill('Confirm the location');await page.getByLabel('Due date',{exact:true}).fill('2027-03-11');await page.getByRole('button',{name:'Save sales follow-up',exact:true}).click()
+    await checkSales('Confirm the location','2027-03-11','upcoming')
     await page.getByLabel('Dismissal reason',{exact:true}).fill('Avery confirmed the location by email.');await page.getByRole('button',{name:'Dismiss sales follow-up',exact:true}).click();assert.match(await page.locator('main').innerText(),/Sales follow-up closed/);await capture('dismissed')
     await page.goto(app.origin+'/app');assert.equal(await page.locator('[data-followup-id]').count(),0)
+    await checkSales()
+    // Reopen the dismissed action and cross the recorded owner's UTC midnight.
+    await tick('2027-03-10T23:59:59.999Z')
+    await page.goto(app.origin+'/app/proposal?id='+made.id)
+    await page.getByLabel('Next action',{exact:true}).fill('Confirm the call time')
+    await page.getByLabel('Due date',{exact:true}).fill('2027-03-11')
+    await page.getByRole('button',{name:'Save sales follow-up',exact:true}).click()
+    await checkSales('Confirm the call time','2027-03-11','upcoming')
+    await tick('2027-03-11T00:00:00.000Z')
+    await checkSales('Confirm the call time','2027-03-11','today')
+    await page.goto(app.origin+'/app?dueFollowup=yes&sort=dueDate')
+    assert.match(await page.locator('[data-followup-id]').innerText(),/Confirm the call time · 2027-03-11 · today/)
+    assert.equal(await page.locator('[data-proposal-id]').getAttribute('data-proposal-id'),made.id)
+    assert.equal(await page.locator('[data-pipeline-total="USD"]').innerText(),'$6,800.00 USD')
+    await capture('reopened-due')
+    await page.getByRole('link',{name:'Follow up: Spring campaign photography',exact:true}).click()
+    await page.getByLabel('Logged action',{exact:true}).fill('Call time confirmed.')
+    await page.getByRole('button',{name:'Complete sales follow-up',exact:true}).click()
+    await checkSales()
+    assert.equal(messages.length,beforeNotify+1,'reopening and closing never send another notice')
+    const saved=await read('state'),history=saved.followupActions.filter(r=>r.proposal_id===made.id)
+    assert.ok(history.every(r=>r.actor_id===saved.actor.id))
+    assert.deepEqual(history.map(r=>r.occurred_at).sort((a,b)=>a-b),[
+     ...Array(4).fill(Date.parse('2027-03-10T12:00:00Z')),
+     Date.parse('2027-03-10T23:59:59.999Z'),Date.parse('2027-03-11T00:00:00.000Z'),
+    ])
+    assert.deepEqual(history.map(r=>[r.kind,r.action,r.due_date]).sort(),[
+     ['scheduled','Call Avery about the production dates','2020-03-10'],
+     ['completed','Called Avery and agreed on the production dates.','2020-03-10'],
+     ['scheduled','Confirm the location','2027-03-11'],
+     ['dismissed','Avery confirmed the location by email.','2027-03-11'],
+     ['scheduled','Confirm the call time','2027-03-11'],
+     ['completed','Call time confirmed.','2027-03-11'],
+    ].sort())
     if(width===1440){
      app.owner=(await context.cookies(app.origin)).map(cookie=>cookie.name+'='+cookie.value).join('; ')
      const proof=await followupBoundaryJourney(app,{offer:{title:'Personal-zone campaign',scope:'A studio campaign and usage licence.',optionOne:'Campaign',optionTwo:'Campaign plus',depositPercent:'25'}})

@@ -20,19 +20,51 @@ export function approvalTrigger(snapshot:any,a:Actor){
  return snapshot
 }
 function matches(a:Actor,approver:string){return approver==='person:'+a.id||approver==='role:'+a.role}
-export async function approvalPlan(db:D1Database,row:any,a?:Actor){
- const {policy,rules}=await approvalSettings(db),options=typeof row.options==='string'?JSON.parse(row.options):row.options
- const unpriced=isUnpriced(row)
- const recurring=options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))
- const changedStandardTerms=(condition:any)=>condition.standardTerms!==null&&String(row.terms??'')!==condition.standardTerms
- const totals=options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n),first=await db.prepare(`
-  SELECT snapshot,prepared_by,discovery_notes IS NOT NULL AS discovery,
-   EXISTS(SELECT 1 FROM p_revisions r WHERE r.proposal_id=first.proposal_id AND r.revision<=?
+const firstRevision = (revision: '?' | "json_extract(w.value,'$[1]')") => `SELECT snapshot,prepared_by,discovery_notes IS NOT NULL AS discovery,
+   EXISTS(SELECT 1 FROM p_revisions r WHERE r.proposal_id=first.proposal_id AND r.revision<=${revision}
     AND r.prepared_by GLOB 'agent:*' AND NOT EXISTS(
      SELECT 1 FROM p_rest_keys k, json_each(k.scopes) s
      WHERE k.key_id=substr(r.prepared_by,7) AND s.value='review:policy'
-    )) AS review_agent
-  FROM p_revisions first WHERE proposal_id=? AND revision=1`).bind(row.revision,row.id).first<any>(),origin=await db.prepare('SELECT template_id FROM p_template_sources WHERE proposal_id=?').bind(row.id).first<any>()
+    )) AS review_agent`
+
+// Scope and revision are supplied by the live proposal read. Load the same
+// evidence for the entire page once, including earlier agent review holds.
+export async function proposalApprovals(db: D1Database, rows: any[], actor: Actor) {
+ const revisions = JSON.stringify(rows.map(r => [r.id,r.revision]))
+ const access = scope(actor,'approve')
+ const settings = await approvalSettings(db)
+ const [first, origins, history, allowed] = await db.batch<any>([
+  db.prepare(`${firstRevision("json_extract(w.value,'$[1]')")}, first.proposal_id
+   FROM json_each(?) w JOIN p_revisions first ON first.proposal_id=json_extract(w.value,'$[0]') AND first.revision=1`).bind(revisions),
+  db.prepare(`SELECT proposal_id,template_id FROM p_template_sources
+   WHERE proposal_id IN (SELECT json_extract(value,'$[0]') FROM json_each(?))`).bind(revisions),
+  db.prepare(`SELECT d.* FROM json_each(?) w JOIN p_approval_decisions d
+   ON d.proposal_id=json_extract(w.value,'$[0]') AND d.revision=json_extract(w.value,'$[1]')
+   ORDER BY d.occurred_at,d.id`).bind(revisions),
+  db.prepare(`SELECT p.id FROM p_proposals p WHERE p.id IN (SELECT json_extract(value,'$[0]') FROM json_each(?))
+   AND (${access.sql})`).bind(revisions,...access.values),
+ ])
+ const eligible = new Set(allowed.results.map(p => p.id))
+ const originals = new Map(first.results.map(p => [p.proposal_id,p]))
+ const templates = new Map(origins.results.map(p => [p.proposal_id,p]))
+ return (row: any) => evaluateApproval(db,row,actor,settings,originals.get(row.id),templates.get(row.id),
+  {history:history.results.filter(d => d.proposal_id === row.id && d.revision === row.revision),mayApprove:eligible.has(row.id)})
+}
+
+export async function approvalPlan(db:D1Database,row:any,a?:Actor){
+ const settings=await approvalSettings(db)
+ const first=await db.prepare(`${firstRevision('?')} FROM p_revisions first WHERE proposal_id=? AND revision=1`).bind(row.revision,row.id).first<any>()
+ const origin=await db.prepare('SELECT template_id FROM p_template_sources WHERE proposal_id=?').bind(row.id).first<any>()
+ return evaluateApproval(db,row,a,settings,first,origin)
+}
+
+async function evaluateApproval(db:D1Database,row:any,a:Actor|undefined,{policy,rules}:Awaited<ReturnType<typeof approvalSettings>>,
+ first:any,origin:any,page?:{history:any[];mayApprove:boolean}){
+ const options=typeof row.options==='string'?JSON.parse(row.options):row.options
+ const unpriced=isUnpriced(row)
+ const recurring=options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))
+ const changedStandardTerms=(condition:any)=>condition.standardTerms!==null&&String(row.terms??'')!==condition.standardTerms
+ const totals=options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n)
  let costing:any
  const holds=async(r:any)=>{
   if(r.templates.length&&!r.templates.includes(origin?.template_id))return false
@@ -84,10 +116,13 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
   const detail=agent?'A person must approve this agent-prepared proposal.':discovery?'A person must approve this discovery draft.':row.questionId?'A person must approve the revised offer before it is sent.':'Approval is required for every proposal.'
   steps.push({id:'default',name,approvers:fallback?['role:owner','role:admin','role:manager']:['role:'+policy.default_role],any:fallback,trigger:{name,kind:'default',detail}})
  }
- const plan=await hash(JSON.stringify({version:policy.version,steps:steps.map(({trigger,...step})=>step),revision:row.revision})),history=(await db.prepare('SELECT * FROM p_approval_decisions WHERE proposal_id=? AND revision=? ORDER BY occurred_at,id').bind(row.id,row.revision).all<any>()).results,decisions=history.filter(d=>d.plan===plan)
+ const plan=await hash(JSON.stringify({version:policy.version,steps:steps.map(({trigger,...step})=>step),revision:row.revision}))
+ // Commands still read decisions and authority live after computing the plan.
+ const history=page ? page.history : (await db.prepare('SELECT * FROM p_approval_decisions WHERE proposal_id=? AND revision=? ORDER BY occurred_at,id').bind(row.id,row.revision).all<any>()).results
+ const decisions=history.filter(d=>d.plan===plan)
  const legacy=policy.version===0&&row.approved_by&&steps.length===1&&steps[0].id==='default'
  let prior=true,rejected=history.some(d=>d.decision==='rejected')
- const access=a?scope(a,'approve'):null,mayApprove=Boolean(a&&access&&await db.prepare('SELECT p.id FROM p_proposals p WHERE p.id=? AND ('+access.sql+')').bind(row.id,...access.values).first())
+ const access=a?scope(a,'approve'):null,mayApprove=page ? page.mayApprove : Boolean(a&&access&&await db.prepare('SELECT p.id FROM p_proposals p WHERE p.id=? AND ('+access.sql+')').bind(row.id,...access.values).first())
  const evaluated=steps.map(step=>{
   const approvals=decisions.filter(d=>d.step===step.id&&d.decision==='approved'),done=Boolean(legacy)||(step.any?approvals.length>0:step.approvers.every((_:string,i:number)=>approvals.some(d=>d.approver_index===i)))
   const eligible=mayApprove&&a&&['owner','admin','manager','billing'].includes(a.role)?step.approvers.map((v:string,i:number)=>matches(a,v)?i:-1).filter((i:number)=>i>=0):[]

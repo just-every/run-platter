@@ -38,35 +38,33 @@ export async function followupReportingBrowser(){
    const {page}=await session(person.cookie)
    await page.setViewportSize({width:1440,height:1000})
    assert.equal((await page.goto(h.origin+'/app?'+query)).status(),200,label)
-   assert.deepEqual((await page.getByLabel('Owner',{exact:true}).locator('option').evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean))).sort(),ownerIds,label+' exact owner filter choices')
-   assert.deepEqual(await page.locator('[data-proposal-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.proposalId)),rows.map(r=>r.id),label+' browser pipeline ids')
-   assert.equal(await page.locator('[data-pipeline-count]').getAttribute('data-pipeline-count'),String(rows.length))
-   assert.equal(await page.locator('[data-pipeline-total]').count(),totals.length)
-   for(const total of totals){
-    const dd=page.locator('[data-pipeline-total="'+total.currency+'"]')
-    assert.equal(await dd.innerText(),money(total.valueCents,total.currency))
-    assert.equal(await dd.evaluate(node=>node.previousElementSibling.textContent),total.currency+' total · '+total.count+' proposals')
-   }
-   for(const row of rows){
-    const facts=await page.locator('[data-proposal-id="'+row.id+'"] .line-facts').locator('dd').allTextContents()
-    assert.equal(facts[0],row.ownerName)
-    assert.equal(facts[3],row.dueDate??'None')
-    assert.equal(facts[4],({followup:'Sales follow-up',approve:'Approve revision',send:'Send approved offer','await-client':'Await client decision','export-deposit':'Export deposit invoice',withdrawn:'Prepare a new revision',reopen:'Review expiry or reopening'})[row.nextAction])
-   }
-   assert.deepEqual(await page.locator('[data-followup-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.followupId)),queueRows.map(r=>r.id),label+' browser queue ids')
-   for(const row of queueRows){
-    const text=await page.locator('[data-followup-id="'+row.id+'"]').innerText()
-    assert.ok(text.includes(row.action+' · '+row.dueDate+' · '+row.period))
-    assert.ok(text.includes(money(row.valueCents,row.currency)))
-   }
-   // Assertions run at desktop width. These same populated screens are also
-   // recorded at phone width, without creating a second test registration.
-   if(query.get('dueFollowup')==='yes'&&(label.includes('manager')||label==='initial owner'||label.startsWith('handoff'))){
-    for(const width of [1440,390]){
-     await page.setViewportSize({width,height:1000})
-     await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})
-     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' overflow at '+width)
-     if(screenshots)await page.screenshot({path:join(screenshots,'FOLLOW-010-'+label.replaceAll(' ','-')+'-'+width+'.png'),fullPage:true})
+   // Read the rendered rows together at each width so crossing the browser
+   // boundary doesn't cost a round trip per proposal, field and queue item.
+   for(const width of [1440,390]){
+    await page.setViewportSize({width,height:1000})
+    await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})
+    const screen=label+' '+(query.get('dueFollowup')??'all')+' at '+width
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),screen+' overflow')
+    assert.deepEqual((await page.getByLabel('Owner',{exact:true}).locator('option').evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean))).sort(),ownerIds,screen+' exact owner filter choices')
+    assert.equal(await page.locator('[data-pipeline-count]').getAttribute('data-pipeline-count'),String(rows.length))
+    const shownTotals=await page.locator('[data-pipeline-total]').evaluateAll(nodes=>nodes.map(n=>
+     [n.dataset.pipelineTotal,n.innerText,n.previousElementSibling.textContent]))
+    assert.deepEqual(shownTotals,totals.map(t=>[t.currency,money(t.valueCents,t.currency),t.currency+' total · '+t.count+' proposals']),screen+' totals')
+    const pipeline=await page.locator('[data-proposal-id]').evaluateAll(nodes=>nodes.map(n=>{
+     const facts=n.querySelectorAll('.line-facts dd')
+     return [n.dataset.proposalId,facts[0].textContent,facts[3].textContent,facts[4].textContent]
+    }))
+    const actions={followup:'Sales follow-up',approve:'Approve revision',send:'Send approved offer','await-client':'Await client decision','export-deposit':'Export deposit invoice',withdrawn:'Prepare a new revision',reopen:'Review expiry or reopening'}
+    assert.deepEqual(pipeline,rows.map(r=>[r.id,r.ownerName,r.dueDate??'None',actions[r.nextAction]]),screen+' ordered pipeline facts')
+    const queue=await page.locator('[data-followup-id]').evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.followupId,text:n.innerText})))
+    assert.deepEqual(queue.map(r=>r.id),queueRows.map(r=>r.id),screen+' browser queue ids')
+    for(const [index,row] of queueRows.entries()){
+     const {text}=queue[index]
+     assert.ok(text.includes(row.action+' · '+row.dueDate+' · '+row.period),screen+' queue action')
+     assert.ok(text.includes(money(row.valueCents,row.currency)),screen+' queue value')
+    }
+    if(screenshots&&query.get('dueFollowup')==='yes'&&(label.includes('manager')||label==='initial owner'||label.startsWith('handoff'))){
+     await page.screenshot({path:join(screenshots,'FOLLOW-010-'+label.replaceAll(' ','-')+'-'+width+'.png'),fullPage:true})
     }
    }
   }})

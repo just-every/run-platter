@@ -17,9 +17,27 @@ export async function expiryFor(db: D1Database, row: any, at?: number) {
  const now = at ?? await currentTime(db)
  const saved = await db.prepare('SELECT * FROM p_expiry WHERE proposal_id=?').bind(row.id).first<any>()
  const requests = (await db.prepare('SELECT id,revision,deadline_at,requested_at,resolved_at,resolution FROM p_reopen_requests WHERE proposal_id=? ORDER BY requested_at,id').bind(row.id).all<any>()).results
+ return expiryView(row, now, saved, requests, saved?.time_zone ?? await installationZone(db))
+}
+
+// Keep expiry and reopen history in the same order for a pipeline page as
+// for an individual proposal, without querying each proposal separately.
+export async function proposalExpiries(db: D1Database, ids: string[], now: number, defaultZone: string) {
+ const visible = JSON.stringify(ids)
+ const [settings, requests] = await db.batch<any>([
+  db.prepare('SELECT * FROM p_expiry WHERE proposal_id IN (SELECT value FROM json_each(?))').bind(visible),
+  db.prepare(`SELECT proposal_id,id,revision,deadline_at,requested_at,resolved_at,resolution
+   FROM p_reopen_requests WHERE proposal_id IN (SELECT value FROM json_each(?)) ORDER BY requested_at,id`).bind(visible),
+ ])
+ const byId = new Map(settings.results.map(row => [row.proposal_id, row]))
+ return (row: {id: string; status: string}) => expiryView(row, now, byId.get(row.id),
+  requests.results.filter(r => r.proposal_id === row.id), defaultZone)
+}
+
+function expiryView(row: {status: string}, now: number, saved: any, requests: any[], defaultZone: string) {
  return {
   mode: saved?.mode ?? 'never', days: saved?.period_days ?? null, date: saved?.expires_on ?? null,
-  timeZone: saved?.time_zone ?? await installationZone(db), sentAt: saved?.sent_at ?? null,
+  timeZone: saved?.time_zone ?? defaultZone, sentAt: saved?.sent_at ?? null,
   deadlineAt: saved?.deadline_at ?? null, warningDays: saved?.warning_days ?? null, warningSentAt: saved?.warning_sent_at ?? null,
   expired: row.status === 'sent' && saved?.deadline_at != null && saved.deadline_at <= now,
   reopenRequests: requests.map(r => ({ id: r.id, revision: r.revision, deadlineAt: r.deadline_at, requestedAt: r.requested_at, resolvedAt: r.resolved_at, resolution: r.resolution })),

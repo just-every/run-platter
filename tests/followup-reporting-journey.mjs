@@ -83,6 +83,7 @@ export async function followupReportingJourney(h,{inspect=async()=>{}}={}) {
    const query=new URLSearchParams({sort:'dueDate',...(owner?{owner}:{})})
    const read=async path=>{const r=await h.send(path,undefined,person.cookie);assert.equal(r.status,200,r.text);return r.value}
    const queue=await read('/api/platter/followups?'+query)
+   assert.equal(queue.today,'2027-03-10',label+' reporting day')
    assert.deepEqual(queue.rows.map(r=>({id:r.id,ownerId:r.ownerId,dueDate:r.dueDate,action:r.action,reason:r.reason,period:r.period,currency:r.currency,valueCents:r.valueCents})),expectedQueue.map(r=>({id:r.id,ownerId:r.owner,dueDate:r.dueDate,action:r.action,reason:r.reason,period:r.period,currency:r.currency,valueCents:r.valueCents})),label+' exact queue')
    for(const row of queue.rows.filter(r=>!r.ownerId))assert.equal(row.owner,'Not recorded')
    assert.equal(queue.count,expectedQueue.length);assert.deepEqual(queue.totals,totals(expectedQueue))
@@ -90,6 +91,7 @@ export async function followupReportingJourney(h,{inspect=async()=>{}}={}) {
     const rows=pipelineOrder(expected.filter(p=>!due||(due==='yes')===Boolean(p.dueDate&&p.dueDate<='2027-03-10')))
     const q=new URLSearchParams(query);if(due)q.set('dueFollowup',due)
     const report=await read('/api/platter/pipeline?'+q)
+    assert.deepEqual(report.rows.map(r=>r.status),rows.map(r=>r.status),label+' approval, expiry and lifecycle status')
     assert.deepEqual(report.rows.map(r=>({id:r.id,ownerId:r.ownerId,dueDate:r.dueDate,nextAction:r.nextAction,currency:r.currency,valueCents:r.valueCents,dueFollowup:r.dueFollowup})),rows.map(r=>({id:r.id,ownerId:r.owner,dueDate:r.dueDate,nextAction:r.nextAction,currency:r.currency,valueCents:r.valueCents,dueFollowup:Boolean(r.dueDate&&r.dueDate<='2027-03-10')})),label+' exact pipeline '+due)
     for(const row of report.rows.filter(r=>!r.ownerId))assert.equal(row.owner,'Not recorded')
     assert.equal(report.count,rows.length);assert.deepEqual(report.totals,totals(rows))

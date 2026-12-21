@@ -39,6 +39,7 @@ import { pdfPanel } from './client-pdf'
 import { bounceInbox, deliveryPanel } from './delivery'
 import { proposalAttachments } from './attachments'
 import { suggestionsPanel } from './suggestions'
+import { inputsToCheck, staffInputs } from './inputs'
 import { historyPanel } from './history'
 import { acceptanceMethod, paperAcceptanceForm } from './paper'
 import { pipelinePanel } from './pipeline'
@@ -54,7 +55,7 @@ export function proposalsPage(state: any, selection = new URLSearchParams(), fee
   const canPrepare = ['owner','admin','manager','sales','content_editor'].includes(state.actor?.role)
   const owner = ['owner','admin','manager','sales','viewer'].includes(state.actor?.role)||(state.actor?.role==='billing'&&selection.get('view')==='recorded-revenue')
   // Exceptions appear only when there is one, above the line they interrupt (owner pick A).
-  const exceptions = (state.openQuestions?.length ? openQuestionsPanel(state) : '') + ((state.bounceNotices?.length || state.replyCapNotices?.length) ? bounceInbox(state) : '')
+  const exceptions = (state.openQuestions?.length ? openQuestionsPanel(state) : '') + ((state.bounceNotices?.length || state.replyCapNotices?.length) ? bounceInbox(state) : '') + inputsToCheck(proposals)
   const unpricedComposer = selection.get('compose') === 'document'
   const prepare = canPrepare ? `<section class="prepare" aria-labelledby="prepare-title"><h2 id="prepare-title">${unpricedComposer ? 'Prepare a signing document' : 'Prepare a proposal'}</h2>` + (state.clients?.length
     ? (unpricedComposer
@@ -147,6 +148,8 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const itemised = pricingTables(p.options ?? [], p.currency)
   const dossier: string[] = [failureHistoryPanel(p.collection),expiryNoticePanel(state,p),renewalNoticePanel(state,p),trackingPanel(state,p),collaborationPanel(state,p),p.canSend&&!unpriced?collectionPolicyPanel(p):'',p.acceptance&&p.collection?.enabled?panel('Deposit status','<p>'+escape(p.collection.payment?.status??'Deposit due')+' · '+(p.collection.complete?'Acceptance complete':'Acceptance waiting for payment')+'</p>'):'',libraryInsertion(state,p),disputesPanel(state,p),unpriced?'':catalogPanel(state,p),sectionLocksPanel(state,p),unpriced?'':paymentsPanel(state,p),unpriced?'':internalPricingPanel(p,selection.get('costOption')),unpriced?'':deliveryFeasibilityPanel(p,state.deliveryReview,selection),approvalPanel(p),sharingPanel(state,p),followupPanel(state, p), withdrawalPanel(state, p), itemised ? `<section class="panel wide"><h2>Itemised pricing</h2>${itemised}</section>` : '', panel('Offer record', people(state, p)), proposalAttachments(state, p), p.status === 'withdrawn' ? '' : pdfPanel(state, p), expiryPanel(state, p), reminderPanel(state,p),smsPanel(p)]
   dossier.push(originPanel(p, state.bookingOrigin))
+  // Lead with items only when there are some. Otherwise this is one quiet way to ask.
+  dossier[p.inputs?.items?.length ? 'unshift' : 'push'](staffInputs(p))
   if(!unpriced)dossier.unshift(changeOrderPanel(state, p, feedback))
   if (['sent', 'expired', 'withdrawn'].includes(p.status) && person) dossier.push(`<section class="panel wide"><h2>Negotiate a new revision</h2><p>The sent offer stays frozen. Prepare changed terms for a new approval before replacing the client invitation.</p>${composerForm(state, p, 'negotiate', `negotiate-${p.id}`, 'Prepare negotiated revision')}</section>`)
   if(p.canSend&&p.status==='sent'&&!p.negotiating)dossier.unshift(panel('In-person signing',

@@ -52,6 +52,7 @@ import { followupCommand } from './followup/commands'
 import { duplicateProposal } from './duplicate'
 import { withdraw } from './withdrawal'
 import { questionCommand } from './questions'
+import { inputCommand } from './inputs'
 import { expiryCommand, currentTime } from './expiry'
 import { pdfCommand } from './documents/client-pdf'
 import { businessCommand } from './business-records'
@@ -199,6 +200,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='outcome.crm.sync'){need(['owner','admin'].includes(a.role),'Only owner and admins synchronize CRM outcomes',403);await synchronizeOutcome(env,text(p.id,'a proposal'));return {saved:true}}
  if(name==='proposal.withdraw'||name==='proposal.lose'||name==='proposal.win')return withdraw(env,a,p,name==='proposal.lose',name==='proposal.win')
  if(name.startsWith('question.'))return questionCommand(env,a,name,p)
+ if(name.startsWith('input.'))return inputCommand(env,a,name,p)
  if(name.startsWith('expiry.'))return expiryCommand(env,a,name,p)
  if(name==='pdf.downloads')return pdfCommand(env,a,p)
  if(name.startsWith('business-import.'))return businessCommand(env,a,name,p)

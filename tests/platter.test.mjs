@@ -1095,6 +1095,8 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   prepare_from_notes:['platter.drafts.prepare',['AI-001'],'proposal.prepare-discovery','proposal.created'],
   'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'readAgentFollowups',null],
   'platter.questions.answer':['platter.questions.answer',['FOLLOW-004'],'answerAgreementQuestion',null],
+  ...Object.fromEntries([['read','readInputs'],['request','input.request'],['replace','input.replace'],['withdraw','input.withdraw'],['check','input.check'],['remind','input.draft-notice']]
+   .map(([tool,action])=>['platter.inputs.'+tool,['platter.inputs.request',['FOLLOW-012'],action,null]])),
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],

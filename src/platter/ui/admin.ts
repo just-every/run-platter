@@ -13,6 +13,7 @@ export function accessPage(state: any): string {
     ['proposals.write', 'Prepare and revise proposal drafts'],
     ['requests.write', 'Request review of a revision'],
     ['proposals.deliver', 'Send the first invitation for my priced offers to the existing client (also select proposal read access)'],
+    ['inputs.manage', 'Ask the buyer for items on a proposal or agreement, read what they send, confirm it fits and draft reminders for me to send (also select proposal access)'],
     ['clients.write', 'Create client contacts'],
     ['catalog.read', 'Read catalog prices'],
     ['discovery.write', 'Draft from discovery notes'],

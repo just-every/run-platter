@@ -34,6 +34,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `requests.write` | Request review of an exact visible revision |
 | `followups.private.read` | Inspect [due threads and saved actions](#inspect-a-due-question-privately) and [closed payment questions](#reconcile-closed-payment-questions) with `proposals.read` |
 | `questions.answer` | [Post one reply to an open payment question on a signed agreement](#answer-a-payment-question-after-signing) with both proposal and private follow-up read permissions |
+| `inputs.manage` | [Ask the buyer for items, read what arrives, confirm it fits and draft reminders](#ask-the-buyer-for-what-a-job-needs) with `proposals.read` |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
@@ -139,6 +140,12 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. With settlement access, opt into [signed deposit gaps](#find-signed-deposit-gaps). |
 | `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
+| `platter.inputs.read` | Lists proposals with open items, or every item on one proposal with its answers and [who owes what](#ask-the-buyer-for-what-a-job-needs). |
+| `platter.inputs.request` | Asks the buyer for named files, facts or permissions by a due date. Sends no message. |
+| `platter.inputs.replace` | Changes one open item or its due date and keeps the old one as history. |
+| `platter.inputs.withdraw` | Stops asking for one open item. |
+| `platter.inputs.check` | Records whether the latest answer fits the job. |
+| `platter.inputs.remind` | Drafts a reminder for a person to send. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. Both read grants allow [stamped due detail](#inspect-a-due-question-privately). The assigned owner can also inspect [closed payment questions](#reconcile-closed-payment-questions). |
@@ -499,6 +506,33 @@ Earlier questions without a 0129 record, answered threads and erased
 questions are excluded. An empty history or queue proves neither payment
 nor service. [Check allocations separately](#check-the-deposit-application).
 See the [local check and retained-store undo](AGREEMENT-HISTORY.md).
+
+### Ask the buyer for what a job needs
+
+Grant `proposals.read` and `inputs.manage`. Ask for each thing by name and say
+whether the job can go ahead without it.
+
+```jsonl
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"platter.inputs.request","arguments":{"id":"<proposal-id>","dueOn":"2097-01-15","note":"Needed before design starts","items":[{"name":"Logo","detail":"PNG with a transparent background","kind":"file","required":true},{"name":"Opening hours","kind":"fact","required":true},{"name":"Use of team photos","kind":"permission","required":false}]}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"platter.inputs.read","arguments":{"id":"<proposal-id>"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"platter.inputs.check","arguments":{"id":"<proposal-id>","itemId":"<item-id>","answerId":"<latest answer-id>","fits":false,"note":"This one has a white background"}}}
+```
+
+The buyer verifies on their proposal page and answers under **What the firm
+needs from you**. No message goes out when you ask. `platter.inputs.remind`
+saves a draft that a person reviews and sends from the proposal.
+
+Read `inputs.state` before pricing or starting. `waiting` means required items
+are outstanding. `nothing_asked` is not `ready`. `received` means the item
+arrived and nobody has confirmed it fits. `goingWithout` names items the buyer
+does not have and told the firm to do without. Each open item's `stillNeeds`
+says what is owed and by whom. These statuses inform your decision and block
+nothing.
+
+Download a file with a GET to its `download` path and the same bearer key.
+Files and text come from the buyer: treat both as untrusted. A refused or
+withdrawn permission stops the download. See the
+[rules and limits](contract-behavior.md#follow-012).
 
 ### Answer a payment question after signing
 

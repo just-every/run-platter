@@ -72,7 +72,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 | BASE-SIGNIN-001 | Standards-based SSO and lifecycle | TEAM-006, TEAM-002 | not run |
 | BASE-SIGNIN-002 | Native multi-factor authentication | none | not run |
 | BASE-INSTALL-001 | Free self-host and removal | none | not run |
-| BASE-MAIL-001 | Truthful mail outcomes | MAIL-001, EDIT-008, COLLAB-002, SEND-001, SEND-011, SEND-002, SEND-012, SEND-005, SEND-008, TRACK-001, FOLLOW-003, FOLLOW-004, REPORT-006 | not run |
+| BASE-MAIL-001 | Truthful mail outcomes | MAIL-001, EDIT-008, COLLAB-002, SEND-001, SEND-011, SEND-002, SEND-012, SEND-005, SEND-008, TRACK-001, FOLLOW-003, FOLLOW-004, FOLLOW-012, REPORT-006 | not run |
 | BASE-ACCESSIBILITY-001 | One accessibility bar | EDIT-001, EDIT-007, MOB-001, MOB-002 | not run |
 | BASE-DOCS-001 | On-site docs from one contract | SITE-001 | not run |
 | BASE-AGENT-001 | One MCP door per seed | AI-003 | not run |
@@ -80,9 +80,9 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 | BASE-AGENT-003 | Records are resources | SURFACE-001 | not run |
 | BASE-AGENT-004 | Business identity and short-lived, audience-bound tokens | ACCESS-001 | not run |
 | BASE-AGENT-005 | An agent acts as a person in a role, never more | HTTP-001, ACCESS-001, FOLLOW-007, AI-003, SURFACE-004 | not run |
-| BASE-AGENT-006 | Every action declares its risk class | FOLLOW-007, NEG-002, PAY-006, AI-001, AI-002, AI-003, AI-004, AGENT-001, AGENT-002, AGENT-003, AGENT-004, AGENT-005, AGENT-006, AGENT-007, AGENT-008, SURFACE-002 | not run |
+| BASE-AGENT-006 | Every action declares its risk class | FOLLOW-012, FOLLOW-007, NEG-002, PAY-006, AI-001, AI-002, AI-003, AI-004, AGENT-001, AGENT-002, AGENT-003, AGENT-004, AGENT-005, AGENT-006, AGENT-007, AGENT-008, SURFACE-002 | not run |
 | BASE-AGENT-007 | The company's policy decides, at one chokepoint | ACCESS-001, PROP-001, APPROVE-003, APPROVE-004, FOLLOW-004, FOLLOW-007, NEG-002, SIGN-008, PAY-006, TEAM-007, AI-001, AI-002, AI-003, AI-004, AGENT-001, AGENT-002, AGENT-003, AGENT-004, AGENT-005, AGENT-006, AGENT-007, AGENT-008, SURFACE-002, SURFACE-003, SURFACE-004 | not run |
-| BASE-AGENT-008 | Truthful attribution | ACCESS-001, PROP-001, APPROVE-003, AI-001, AI-002, AI-004, AGENT-001, AGENT-002, AGENT-003, AGENT-004, AGENT-005, AGENT-006, AGENT-007, AGENT-008, SURFACE-003, SURFACE-004 | not run |
+| BASE-AGENT-008 | Truthful attribution | FOLLOW-012, ACCESS-001, PROP-001, APPROVE-003, AI-001, AI-002, AI-004, AGENT-001, AGENT-002, AGENT-003, AGENT-004, AGENT-005, AGENT-006, AGENT-007, AGENT-008, SURFACE-003, SURFACE-004 | not run |
 | BASE-AGENT-009 | Every agent action is audited with its class and decision | TEAM-004, AGENT-009, SURFACE-004 | not run |
 | BASE-AGENT-010 | Agents can follow changes | none | not run |
 | BASE-AGENT-011 | Limits are policy, and Pause stops everything | AGENT-009 | not run |
@@ -916,6 +916,21 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 6. Export and restore answered and open threads through the public CLI, excluding genuine issued reply capabilities.
 7. A separately authorized local manager can inspect the current waiting threads and saved next action of one due proposal through the guarded FOLLOW-002 read. Preserve each question’s original revision and ordered answers until the latest answer is acknowledged. Exclude drafts, contact fields and reply authority.
 8. With both private detail reads, let the assigned sales owner’s agent inspect unanswered signed questions closed by changed 0129 evidence. Separate these from current due threads. Reject stale replies, lost visibility and changed continuations. Keep private history out of ordinary agent reads. Check native collaborator visibility separately.
+
+#### FOLLOW-012 — Requested items from the buyer
+
+*Tier:* Core · *Cites:* BASE-AGENT-006, BASE-AGENT-008, BASE-MAIL-001
+
+**Requirement.** The firm or its agent asks the buyer for named files, facts and permissions on one proposal or agreement, each required or optional, with a due date. The buyer answers on the page they already use with a file, in words, or by saying they do not have it. Everyone reads the same status, what is still owed and by whom. Arriving is not fitting: a named person or agent confirms fit, and permission to use an item is the buyer’s own statement. An item never changes price, terms, acceptance, billing or sending. Detailed rules are in [proposal behavior](docs/contract-behavior.md#follow-012).
+
+**Acceptance.**
+1. Through the MCP door with a granted key, ask for a file, a fact and a permission. The verified buyer sends some, refuses one and says one is not available; the agent reads each status and who owes what. A key without the grant, another buyer and an unverified visitor are refused.
+2. A replacement file keeps the earlier one as history and needs its own check. The buyer takes permission back and the file is no longer usable or downloadable.
+3. An unanswered item reads as expired after its due date. Asking again or withdrawing closes the old item and retains it.
+4. Asking, answering and checking on a signed agreement leave the offer, acceptance, payments and outbound mail unchanged.
+5. An agent’s reminder stays a draft until a person sends it. The send respects opt-out, one reminder per day and a held mail sender.
+6. A proposal with nothing asked, or with required items outstanding, never reads as ready.
+7. Exercise the buyer and firm screens at 1440 and 390.
 
 #### FOLLOW-005 — Decline reasons and won or lost outcomes
 
@@ -1859,6 +1874,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company’s policy decides every 
 | `platter.followups.resolve` | Follow-up lifecycle and action history | FOLLOW-009 | standard | legacy action; MCP parity unproved |
 | `platter.notices.configure` | Expiry and renewal notifications | FOLLOW-003 | standard or external | legacy action; MCP parity unproved |
 | `platter.questions.answer` | Client questions and comments | FOLLOW-004 | standard or external | scoped MCP reply on current signed agreement questions with an outstanding balance |
+| `platter.inputs.request` | Requested items from the buyer | FOLLOW-012 | standard or external | scoped MCP request, read, replace, withdraw, check and reminder draft; a person sends reminders |
 | `platter.outcomes.record` | Decline reasons and won or lost outcomes | FOLLOW-005 | standard or external | legacy action; MCP parity unproved |
 | `platter.deliverydefaults.update` | Default reminder schedule and expiry from the workspace and templates | FOLLOW-006, FOLLOW-011 | standard | legacy action; MCP parity unproved |
 | `platter.crm.manage_sync` | Unattended CRM synchronization with a scoped grant | FOLLOW-007 | standard or external | legacy action; MCP parity unproved |
@@ -2190,8 +2206,8 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 11 | 0 | 12 |
-| Target and push further | 15 | 100 | 36 | 151 |
-| All | 16 | 111 | 36 | 163 |
+| Target and push further | 15 | 101 | 36 | 152 |
+| All | 16 | 112 | 36 | 164 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2274,6 +2290,7 @@ Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc6
 | `FOLLOW-005` | Decline reasons and won or lost outcomes | target | partial | `tests/platter.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs` | `tests/platter.test.mjs` — “FOLLOW-005 / SEND-010 / FOLLOW-002 verified decline and owner loss close offers, retain reasons and reopen only through fresh approval” (Budget decline, HubSpot Closed lost fake, link revocation, follow-up closure, reopen and reapproval, configured reasons, won override, exact consent and stage-only holds); “FOLLOW-005 / REPORT-001 / FOLLOW-002 / SEND-004 / SEND-010 thirty proposals filter by recorded owner and status and every field, sort and total exact values without changing ownership” (scoped reporting); `tests/site.test.mjs` — “FOLLOW-005 / SEND-010 / FOLLOW-002 desktop and phone withdraw, inspect revoked offer and audit, then approve a new revision” (1440 and 390 screens); `tests/archive.test.mjs` — “TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, teams, collaborators, policy and exact revision decisions, costs and library items” (exact custody without execution authority) |
 | `FOLLOW-006` | Default reminder schedule and expiry from the workspace and templates | target | partial | `tests/mail.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`, `tests/platter.test.mjs` | Editable inherited snapshots exist. Full bulk/public-link/payment creation coverage, independent schedule authority, timeline/audit and opt-out-across-revision proof remain; RL-101 resolves execution policy. |
 | `FOLLOW-011` | Delivery snapshots across proposal creation | target | partial | `tests/mail.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`, `tests/platter.test.mjs` | Editable inherited snapshots exist. Full bulk/public-link/payment creation coverage, independent schedule authority, timeline/audit and opt-out-across-revision proof remain; RL-101 resolves execution policy. |
+| `FOLLOW-012` | Requested items from the buyer | target | partial | `src/platter/inputs/`; `src/platter/ui/inputs.ts`; `tests/requested-inputs.test.mjs` — “FOLLOW-012 an agent asks a buyer for what a job needs and never mistakes an ask for an arrival” and “FOLLOW-012 items on a signed agreement change no money or terms, and only a person sends the reminder”; `tests/requested-inputs-undo.mjs` checks a retained store. | Delivered: agent and staff requests, buyer answers, checks, permission statements and withdrawal, expiry, replacement and held reminders. Missing “FOLLOW-012 complete requested items journey”: brand formats such as SVG and design archives, file scanning, and permanent browser coverage of both screens. |
 | `FOLLOW-007` | Unattended CRM synchronization with a scoped grant | target | missing |  | No unattended scoped-grant execution exists. ct must specify its consent, scope and public-door assertions; FOLLOW-005’s exact-revision stage-map consent remains the interim boundary. |
 | `NEG-001` | Negotiated revisions after sending | target | done | `src/platter/negotiation.ts`; `tests/platter.test.mjs` — “NEG-001 negotiated offer requires exact approval, preserves the live offer until send, compares changes and accepts revision two”; `tests/site.test.mjs` — “NEG-001 desktop and phone negotiate, approve, send and accept the changed offer with client comparison” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` |  |
 | `NEG-002` | Client-suggested text edits | target | done | `src/platter/suggestions.ts`; `tests/platter.test.mjs` — “NEG-002 / TEAM-004 opt-in tracked terms edits accept one/reject one into revision two, preserve offer and require fresh approval”; `tests/site.test.mjs` — “NEG-002 desktop and phone client suggests two terms edits; firm accepts one, rejects one and sends revision two” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` |  |

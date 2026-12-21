@@ -8,6 +8,8 @@ import { state } from './state'
 import { readDepositGaps } from './followup/deposit-gaps'
 import { answerAgreementQuestion, canReadPrivateFollowups, cursorPattern, readAgentFollowup, readAgentFollowups, readClosedQuestions } from './followup/agent'
 import { need, type Actor } from './model'
+import { inputSummary, proposalInputs } from './inputs'
+import { callInputTool, inputTools } from './inputs/tools'
 import { inspectDelivery } from './delivery-intent'
 import { deliveryOperation } from './delivery-receipt'
 import { requestSend } from './send-requests'
@@ -56,7 +58,7 @@ const fundingSchema = {
 const tools = [
  {
   name:'inspect_delivery', annotations:{readOnlyHint:true},
-  description:'Before sending, read_proposal and pass its exact id, revision and version here. Check the recipient, terms, folder, approval and default invitation. For a lost response or status, pass only operationKey with the original grant. Lookup never sends.',
+  description:'Before sending, read_proposal and pass its exact id, revision and version here. Check the recipient, terms, folder, approval, default invitation and, when items were asked for, inputs. For a lost response or status, pass only operationKey with the original grant. Lookup never sends.',
   inputSchema:{...schema({id:string,revision:integer,version:integer,operationKey}),
    oneOf:[{required:['id','revision','version'],maxProperties:3},{required:['operationKey'],maxProperties:1}]},
  },
@@ -104,7 +106,7 @@ const tools = [
  },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
- { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
+ { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Check inputs before pricing or starting work: it names what the buyer still owes and never treats silence as ready. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
   name: 'read_agreement_renewals',
@@ -141,6 +143,7 @@ const tools = [
  { name: 'prepare_proposal', description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. The grant and workspace rules determine review. This does not send.', inputSchema: schema(draftingFields, draftRequired) },
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
+ ...inputTools,
 ]
 
 function describeTool(tool: typeof tools[number], actor: Actor) {
@@ -176,6 +179,7 @@ function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
 }
 
 async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
+ if (name.startsWith('platter.inputs.')) return callInputTool(env, actor, name, input)
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
@@ -225,8 +229,15 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
   const { shareToken: _shareToken, ...safe } = found
   return { ...safe, origin: await proposalOrigin(env.DB, actor, found.id, found.revision) }
  }
- return { id: found.id, revision: found.revision, status: found.status, delivery: found.delivery ?? null, acceptance: found.acceptance ?? null,
+ return { id: found.id, revision: found.revision, status: found.status, delivery: found.delivery ?? null, acceptance: found.acceptance ?? null, inputs: found.inputs,
   viewTracking: { available: false, reason: 'View detail is available only to the signed-in owner.' }, sectionReading: { available: false, reason: 'Section-level reading analytics are not implemented.' } }
+}
+
+// An outstanding item informs these steps. It never blocks them, and never enters the frozen offer or its digest.
+async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, value: any) {
+ if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
+ const items = await proposalInputs(env.DB, input.id)
+ return items.length ? { ...value, inputs: inputSummary(items) } : value
 }
 
 export async function handleMcp(request: Request, env: Bindings, actor: Actor): Promise<Response> {
@@ -327,7 +338,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  } catch (error) { return rpcError(-32602, (error as Error).message) }
  try {
   need(allowed(tool.name),'No grant for this tool',403)
-  const value = await callTool(env, actor, tool.name, input)
+  const value = await withInputs(env, actor, tool.name, input, await callTool(env, actor, tool.name, input))
   await recordAudit(env.DB, actor, `mcp.${tool.name}`, String((value as any)?.id ?? input.id ?? 'proposals'))
   const metadata = ['prepare_proposal', 'prepare_from_template', 'revise_proposal', 'prepare_from_notes'].includes(tool.name)
    ? await draftClassification(env.DB, value) : undefined

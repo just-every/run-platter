@@ -1,3 +1,4 @@
+import { inputNoticeAuthority } from './inputs/notice-authority'
 import { failureNoticeAuthority } from './payment-failure-notices'
 import { recoveryMailAuthority } from './deposit-recovery'
 import { completionAuthority } from './completion-mail'
@@ -99,6 +100,7 @@ export async function sendingActor(env:Bindings,row:any,verifyDeposit=false){
   if(reminder.kind==='scheduled')need(!reminderQuiet(at,reminder.time_zone,await reminderPolicy(env.DB)),'Scheduled reminders wait for quiet hours to end',403)
   if(reminder.kind==='scheduled')need(await env.DB.prepare('SELECT 1 FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version WHERE s.proposal_id=? AND s.revision=? AND s.version=? AND s.enabled=1 AND s.sender_id=?').bind(proposal.id,proposal.revision,reminder.settings_version,a.id).first(),'Scheduled reminder consent changed',403)
  }
+ await inputNoticeAuthority(env,row)
  await recoveryMailAuthority(env,row,verifyDeposit)
  if(row.requires_approval || row.delegated){
   const plan=await approvalPlan(env.DB,proposal,a)

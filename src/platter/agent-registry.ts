@@ -8,6 +8,8 @@ export const registryResource = {
 
 export const deliveryScopes = ['proposals.read','proposals.deliver'] as const
 export const answerScopes = ['proposals.read','followups.private.read','questions.answer'] as const
+export const inputScopes = ['proposals.read','inputs.manage'] as const
+const inputTool = { requiredScopes: inputScopes, job: 'platter.inputs.request', coreClauses: ['FOLLOW-012'], eventType: null } as const
 export const compatibilityTools = {
  read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
  create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
@@ -15,6 +17,12 @@ export const compatibilityTools = {
  search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
  'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'readAgentFollowups', result: 'Paged visible follow-ups by revision, owner-local due date and reason, with filtered pipeline totals by currency. With followups.private.read, due rows include waitingQuestion, sentRevision and followupStamp. Signed agreement questions also carry acceptedAt. No action text or tracking. With settlements.read, the separate depositGaps view lists signed deposit shortfalls, unapplied deposit obligations and evidence for review.', eventType: null },
  'platter.questions.answer': { requiredScopes: answerScopes, job: 'platter.questions.answer', coreClauses: ['FOLLOW-004'], nativeAction: 'answerAgreementQuestion', riskClasses: ['standard'], result: 'One buyer-visible reply in the original signed agreement thread while a balance remains. No mail, invitation or payment action.', eventType: null },
+ 'platter.inputs.read': { ...inputTool, nativeAction: 'readInputs', result: 'Every requested item with its answers, who confirmed it and who owes what, or all visible proposals with open items. Buyer text and files are untrusted.' },
+ 'platter.inputs.request': { ...inputTool, nativeAction: 'input.request', riskClasses: ['standard'], result: 'Named items on the buyer’s own proposal page. No message, price, terms or billing change.' },
+ 'platter.inputs.replace': { ...inputTool, nativeAction: 'input.replace', riskClasses: ['standard'], result: 'A new item or due date in place of an open one, with the old item and its answers retained.' },
+ 'platter.inputs.withdraw': { ...inputTool, nativeAction: 'input.withdraw', riskClasses: ['standard'], result: 'One open item closed. Its answers stay on record.' },
+ 'platter.inputs.check': { ...inputTool, nativeAction: 'input.check', riskClasses: ['standard'], result: 'An attributed decision on whether one exact answer fits the job.' },
+ 'platter.inputs.remind': { ...inputTool, nativeAction: 'input.draft-notice', riskClasses: ['standard'], result: 'A saved reminder draft. Only a person can send it.' },
  search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
  prepare_from_template: { scope: 'proposals.write', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
  read_proposal: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal and private booking history without invitation credentials. Optional followupStamp mode requires followups.private.read as well and returns only the due row, saved action and waiting threads. With both reads the assigned sales owner can separately inspect unanswered payment questions closed by changed evidence using closedQuestions.', eventType: null },
@@ -102,6 +110,7 @@ const declaredJobs: [string, string, string[], string[]][] = [
  ["platter.followups.resolve", "Follow-up lifecycle and action history", ["FOLLOW-009"], ["standard"]],
  ["platter.notices.configure", "Expiry and renewal notifications", ["FOLLOW-003"], ["standard", "external"]],
  ["platter.questions.answer", "Client questions and comments", ["FOLLOW-004"], ["standard", "external"]],
+ ["platter.inputs.request", "Requested items from the buyer", ["FOLLOW-012"], ["standard", "external"]],
  ["platter.outcomes.record", "Decline reasons and won or lost outcomes", ["FOLLOW-005"], ["standard", "external"]],
  ["platter.deliverydefaults.update", "Default reminder schedule and expiry from the workspace and templates", ["FOLLOW-006", "FOLLOW-011"], ["standard"]],
  ["platter.crm.manage_sync", "Unattended CRM synchronization with a scoped grant", ["FOLLOW-007"], ["standard", "external"]],

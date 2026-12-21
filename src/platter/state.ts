@@ -46,6 +46,7 @@ import { templateState } from './templates'
 import { installationZone } from './reports/report-state'
 import { workspaceCurrency } from './currency-setting'
 import { questionState, openQuestions } from './questions'
+import { proposalInputState } from './inputs'
 import { proposalExpiries, currentTime } from './expiry'
 import { pdfState } from './documents/client-pdf'
 import { businessState } from './business-records'
@@ -189,6 +190,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const signaturesFor = a.role==='agent' ? undefined : await proposalSignatures(db,proposals)
  const mediaFor = editors.includes(a.role) ? await proposalMedia(db,ids) : undefined
  const suggestionsFor = await proposalSuggestions(db,ids)
+ const inputsFor = await proposalInputState(db,a,ids)
  const smsFor = canWork ? await smsStates(env,a,ids.filter(id => sendIds.has(id))) : undefined
  const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
   .filter(link=>visible.has(link.proposalId))
@@ -222,6 +224,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
    collection,collectionPolicy,collectionPolicyEditable:['owner','admin'].includes(a.role),
    folderVersion:filing.find(f=>f.proposal_id===p.id)?.version??0,folderName:proposalFolderNames.find(f=>f.id===filing.find(f=>f.proposal_id===p.id)?.folder_id)?.name??null,
    documentMedia:mediaFor?.(p.id)??[],
+   inputs:inputsFor(p.id),
    lockedSections:sectionLocks.filter(l=>l.proposal_id===p.id).map(l=>l.section),
    ...(deliveryDefault?{deliveryDefaults:a.role==='agent'?agentDeliveryDefaults(deliveryDefault):deliveryDefault}:{}),
    ...(costs?{internalPricing:costs}:{}),approvalRequests:approvalRequests.get(p.id)??[],

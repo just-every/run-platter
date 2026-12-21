@@ -14,6 +14,7 @@ import { sectionConditions } from '../conditional'
 import { previewBanner, previewSelection } from './preview'
 import { offerSelection } from '../selection'
 import { clientQuestions } from './questions'
+import { clientInputsPanel } from './inputs'
 import { clientExpiryPanel } from './expiry'
 import { attachmentList } from './attachments'
 import { clientSuggestions } from './suggestions'
@@ -82,6 +83,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(!view.hosted)html+=panel(ui('View privacy'),view.tracking?.enabled?ui('<p>Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ')+escape(view.tracking.retention_days)+ui(' days, unless held, and the firm can erase it.</p>'):ui('<p>View measurement is off for this proposal. No third-party trackers are used.</p>'))
   html += documentBlocks(view,view.preview?'/app/preview/client/media/':base+'/media/',view.preview?'?'+view.preview.query:(view.selectedOptionId?'?optionId='+encodeURIComponent(view.selectedOptionId)+(items.length?'&items='+encodeURIComponent(JSON.stringify(items)):''):''))
   if(view.measured)html+=`<div data-engagement-view="${escape(view.measured.id)}" data-engagement-endpoint="/p/${encodeURIComponent(token)}/engagement" data-engagement-option="${escape(selectedId)}" data-engagement-items="${escape(JSON.stringify(items))}"></div>`
+  if(view.status==='accepted'&&!view.hosted)html+=clientInputsPanel(view,publicForm)
   if(!view.hiddenSections?.includes('scope')&&(!unpriced||view.scope)) html += panel(unpriced?ui('Document text'):ui('Scope of work'), `<p class="preserve">${escape(view.scope)}</p>`)
   if(!unpriced)html += panel(ui('Offer options'), ui`${expanded?ui('<p>Package prices below exclude optional items. Your selection shows the final total and deposit.</p>'):''}<p>${pricing} Deposit: ${paymentTerms(view)?.depositFixedCents!=null?money(paymentTerms(view).depositFixedCents,currency)+ui(' fixed deposit.'):escape(Number(view.deposit_bps) / 100)+ui('% of the chosen option.')}</p>${optionPair(options, view.deposit_bps, view.acceptance?.optionId, currency,view)}${pricingTables(options,currency)}`)
   html+=schedulePanel(view.acceptance?.paymentSchedule??view.selection?.paymentSchedule,currency)
@@ -89,6 +91,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(options.some((o:any)=>o.discount&&!o.concealDiscount))html+=panel(ui('Package discounts'),options.filter((o:any)=>o.discount&&!o.concealDiscount).map((o:any)=>'<p>'+escape(o.label)+': '+escape(o.discount.bps/100)+ui('% off ')+money(o.discount.grossCents,currency)+' = '+money(o.cents,currency)+(o.discount.fixedCents?ui(' with a fixed reduction of ')+money(o.discount.fixedCents,currency):'')+ui('. The percentage applies to selected optional items; a fixed reduction applies once.</p>')).join(''))
   if(!view.hiddenSections?.includes('terms')&&(!unpriced||view.terms)) html += panel(ui('Terms'),`<p class="preserve">${escape(view.terms||ui('No additional terms.'))}</p>`)
   html += panel(view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),attachmentList(view.attachments??[],view.preview?'/app/preview/client/attachments/':base+'/attachments/',view.preview?'?id='+encodeURIComponent(view.id)+'&revision='+encodeURIComponent(view.revision):''))
+  if(view.status!=='accepted'&&!view.hosted)html+=clientInputsPanel(view,publicForm)
   if(!view.hosted)html += clientExpiryPanel(view,publicForm)
   if(!view.hosted&&view.verified&&!view.preview&&view.status==='sent')html+=panel(ui('Email reminders'),view.reminderOptedOut?ui('<p>Email reminders are stopped for this revision. Your proposal decision is unchanged.</p>'):ui('<p>You can stop reminder email for this revision without accepting or declining the proposal.</p>')+publicForm('reminder.opt-out',ui('<button class="secondary">Stop email reminders</button>')))
   if(!view.hosted){
@@ -114,7 +117,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   }
   // Reuse the original verification flow when a buyer returns after their
   // session ends. The sign-in prompt is independent of question presence.
-  if (!view.verified&&(view.status!=='accepted'||depositVerification||(!unpriced&&!view.hosted&&!view.preview))) {
+  if (!view.verified&&(view.status!=='accepted'||depositVerification||((!unpriced||view.inputs)&&!view.hosted&&!view.preview))) {
     const fragment=depositVerification?'#deposit-payment':''
     const instructions=view.verificationMethod==='SMS code'?ui('<p>A verification code will be sent to the mobile number recorded with your consent. Texts respect your quiet hours. Reply STOP to stop or HELP for help.</p>'):ui`<p>A verification code will be sent to ${escape(view.clientEmail)}. ${ui(depositVerification?'Verify your email to review the deposit.':view.status==='accepted'?'Verify your email to review the agreement.':unpriced?'Verify your email to sign the document.':'Verify your email to accept this offer.')}</p>`
     const verification=panel(view.verificationMethod==='SMS code'?ui('Verify by text'):ui('Verify your email'),instructions+

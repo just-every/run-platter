@@ -84,3 +84,12 @@ details:not([open])>:not(summary){display:none}
 .audit-search form{grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:end;gap:12px 14px}
 @media(max-width:1000px){.audit-search form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.audit-search form{grid-template-columns:1fr}}
+/* Items asked of the buyer: one ruled row each, read from what is still needed down to what was sent. */
+.input-item{padding:16px 0;border-top:1px solid var(--pl-rule)}
+.input-item h3{margin:0 0 6px}.input-item p{margin:6px 0}
+.inputs .status{text-transform:none;margin-right:6px}
+.inputs .band{margin:8px 0 14px}
+.inputs form{max-width:640px}.inputs summary{text-decoration:underline;text-underline-offset:3px}
+.input-owed,.input-received{background:var(--pl-butter-wash);color:#6A4B00}
+.input-usable{background:var(--pl-sage-wash);color:var(--pl-sage-ink)}
+.input-expired,.input-does_not_fit,.input-no_permission{background:var(--pl-red-wash);color:var(--pl-red)}

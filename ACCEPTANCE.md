@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 16 | 111 | 32 | 159 |
+| Core | 16 | 112 | 32 | 160 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 16 | 111 | 36 | 163 |
+| Full target | 16 | 112 | 36 | 164 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1079,6 +1079,24 @@ Core · target · **partial** · Cites BASE-AGENT-007, BASE-MAIL-001
 
 **Evidence.** `src/platter/questions.ts`; `src/platter/question-replies.ts`; `src/platter/ui/questions.ts`; `tests/mail.test.mjs` — “FOLLOW-004 verified client questions, native answers and one-use authenticated owner email replies”; `tests/site.test.mjs` — “MOB-001 / FOLLOW-004 invited client asks exact sent sections; owner queue answers and agreement retains threads on desktop and phone” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs` — “FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / FOLLOW-002 / EDIT-018 / EDIT-012 / SEND-010 / FOLLOW-004 / SEND-004 / EDIT-014 / EDIT-010 / NEG-002 / AI-003 / TEAM-004 / NEG-001 / PORT-001 / PORT-002 public CLI preserves business records and import custody, excludes credentials, and enforces restore fences”. `tests/followup-questions.test.mjs` checks ordered replies, acknowledgement and distinct sent and working revisions at the MCP door. `tests/agreement-questions.test.mjs` covers private discovery, scoped in-thread answers and verified buyer acknowledgement after signing without notification. The [partial payment check](docs/AGREEMENT-BALANCE.md) covers changed receipt evidence, competing replies, full payment and retained history. The [private history check](docs/AGREEMENT-HISTORY.md) covers the assigned owner’s paged read of closed unanswered questions with retained 0129 evidence, including changed allocations, returns, scope loss and erasure. The combined FOLLOW-004 / REPORT-004 journey in `tests/agreement-questions.test.mjs` separates this read from stamped due detail and signed deposit gaps after the offer deadline.
 **Gap.** Delivered: Section questions, native answers and authenticated one-use email replies retain threads and exact notifications; browser and archive journeys cover those retained conversations. Missing “FOLLOW-004 complete client questions and comments journey”: An agent’s external-class answer completes the same thread/notification workflow under held and all-autonomous company policies within its sponsor’s scope.
+
+#### FOLLOW-012 — Requested items from the buyer
+
+Core · target · **partial** · Cites BASE-AGENT-006, BASE-AGENT-008, BASE-MAIL-001
+
+**Requirement.** The firm or its agent asks the buyer for named files, facts and permissions on one proposal or agreement, each required or optional, with a due date. The buyer answers on the page they already use with a file, in words, or by saying they do not have it. Everyone reads the same status, what is still owed and by whom. Arriving is not fitting: a named person or agent confirms fit, and permission to use an item is the buyer’s own statement. An item never changes price, terms, acceptance, billing or sending. Detailed rules are in [proposal behavior](docs/contract-behavior.md#follow-012).
+
+**Acceptance.**
+1. Through the MCP door with a granted key, ask for a file, a fact and a permission. The verified buyer sends some, refuses one and says one is not available; the agent reads each status and who owes what. A key without the grant, another buyer and an unverified visitor are refused.
+2. A replacement file keeps the earlier one as history and needs its own check. The buyer takes permission back and the file is no longer usable or downloadable.
+3. An unanswered item reads as expired after its due date. Asking again or withdrawing closes the old item and retains it.
+4. Asking, answering and checking on a signed agreement leave the offer, acceptance, payments and outbound mail unchanged.
+5. An agent’s reminder stays a draft until a person sends it. The send respects opt-out, one reminder per day and a held mail sender.
+6. A proposal with nothing asked, or with required items outstanding, never reads as ready.
+7. Exercise the buyer and firm screens at 1440 and 390.
+
+**Evidence.** `src/platter/inputs/`; `src/platter/ui/inputs.ts`; `tests/requested-inputs.test.mjs` — “FOLLOW-012 an agent asks a buyer for what a job needs and never mistakes an ask for an arrival” and “FOLLOW-012 items on a signed agreement change no money or terms, and only a person sends the reminder”; `tests/requested-inputs-undo.mjs` checks a retained store.
+**Gap.** Delivered: agent and staff requests, buyer answers, checks, permission statements and withdrawal, expiry, replacement and held reminders. Missing “FOLLOW-012 complete requested items journey”: brand formats such as SVG and design archives, file scanning, and permanent browser coverage of both screens.
 
 #### FOLLOW-005 — Decline reasons and won or lost outcomes
 

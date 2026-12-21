@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { allocationInput, receiptInput } from './payment-allocation-fixture.mjs'
 import { fields, guard, instant, managerLab, privateScopes, reference, tool } from './followup-agent-lab.mjs'
 
 const replyTool = 'platter.questions.answer'
@@ -11,7 +12,7 @@ const draft = clientId => ({ ...fields(clientId), packages: [{ id: 'one', label:
 
 // Exercise the rendered native form, including its own action URL and
 // hidden agreement fields. No invitation goes into assertion diagnostics.
-async function submitQuestion(h, buyer, page) {
+async function submitQuestion(h, buyer, page, body = question) {
  const form = page.text.match(/<form method="post" action="([^"]*name=question\.create[^"]*)">([\s\S]*?)<\/form>/)
  assert.ok(form && form[2].includes('name="text"') && /<button[^>]*>[^<]+<\/button>/.test(form[2]))
  const action = form[1].replaceAll('&amp;', '&')
@@ -19,11 +20,11 @@ async function submitQuestion(h, buyer, page) {
  const values = new URLSearchParams()
  for (const [, name, value] of form[2].matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g))
   values.set(name, value)
- values.set('text', question)
+ values.set('text', body)
  const response = await h.mf.dispatchFetch(h.origin + action, { method: 'POST', redirect: 'manual', body: values.toString(),
   headers: { origin: h.origin, cookie: buyer.cookie, 'content-type': 'application/x-www-form-urlencoded' } })
  assert.equal(response.status, 200)
- assert.ok((await response.text()).includes(question))
+ assert.ok((await response.text()).includes(body))
 }
 
 async function verify(h, path, id) {
@@ -49,8 +50,8 @@ async function sign(h, id, path, cookie) {
  return { id, cookie, path, send, view, data, ask, acceptedAt }
 }
 
-async function direct({ h, client }, { staff = h.owner, deadline = false, beforeSigning } = {}) {
- const { id } = await h.cmd('proposal.prepare', draft(client), staff)
+async function direct({ h, client }, { staff = h.owner, deadline = false, paymentTerms, beforeSigning } = {}) {
+ const { id } = await h.cmd('proposal.prepare', { ...draft(client), paymentTerms }, staff)
  let version = 1
  if (deadline) {
   await h.cmd('expiry.set', { id, version, mode: 'date', date: '2096-03-11' })
@@ -445,4 +446,240 @@ test('FOLLOW-004 private agreement questions coexist with renewal reviews and cl
  const history = await buyer.view()
  assert.ok(history.text.includes(question) && !history.text.includes('name=question.create'))
  assert.equal(await h.db.prepare('SELECT count(*) n FROM p_question_answers').first('n'), 0)
+})
+
+const milestone = { netDays: 15, milestones: [{ label: 'Delivery', date: '2099-06-01', percent: 100 }] }
+const balanceQuestion = 'How much of my deposit remains after the milestone payment?'
+const balanceAnswer = 'Platter records USD 50 against the milestone. USD 450 remains on the agreement. The deposit still has USD 125 unallocated. The cash shortfall against the deposit is USD 75.'
+
+test('FOLLOW-004 partial payment closes old stamps and only a fresh verified question gets one current answer after expiry', async t => {
+ const lab = await managerLab(t)
+ const { h, issue, read, waiting, tick, refused, manager } = lab
+ const seller = await desk(lab)
+ const finance = await issue(['settlements.read'])
+ const buyer = await direct(lab, { deadline: true, paymentTerms: milestone })
+ const { id, acceptedAt } = buyer
+ const balance = async () => (await read({ id }, 'read_settlements', finance)).agreements[0]
+ const closed = async detail => {
+  await seller.refuse(reply(detail))
+  await refused(guard(detail), 409, seller.key)
+  assert.deepEqual((await seller.list()).rows, [])
+  assert.deepEqual(await waiting(), [])
+ }
+ assert.equal((await buyer.ask()).status, 200)
+ const before = await seller.get(id)
+ const receipt = await h.cmd('payment.record', receiptInput(id, 'wire', '50'))
+ await closed(before)
+ assert.equal((await buyer.ask({ text: 'Is that wire applied yet?' })).status, 200)
+ const unallocated = await seller.get(id)
+ assert.deepEqual(unallocated.questions.map(q => q.text), ['Is that wire applied yet?'])
+ assert.equal(unallocated.questions[0].created_at, before.questions[0].created_at)
+ assert.equal((await balance()).application.unappliedCents, 5000)
+ await h.cmd('payment.allocate', await allocationInput(h, id, receipt.id, '50'))
+ await closed(unallocated)
+ await tick(nextDay)
+ const record = await balance()
+ assert.deepEqual([record.currency, record.totalCents, record.depositCents, record.receivedCents, record.netReceivedCents,
+  record.outstandingCents, record.application.unappliedCents, record.application.remainingDepositCents,
+  record.depositShortfallCents, record.application.limits], ['USD', 50000, 12500, 5000, 5000, 45000, 0, 12500, 7500, []])
+ assert.deepEqual(record.application.obligations.map(o => [o.kind, o.netCents, o.remainingCents]),
+  [['deposit', 0, 12500], ['milestone', 5000, 32500]])
+ await h.cmd('notification.watch', { id, version: 0, email: true, events: ['comment'], consent: true })
+ const check = await unchanged(h)
+ const page = await buyer.view()
+ assert.ok(page.text.includes(question) && page.text.includes('Is that wire applied yet?'))
+ assert.ok(!/name=accept\b|name=decline|name=expiry.reopen/.test(page.text))
+ assert.equal((await buyer.ask({}, '')).status, 401)
+ assert.equal((await buyer.ask({ acceptedAt: acceptedAt - 1 })).status, 409)
+ assert.equal((await buyer.ask({ revision: 2 })).status, 409)
+ await submitQuestion(h, buyer, page, balanceQuestion)
+ const current = await seller.get(id)
+ assert.deepEqual(reference(current), reference(before))
+ assert.deepEqual(current.questions.map(q => [q.text, q.status, q.answers]), [[balanceQuestion, 'open', []]])
+ assert.deepEqual((await waiting()).map(q => q.text), [balanceQuestion])
+ assert.deepEqual((await seller.list()).totals, [{ currency: 'USD', count: 1, valueCents: 0 }])
+ assert.deepEqual((await read({ period: 'due' })).rows, [])
+ const args = reply(current, balanceAnswer)
+ for (const prior of [before, unallocated]) {
+  await seller.refuse(reply(prior))
+  await seller.refuse({ ...args, questionId: prior.questions[0].id })
+ }
+ for (const key of [manager, finance, lab.reader]) await seller.refuse(args, 403, key)
+ assert.deepEqual((await lab.inspect((await lab.list()).rows[0])).questions, current.questions)
+ const replies = await Promise.all([seller.post(args), seller.post(args)])
+ assert.deepEqual(replies.map(r => r.value.result.isError ?? false).sort(), [false, true])
+ assert.ok(replies.some(r => r.value.result.isError && r.value.result.content[0].text.endsWith('(409)')))
+ const answered = await seller.get(id)
+ assert.deepEqual(answered.questions[0].answers.map(a => a.text), [balanceAnswer])
+ assert.deepEqual((await waiting()).map(q => q.status), ['answered'])
+ await seller.refuse(reply(answered))
+ const answerId = answered.questions[0].answers[0].id
+ const history = await buyer.view()
+ assert.ok(history.text.includes(balanceAnswer) && history.text.includes(balanceQuestion))
+ for (const surface of [(await buyer.view('')).text, await buyer.data(), await seller.list(), await balance(),
+  await read({ id }, 'read_proposal', seller.key), (await h.send('/api/platter/audit', undefined, h.owner)).value]) {
+  const data = JSON.stringify(surface)
+  assert.ok(!data.includes(balanceQuestion) && !data.includes(balanceAnswer))
+ }
+ assert.ok(!JSON.stringify(answered).includes(receipt.id))
+ assert.doesNotMatch(JSON.stringify(answered), /synthetic-platter|@|reference|payment_id|remainingDepositCents|depositShortfallCents/)
+ const ack = { questionId: args.questionId, answerId }
+ assert.equal((await buyer.send('question.acknowledge', ack)).status, 200)
+ assert.deepEqual(await waiting(), [])
+ assert.deepEqual((await seller.list()).rows, [])
+ assert.deepEqual(await balance(), record)
+ await tick(nextDay + 1)
+ await check()
+
+ assert.equal((await buyer.ask({ text: 'What is left?' })).status, 200)
+ const pending = await seller.get(id)
+ await h.cmd('payment.record', receiptInput(id, 'check', '450'))
+ assert.equal((await balance()).outstandingCents, 0)
+ await closed(pending)
+ assert.equal((await buyer.ask()).status, 409)
+ const paid = await buyer.view()
+ assert.ok(paid.text.includes(balanceAnswer) && paid.text.includes('What is left?') && !paid.text.includes('name=question.create'))
+ assert.equal(await h.db.prepare('SELECT count(*) n FROM p_question_answers').first('n'), 1)
+})
+
+test('FOLLOW-004 partial balance respects the replaced invitation, erasure and loss of answer authority', async t => {
+ const lab = await managerLab(t)
+ const { h, client, read, waiting, tick } = lab
+ const { id } = await h.cmd('proposal.prepare', draft(client))
+ await h.cmd('proposal.approve', { id, version: 1, revision: 1 })
+ const oldPath = new URL((await h.cmd('proposal.send', { id, version: 2 })).shareUrl).pathname
+ const oldSession = await verify(h, oldPath, id)
+ const replaced = await h.cmd('signer.replace', { id, version: 3, recipient: 'current@example.test', reason: 'Correct mailbox' })
+ const path = new URL(replaced.shareUrl).pathname
+ await tick(instant + 60001)
+ const buyer = await sign(h, id, path, await verify(h, path, id))
+ await h.cmd('payment.record', receiptInput(id, 'check', '125'))
+ await h.cmd('tracking.settings', { enabled: 'yes', consent: 'yes', alerts: 'no', retentionDays: 30, quietMinutes: 5 })
+ await buyer.view()
+ const views = () => h.db.prepare('SELECT count(*) n FROM p_views WHERE proposal_id=?').bind(id).first('n')
+ assert.ok(await views())
+ assert.equal((await buyer.ask({}, oldSession)).status, 401)
+ const questionInput = { revision: 1, acceptedAt: buyer.acceptedAt, section: 'pricing', text: question }
+ assert.equal((await h.send(oldPath + '/action?name=question.create', questionInput, oldSession)).status, 410)
+ assert.equal((await buyer.ask()).status, 200)
+ const seller = await desk(lab)
+ const first = await seller.get(id)
+ await h.cmd('client.erase', { id: client, confirmName: 'Private buyer' }, h.owner, 409)
+ await h.cmd('tracking.erase', { id, confirm: 'erase' })
+ assert.equal(await views(), 0)
+ assert.deepEqual(await seller.get(id), first)
+ await h.cmd('agent.revoke', { id: seller.key.id })
+ assert.equal((await seller.post(reply(first))).status, 401)
+ const active = await desk(lab)
+ await active.refuse(reply(first))
+ const detail = await active.get(id)
+ const response = 'Your agreement still has a recorded balance.'
+ const saved = await read(reply(detail, response), replyTool, active.key)
+ const ack = { questionId: saved.questionId, answerId: saved.answerId }
+ assert.equal((await h.send(oldPath + '/action?name=question.acknowledge', ack, oldSession)).status, 410)
+ for (const page of [await h.send(oldPath, undefined, oldSession), await buyer.view(oldSession)])
+  assert.ok(!page.text.includes(question) && !page.text.includes(response))
+ assert.equal((await buyer.ask({ text: 'A further private question' })).status, 200)
+ const pending = await active.get(id)
+ const open = pending.questions.find(q => q.status === 'open')
+ await h.cmd('agent.stop', { confirm: true })
+ assert.equal((await active.post({ ...reply(pending), questionId: open.id })).status, 401)
+ assert.equal(await h.db.prepare('SELECT count(*) n FROM p_question_answers').first('n'), 1)
+ await h.cmd('payment.record', receiptInput(id, 'wire', '1'))
+ assert.equal((await buyer.send('question.acknowledge', ack)).status, 409)
+ assert.deepEqual(await waiting(), [])
+ assert.ok((await buyer.view()).text.includes(response))
+})
+
+test('FOLLOW-004 current balance follows recorded credit excluding fees, duplicate returns and uncertain refunds', async t => {
+ const lab = await managerLab(t)
+ const { h, owner, read, issue, waiting } = lab
+ const seller = await desk(lab)
+ const finance = await issue(['settlements.read'])
+ const buyer = await direct(lab)
+ const { id } = buyer
+ // Retained local records only. No provider operation or checkout.
+ const payment = (key, cents, revision = 1, currency = 'USD') => h.db.prepare(`
+  INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,reference,recorded_by,recorded_at)
+  VALUES(?,?,?,?,?,'stripe','Synthetic receipt',?,?)`).bind(key, id, revision, currency, cents, owner, instant)
+ const refund = (key, status, providerId) => h.db.prepare(`
+  INSERT INTO p_refunds(id,payment_id,cents,reason,status,provider_refund,requested_by,requested_at)
+  VALUES(?,'card',500,'Synthetic return',?,?,?,?)`).bind(key, status, providerId, owner, instant)
+ const check = async (due, uncertain) => {
+  const [row] = (await read({ id }, 'read_settlements', finance)).agreements
+  assert.deepEqual([row.outstandingCents, row.uncertainRefundCents], [due, uncertain])
+  assert.equal((await buyer.view()).text.includes('name=question.create'), due > 0)
+ }
+ await h.db.batch([
+  payment('different-revision', 50000, 2), payment('different-currency', 50000, 1, 'AUD'),
+  payment('card', 12800),
+  h.db.prepare(`INSERT INTO p_collection_intents(id,proposal_id,revision,account_id,cents,deposit_cents,fee_cents,
+   currency,method,status,authorization,created_at,updated_at)
+   VALUES('card',?,1,'synthetic',12800,12500,300,'USD','card','succeeded','synthetic',?,?)`).bind(id, instant, instant),
+ ])
+ await h.cmd('payment.record', receiptInput(id, 'wire', '374'))
+ await check(100, 0)
+ assert.equal((await buyer.ask()).status, 200)
+ const one = await seller.get(id)
+ await h.db.batch([refund('first', 'succeeded', 'same'), refund('second', 'succeeded', 'same'), refund('held', 'reserved', null)])
+ await check(600, 1000)
+ await seller.refuse(reply(one))
+ assert.deepEqual(await waiting(), [])
+ assert.equal((await buyer.ask({ text: 'Has the return settled?' })).status, 200)
+ const two = await seller.get(id)
+ assert.equal(two.questions.length, 1)
+ await h.db.prepare("UPDATE p_refunds SET status='needs_review' WHERE id='held'").run()
+ await check(600, 1000)
+ await seller.refuse(reply(two))
+ await h.cmd('payment.record', receiptInput(id, 'check', '7'))
+ await check(0, 1000)
+ assert.equal((await buyer.ask()).status, 409)
+ await h.db.prepare("UPDATE p_refunds SET status='succeeded' WHERE id='held'").run()
+ await check(400, 500)
+ assert.deepEqual((await seller.list()).rows, [])
+ assert.equal((await buyer.ask({ text: 'Please confirm the updated balance.' })).status, 200)
+ const current = await seller.get(id)
+ assert.deepEqual(current.questions.map(q => q.text), ['Please confirm the updated balance.'])
+ await seller.refuse({ ...reply(current), questionId: two.questions[0].id })
+})
+
+test('FOLLOW-004 a concurrent recorded return fences replies and leaves only questions asked after the change waiting', async t => {
+ const lab = await managerLab(t)
+ const { h, waiting } = lab
+ const seller = await desk(lab)
+ const buyer = await direct(lab)
+ const { id } = buyer
+ const receipt = await h.cmd('payment.record', receiptInput(id, 'wire', '50'))
+ assert.equal((await buyer.ask()).status, 200)
+ const first = await seller.get(id)
+ const change = { id, paymentId: receipt.id, requestId: crypto.randomUUID(), currency: 'USD', revision: 1,
+  amount: '10', reversedOn: '2030-01-16', reason: 'Synthetic return', consent: true }
+ const extra = 'Which payment is on record?'
+ const [returned, posted, asked] = await Promise.all([
+  h.cmd('payment.reverse', change), seller.post(reply(first)), buyer.ask({ text: extra }),
+ ])
+ assert.equal(returned.status, 'succeeded')
+ assert.equal(asked.status, 200)
+ assert.equal(posted.status, 200)
+ // Each of these events commits with its own write. Row order distinguishes
+ // both legal serializations without assuming request order or clock precision.
+ const events = (await h.db.prepare(`SELECT action,subject FROM p_audit
+  WHERE action IN ('payment.reverse','question.answer','question.agreement') ORDER BY rowid`).all()).results
+ const index = action => events.findIndex(e => e.action === action)
+ const reversal = index('payment.reverse'), answerAt = index('question.answer')
+ const asks = events.filter(e => e.action === 'question.agreement')
+ assert.equal(asks.length, 2)
+ assert.ok(reversal > 0)
+ const saved = !posted.value.result.isError
+ if (saved) assert.ok(answerAt > 0 && answerAt < reversal)
+ else {
+  assert.ok(posted.value.result.content[0].text.endsWith('(409)'))
+  assert.equal(answerAt, -1)
+ }
+ assert.equal(await h.db.prepare('SELECT count(*) n FROM p_question_answers').first('n'), Number(saved))
+ const after = events.indexOf(asks[1]) > reversal
+ assert.deepEqual((await waiting()).map(q => q.id), after ? [asks[1].subject] : [])
+ if (after) assert.deepEqual((await seller.get(id)).questions.map(q => q.text), [extra])
+ else assert.deepEqual((await seller.list()).rows, [])
+ await seller.refuse(reply(first))
 })

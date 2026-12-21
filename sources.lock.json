@@ -4282,7 +4282,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "d84adad2d53f8d3141f647164478d846025b718d2eac5c1041bbd49c61ac7703",
+      "sha256": "c64a64548d5f0d543783848b60900a9a6c1150ee011ff209a6ad8cc9afaf7ccb",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

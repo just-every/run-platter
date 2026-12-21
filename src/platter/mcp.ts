@@ -5,6 +5,7 @@ import type { Bindings } from '../auth.server'
 import { command } from './commands'
 import { proposalReferenceLabel, proposalReferenceLimit } from './customization'
 import { state } from './state'
+import { readDepositGaps } from './followup/deposit-gaps'
 import { answerAgreementQuestion, canReadPrivateFollowups, cursorPattern, readAgentFollowup, readAgentFollowups } from './followup/agent'
 import { need, type Actor } from './model'
 import { inspectDelivery } from './delivery-intent'
@@ -43,6 +44,12 @@ const privateProposalSchema = {
 const draftRequired=['clientId','title','scope','depositPercent']
 const draftingFields={...fields,packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
 const operationKey = {...string,maxLength:128,pattern:operationPattern}
+const followupSchema = schema({ owner: string, period: { type: 'string', enum: ['due', 'overdue', 'today', 'upcoming'] },
+   limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: { ...string, pattern: cursorPattern } })
+const fundingSchema = {
+ ...schema({ ...followupSchema.properties, view: { type: 'string', enum: ['depositGaps'] } }),
+ not: { required: ['view', 'period'] },
+}
 const tools = [
  {
   name:'inspect_delivery', annotations:{readOnlyHint:true},
@@ -81,8 +88,7 @@ const tools = [
    'Filter by owner ID or unrecorded. scheduled separates saved dates from inferred creation dates. Engagement is unavailable. ' +
    'Totals cover all matching actions by currency and do not prove payment or client intent. Pass nextCursor as cursor with the same filters and limit until null. ' +
    'On 409 discard all pages and restart. Inspect with read_proposal using the returned id, revision and version.',
-  inputSchema: schema({ owner: string, period: { type: 'string', enum: ['due', 'overdue', 'today', 'upcoming'] },
-   limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: { ...string, pattern: cursorPattern } }),
+  inputSchema: followupSchema,
   annotations: { readOnlyHint: true },
  },
  {
@@ -135,10 +141,17 @@ const tools = [
 ]
 
 function describeTool(tool: typeof tools[number], actor: Actor) {
+ if (tool.name === 'platter.followups.list' && actor.scopes?.includes('settlements.read')) {
+  tool = { ...tool, inputSchema: fundingSchema,
+   description: tool.description +
+    ' With proposals.read and settlements.read use view depositGaps without period for signed deposit gaps and uncertain evidence. ' +
+    'Check remainingDepositCents (allocation), depositShortfallCents (credit) and outstandingCents (whole agreement). ' +
+    'Review limits and unknowns with finance. No work dates or capacity implied.' }
+ }
  if (!canReadPrivateFollowups(actor)) return tool
  if (tool.name === 'platter.followups.list') return { ...tool, description: tool.description +
   ' On due sales rows check waitingQuestion even on a bounce. sentRevision can differ from the working revision. ' +
-  'Rows with acceptedAt are signed agreement questions with zero additional pipeline value. For private detail pass followupStamp with id, revision and version to read_proposal.' }
+  'In the default queue, rows with acceptedAt are signed agreement questions with zero additional pipeline value. For private detail pass followupStamp with id, revision and version to read_proposal.' }
  if (tool.name === 'read_proposal') return { ...tool, inputSchema: privateProposalSchema, description: tool.description +
   ' With followupStamp from platter.followups.list, supply id, revision and version for only the due row, saved action (null if inferred) and waiting questions, including answers awaiting acknowledgement. On 409 discard all pages and restart.' }
  return tool
@@ -162,6 +175,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
+ if (name === 'platter.followups.list' && input.view === 'depositGaps') return readDepositGaps(env.DB, actor, input)
  if (name === 'platter.followups.list') return readAgentFollowups(env.DB, actor, input)
  if (name === 'platter.questions.answer') {
   const { id, revision, version, acceptedAt, followupStamp, questionId, text } = input
@@ -272,7 +286,10 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
   return result({isError:true,content:[{type:'text',text:'Ask the owner for a new grant with proposals.read and proposals.deliver (403)'}]})
  let input: Record<string, any>
  try {
-  input = validArguments(params.arguments ?? {}, tool.name === 'read_proposal' ? privateProposalSchema : tool.inputSchema)
+  const definition = tool.name === 'read_proposal' ? privateProposalSchema
+   : tool.name === 'platter.followups.list' ? fundingSchema : tool.inputSchema
+  input = validArguments(params.arguments ?? {}, definition)
+  if (input.view === 'depositGaps') need(input.period === undefined, 'Deposit gaps have no follow-up period')
   if (input.followupStamp !== undefined)
    need(input.revision && input.version && new RegExp(followupStamp.pattern).test(input.followupStamp), 'Provide revision, version and a valid followupStamp')
   if (deliveryTool) {

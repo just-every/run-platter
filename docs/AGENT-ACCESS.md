@@ -137,7 +137,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_catalog` | Lists SKUs, names, units, recurrence and prices. |
 | `prepare_from_notes` | Matches timestamped requirements to catalog items. An optional operation key supports safe retry and receipt lookup. |
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
-| `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. |
+| `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. With settlement access, opt into [signed deposit gaps](#find-signed-deposit-gaps). |
 | `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
@@ -904,6 +904,65 @@ six priced acceptances. The original fixture gives these distinct counts.
 grant and restore the preceding Worker on the same store. Keep the data,
 audit history, access decisions and migrations. No backfill or business
 action is needed. Check discovery before resuming joined calls.
+
+## Find signed deposit gaps
+
+Before discussing capacity, use an owner-issued agent grant with both
+`proposals.read` and `settlements.read`. Current owner, payment and folder
+access apply on every call. The sales manager uses that delegated read.
+A staff role alone grants no MCP access. Ordinary follow-ups still require
+only proposal access. Omit `view` for the ordinary queue.
+
+POST each message separately to `/api/platter/agent/mcp` with the agent
+bearer, JSON content type and MCP protocol version `2025-06-18`. Look for
+`view` on `platter.followups.list` in discovery. Parse the JSON in
+`result.content[0].text` after checking for errors.
+
+```jsonl
+{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"view":"depositGaps","limit":50}}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"platter.followups.list","arguments":{"view":"depositGaps","limit":50,"cursor":"<nextCursor>"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_settlements","arguments":{"id":"<selected row id>"}}}
+```
+
+Repeat call 3 only while `nextCursor` is non-null. Optionally include
+`"owner":"<sales owner ID>"` or `"owner":"unrecorded"` on every page.
+Omit `period`. A signature supplies no follow-up date. Pages contain 1–100
+rows at most (default limit 50), oldest acceptance first, then proposal ID.
+`count` covers all matching visible rows. On 409 discard all pages and
+restart with the same filters and no cursor. Stop on 401 or 403. Discard
+prior results after any change in authority.
+
+The view covers current priced, accepted agreements matching their accepted
+revision. Dates are epoch milliseconds. Missing send or offer deadline dates
+stay null. An offer deadline after signing has no effect on the agreement.
+Each page reflects local records at `observedAt`. Read again before acting.
+Compare selected exceptions to call 4 by ID, revision, acceptance time and
+currency. A later receipt, application or return can change the answer.
+
+| Amount in agreement currency cents | Meaning |
+| --- | --- |
+| `remainingDepositCents` | Deposit still uncovered by net recorded applications, from `application.remainingDepositCents` |
+| `depositShortfallCents` | Deposit less recorded credit after confirmed returns and excluding card surcharges, floored at zero |
+| `outstandingCents` | Whole accepted price less that same credit, floored at zero |
+
+A positive gap in either deposit measure brings the agreement into the list.
+A USD 600 agreement with a USD 180 deposit starts at 18000, 18000, 60000.
+Recording a USD 180 wire gives 18000, 0, 42000. Applying all of it to the
+deposit clears the row even though USD 420 remains outstanding. On USD 500
+with a USD 125 deposit, USD 50 applied to a milestone gives 12500, 7500,
+45000. Never add these three amounts together.
+
+Rows with `review: true` also appear even at zero shortfall. Check
+[application limits](#check-the-deposit-application) and take disputes,
+uncertain returns and incomplete evidence to finance. Null means unknown.
+`no_frozen_schedule` alone leaves the accepted deposit available.
+`disputed` reports any recorded dispute, regardless of outcome. It makes no
+cash adjustment. Gross receipts, confirmed returns, uncertain returns and
+unapplied funds describe the same ledger from different angles. Neither
+absence from this list nor a zero balance proves external payment. This read
+confers no payment authority and establishes no work date, hours, booking or
+capacity. See the [built Worker journey and undo](DEPOSIT-GAPS.md).
 
 ## Reconcile accepted agreements
 

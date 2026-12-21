@@ -1,7 +1,7 @@
 import { proposalOrigin } from '../proposal-origin'
 import { actorById } from '../credentials'
 import { agentAuthority, need, type Actor } from '../model'
-import { add } from '../payment-application'
+import { add, type Allocation } from '../payment-application'
 import { financeRoles } from '../payment-allocations'
 import { scope } from '../permissions'
 import { applicationStatements, settlementApplication } from './settlement-application'
@@ -48,12 +48,15 @@ function agreementStatement(db: D1Database, actor: Actor, id?: string) {
   .bind(...visibility.values, ...(id ? [id] : []))
 }
 
-function agreementEvidence(rows: D1Result) {
+function agreementEvidence(rows: D1Result, perAgreement = false) {
  const agreements = new Map<string, Agreement>(), payments = new Map<string, Receipt>()
  const confirmedRefunds = new Set<string>()
  for (const row of rows.results as EvidenceRow[]) {
   let agreement = agreements.get(row.proposal_id)
   if (!agreement) {
+   // A batch of exact reads must deduplicate within each agreement just as
+   // read_settlements({id}) does. The aggregate report deduplicates globally.
+   if (perAgreement) confirmedRefunds.clear()
    agreement = {
     id: row.proposal_id, revision: row.revision, acceptedAt: row.accepted_at, currency: row.currency,
     totalCents: row.total_cents, depositCents: row.deposit_cents,
@@ -127,7 +130,7 @@ export async function recordedRevenue(db: D1Database, actor: Actor) {
  return result
 }
 
-function settlement({ receipts, ...agreement }: Agreement) {
+export function settlement({ receipts, ...agreement }: Agreement) {
  // A card surcharge contributes to cash separately from the agreed price.
  const credited = receipts.reduce((n, r) => add(n, Math.max(0, r.cents - r.feeCents - r.refundedCents)), 0)
  return {
@@ -190,7 +193,8 @@ export async function readSettlements(db: D1Database, actor: Actor, query: Settl
  // Keep origin history out of list reads, report exports and the receipt join.
  if (id) {
   const agreement = agreements[0]
-  const application = await settlementApplication(evidence[0], terms, allocations)
+  const { snapshot } = terms.results[0] as { snapshot: string | null }
+  const application = await settlementApplication(evidence[0], snapshot, allocations.results as Allocation[])
   return { agreements: [{ ...agreement, application, origin: await proposalOrigin(db, actor, id, agreement.revision) }], totals, ...period }
  }
  return { agreements, totals, ...period }

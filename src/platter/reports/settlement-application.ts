@@ -6,24 +6,27 @@ import type { Agreement } from './recorded-revenue'
 
 // Keep the frozen terms and the two one-to-many relations (allocations and
 // refunds) separate. All three statements run in the same scoped D1 batch.
-export function applicationStatements(db: D1Database, actor: Actor, id: string) {
+export function applicationStatements(db: D1Database, actor: Actor, id?: string) {
  const visible = scope(actor, 'view')
  const agreement = `FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=p.revision`
- const where = `WHERE p.id=? AND p.status='accepted' AND json_array_length(p.options)>0 AND (${visible.sql})`
+ const where = `WHERE ${id ? 'p.id=? AND ' : ''}p.status='accepted' AND json_array_length(p.options)>0 AND (${visible.sql})`
+ const values = [...(id ? [id] : []), ...visible.values]
  return [
-  db.prepare(`SELECT CASE WHEN json_valid(a.snapshot) THEN a.snapshot END AS snapshot ${agreement} ${where}`).bind(id, ...visible.values),
+  db.prepare(`SELECT p.id, p.sales_owner_id AS ownerId, e.sent_at AS sentAt, e.deadline_at AS offerDeadlineAt,
+   EXISTS(SELECT 1 FROM p_payment_records r JOIN p_disputes d ON d.payment_id=r.id
+    WHERE r.proposal_id=p.id AND r.revision=a.revision AND r.currency=a.currency) AS disputed,
+   CASE WHEN json_valid(a.snapshot) THEN a.snapshot END AS snapshot ${agreement} LEFT JOIN p_expiry e ON e.proposal_id=p.id ${where}`).bind(...values),
   db.prepare(`SELECT x.id,x.payment_id,x.proposal_id,x.revision,x.currency,x.agreement_hash,x.row_index,x.row_hash,x.row_json,x.cents
    ${agreement} JOIN p_payment_allocations x ON x.proposal_id=p.id
-   ${where} ORDER BY x.allocated_at,x.id`).bind(id, ...visible.values),
+   ${where} ORDER BY x.allocated_at,x.id`).bind(...values),
  ]
 }
 
 type Obligation = { kind: string; amountCents: number; rowIndex: number | null; obligationRef: string }
 type Entry = Awaited<ReturnType<typeof allocationEvidence>>
 
-export async function settlementApplication(agreement: Agreement, terms: D1Result, records: D1Result) {
+export async function settlementApplication(agreement: Agreement, snapshot: string | null, records: Allocation[]) {
  const { id, revision, currency, depositCents, receipts } = agreement
- const { snapshot } = terms.results[0] as { snapshot: string | null }
  const frozen = snapshot && JSON.parse(snapshot)
  const schedule = frozenSchedule(frozen, depositCents)
  const limits = new Set<string>()
@@ -39,7 +42,7 @@ export async function settlementApplication(agreement: Agreement, terms: D1Resul
  const byId = new Map(receipts.map(r => [r.id, r]))
  const allocations: Entry[] = []
  const byReceipt = new Map<string, Entry[]>()
- for (const row of records.results as Allocation[]) {
+ for (const row of records) {
   const receipt = byId.get(row.payment_id), target = schedule?.rows[row.row_index]
   if (!receipt || receipt.method === 'stripe' || row.revision !== revision || row.currency !== currency ||
       !target || row.agreement_hash !== agreementHash || row.row_json !== JSON.stringify(target) ||

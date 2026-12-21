@@ -19,7 +19,13 @@ export async function documentJourney(){
    try{
     const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message))
     const post=async(name,input)=>{const r=await context.request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}});assert.equal(r.status(),200,await r.text());return r.json()}
-    const state=async()=>(await context.request.get(app.origin+'/api/platter/state')).json()
+    // The API request context can reuse the idle bootstrap socket just as
+    // Wrangler closes it. Keep state reads on the active owner page instead.
+    const state=()=>page.evaluate(async()=>{
+     const response=await fetch('/api/platter/state',{cache:'no-store',redirect:'error'})
+     if(response.status!==200)throw new Error('GET /api/platter/state returned '+response.status)
+     try{return await response.json()}catch{throw new Error('GET /api/platter/state returned invalid JSON')}
+    })
     assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Synthetic Platter owner'},maxRedirects:0})).status(),303)
     await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
     await page.getByRole('link',{name:'Clients',exact:true}).click();await page.locator('[name=name]').fill('Synthetic Platter client');await page.locator('[name=email]').fill('synthetic-platter-1@example.com');await page.getByRole('button',{name:'Add client',exact:true}).click()

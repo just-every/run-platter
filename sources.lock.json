@@ -4110,7 +4110,7 @@
       "executable": false
     },
     "tests/document-journey.mjs": {
-      "sha256": "9b1e8ea719a1a024a0bf22d0e81f72d23a42fbc22106edf7acc11c8a5e5616a5",
+      "sha256": "be4802628d2171cb7f48e090be019766c6d493c70fe9b49f09120df8597c26b7",
       "executable": false
     },
     "tests/document-movein-fixture.mjs": {

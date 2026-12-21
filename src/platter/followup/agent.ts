@@ -1,7 +1,7 @@
 import { agentAuthority, hash, need, type Actor } from '../model'
 import { scope } from '../permissions'
 import { agreementWaitingSinceSql, waitingQuestionSql } from '../questions'
-import { saveAgreementAnswer, type AgreementReply } from '../agreement-questions'
+import { closedQuestionStatement, saveAgreementAnswer, type AgreementReply } from '../agreement-questions'
 import { followupQueue } from './queue'
 import { threadStatements, waitingThreads } from './threads'
 
@@ -124,6 +124,45 @@ async function currentDetail(db: D1Database, actor: Actor, input: DetailRequest)
 export async function readAgentFollowup(db: D1Database, actor: Actor, input: DetailRequest) {
  const { row, detail } = await currentDetail(db, actor, input)
  return { ...row, action: detail.action, questions: detail.questions }
+}
+
+type HistoryRequest = Pick<DetailRequest, 'id' | 'revision' | 'version'> & Pick<PageRequest, 'limit' | 'cursor'>
+
+export async function readClosedQuestions(db: D1Database, actor: Actor, input: HistoryRequest) {
+ need(canReadPrivateFollowups(actor), 'This grant cannot read follow-up detail', 403)
+ const { id, revision, version, limit = 50, cursor } = input
+ const start = cursor ? Number(cursor.split('.')[0]) : 0
+ const view = scope(actor, 'view'), guard = agentAuthority(actor)
+ const visible = `p.id=? AND (${view.sql}) AND ${guard.sql}`
+ const values = [id, ...view.values, ...guard.values]
+ const [access, history] = await db.batch([
+  db.prepare(`SELECT p.revision,p.version,p.sales_owner_id,ch.marker FROM p_proposals p
+   LEFT JOIN p_followup_changes ch ON ch.proposal_id=p.id WHERE ${visible}`).bind(...values),
+  closedQuestionStatement(db, {
+   sql: `${visible} AND p.sales_owner_id=? AND p.revision=? AND p.version=?`,
+   values: [...values, actor.id, revision, version],
+  }, start, limit),
+ ])
+ const proposal = access.results[0] as Pick<Offer, 'revision' | 'version' | 'sales_owner_id' | 'marker'> | undefined
+ need(proposal, 'Proposal not found', 404)
+ need(proposal.sales_owner_id === actor.id, 'Only the assigned sales owner can read this history', 403)
+ need(proposal.revision === revision && proposal.version === version, 'Proposal changed. Refresh before inspecting this revision.', 409)
+
+ // The marker covers discussion edits, but receipts can change without
+ // touching it or changing which questions qualify. Bind both to the cursor.
+ const rows = history.results as {
+  id: string; created_at: number; text: string | null; receipts: string; currentReceipts: string | null
+ }[]
+ const count = rows.length, end = start + limit
+ const closedQuestions = rows.slice(start, end).map(({ id, created_at, text }) => ({ id, created_at, text }))
+ const page = { id, revision, version, closedQuestions, count }
+ if (!cursor && end >= count) return { ...page, nextCursor: null }
+ const stamp = await hash(JSON.stringify(['closed-v1', actor.id, actor.keyId, id, revision, version, limit,
+  proposal.marker, rows[0]?.currentReceipts, rows.map(row => [row.id, row.receipts])]))
+ const cursorAt = async (offset: number) => offset + '.' + await hash(JSON.stringify([stamp, offset]))
+ if (cursor) need(start < count && cursor === await cursorAt(start),
+  'History changed or cursor invalid. Discard prior pages and restart without a cursor.', 409)
+ return { ...page, nextCursor: end < count ? await cursorAt(end) : null }
 }
 
 export async function answerAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {

@@ -7,12 +7,14 @@ export const registryResource = {
 }
 
 export const deliveryScopes = ['proposals.read','proposals.deliver'] as const
+export const answerScopes = ['proposals.read','followups.private.read','questions.answer'] as const
 export const compatibilityTools = {
  read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
  create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
  prepare_from_notes: { scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', eventType: 'proposal.created', result: 'Catalog draft with timestamped citations and unmatched requests' },
  search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
- 'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'readAgentFollowups', result: 'Paged visible follow-ups by revision, owner-local due date and reason, with filtered pipeline totals by currency. With followups.private.read, due sales rows include waitingQuestion, sentRevision and followupStamp. No action text or tracking.', eventType: null },
+ 'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'readAgentFollowups', result: 'Paged visible follow-ups by revision, owner-local due date and reason, with filtered pipeline totals by currency. With followups.private.read, due rows include waitingQuestion, sentRevision and followupStamp. Signed agreement questions also carry acceptedAt. No action text or tracking.', eventType: null },
+ 'platter.questions.answer': { requiredScopes: answerScopes, job: 'platter.questions.answer', coreClauses: ['FOLLOW-004'], nativeAction: 'answerAgreementQuestion', riskClasses: ['standard'], result: 'One buyer-visible reply in the original signed, unpaid agreement thread. No mail, invitation or payment action.', eventType: null },
  search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
  prepare_from_template: { scope: 'proposals.write', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
  read_proposal: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal and private booking history without invitation credentials. Optional followupStamp mode requires followups.private.read as well and returns only the due row, saved action and waiting threads.', eventType: null },
@@ -202,14 +204,14 @@ const prompts = [
  { name: 'renewal', coreClauses: ['AGENT-008'] },
 ].map(prompt => ({ ...prompt, status: 'unavailable', reason: 'No MCP specialist prompt or specialist execution is implemented.' }))
 
-export const agentRegistry = (machineSending:boolean) => ({
+export const agentRegistry = (machineSending:boolean, agreementAnswering:boolean) => ({
  schemaVersion: 1, seed: 'platter', discoveryUri: registryUri,
  authority: {
   authentication: 'Active owner-bound key required on every request. Check tools/list for granted scopes. Revocation, account changes and any chosen deadline end access.',
   draftReview: 'Review required unless the issuer selected workspace policy and no approval step applies. An empty plan creates no decision.',
   policyConformance: 'held',
   reason: 'Base company-policy classification and policy-matrix conformance are not adopted. Compatibility access is not company-policy approval.',
-  machineApproval: false, machineSending, machineSigning: false, machineRefunds: false,
+  machineApproval: false, machineSending, agreementAnswering, machineSigning: false, machineRefunds: false,
  },
  compatibilityTools,
  jobs: declaredJobs.map(([name, description, coreClauses, declaredRiskClasses]) => {
@@ -217,7 +219,8 @@ export const agentRegistry = (machineSending:boolean) => ({
   const held = authorityHeld.has(name)
   return { name, description, coreClauses, declaredRiskClasses, compatibilityTools: tools,
    status: held ? 'held' : tools.length ? 'partial' : 'unavailable', roleParity: 'unproved',
-   reason: name==='platter.proposals.send' ? 'request_send only queues review. Inspect before delegated first delivery. Grant status is in authority.machineSending. Staff retain fresh invitations and configured signers.' : held ? 'Machine approval, signing and refunds remain refused. Delivery grants confer none of these rights.' : tools.length ? 'Only the listed compatibility operations are implemented; full canonical job and role parity are unproved.' : unavailable,
+   reason: name==='platter.questions.answer' ? 'Only open payment questions on signed agreements without recorded receipts. Check authority.agreementAnswering and the assigned sales owner.' :
+    name==='platter.proposals.send' ? 'request_send only queues review. Inspect before delegated first delivery. Grant status is in authority.machineSending. Staff retain fresh invitations and configured signers.' : held ? 'Machine approval, signing and refunds remain refused. Delivery grants confer none of these rights.' : tools.length ? 'Only the listed compatibility operations are implemented; full canonical job and role parity are unproved.' : unavailable,
   }
  }),
  resources, events, prompts,

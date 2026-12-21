@@ -1,19 +1,15 @@
 {
-  "version": "0.1.22",
-  "publicReleaseNotes": "Owners can give local Platter agents two independent permissions alongside `proposals.read`. Existing keys gain neither. With `followups.private.read`, page through due follow-ups and check `waitingQuestion` even when a bounce takes priority. Pass the row\u2019s ID, revision, version and `followupStamp` to `read_proposal` for saved actions and waiting threads. Restart from page one on a stale read.\n\nWith `proposals.deliver`, inspect one eligible priced offer belonging to the issuing owner. Check the exact revision, recipient, terms and current approval policy before using `platter.proposals.send` for its first native invitation. Keep the operation key and use `inspect_delivery` with that key alone to check an uncertain result. Submission does not establish delivery or acceptance. `request_send` still only queues review. Neither permission grants approval, acceptance, signature or payment authority. Signed Business access remains unsupported.",
-  "migrations": [
-    "0127_followup_freshness.sql",
-    "0128_agent_deliveries.sql"
-  ],
+  "version": "0.1.23",
+  "publicReleaseNotes": "A verified buyer can ask a new payment question on the original signed, unpaid agreement even after the offer or public form expires. Earlier threads stay closed. Existing private follow-up readers can now see these questions. Review those grants before upgrading. Only the assigned owner's local agent with proposals.read, followups.private.read and the new questions.answer grant together can reply once. The buyer returns to the same page to read and acknowledge the reply. Neither action sends a notice. No new payment link, collection authority or change to terms.\n\nA recorded receipt, even partial, closes this reply path. Check balances separately with settlements.read. On a USD 500 agreement with a 25% deposit, USD 50 allocated to a milestone leaves USD 125 of deposit and a USD 75 cash shortfall. Neither figure establishes checkout availability.",
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Pause jobs, retries and callers, drain writes and back up before upgrading. Apply 0127_followup_freshness.sql then 0128_agent_deliveries.sql after 0126. Discard cached pages and detail.\n\nTo roll back, pause jobs and callers again. With the original grants still active, look up delivery receipts and reconcile submitted, pending and uncertain mail with the owner. Resolve review holds and check receipts, allocations and returns. Revoke all delivery and private grants, including expired ones. Check that untouched pending invitations are held. Drain in-flight work, recheck outcomes, freeze writers and back up. Run signed 0.1.21 on the same stores and bindings with jobs detached and write routes closed. Keep both migrations, the ledger through 0128, files, grants, revocations, operation keys, approvals, signatures, receipts, returns, delivery history and audit. The prior Worker cannot enforce delegated dispatch checks or inspect these receipts. Keep it isolated until compatible code and reconciliation are complete. Never replay or resend.",
+  "agentUpdateInstructions": "Pause callers, jobs and retries, drain writers and back up before upgrading. No new migration from 0.1.22. Keep the ledger through 0128 and discard cached pages and stamps.\n\nBefore rollback, pause all traffic, jobs and retries. Reconcile answers, review holds, receipts, allocations and returns with the owner. Inspect every original delivery by operation key under its still-active grant, including pending and uncertain submissions. Isolate unresolved holds before retiring reply and temporary or overly broad grants. Verify pending mail is held. Drain, recheck outcomes, freeze writers and back up. Keep signed 0.1.22 isolated on the same stores and bindings with all write routes closed. Leave schedules, legacy comment watchers, queue producers and outbound dispatch detached. Even an empty outbox can refill from retained questions on that version. Preserve migrations, erasures, files, audit, approvals, signatures, threads, grants, revocations, keys, delivery evidence and receipts. Resume only with compatible filtering and reconciled queues. Never replay or resend.",
   "contractChanges": {
-    "FOLLOW-002": "Opt-in waiting flags and guarded due-row details preserve paging and invalidate stale continuations on saved text changes.",
-    "FOLLOW-004": "Private readers can distinguish waiting threads on the sent revision from the working revision.",
-    "PROP-002": "Delegated first invitations use native freezing and dispatch with live approval and recipient checks.",
-    "AI-003": "Separate local grants for private follow-up detail and first delivery. Inspect the preview or recover the original receipt without sending.",
-    "SURFACE-001": "Registry metadata distinguishes review requests from delegated delivery. Full parity remains unproved."
+    "FOLLOW-002": "Private due rows include waiting questions on signed, unpaid agreements with zero pipeline value.",
+    "FOLLOW-004": "Verified buyers may start new pricing threads after signing and acknowledge one in-place agent answer.",
+    "AI-003": "A separately elected questions.answer grant requires both local reads and the assigned owner.",
+    "SURFACE-001": "Registry advertises a limited local agreement reply. Full parity remains unproved."
   },
   "extensionPointChanges": [],
-  "previousVersion": "0.1.21"
+  "previousVersion": "0.1.22"
 }

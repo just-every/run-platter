@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.23 (21 Dec 2026)
+
+A verified buyer can ask a new payment question on the original signed, unpaid agreement even after the offer or public form expires. Earlier threads stay closed. Existing private follow-up readers can now see these questions. Review those grants before upgrading. Only the assigned owner's local agent with proposals.read, followups.private.read and the new questions.answer grant together can reply once. The buyer returns to the same page to read and acknowledge the reply. Neither action sends a notice. No new payment link, collection authority or change to terms.
+
+A recorded receipt, even partial, closes this reply path. Check balances separately with settlements.read. On a USD 500 agreement with a 25% deposit, USD 50 allocated to a milestone leaves USD 125 of deposit and a USD 75 cash shortfall. Neither figure establishes checkout availability.
+
+Pause callers, jobs and retries, drain writers and back up before upgrading. No new migration from 0.1.22. Keep the ledger through 0128 and discard cached pages and stamps.
+
+Before rollback, pause all traffic, jobs and retries. Reconcile answers, review holds, receipts, allocations and returns with the owner. Inspect every original delivery by operation key under its still-active grant, including pending and uncertain submissions. Isolate unresolved holds before retiring reply and temporary or overly broad grants. Verify pending mail is held. Drain, recheck outcomes, freeze writers and back up. Keep signed 0.1.22 isolated on the same stores and bindings with all write routes closed. Leave schedules, legacy comment watchers, queue producers and outbound dispatch detached. Even an empty outbox can refill from retained questions on that version. Preserve migrations, erasures, files, audit, approvals, signatures, threads, grants, revocations, keys, delivery evidence and receipts. Resume only with compatible filtering and reconciled queues. Never replay or resend.
+
 ## 0.1.22 (20 Dec 2026)
 
 Owners can give local Platter agents two independent permissions alongside `proposals.read`. Existing keys gain neither. With `followups.private.read`, page through due follow-ups and check `waitingQuestion` even when a bounce takes priority. Pass the row’s ID, revision, version and `followupStamp` to `read_proposal` for saved actions and waiting threads. Restart from page one on a stale read.

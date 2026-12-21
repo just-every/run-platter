@@ -8,7 +8,8 @@ export function accessPage(state: any): string {
   const keys = state.agentKeys ?? []
   const rights = [
     ['proposals.read', 'Read proposal and client context, templates and follow-ups'],
-    ['followups.private.read', 'Read private questions, answers and saved actions on due proposals (also select proposal access)'],
+    ['followups.private.read', 'Read private questions, answers and saved actions on due proposals and signed agreements (also select proposal access)'],
+    ['questions.answer', 'Post one buyer-visible reply per open payment question on my signed, unpaid agreements (also select both reads above). No email.'],
     ['proposals.write', 'Prepare and revise proposal drafts'],
     ['requests.write', 'Request review of a revision'],
     ['proposals.deliver', 'Send the first invitation for my priced offers to the existing client (also select proposal read access)'],

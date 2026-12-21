@@ -1,11 +1,12 @@
 import type { Bindings } from '../../auth.server'
+import { agreementQuestionSql } from '../agreement-questions'
 import { actorById } from '../credentials'
 import { currentTime } from '../expiry-time'
 import { commit, need, text, type Actor } from '../model'
 import { permitted } from '../permissions'
 import { routeAvailable } from './dispatch'
 
-const sources={view:{table:'p_audit',id:'id',proposal:'subject',filter:"action='proposal.view' AND actor_role IN ('client','invitation')"},comment:{table:'p_questions',id:'id',proposal:'proposal_id',filter:'1'},signed:{table:'p_acceptances',id:'proposal_id',proposal:'proposal_id',filter:'1'},paid:{table:'p_payment_records',id:'id',proposal:'proposal_id',filter:'1'}} as const
+const sources={view:{table:'p_audit',id:'id',proposal:'subject',filter:"action='proposal.view' AND actor_role IN ('client','invitation')"},comment:{table:'p_questions',id:'id',proposal:'proposal_id',filter:'NOT '+agreementQuestionSql},signed:{table:'p_acceptances',id:'proposal_id',proposal:'proposal_id',filter:'1'},paid:{table:'p_payment_records',id:'id',proposal:'proposal_id',filter:'1'}} as const
 async function ownerViewConsent(db:D1Database,id:string,revision:number){
  return await db.prepare("SELECT w.cursors FROM p_watchers w JOIN p_watcher_authority a ON a.watcher_id=w.id AND a.version=w.version JOIN oa_operators o ON o.id=w.operator_id WHERE w.proposal_id=? AND w.revision=? AND o.role='owner' AND o.status='active' AND EXISTS(SELECT 1 FROM json_each(w.events) WHERE value='view')").bind(id,revision).first<{cursors:string}>()
 }

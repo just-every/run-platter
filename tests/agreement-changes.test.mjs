@@ -158,9 +158,13 @@ test('PAY-007 open bills and the REST agreement list do not ask for more than is
   await run('payments.record', { id: job.id, revision: 1, currency: 'USD', paymentId: 'paid-deposit', amountCents: 30000, method: 'wire', reference: 'W1', receivedOn: date })
   const bill = async () => (await h.send(job.path + '/invoices.json', undefined, job.cookie)).value.invoices[0].status
   assert.equal(await bill(), 'overdue')
+  await h.db.prepare("INSERT OR IGNORE INTO oa_first_run (singleton,completed_by,completed_at) SELECT 1,id,0 FROM oa_operators WHERE role='owner' LIMIT 1").run()
+  const staffBill = async () => (await h.send('/app/proposal?id=' + job.id, undefined, h.owner)).text.match(/<h4>QuickBooks invoice [^<]*· ([^<]*)<\/h4>/)?.[1]
+  assert.equal(await staffBill(), 'overdue')
   const changed = await run('agreements.change', { id: job.id, ...agreed, changeId: 'cn-bill', kind: 'reduced', currentTotalCents: 100000, newTotalCents: 70000, agreedOn: date, reason: 'Synthetic', obligationRef: job.id + '/1/USD/0' })
   assert.equal(changed.remainingCents, 40000)
   assert.equal(await bill(), 'price changed')
+  assert.equal(await staffBill(), 'price changed')
   assert.match((await h.send(job.path, undefined, job.cookie)).text, /Do not pay it as it stands/)
 
   const rest = await h.send('/api/platter/v1/keys', { label: 'Synthetic books', scopes: ['agreements.read'] }, h.owner)

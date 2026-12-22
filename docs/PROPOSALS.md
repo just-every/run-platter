@@ -109,7 +109,7 @@ still apply. See [deposit application evidence](AGENT-ACCESS.md#check-the-deposi
 
 ## Record a returned check, wire or ACH credit
 
-After you confirm the return outside Platter, open the accepted proposal as an owner, admin or billing operator. Under **Payments and refunds**, find the original receipt by its reference, date and amount. Choose **Record a confirmed reversal**. Enter the amount returned in the receipt currency, the actual return date and a short reason or reference. Omit bank and account details. Confirm and select **Record offline reversal**.
+After you confirm the return outside Platter, open the accepted proposal as an owner, admin or billing operator. Under **Payments and refunds**, find the original receipt by its reference, date and amount. Choose **Record a confirmed reversal**. Enter the amount returned in the receipt currency, the actual return date and a short reason or reference. Omit bank and account details. Confirm and select **Record offline reversal**. An agent with the owner's [`payments.record` grant](AGENT-ACCESS.md#bill-a-signed-agreement) can record the same return.
 
 Platter records the return without moving money or contacting a provider. A partial return leaves the rest of the receipt available. If two returns on the same receipt have the same date and amount, use distinct references to distinguish them. Review existing allocations against the remaining cash and reconcile any difference in your books. The accepted terms, historical allocations and exported deposit invoice stay intact.
 

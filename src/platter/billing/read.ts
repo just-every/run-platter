@@ -91,7 +91,8 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
  const next = result.filter(r => r.status === 'upcoming').sort((a, b) => earlier(a.issueOn, b.issueOn))[0]
  return { frozen, acceptedOn, rows: result, limits: application.limits,
   summary: { id, revision, currency, acceptedOn, totalCents, receivedCents: total(receipts.map(r => r.cents)), returnedCents: total(receipts.map(r => r.refundedCents)),
-   remainingCents: total(result.map(r => r.remainingCents)), dueCents: of('due'), lateCents: of('late'), returnedOpenCents: total(result.map(r => r.returnedCents)), nextIssueOn: next?.issueOn ?? null,
+   remainingCents: total(result.map(r => r.remainingCents)), dueCents: of('due'), lateCents: of('late'),
+   lateSince: result.filter(r => r.status === 'late').map(r => r.dueOn!).sort()[0] ?? null, returnedOpenCents: total(result.map(r => r.returnedCents)), nextIssueOn: next?.issueOn ?? null,
    overpaidCents: spare, disputed: Boolean(terms.disputed),
    review: Boolean(terms.disputed) || application.limits.some(l => l !== 'no_frozen_schedule') } }
 }
@@ -151,9 +152,23 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   if (rows.length === pageSize) return { today, timeZone: zone, agreements: rows, nextAfter: last }
   const { summary } = await view(agreement)
   last = agreement.id
-  if (show === 'late' ? !summary.lateCents : show === 'open' && !summary.remainingCents && !summary.review) continue
+  if (show === 'attention' ? !summary.lateCents && !summary.returnedOpenCents : show === 'late' ? !summary.lateCents : show === 'open' && !summary.remainingCents && !summary.review) continue
   const { title, clientId, name } = party.get(agreement.id)!
   rows.push({ title, customer: { id: clientId, name }, ...summary })
  }
  return { today, timeZone: zone, agreements: rows, nextAfter: null }
+}
+
+export type SignedMoney = { currency: string; lateCents: number; lateSince: string | null; returnedOpenCents: number; review: boolean }
+
+/** Late and returned amounts for the day's overview, by agreement, exactly as the billing read reports them. */
+export async function signedMoney(db: D1Database, actor: Actor) {
+ const found = new Map<string, SignedMoney>()
+ let after: string | undefined
+ do {
+  const page = await readBilling(db, actor, { show: 'attention', after }) as { agreements: (SignedMoney & { id: string })[]; nextAfter: string | null }
+  for (const row of page.agreements) found.set(row.id, row)
+  after = page.nextAfter ?? undefined
+ } while (after)
+ return found
 }

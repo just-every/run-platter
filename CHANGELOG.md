@@ -1,5 +1,21 @@
 # Changes
 
+## 0.1.27 (22 Dec 2026)
+
+An agent can now take a proposal from the first question to the recorded payment. platter.proposals.overview says what to do first each day, why and who acts, and reports what was signed, lost or withdrawn between two dates. platter.offers.answer answers a buyer's open question before signing. platter.billing.read gives every signed amount with its reference, dates, included tax and status, to bill in another tool. platter.payments.record and platter.payments.return keep money that tool or a bank already shows as received or sent back. Agents can also put contract terms in a draft.
+
+Ticking offers.answer means the key's answers reach the buyer without review. The buyer sees the answer on the proposal page and is emailed. Platter cannot check that an answer is accurate. Only the assigned sales owner's key qualifies, once per question. Revoking the key or Stop holds an email that has not left. The published answer stays.
+
+Payment records only record money. Nothing is charged or refunded, and nobody is messaged. The billing tool's own payment or refund id makes a retry the same record. An id already used on another agreement, or a reference from another agreement, is refused. Card payments taken in another tool cannot be recorded.
+
+Signed does not mean paid, and sent does not mean read. An accepted email was taken by the mail provider, not read. Late and returned amounts follow money recorded in Platter, so check the bank or billing tool first. With settlements.read, the daily overview lists them, and returned money stays listed until it is paid again.
+
+offers.answer and payments.record are new permissions. No existing key gains a new permission. Existing keys with proposals.read can use the overview, and with settlements.read also the billing read, over records they could already read. People still approve offers, set prices, sign, complete event milestones and send reminders.
+
+There is no migration. Back up, then run the new Worker and assets on the same database and bindings, with the ledger through 0130. Discover tools again. Existing keys keep their scopes, so issue a new key where an agent should do more. offers.answer needs proposals.read and followups.private.read. Grant it only where answers may reach the buyer without review. payments.record needs proposals.read and settlements.read. Send each payment with the billing tool's own id, and use separate: true only after checking that both records are real.
+
+To undo, first revoke every key holding offers.answer or payments.record, pause mail dispatch and review unsent answers in the outbox. v0.1.26 does not recheck the key before an unsent answer leaves, so it would send one you meant to hold. Then run signed v0.1.26 and its assets on the same database and bindings. Published answers stay on the buyer's page, and recorded payments, applications and returns stay on their agreements. The five new tools are unknown until the upgrade is reapplied. Do not answer, record or send again in the meantime.
+
 ## 0.1.26 (22 Dec 2026)
 
 A seller's agent can ask a buyer for the named files, facts and permissions a job needs, and tell what has arrived from what is usable. The verified client signer answers on the proposal page they already use: with a file, in words, or by saying they do not have it. A person or agent then records whether each answer fits. Permission to use an item is always the buyer's own statement, and they can take it back there while the proposal page is open. A refusal closes every file sent for that item up to then, whatever the buyer sends next.

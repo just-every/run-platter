@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { signedMoney, type SignedMoney } from '../billing/read'
 import { addDays, localDate, startOfDate } from '../expiry-time'
 import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
 import { need, type Actor } from '../model'
@@ -13,8 +14,8 @@ import { canReadPrivateFollowups } from './agent'
 type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offset?: number }
 
 /** Most urgent first. A buyer who is waiting on the studio comes before anything the studio waits for. */
-export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'settle_items',
- 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'decide_expired', 'check_in', 'wait'] as const
+export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'late_payment', 'settle_items',
+ 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'decide_expired', 'returned_money', 'check_in', 'wait'] as const
 type Step = { step: typeof steps[number]; since: number | null; why: string; by: 'agent' | 'person' | 'buyer'; how: string }
 /** Silence this long after the last recorded contact is worth a person's message. */
 const quietDays = 7
@@ -22,21 +23,25 @@ const quietDays = 7
 type Facts = {
  questions: { id: string; created_at: number; answered_at: number | null }[]
  bouncedAt: number | null; followup?: { due_date: string; closed_at: number | null }
- request?: { status: string }; optedOut: boolean; fromBuyer: number | null; inputs: InputSummary
+ request?: { status: string }; optedOut: boolean; fromBuyer: number | null; inputs: InputSummary; money?: SignedMoney
 }
 
-function nextStep(p: any, facts: Facts, actor: Actor, now: number, date: (at: number) => string): Step {
+function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string, date: (at: number) => string): Step {
  const has = (...scopes: string[]) => scopes.every(scope => actor.scopes?.includes(scope))
  const today = date(now), names = (items: { name: string }[]) => items.map(item => item.name).join(', ')
  const { inputs, followup } = facts, signed = Boolean(p.acceptance), deadline = p.expiry.deadlineAt as number | null
  const open = facts.questions.filter(q => q.answered_at === null && q.id !== p.questionId)
  if (open.length) {
   const asked = `The buyer has ${open.length} unanswered question${open.length > 1 ? 's' : ''}, the oldest from ${date(open[0].created_at)}.`
-  const read = canReadPrivateFollowups(actor) ? 'Read the text with the followupStamp from platter.followups.list. ' : 'This grant cannot read the text. '
-  return signed && p.sales_owner_id === actor.id && has('questions.answer')
-   ? { step: 'answer_question', since: open[0].created_at, why: asked, by: 'agent', how: read + 'Then use platter.questions.answer.' }
-   : { step: 'answer_question', since: open[0].created_at, why: asked, by: 'person',
-     how: read + 'A person answers on the proposal, or prepares a revised price there. Give them a suggested reply.' }
+  // A follow-up saved for later or closed keeps an offer out of the due list, so no key can reach its question.
+  const parked = !signed && followup && (followup.closed_at !== null || followup.due_date > today)
+  const read = !canReadPrivateFollowups(actor) ? 'This grant cannot read the text. '
+   : parked ? 'Its follow-up is closed or saved for later, so agents cannot read the text. ' : 'Read the text with the followupStamp from platter.followups.list. '
+  const mine = p.sales_owner_id === actor.id && !parked && has(signed ? 'questions.answer' : 'offers.answer')
+  return { step: 'answer_question', since: open[0].created_at, why: asked, by: mine ? 'agent' : 'person', how: read + (mine
+   ? signed ? 'Then use platter.questions.answer.' : 'Then use platter.offers.answer. If the answer needs a different price, scope or term, give the sales owner a suggested reply instead.'
+   : signed ? 'A person answers on the agreement. Give them a suggested reply.'
+    : 'A person answers on the proposal, or prepares a revised price there. Give them a suggested reply.') }
  }
  if (facts.bouncedAt !== null) return { step: 'fix_delivery', since: facts.bouncedAt, why: `An email to the buyer bounced on ${date(facts.bouncedAt)}.`,
   by: 'person', how: 'A person corrects the address on the proposal.' }
@@ -57,12 +62,20 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, date: (at: nu
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
    how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' : 'A person sends it.' }
  }
+ const { money } = facts, price = (cents: number) => `${money!.currency} ${(cents / 100).toFixed(2)}`
+ const review = money?.review ? ' Finance reviews the uncertain evidence first.' : ''
+ if (money?.lateCents) return { step: 'late_payment', since: startOfDate(money.lateSince!, zone), why: `${price(money.lateCents)} agreed is past its date, by the money recorded here.`,
+  by: 'person', how: 'Read platter.billing.read with this id. ' + (has('payments.record')
+   ? 'If the billing tool or bank already shows the money, record it with platter.payments.record. Otherwise a person contacts the buyer.'
+   : 'A person checks the billing tool or bank, records money already received, or contacts the buyer.') + review }
  const manage = has('inputs.manage')
  if (inputs.owedByFirm.length) return { step: 'settle_items', since: null, why: `The studio has to settle: ${names(inputs.owedByFirm)}.`,
   by: manage ? 'agent' : 'person', how: manage ? 'Read with platter.inputs.read, then check, replace or withdraw each item.' : 'A person checks the items on the proposal.' }
  const late = inputs.owedByBuyer.filter(item => item.dueOn < today)
  if (late.length && !p.expiry.expired) return { step: 'chase_items', since: null, why: `The buyer still owes: ${names(late)}. Due ${late.map(item => item.dueOn).sort()[0]}.`,
   by: manage ? 'agent' : 'person', how: manage ? 'Draft with platter.inputs.remind. A person sends it.' : 'A person sends a reminder from the proposal.' }
+ if (money?.returnedOpenCents) return { step: 'returned_money', since: null, why: `${price(money.returnedOpenCents)} went back to the buyer and has not been paid again.`,
+  by: 'person', how: 'Read platter.billing.read with this id. A person decides whether it is owed again. Do not bill or chase it before then.' + review }
  if (!signed) {
   if (p.expiry.expired) return { step: 'decide_expired', since: deadline, why: `The offer expired unsigned on ${date(deadline!)}. The buyer cannot accept it.`,
    by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }
@@ -118,6 +131,8 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   read(`SELECT proposal_id,revision,kind,actor_role,occurred_at,reason FROM (SELECT * FROM p_outcomes UNION ALL SELECT * FROM p_outcome_records) WHERE proposal_id ${listed}`),
  ])
  const zone = zones.results[0]?.time_zone ?? await installationZone(db), date = (at: number) => localDate(at, zone)
+ // Late and returned money needs the same grant as the billing read. Other keys never learn of it.
+ const moneyFor = actor.scopes?.includes('settlements.read') ? await signedMoney(db, actor) : new Map<string, SignedMoney>()
  const itemsFor = await inputItems(db, proposals.map(p => p.id)), questionsFor = groupRows(questions.results, 'proposal_id')
  const current = (rows: any[], p: any, revision = p.revision) => rows.findLast(row => row.proposal_id === p.id && row.revision === revision)
  const about = (p: any) => ({ id: p.id, title: p.title, clientName: p.clientName })
@@ -127,13 +142,13 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const signed = Boolean(p.acceptance), items = itemsFor(p.id)
   // Agreement questions belong to the private read. A plain proposal grant never learns of them.
   const waiting = signed && !canReadPrivateFollowups(actor) ? [] : questionsFor(p.id)
-  const inputs = inputSummary(items)
-  if (signed && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length) return []
+  const inputs = inputSummary(items), money = signed ? moneyFor.get(p.id) : undefined
+  if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length) return []
   const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
-  const next = nextStep(p, { questions: waiting as any, bouncedAt, inputs, followup: current(followups.results, p), request: current(requests.results, p),
-   optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, date)
+  const next = nextStep(p, { questions: waiting as any, bouncedAt, inputs, money, followup: current(followups.results, p), request: current(requests.results, p),
+   optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, zone, date)
   return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
-   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p),
+   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, review: money.review } } : {}),
    sentOn: p.expiry.sentAt === null ? null : date(p.expiry.sentAt), closesOn: signed || p.expiry.deadlineAt === null ? null : date(p.expiry.deadlineAt) }]
  })
  const value = (row: typeof work[number]) => row.offer?.toCents ?? 0

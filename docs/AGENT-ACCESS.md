@@ -383,11 +383,24 @@ and how. `by` is `agent` when this grant can take the step, `person` when
 staff must, and `buyer` when nothing is needed today. The order is:
 
 1. A buyer's unanswered question, a bounced address or a request to reopen
-2. A revised price to approve or send, then received items to settle
+2. A revised price to approve or send, then late money on a signed agreement, then received items to settle
 3. A first offer to approve, send or revise
 4. Overdue buyer items, an offer closing within three days, then a planned follow-up
-5. An expired offer, then seven days with no recorded contact
+5. An expired offer, then returned money, then seven days with no recorded contact
 6. `wait`
+
+A buyer's question before signing names `agent` only for a key with
+[`offers.answer`](#answer-a-question-before-signing) on its owner's own offer.
+For every other key a person answers. A person also answers while the offer's
+follow-up is closed or saved for later, because agents read and answer
+questions only through the due list.
+
+With `settlements.read` as well, a signed agreement with late or returned money
+is listed with `money` in cents, using the same rules as
+[`platter.billing.read`](#bill-a-signed-agreement). It follows money recorded
+in Platter, so check the billing tool or bank before anyone contacts the buyer.
+Returned money stays listed until it is paid again. Keys without
+`settlements.read` see neither.
 
 For an owner's report, add both dates. They are inclusive in `timeZone`.
 
@@ -403,8 +416,8 @@ is listed apart in `recordedWon` and never counted as signed.
 
 Pass `nextOffset` as `offset` until it is null. Read again if records change
 between pages. The overview gives no question text, email address, page view or
-delivery proof. It sends and approves nothing. Before signing, a person
-answers questions and decides prices. The ordinary `read_proposal` always returns
+delivery proof. It sends and approves nothing. A person decides
+prices. The ordinary `read_proposal` always returns
 empty question and reminder fields. That never means the buyer asked nothing.
 
 An invented agency's week is kept as a runnable example. After a build, print
@@ -1166,6 +1179,8 @@ to record it under, so tell finance. A person corrects a wrong record in
 Payments, or you can record its return with a reason. The owner alone records
 that an event milestone is done.
 
+Late and returned amounts also appear in [the daily overview](#plan-the-day-and-report-the-week).
+
 ## Reconcile accepted agreements
 
 After initialization, find `read_settlements` in `tools/list`. Call it with
@@ -1516,6 +1531,22 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+### Daily overview, answers and payment records in 0.1.27
+
+An agent can now take a proposal from the first question to the recorded payment. platter.proposals.overview says what to do first each day, why and who acts, and reports what was signed, lost or withdrawn between two dates. platter.offers.answer answers a buyer's open question before signing. platter.billing.read gives every signed amount with its reference, dates, included tax and status, to bill in another tool. platter.payments.record and platter.payments.return keep money that tool or a bank already shows as received or sent back. Agents can also put contract terms in a draft.
+
+Ticking offers.answer means the key's answers reach the buyer without review. The buyer sees the answer on the proposal page and is emailed. Platter cannot check that an answer is accurate. Only the assigned sales owner's key qualifies, once per question. Revoking the key or Stop holds an email that has not left. The published answer stays.
+
+Payment records only record money. Nothing is charged or refunded, and nobody is messaged. The billing tool's own payment or refund id makes a retry the same record. An id already used on another agreement, or a reference from another agreement, is refused. Card payments taken in another tool cannot be recorded.
+
+Signed does not mean paid, and sent does not mean read. An accepted email was taken by the mail provider, not read. Late and returned amounts follow money recorded in Platter, so check the bank or billing tool first. With settlements.read, the daily overview lists them, and returned money stays listed until it is paid again.
+
+offers.answer and payments.record are new permissions. No existing key gains a new permission. Existing keys with proposals.read can use the overview, and with settlements.read also the billing read, over records they could already read. People still approve offers, set prices, sign, complete event milestones and send reminders.
+
+There is no migration. Back up, then run the new Worker and assets on the same database and bindings, with the ledger through 0130. Discover tools again. Existing keys keep their scopes, so issue a new key where an agent should do more. offers.answer needs proposals.read and followups.private.read. Grant it only where answers may reach the buyer without review. payments.record needs proposals.read and settlements.read. Send each payment with the billing tool's own id, and use separate: true only after checking that both records are real.
+
+To undo, first revoke every key holding offers.answer or payments.record, pause mail dispatch and review unsent answers in the outbox. v0.1.26 does not recheck the key before an unsent answer leaves, so it would send one you meant to hold. Then run signed v0.1.26 and its assets on the same database and bindings. Published answers stay on the buyer's page, and recorded payments, applications and returns stay on their agreements. The five new tools are unknown until the upgrade is reapplied. Do not answer, record or send again in the meantime.
 
 ### Requested items in 0.1.26
 

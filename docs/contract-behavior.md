@@ -345,7 +345,11 @@ A follow-up saved for later, or closed by staff, silences the seven-day
 silence reminder. A reminder opt-out is shown and no reminder email is suggested.
 Between two dates in the key owner's time zone it also reports signed
 agreements and the current revision's decline, loss or withdrawal. A reissued
-offer is open, not lost. It changes, approves and sends nothing.
+offer is open, not lost. An open question before signing is the agent's step
+only for a key with `offers.answer` on its owner's own offer that is in the due
+list. Otherwise a person answers. With `settlements.read`, signed agreements
+with late or returned money are listed from the billing read below. It changes,
+approves and sends nothing.
 
 **Scoped MCP queue.** `platter.followups.list` uses the current owner-bound
 `proposals.read` grant and native view and folder scope on each call. It feeds
@@ -563,7 +567,8 @@ agreed amount with its issue date, due date and status through
 through its due date and late the next day in the installation's time zone.
 A balance signed with no schedule has no date and is never called late.
 Returned money reads as returned, not late, until it is paid again. The read
-issues no invoice, sends no reminder and opens no follow-up.
+issues no invoice, sends no reminder and opens no follow-up. The agent overview
+lists late and returned amounts for keys with both reads.
 
 ## PAY-009
 

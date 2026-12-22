@@ -169,7 +169,8 @@ export async function readClosedQuestions(db: D1Database, actor: Actor, input: H
 export async function answerAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {
  const { row, detail } = await currentDetail(db, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
- need('acceptedAt' in row, 'This question is on an unsigned offer. Use platter.offers.answer with an offers.answer grant, or ask the sales owner to answer it in Platter.', 409)
+ need('acceptedAt' in row, 'This question is on an unsigned offer' + (actor.scopes?.includes('offers.answer') ? '. Use platter.offers.answer.'
+  : ' and this key cannot answer it. Give the sales owner a suggested reply. platter.offers.answer needs a key the owner gave offers.answer.'), 409)
  need(row.acceptedAt === input.acceptedAt && detail.marker &&
   detail.questions.some(q => q.id === input.questionId && q.revision === input.revision && q.status === 'open'),
   'Read the current agreement and open question before answering.', 409)
@@ -179,7 +180,8 @@ export async function answerAgreementQuestion(db: D1Database, actor: Actor, inpu
 export async function answerOfferQuestion(env: Bindings, actor: Actor, input: OfferReply) {
  const { row, detail } = await currentDetail(env.DB, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
- need(!('acceptedAt' in row), 'This agreement is signed. Use platter.questions.answer for its payment questions.', 409)
+ need(!('acceptedAt' in row), 'This agreement is signed' + (actor.scopes?.includes('questions.answer') ? '. Use platter.questions.answer for its payment questions.'
+  : ' and this key cannot answer its payment questions. Give the sales owner a suggested reply.'), 409)
  need(detail.marker && detail.questions.some(q => q.id === input.questionId && q.status === 'open'),
   'Read the current offer and open question before answering.', 409)
  return saveOfferAnswer(env, actor, input, detail.marker)

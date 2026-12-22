@@ -4722,7 +4722,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "8355f31c046f7fe738513c6a7051e29fdc2fb990ad820b8532435bff7e65e311",
+      "sha256": "fa2eed9b4e68c1153c0dd609ee282510d110d526979b2f88ffca1b7c757a974e",
       "executable": false
     },
     "tests/agent-door-erasure.test.mjs": {

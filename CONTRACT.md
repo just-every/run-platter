@@ -919,6 +919,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 7. A separately authorized local manager can inspect the current waiting threads and saved next action of one due proposal through the guarded FOLLOW-002 read. Preserve each question’s original revision and ordered answers until the latest answer is acknowledged. Exclude drafts, contact fields and reply authority.
 8. With both private detail reads, let the assigned sales owner’s agent inspect unanswered signed questions closed by changed 0129 evidence. Separate these from current due threads. Reject stale replies, lost visibility and changed continuations. Keep private history out of ordinary agent reads. Check native collaborator visibility separately.
 9. With `offers.answer` and both private reads, the assigned sales owner’s agent answers one open question on a sent, unsigned offer once. The buyer gets the staff notice. Existing grants cannot. Revoking the key or Stop holds a notice that has not left.
+10. A buyer asks for less on four days. Before each answer the agent reads the floor staff set, or that none is set, and the lowest price this buyer was last told with its date and place, also from a new session. An answer that states a lowest price records it. The floor blocks no answer and appears on no client page, email, PDF or data download.
 
 #### FOLLOW-012 — Requested items from the buyer
 
@@ -934,6 +935,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 5. An agent’s reminder stays a draft until a person sends it. The send respects opt-out, one reminder per day and a held mail sender.
 6. A proposal with nothing asked, or with required items outstanding, never reads as ready.
 7. Exercise the buyer and firm screens at 1440 and 390.
+8. An agent lists what can be sent to the buyer or asked of them now, with the reason for what cannot. A request or reminder that cannot work is refused before a person is asked to approve it and before any message leaves.
 
 #### FOLLOW-005 — Decline reasons and won or lost outcomes
 

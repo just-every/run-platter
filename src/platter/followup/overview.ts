@@ -6,6 +6,7 @@ import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
 import { refusalNext, refusalReason, refusedSql } from '../mail-outcome'
 import { need, type Actor } from '../model'
 import { awaitingPayment, currentOffers, offerLine } from '../movein/elsewhere'
+import { limitsGuide, offerLimits } from '../offer-limits'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
 import { utcMidnight } from '../reports/proposal-cohort'
@@ -174,9 +175,10 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  const value = (row: typeof work[number]) => row.offer?.toCents ?? 0
  work.sort((a, b) => steps.indexOf(a.next.step) - steps.indexOf(b.next.step)
   || (a.next.since ?? '9999').localeCompare(b.next.since ?? '9999') || value(b) - value(a) || a.id.localeCompare(b.id))
- const end = offset + limit
+ const end = offset + limit, listedNow = work.slice(offset, end), limits = await offerLimits(db, actor, listedNow.map(row => row.id))
+ const open = listedNow.map(row => limits.has(row.id) ? { ...row, limits: limits.get(row.id) } : row)
  const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
- const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
+ const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open, ...(limits.size ? { limitsGuide } : {}), openCount: work.length, nextOffset: end < work.length ? end : null }
  if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
 
  const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before

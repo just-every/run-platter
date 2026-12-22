@@ -55,6 +55,7 @@ import { duplicateProposal } from './duplicate'
 import { withdraw } from './withdrawal'
 import { questionCommand } from './questions'
 import { priceSuggestion, suggestionDecision } from './offer-suggestions'
+import { floorCommand } from './offer-limits'
 import { inputCommand } from './inputs'
 import { expiryCommand, currentTime } from './expiry'
 import { pdfCommand } from './documents/client-pdf'
@@ -207,6 +208,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.withdraw'||name==='proposal.lose'||name==='proposal.win')return withdraw(env,a,p,name==='proposal.lose',name==='proposal.win')
  if(name.startsWith('question.'))return questionCommand(env,a,name,p)
  if(name.startsWith('offer-suggestion.'))return suggestionDecision(env,a,name,p)
+ if(name==='offer.floor')return floorCommand(env,a,p)
  if(name.startsWith('input.'))return inputCommand(env,a,name,p)
  if(name.startsWith('expiry.'))return expiryCommand(env,a,name,p)
  if(name==='pdf.downloads')return pdfCommand(env,a,p)

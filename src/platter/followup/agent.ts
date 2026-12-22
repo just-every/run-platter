@@ -1,7 +1,8 @@
 import { agentAuthority, hash, need, type Actor } from '../model'
 import { scope } from '../permissions'
 import type { Bindings } from '../../auth.server'
-import { agreementWaitingSinceSql, saveOfferAnswer, waitingQuestionSql, type OfferReply } from '../questions'
+import { limitsGuide, offerLimits } from '../offer-limits'
+import { agreementWaitingSinceSql, checkOfferAnswer, saveOfferAnswer, waitingQuestionSql, type OfferReply } from '../questions'
 import { closedQuestionStatement, saveAgreementAnswer, type AgreementReply } from '../agreement-questions'
 import { followupQueue } from './queue'
 import { threadStatements, waitingThreads } from './threads'
@@ -124,7 +125,8 @@ async function currentDetail(db: D1Database, actor: Actor, input: DetailRequest)
 
 export async function readAgentFollowup(db: D1Database, actor: Actor, input: DetailRequest) {
  const { row, detail } = await currentDetail(db, actor, input)
- return { ...row, action: detail.action, questions: detail.questions }
+ const limits = (await offerLimits(db, actor, [row.id])).get(row.id)
+ return { ...row, action: detail.action, questions: detail.questions, ...(limits ? { limits: { ...limits, guide: limitsGuide } } : {}) }
 }
 
 type HistoryRequest = Pick<DetailRequest, 'id' | 'revision' | 'version'> & Pick<PageRequest, 'limit' | 'cursor'>
@@ -166,7 +168,8 @@ export async function readClosedQuestions(db: D1Database, actor: Actor, input: H
  return { ...page, nextCursor: end < count ? await cursorAt(end) : null }
 }
 
-export async function answerAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {
+/** Every refusal of an answer that can be known now. The door asks before it puts the answer to a person. */
+export async function openAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {
  const { row, detail } = await currentDetail(db, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
  need('acceptedAt' in row, 'This question is on an unsigned offer' + (actor.scopes?.includes('offers.answer') ? '. Use platter.offers.answer.'
@@ -174,18 +177,21 @@ export async function answerAgreementQuestion(db: D1Database, actor: Actor, inpu
  need(row.acceptedAt === input.acceptedAt && detail.marker &&
   detail.questions.some(q => q.id === input.questionId && q.revision === input.revision && q.status === 'open'),
   'Read the current agreement and open question before answering.', 409)
- return saveAgreementAnswer(db, actor, input, detail.marker)
+ return detail.marker
 }
+export const answerAgreementQuestion = async (db: D1Database, actor: Actor, input: AgreementReply) => saveAgreementAnswer(db, actor, input, await openAgreementQuestion(db, actor, input))
 
-export async function answerOfferQuestion(env: Bindings, actor: Actor, input: OfferReply) {
+export async function openOfferQuestion(env: Bindings, actor: Actor, input: OfferReply) {
  const { row, detail } = await currentDetail(env.DB, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
  need(!('acceptedAt' in row), 'This agreement is signed' + (actor.scopes?.includes('questions.answer') ? '. Use platter.questions.answer for its payment questions.'
   : ' and this key cannot answer its payment questions. Give the sales owner a suggested reply.'), 409)
  need(detail.marker && detail.questions.some(q => q.id === input.questionId && q.status === 'open'),
   'Read the current offer and open question before answering.', 409)
- return saveOfferAnswer(env, actor, input, detail.marker)
+ await checkOfferAnswer(env, actor, input)
+ return detail.marker
 }
+export const answerOfferQuestion = async (env: Bindings, actor: Actor, input: OfferReply) => saveOfferAnswer(env, actor, input, await openOfferQuestion(env, actor, input))
 
 export async function readAgentFollowups(db: D1Database, actor: Actor, input: PageRequest) {
  const { owner, period, limit = 50, cursor } = input

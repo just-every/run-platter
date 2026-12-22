@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { agentSchedule } from './agent-reminders'
 import { approvalPlan } from './approvals'
 import { unfilledVariables } from './api/variables'
 import { changeOrderRecipient } from './change-orders'
@@ -70,13 +71,14 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
   )
  }
  writes.push(...await expirySendStatements(db,row.id,actor.id,at),fulfilRequests(db,actor,row.id,row.revision,at))
- if (delivery) writes.push(...delivery.writes(at))
+ const schedule = delivery?.reminders ? await agentSchedule(env,actor,row,delivery.reminders,null,at) : undefined
+ if (delivery) writes.push(...delivery.writes(at),...(schedule?.writes??[]))
  await commit(db,actor,writes,true,{
   sql:`EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved','sent'))
    AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=?
    AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))
-   ${intent?'AND ('+intent.guard.sql+')':''}`,
-  values:[row.id,row.version,approval.policyVersion,discountDeadline(offer.options),at,...(intent?.guard.values??[])],
+   ${intent?'AND ('+intent.guard.sql+')':''} ${schedule?'AND '+schedule.guard.sql:''}`,
+  values:[row.id,row.version,approval.policyVersion,discountDeadline(offer.options),at,...(intent?.guard.values??[]),...(schedule?.guard.values??[])],
  })
  if (delivery) return
  await dispatchMail(env,row.id)

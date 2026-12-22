@@ -5,15 +5,19 @@ import { dispatchMail } from './mail'
 import { isRefused, refusalNext, refusalReason } from './mail-outcome'
 import { agentAuthority, hash, need, type Actor } from './model'
 import { scope } from './permissions'
+import { askedReminders, type ReminderRequest } from './agent-reminders'
+import { reminderOutlook } from './reminder-outlook'
 
 export type Delivery = {
  revision: number
  digest: string
  mailId: ReturnType<typeof crypto.randomUUID>
+ /** Reminder emails the same yes covers. */
+ reminders?: ReminderRequest
  writes: (at:number)=>D1PreparedStatement[]
 }
 
-type Submission = { id:string; revision:number; version:number; digest:string; operationKey:string }
+type Submission = { id:string; revision:number; version:number; digest:string; operationKey:string; reminders?:ReminderRequest }
 
 function nextAction(submission:string, event:string|null, refused:string|null) {
  if (event && ['bounced','rejected','complained','failed'].includes(event))
@@ -29,9 +33,9 @@ function nextAction(submission:string, event:string|null, refused:string|null) {
 export async function deliveryOperation(env: Bindings, actor: Actor, input: Record<string,any>, send?: (delivery:Delivery)=>Promise<void>) {
  const db = env.DB
  need(actor.role==='agent' && actor.keyId && deliveryScopes.every(s=>actor.scopes?.includes(s)), 'Proposal read and delivery grants required',403)
- const { id,revision,version,digest,operationKey } = input as Submission
+ const { id,revision,version,digest,operationKey,reminders } = input as Submission
  need(typeof operationKey==='string' && new RegExp(operationPattern).test(operationKey),'Use an opaque operation key of 1–128 letters, digits, hyphens or underscores')
- if (send) need(Object.keys(input).length===5 && id && revision && version && /^[0-9a-f]{64}$/.test(digest),'Send only the exact inspected offer and operation key')
+ if (send) need(Object.keys(input).length===(reminders?6:5) && id && revision && version && /^[0-9a-f]{64}$/.test(digest),'Send only the exact inspected offer and operation key')
  else need(Object.keys(input).length===1,'Look up only the operation key')
  const identity = [actor.id,actor.keyId,await hash(operationKey)]
  const visible = scope(actor,'view')
@@ -44,7 +48,9 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
     s.status AS event,s.occurred_at AS eventAt,
     EXISTS(SELECT 1 FROM p_acceptances a WHERE a.proposal_id=p.id AND a.revision=d.revision) AS accepted,
     EXISTS(SELECT 1 FROM p_outcome_records o WHERE o.proposal_id=p.id AND o.revision=d.revision AND o.kind='declined') AS declined,
-    EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=d.revision) AS withdrawn
+    EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=d.revision) AS withdrawn,
+    (SELECT json_extract(c.settings,'$.asked') FROM p_delivery_changes c WHERE c.proposal_id=d.proposal_id AND c.revision=d.revision
+     AND c.action='reminder.configure' AND c.occurred_at=d.queued_at AND json_extract(c.settings,'$.agentKey')=d.key_id ORDER BY c.sequence LIMIT 1) AS asked
     FROM p_agent_deliveries d
     JOIN p_revisions r ON r.proposal_id=d.proposal_id AND r.revision=d.revision
     LEFT JOIN p_proposals p ON p.id=d.proposal_id AND p.sales_owner_id=d.owner_id AND json_extract(r.snapshot,'$.client_id')=p.client_id
@@ -60,7 +66,8 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
    .bind(...visible.values,...grant.values,env.AUTH_ORIGIN,...identity).first<any>()
   if (!row) return
   need(row.status,'No accessible delivery receipt. Reconcile with the owner.',404)
-  need(!send || row.id===id && row.revision===revision && row.version===version && row.digest===digest,
+  need(!send || row.id===id && row.revision===revision && row.version===version && row.digest===digest
+    && (row.asked??null)===(reminders?JSON.stringify(askedReminders(reminders)):null),
    'Operation key already used for different input. Look up its original receipt.',409)
   const submission = row.held_reason==='sender_not_authorized' ? 'withheld' :
    isRefused(row.held_reason) ? 'rejected' : row.submission
@@ -69,6 +76,8 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
    recipient:row.recipient, sentVersion:row.version+1, currentRevision:row.currentRevision,
    submission, reason:refusalReason(row.held_reason), deliveryEvent:row.event, eventAt:row.eventAt,
    clientResponse:row.accepted?'accepted':row.declined?'declined':'none_recorded',
+   // Whether later reminders go is its own fact. Sending the offer never implies them.
+   ...(row.currentRevision===row.revision?{reminders:await reminderOutlook(env,row.id,actor)}:{}),
    withdrawn:Boolean(row.withdrawn), revenue:'not_assessed', next:nextAction(submission,row.event,refusalNext(row.held_reason)),
   }
  }
@@ -81,7 +90,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
  const mailId = existing?.mailId ?? crypto.randomUUID()
  if (!existing) {
   try {
-   await send({revision,digest,mailId,writes:at=>[
+   await send({revision,digest,mailId,reminders,writes:at=>[
     db.prepare('INSERT INTO p_agent_deliveries(owner_id,key_id,operation_hash,proposal_id,revision,version,digest,mail_id,queued_at) VALUES(?,?,?,?,?,?,?,?,?)')
      .bind(...identity,id,revision,version,digest,mailId,at),
     db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,'agent','proposal.send',?,?)")

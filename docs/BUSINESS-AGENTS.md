@@ -35,6 +35,7 @@ reviews and the record of every call.
 | `requests.write` | `platter.proposals.request_review` | standard |
 | `proposals.deliver` | `platter.deliveries.inspect`, `platter.deliveries.lookup` | standard |
 | `proposals.deliver` | `platter.proposals.send`, for a first invitation | external and commitment |
+| `reminders.schedule` | `platter.reminders.schedule`, and `reminders` on either send | external |
 | `offers.suggest` | `platter.offers.suggest`, `platter.offers.suggestions` | standard |
 | `revisions.deliver` | `platter.revisions.inspect` | standard |
 | `revisions.deliver` | `platter.revisions.send`, for a revised offer a person approved | external and commitment |
@@ -66,6 +67,12 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    `platter.deliveries.lookup` finds only sends made under the current sign-in. `submission: accepted`
    means the mail provider took the message. Only a delivery event shows it arrived, and only the
    client's response shows an answer.
+
+No reminder follows a send by itself. To include them, pass `reminders` with the client's time zone. The
+person approving sees the days, and that yes covers the reminders named there. Each planned reminder
+counts as one more email under the company's limits. Every answer about an open offer has `reminders`:
+the next date, or what is missing and who can supply it. See
+[Get reminders going](PROPOSAL-DELIVERY.md#get-reminders-going).
 
 ## Negotiate a sent offer
 
@@ -126,7 +133,7 @@ Choosing the workspace currency, downloading the exports from the old product, a
 and allowing email again to someone who asked for none.
 
 Approving an offer or a suggested price inside Platter, sending a suggested reply, approving a call the
-policy holds, signing, withdrawing a sent offer, sending a reminder, refunds and card collection, team access and settings.
+policy holds, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
 
 ## Stop
 

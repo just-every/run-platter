@@ -8,6 +8,7 @@ import { need, type Actor } from '../model'
 import { awaitingPayment, currentOffers, offerLine } from '../movein/elsewhere'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
+import { reminderOutlooks, reminderScope } from '../reminder-outlook'
 import { utcMidnight } from '../reports/proposal-cohort'
 import { installationZone } from '../reports/report-state'
 import { offerSelection } from '../selection'
@@ -67,7 +68,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
     : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.' }
   const deliver = p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver', ...(p.negotiating ? ['revisions.deliver'] : []))
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
-   how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' : 'A person sends it.' }
+   how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' + (has(reminderScope) ? ' Pass reminders with it if the client should be reminded.' : '') : 'A person sends it.' }
  }
  const { money } = facts, price = (cents: number) => `${money!.currency} ${(cents / 100).toFixed(2)}`
  const review = money?.review ? ' Finance reviews the uncertain evidence first.' : ''
@@ -174,9 +175,10 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  const value = (row: typeof work[number]) => row.offer?.toCents ?? 0
  work.sort((a, b) => steps.indexOf(a.next.step) - steps.indexOf(b.next.step)
   || (a.next.since ?? '9999').localeCompare(b.next.since ?? '9999') || value(b) - value(a) || a.id.localeCompare(b.id))
- const end = offset + limit
+ const end = offset + limit, page = work.slice(offset, end), outlook = await reminderOutlooks(env, page.filter(row => row.offer || row.status === 'sent').map(row => row.id), actor)
+ const open = await Promise.all(page.map(async row => { const reminders = await outlook(row.id); return reminders ? { ...row, reminders } : row }))
  const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
- const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
+ const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open, openCount: work.length, nextOffset: end < work.length ? end : null }
  if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
 
  const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before

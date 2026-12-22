@@ -2,6 +2,7 @@ import { agentAuthority, hash, need, type Actor } from '../model'
 import { scope } from '../permissions'
 import type { Bindings } from '../../auth.server'
 import { agreementWaitingSinceSql, saveOfferAnswer, waitingQuestionSql, type OfferReply } from '../questions'
+import { reminderOutlooks } from '../reminder-outlook'
 import { closedQuestionStatement, saveAgreementAnswer, type AgreementReply } from '../agreement-questions'
 import { followupQueue } from './queue'
 import { threadStatements, waitingThreads } from './threads'
@@ -122,9 +123,9 @@ async function currentDetail(db: D1Database, actor: Actor, input: DetailRequest)
  return { row, detail }
 }
 
-export async function readAgentFollowup(db: D1Database, actor: Actor, input: DetailRequest) {
- const { row, detail } = await currentDetail(db, actor, input)
- return { ...row, action: detail.action, questions: detail.questions }
+export async function readAgentFollowup(env: Bindings, actor: Actor, input: DetailRequest) {
+ const { row, detail } = await currentDetail(env.DB, actor, input), [told] = await withReminders(env, actor, [row])
+ return { ...told!, action: detail.action, questions: detail.questions }
 }
 
 type HistoryRequest = Pick<DetailRequest, 'id' | 'revision' | 'version'> & Pick<PageRequest, 'limit' | 'cursor'>
@@ -187,7 +188,19 @@ export async function answerOfferQuestion(env: Bindings, actor: Actor, input: Of
  return saveOfferAnswer(env, actor, input, detail.marker)
 }
 
-export async function readAgentFollowups(db: D1Database, actor: Actor, input: PageRequest) {
+/** Reminders stay out of the page stamp: a sent one must not restart paging. */
+export async function readAgentFollowups(env: Bindings, actor: Actor, input: PageRequest) {
+ const page = await followupPage(env.DB, actor, input)
+ return { ...page, rows: await withReminders(env, actor, page.rows) }
+}
+async function withReminders<Row extends { id: string; reason: string }>(env: Bindings, actor: Actor, rows: Row[]) {
+ const offers = rows.filter(row => row.reason !== 'renewal' && !('acceptedAt' in row)), outlook = await reminderOutlooks(env, offers.map(row => row.id), actor)
+ return Promise.all(rows.map(async row => {
+  const reminders = offers.includes(row) ? await outlook(row.id) : null
+  return reminders ? { ...row, reminders } : row
+ }))
+}
+async function followupPage(db: D1Database, actor: Actor, input: PageRequest) {
  const { owner, period, limit = 50, cursor } = input
  const { rows, count, totals, today, timeZone } = await currentQueue(db, actor, { owner, period })
 

@@ -485,6 +485,17 @@
    ]
   },
   {
+   "name": "platter.reminders.schedule",
+   "scope": "reminders.schedule",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-001"
+   ]
+  },
+  {
    "name": "platter.payments.record",
    "scope": "payments.record",
    "readOnly": false,
@@ -1058,6 +1069,31 @@
      "class": "standard",
      "facts": {
       "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "reminders",
+   "tool": "platter.reminders.schedule",
+   "args": {
+    "id": {
+     "$fixture": "haggle",
+     "pointer": "/id"
+    },
+    "revision": 1,
+    "timeZone": "America/Chicago",
+    "afterDays": [
+     2,
+     5
+    ]
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 2,
+      "counterparty": "known"
      }
     }
    ]

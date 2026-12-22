@@ -4,6 +4,7 @@ import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-is
 import { offlineAccountingCommand } from './offline-accounting'
 import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequestId } from './payment-allocations'
 import { paidCharge, stripeEventDate } from './payment-evidence'
+import { likelySame, offlineMethod, readMethod, storedMethod, twinColumns, twinWords, type Twin } from './payment-methods'
 import { permitted, scope } from './permissions'
 import { currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
@@ -23,7 +24,7 @@ export async function paymentState(env:Bindings,a:Actor){
   const history = refunds.filter(r => r.payment_id === p.id)
   const heldCents = history.reduce((n, r) => n + r.cents, 0)
   const unallocatedCents = Math.max(0, p.cents - allocatedCents - (p.method === 'stripe' ? 0 : heldCents))
-  return { ...p, allocatedCents, unallocatedCents, refunds: history, heldCents }
+  return { ...readMethod(p), allocatedCents, unallocatedCents, refunds: history, heldCents }
  })
 }
 
@@ -44,14 +45,21 @@ const agentAudit = (db: D1Database, a: Actor, action: string, subject: string) =
 export async function recordReceipt(db:D1Database,a:Actor,p:Record<string,unknown>,guard?:Guard){
  const id=(await permitted(db,a,p.id)).id,accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before recording payment',409)
  need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)
- const method=String(p.method);need(['check','wire','ach_credit'].includes(method),'Choose check, wire or ACH credit')
+ const {method,methodName}=offlineMethod(p)
  const receivedOn=paymentDate(p.receivedOn)
  const cents=dollars(p.amount,'a payment amount'),reference=text(p.reference,'a payment reference',200),recordId=crypto.randomUUID(),requestId=paymentRequestId(p.requestId)
  need((p.revision===undefined||Number(p.revision)===accepted.revision)&&(p.currency===undefined||p.currency===accepted.currency),'The accepted agreement changed. Reload before recording.',409)
  need(p.consent===true||p.consent==='yes','Confirm that the money was received')
  const previous=await db.prepare('SELECT * FROM p_payment_records WHERE request_id=?').bind(requestId).first<any>()
- if(previous){need(previous.proposal_id===id&&previous.revision===accepted.revision&&previous.currency===accepted.currency&&previous.cents===cents&&previous.method===method&&previous.reference===reference&&previous.received_on===receivedOn,'This request id already names a different receipt',409);return{id:previous.id,proposalId:id,recorded:true}}
- await commit(db,a,[...agentAudit(db,a,'payment.record',recordId),db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,method,reference,receivedOn,a.id,Date.now(),requestId)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
+ if(previous){need(previous.proposal_id===id&&previous.revision===accepted.revision&&previous.currency===accepted.currency&&previous.cents===cents&&previous.method===storedMethod(method)&&previous.method_name===methodName&&previous.reference===reference&&previous.received_on===receivedOn,'This request id already names a different receipt',409);return{id:previous.id,proposalId:id,recorded:true}}
+ // An agent is asked before this. A person is asked here when the same money may stand under another method.
+ if(a.role!=='agent'&&p.separate!==true&&p.separate!=='yes'){
+  const twin=likelySame({proposalId:id,cents,receivedOn,requestId,method,methodName,reference},true)
+  const same=await db.prepare(`SELECT ${twinColumns} ${twin.sql}`).bind(...twin.values).first<Twin>()
+  need(!same,(same?twinWords(same):'')+' If this is a second payment, choose “Record it, this is a second payment” and record it again. Nothing was recorded.',409)
+  guard={sql:`NOT EXISTS(SELECT 1 ${twin.sql})`,values:twin.values}
+ }
+ await commit(db,a,[...agentAudit(db,a,'payment.record',recordId),db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,method_name,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,storedMethod(method),methodName,reference,receivedOn,a.id,Date.now(),requestId)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
  return {id:recordId,proposalId:id,recorded:true}
 }
 
@@ -131,6 +139,11 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
    need(old.method==='stripe'&&old.proposal_id===id&&old.revision===accepted.revision&&old.currency===accepted.currency&&old.cents===charge.amount&&old.reference===accountId,'Charge already belongs to a different agreement or account',409)
    if(old.received_on===null&&receivedOn)await commit(db,a,[db.prepare('UPDATE p_payment_records SET received_on=? WHERE id=? AND received_on IS NULL').bind(receivedOn,old.id)])
    return {id:old.id,proposalId:id}
+  }
+  if(p.separate!==true&&p.separate!=='yes'&&receivedOn){
+   const twin=likelySame({proposalId:id,cents:charge.amount,receivedOn,requestId:chargeId,method:'stripe',methodName:null,reference:chargeId},true)
+   const same=await db.prepare(`SELECT ${twinColumns} ${twin.sql}`).bind(...twin.values).first<Twin>()
+   need(!same,(same?twinWords(same):'')+' If this charge is a second payment, choose “Record it, this is a second payment” and link it again. Nothing was linked.',409)
   }
   const recordId=crypto.randomUUID()
   await commit(db,a,[db.prepare("INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,received_on,recorded_by,recorded_at) VALUES(?,?,?,?,?,'stripe',?,?,?,?,?)").bind(recordId,id,accepted.revision,accepted.currency,accepted.deposit_cents,chargeId,accountId,receivedOn,a.id,Date.now())])

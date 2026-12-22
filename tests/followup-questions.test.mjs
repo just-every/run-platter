@@ -187,7 +187,7 @@ test('FOLLOW-004 a corrected sent revision invalidates the same working revision
  await h.db.prepare('UPDATE p_proposals SET revision=2,previous_sent_revision=1 WHERE id=?').bind(id).run()
  await stale(first, prior, 1)
  const current = (await list()).rows[0], detail = await inspect(current)
- assert.deepEqual({ ...current, followupStamp: prior.followupStamp, sentRevision: 1 }, prior)
+ assert.deepEqual({ ...current, followupStamp: prior.followupStamp, sentRevision: 1, reminders: { ...current.reminders, revision: 1 } }, prior)
  assert.deepEqual([detail.revision, detail.sentRevision, detail.questions[0].revision], [3, 2, 1])
  const native = (await h.state()).proposals.find(p => p.id === id)
  assert.deepEqual([native.revision, native.sentRevision, (await waiting())[0].revision], [3, 2, 1])

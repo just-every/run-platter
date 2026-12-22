@@ -2,6 +2,7 @@ import { changeOf, latestChange } from '../agreement-change-model'
 import { agentCatalog } from '../catalog'
 import { starterTemplates } from '../starter-templates'
 import { bookingIdentifier, opaqueId, proposalOrigin, saveOrigin } from '../proposal-origin'
+import { methodSql, namedMethod } from '../payment-methods'
 import { permitted,scope } from '../permissions'
 import { fillVariables } from './variables'
 import { currentTime } from '../expiry-time'
@@ -44,11 +45,11 @@ async function proposals({env,actor}:Context,counts=false){
 async function evidence({env,actor}:Context,payments:boolean){
  const visible=scope(actor,'view')
  const query=payments
-  ? 'SELECT r.id,r.proposal_id AS proposalId,r.cents AS amountCents,r.currency,r.method,r.received_on AS receivedOn FROM p_payment_records r'
+  ? 'SELECT r.id,r.proposal_id AS proposalId,r.cents AS amountCents,r.currency,'+methodSql+' AS method,r.method_name,r.received_on AS receivedOn FROM p_payment_records r'
   : 'SELECT r.proposal_id AS id,r.revision,r.total_cents AS totalCents,r.currency,r.accepted_at AS acceptedAt,'+latestChange('r')+' AS change FROM p_acceptances r'
  const rows=(await env.DB.prepare(query+' JOIN p_proposals p ON p.id=r.proposal_id WHERE '+visible.sql+' ORDER BY '+(payments?'r.id':'r.accepted_at,r.proposal_id')).bind(...visible.values).all<any>()).results
  // totalCents stays as signed. A reader that bills from it needs what is agreed now.
- return payments?rows:rows.map(({change,...row})=>change?{...row,currentTotalCents:changeOf(change)!.totalCents}:row)
+ return payments?rows.map(({method_name,...row})=>({...row,...namedMethod({...row,method_name})})):rows.map(({change,...row})=>change?{...row,currentTotalCents:changeOf(change)!.totalCents}:row)
 }
 export const routes:Route[]=[
  {method:'GET',path:'/openapi.json',scope:'public',summary:'OpenAPI description',handle:async()=>description()},

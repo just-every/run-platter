@@ -4,6 +4,7 @@ import { actorById } from '../credentials'
 import { agentAuthority, need, type Actor } from '../model'
 import { add, type Allocation } from '../payment-application'
 import { financeRoles } from '../payment-allocations'
+import { methodSql, namedMethod } from '../payment-methods'
 import { scope } from '../permissions'
 import { applicationStatements, settlementApplication } from './settlement-application'
 
@@ -13,7 +14,7 @@ export const revenueReaders=['owner','admin','manager','sales','viewer','billing
 type Refund = { status: string; amountCents: number; refundedOn: string | null }
 type CashReceipt = { on: string | null; cents: number; refunds: Refund[]; refundedCents: number; uncertainRefundCents: number }
 type Receipt = Omit<CashReceipt, 'refunds'> & {
- id: string; method: string; feeCents: number; recordedAt: number
+ id: string; method: string; method_name: string | null; feeCents: number; recordedAt: number
  version: number; recordedRequest: boolean; boundDeposit: boolean
  refunds: (Refund & { completedAt: number | null })[]
 }
@@ -28,7 +29,7 @@ type EvidenceRow = {
  proposal_id: string; revision: number; accepted_at: number; currency: string; total_cents: number; deposit_cents: number
  change: string | null; open_request: number
 } & ({ invoice_id: null } | { invoice_id: string; number: string; exported_at: number })
-  & ({ payment_id: null } | { payment_id: string; method: string; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null; version: number; recorded_request: number; bound_deposit: number })
+  & ({ payment_id: null } | { payment_id: string; method: string; method_name: string | null; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null; version: number; recorded_request: number; bound_deposit: number })
   & ({ refund_cents: null } | { refund_cents: number; status: string; refunded_on: string | null; completed_at: number | null; provider_refund: string | null })
 
 // One scoped snapshot, including agreements with no export or receipts. A receipt
@@ -37,7 +38,7 @@ export function agreementStatement(db: D1Database, visibility: { sql: string; va
  return db.prepare(`SELECT a.proposal_id, a.revision, a.accepted_at, a.currency, a.total_cents, a.deposit_cents, ${latestChange('a')} AS change,
    EXISTS(SELECT 1 FROM p_collection_intents o WHERE o.proposal_id=a.proposal_id AND o.revision=a.revision AND ${openRequestSql('o')}) AS open_request,
    i.id AS invoice_id, i.number, i.exported_at,
-   r.id AS payment_id, r.method, r.received_on, r.recorded_at, r.cents, c.fee_cents,
+   r.id AS payment_id, ${methodSql} AS method, r.method_name, r.received_on, r.recorded_at, r.cents, c.fee_cents,
    r.version, r.request_id IS NOT NULL AS recorded_request,
    r.method='stripe' AND r.provider_charge IS NOT NULL AND r.cents=a.deposit_cents+COALESCE(c.fee_cents,0)
     AND (c.id IS NULL OR (c.status='succeeded' AND c.cents=r.cents AND c.deposit_cents=a.deposit_cents)) AS bound_deposit,
@@ -74,7 +75,7 @@ export function agreementEvidence(rows: D1Result, perAgreement = false) {
   if (!receipt) {
    receipt = {
     version: row.version, recordedRequest: Boolean(row.recorded_request), boundDeposit: Boolean(row.bound_deposit),
-    id: row.payment_id, method: row.method, recordedAt: row.recorded_at, on: row.received_on, cents: row.cents, feeCents: row.fee_cents ?? 0, refundedCents: 0, uncertainRefundCents: 0, refunds: [] }
+    id: row.payment_id, method: row.method, method_name: row.method_name, recordedAt: row.recorded_at, on: row.received_on, cents: row.cents, feeCents: row.fee_cents ?? 0, refundedCents: 0, uncertainRefundCents: 0, refunds: [] }
    payments.set(receipt.id, receipt)
    agreement.receipts.push(receipt)
   }
@@ -146,7 +147,7 @@ export function settlement({ receipts, change, openPaymentRequest: _request, ...
   depositShortfallCents: Math.max(0, depositCents - credited),
   overpaidCents: Math.max(0, credited - totalCents),
   receipts: receipts.map(r => ({
-   id: r.id, method: r.method, currency: agreement.currency, amountCents: r.cents, receivedOn: r.on,
+   id: r.id, method: r.method, ...namedMethod(r), currency: agreement.currency, amountCents: r.cents, receivedOn: r.on,
    feeCents: r.feeCents, refundedCents: r.refundedCents, uncertainRefundCents: r.uncertainRefundCents, refunds: reportedRefunds(r),
   })),
  }

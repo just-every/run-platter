@@ -9,6 +9,8 @@ export const registryResource = {
 export const deliveryScopes = ['proposals.read','proposals.deliver'] as const
 // A revised offer replaces terms the buyer already has, so sending one is its own grant.
 export const revisionScopes = [...deliveryScopes,'revisions.deliver'] as const
+// Reminder emails go out later without another yes, so scheduling them is its own grant too.
+export const reminderScopes = [...deliveryScopes,'reminders.schedule'] as const
 export const suggestScopes = ['proposals.read','offers.suggest'] as const
 export const changeScopes = ['proposals.read','changes.read'] as const
 export const answerScopes = ['proposals.read','followups.private.read','questions.answer'] as const
@@ -36,7 +38,7 @@ export const compatibilityTools = {
  'platter.inputs.check': { ...inputTool, nativeAction: 'input.check', riskClasses: ['standard'], result: 'An attributed decision on whether one exact answer fits the job.' },
  'platter.inputs.remind': { ...inputTool, nativeAction: 'input.draft-notice', riskClasses: ['standard'], result: 'A saved reminder draft. Only a person can send it.' },
  'platter.billing.read': { requiredScopes: billingScopes, job: 'platter.pay.manage_net_terms_invoices_with_a_pay_link_and_overdue_tracking', coreClauses: ['PAY-008'], nativeAction: 'readBilling', eventType: null, result: 'Every agreed amount on signed agreements with its reference, issue and due dates, and what is paid, due or late from money recorded here. Issues no invoice and sends no reminder.' },
- 'platter.payments.record': { ...paymentTool, nativeAction: 'payment.record', result: 'One receipt per billing tool payment id for money already received by check, wire or ACH credit, applied to one agreed amount where possible. Moves no money.' },
+ 'platter.payments.record': { ...paymentTool, nativeAction: 'payment.record', result: 'One receipt per billing tool payment id for money already received outside Platter by check, wire, ACH credit or any other way named in plain words, applied to one agreed amount where possible. Moves no money.' },
  'platter.payments.return': { ...paymentTool, nativeAction: 'payment.reverse', result: 'One record per billing tool refund id for money already returned. Refunds nothing.' },
  'platter.agreements.change': { ...paymentTool, requiredScopes: [...billingScopes,'agreements.change'], riskClasses: ['commitment'], nativeAction: 'payment.change', result: 'One dated record beside the signed agreement that the client owes less or the job was cancelled, with who agreed. Balances follow it and an open online request for the old deposit is closed. Moves no money and never raises a price.' },
  search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
@@ -50,7 +52,8 @@ export const compatibilityTools = {
  prepare_proposal: { scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version; structured input only, no specialist execution', eventType: 'proposal.created' },
  revise_proposal: { scope: 'proposals.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.revise', result: 'Native draft id, revision and version; current draft or approved revision only', eventType: 'proposal.revised' },
  inspect_delivery: { requiredScopes: deliveryScopes, job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'inspectDelivery', result: 'Check a first invitation, or with revisions.deliver an approved revised offer, or recover its exact mail evidence with the issuing credential.', eventType: null },
- 'platter.proposals.send': { requiredScopes: deliveryScopes, job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'proposal.send', riskClasses: ['external','commitment'], result: 'Freeze the current priced offer and queue one client invitation under the issuing owner and live approval rules, or with revisions.deliver replace the buyer’s offer with a revision a person approved. No resend, signature or payment.', eventType: 'proposal.sent' },
+ 'platter.proposals.send': { requiredScopes: deliveryScopes, job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'proposal.send', riskClasses: ['external','commitment'], result: 'Freeze the current priced offer and queue one client invitation under the issuing owner and live approval rules, or with revisions.deliver replace the buyer’s offer with a revision a person approved. Optional reminders need reminders.schedule. No resend, signature or payment.', eventType: 'proposal.sent' },
+ 'platter.reminders.schedule': { requiredScopes: reminderScopes, job: 'platter.reminders.schedule', coreClauses: ['FOLLOW-001'], nativeAction: 'reminder.configure', riskClasses: ['external'], result: 'Scheduled reminder emails for one offer the client already has, in the firm’s own wording, within its limit and quiet hours. Held whenever the agent’s access is paused or ends. Never changes what a person set.', eventType: null },
  request_send: { scope: 'requests.write', job: 'platter.proposals.send', coreClauses: ['PROP-002'], nativeAction: 'requestSend', result: 'Revision-bound owner-review request; never native sending', eventType: null },
 } as const
 

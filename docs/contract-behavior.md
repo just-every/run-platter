@@ -318,6 +318,13 @@ The current owner-consent, private-detail and trusted-edge rules are TRACK-001 u
 
 Each proposal has a reminder schedule: on or off, days after sending (for example 2, 5 and 9), days before expiry (for example 3) and a cap. It is copied from the proposal's template or the workspace defaults when the proposal is created (`FOLLOW-006`), and the sender changes it before and after sending. Scheduled reminders go to each unsigned recipient in the recipient's time zone outside quiet hours (8 pm to 8 am by default; the owner sets them). A reminder due inside quiet hours waits until they end. Reminders stop on acceptance, decline, expiry or the recipient's opt-out, and never exceed the cap the owner sets. Each reminder carries the subject and message of `SEND-006`, and every reminder is on the timeline. Whether scheduled reminders are on or off, anyone who may send the proposal under `APPROVE-003` sends a reminder by hand at any time to any unsigned recipient, with the editable `SEND-006` reminder message; a manual email reminder goes at once, a manual text reminder waits for quiet hours to end (`SEND-008`), each is on the timeline, manual reminders do not count toward the cap, and each recipient gets at most one manual reminder per calendar day in their time zone (a second is refused, 429).
 
+An agent with `reminders.schedule` can carry the schedule and the client's
+zone in a send, or call `platter.reminders.schedule` for an offer already sent.
+The approval of that call is the authorization, for that revision and those
+days only. It ends with the agent's authority and never replaces a person's
+setting for the same revision. Every place that names a schedule says whether
+a reminder will go, when, or what is missing and who can supply it.
+
 SEND-010 withdrawal cancels all scheduled email and text reminders; extend its named clock-advance assertions before shipping.
 
 ## FOLLOW-002
@@ -544,6 +551,13 @@ A dispute response has four separately recorded steps, and Platter never reports
 ## PAY-007
 
 US clients often pay by check, wire or ACH credit. Invoices show remittance details, and the owner, an admin or a billing user (`TEAM-001`) records an offline payment with method, reference and date. It reconciles against the schedule and accounting like any other payment.
+
+Money received outside Platter in any other way, such as a card terminal,
+another processor, cash or a bank transfer outside the US, is recorded as
+`other` with its name in plain words. The same amount near the same date under
+another method, Platter's own Stripe payment included, asks before it is
+counted again. The QuickBooks sync has no matching method for `other`, so it
+refuses before any provider call and says that a person enters it there.
 
 On eligible single-client, tax-free agreements with collection off, the
 signed-in finance operator can choose the frozen deposit or an eligible

@@ -5,6 +5,7 @@ import { localDate, currentTime } from '../expiry-time'
 import { fail, hash, need, type Actor } from '../model'
 import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
 import { obligationRef } from '../payment-application'
+import { likelySame, offlineMethod, twinColumns, twinWords, type Twin } from '../payment-methods'
 import { recordReceipt, recordReversal } from '../payments'
 import { permitted } from '../permissions'
 import { actorById } from '../credentials'
@@ -42,16 +43,18 @@ export async function recordPayment(env: Bindings, actor: Actor, input: Record<s
   'obligationRef belongs to another agreement. Nothing was recorded.', 409)
  await notFuture(db, input.receivedOn)
  const known = await db.prepare('SELECT 1 FROM p_payment_records WHERE request_id=?').bind(paymentId).first()
- const twin = 'FROM p_payment_records WHERE proposal_id=? AND cents=? AND received_on=? AND request_id IS NOT ?'
- const twinValues = [accepted.proposal_id, input.amountCents, input.receivedOn, paymentId]
+ const twin = likelySame({ proposalId: accepted.proposal_id, cents: input.amountCents, receivedOn: input.receivedOn, requestId: paymentId, ...offlineMethod(input), reference: input.reference })
  if (!known && !input.separate) {
-  const same = await db.prepare(`SELECT id,request_id,reference ${twin}`).bind(...twinValues).first<Receipt>()
-  if (same) fail(`Already recorded? ${same.request_id ?? same.id} (reference ${same.reference}) has this amount and date. If this is a second payment, send separate: true. Nothing was recorded.`, 409)
+  const same = await db.prepare(`SELECT ${twinColumns} ${twin.sql}`).bind(...twin.values).first<Twin>()
+  if (same) fail(`${twinWords(same)} Check whether it is the same money. If this is a second payment, send separate: true. Nothing was recorded.`, 409)
+  const online = await db.prepare("SELECT 1 FROM p_collection_intents WHERE proposal_id=? AND revision=? AND status='processing' AND ? IN (deposit_cents,cents)")
+   .bind(accepted.proposal_id, accepted.revision, input.amountCents).first()
+  if (online) fail('A payment of this amount through Platter’s own Stripe checkout is still processing and records itself. If this is other money, send separate: true. Nothing was recorded.', 409)
  }
  const receipt = await recordReceipt(db, actor, {
-  id: accepted.proposal_id, revision: input.revision, currency: input.currency, method: input.method, reference: input.reference,
+  id: accepted.proposal_id, revision: input.revision, currency: input.currency, method: input.method, methodName: input.methodName, reference: input.reference,
   receivedOn: input.receivedOn, amount: amount(input.amountCents), requestId: paymentId, consent: true,
- }, input.separate ? undefined : { sql: `NOT EXISTS(SELECT 1 ${twin})`, values: twinValues })
+ }, input.separate ? undefined : { sql: `NOT EXISTS(SELECT 1 ${twin.sql})`, values: twin.values })
  const applied = input.obligationRef ? await apply(env, actor, accepted, receipt.id, input) : await applyOnlyFit(env, actor, accepted, receipt.id, input)
  return { id: accepted.proposal_id, paymentId, receiptId: receipt.id, recorded: true, alreadyRecorded: Boolean(known), ...applied }
 }

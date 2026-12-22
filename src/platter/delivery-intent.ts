@@ -11,6 +11,7 @@ import { agentAuthority, email, hash, isUnpriced, need, snapshot, type Actor } f
 import { openElsewhere } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { permitted, scope } from './permissions'
+import { reminderOutlook } from './reminder-outlook'
 import { stopped } from './stops'
 
 // Keep the issuer's sender permission AND the key's narrower folder visibility.
@@ -124,7 +125,9 @@ export async function inspectDelivery(env: Bindings, actor: Actor, input: Record
  const client = await env.DB.prepare('SELECT name,email,variable_fields FROM p_clients WHERE id=?').bind(row.client_id).first<{name:string;email:string;variable_fields:string|null}>()
  // An offer the last product still has open with this buyer is a fact for whoever decides, not a refusal: it can be about other work.
  const elsewhere = await openElsewhere(env.DB,client!)
- return elsewhere.length ? {...preview,openElsewhere:elsewhere,openElsewhereNote:'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'} : preview
+ // Beside the digest, never in it: whether later reminders go is not part of the offer.
+ const reminders = await reminderOutlook(env,row.id,actor,row.revision)
+ return elsewhere.length ? {...preview,reminders,openElsewhere:elsewhere,openElsewhereNote:'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'} : {...preview,reminders}
 }
 
 // A pending native invitation can be picked up later by another native action.

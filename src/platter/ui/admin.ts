@@ -21,6 +21,7 @@ export function accessPage(state: any): string {
     ['discovery.write', 'Draft from discovery notes'],
     ['settlements.read', 'Read settlement evidence and, with proposal access, list signed deposit gaps and what to bill'],
     ['revisions.deliver', 'Send a revised offer after a person approves it, replacing the one the buyer has (also select proposal access and sending)'],
+    ['reminders.schedule', 'Schedule reminder emails in the firm’s own wording for an offer it sends or one already with the client (also select proposal access and sending)'],
     ['offers.suggest', 'Suggest a reply or a revised price on a sent offer for a person to approve, change or dismiss (also select proposal access). The buyer sees nothing before that.'],
     ['changes.read', 'List what changed on offers, such as sent, asked, signed, declined and expired (also select proposal access)'],
     ['payments.record', 'Record money my billing tool or bank already shows as received or returned on signed agreements (also select proposal and settlement access). It charges, refunds and messages nobody.'],

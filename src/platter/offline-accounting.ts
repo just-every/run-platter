@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { providerCredential } from './connections'
 import { allocationState, financeRoles, paymentRequestId } from './payment-allocations'
 import { commit, hash, need, text, type Actor } from './model'
+import { methodLabel, methodSql, noBooksMethod } from './payment-methods'
 import { permitted, scope } from './permissions'
 import { currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
@@ -71,8 +72,9 @@ export async function offlineAccountingCommand(env: Bindings, actor: Actor, name
  need(name === 'payment.accounting-sync', 'Unknown accounting action', 404)
  const allocationId = text(input.allocationId, 'an allocation'), requestId = paymentRequestId(input.requestId), methodId = text(input.methodId, 'the QuickBooks payment method id', 100)
  need(requestId.length <= 50, 'Use a request id of at most 50 characters')
- const allocation = await db.prepare('SELECT x.*,r.method,r.reference,r.received_on FROM p_payment_allocations x JOIN p_payment_records r ON r.id=x.payment_id WHERE x.id=? AND x.proposal_id=?').bind(allocationId, proposal.id).first<any>()
+ const allocation = await db.prepare(`SELECT x.*,${methodSql} AS method,r.method_name,r.reference,r.received_on FROM p_payment_allocations x JOIN p_payment_records r ON r.id=x.payment_id WHERE x.id=? AND x.proposal_id=?`).bind(allocationId, proposal.id).first<any>()
  need(allocation, 'Allocation not found', 404)
+ need(allocation.method !== 'other', noBooksMethod(methodLabel(allocation)), 409)
  const old = await db.prepare('SELECT * FROM p_offline_accounting WHERE allocation_id=? OR request_id=?').bind(allocationId, requestId).first<any>()
  if (old) { need(old.allocation_id === allocationId && old.request_id === requestId && old.method_id === methodId, 'This allocation already has an accounting request. Review its retained result.', 409); return { id: allocationId, proposalId: proposal.id, status: old.status } }
  const invoice = await db.prepare('SELECT i.*,a.connection_version FROM p_offline_invoices i JOIN p_offline_invoice_authority a ON a.invoice_id=i.id WHERE i.proposal_id=? AND i.revision=? AND i.row_index=? AND i.agreement_hash=? AND i.row_hash=?').bind(proposal.id, allocation.revision, allocation.row_index, allocation.agreement_hash, allocation.row_hash).first<any>()

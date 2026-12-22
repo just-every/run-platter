@@ -25,7 +25,9 @@ test('FOLLOW-002 built Worker manager finds a missed revision before today and s
  assert.equal(first.today, today)
  assert.deepEqual(first.rows, [{ id: 'earlier', revision: 2, version: 2, ownerId, timeZone: 'Pacific/Honolulu',
   ownerToday: '2096-03-09', dueDate: '2096-03-08', period: 'overdue', reason: 'question', scheduled: false,
-  engagement: 'unavailable', currency: 'USD', valueCents: 24000 }])
+  engagement: 'unavailable', currency: 'USD', valueCents: 24000,
+  reminders: { revision: 1, willSend: false, missing: 'No one authorized reminders for this offer. The buyer’s time zone and a yes are missing.',
+   who: 'A person who may send this offer gives both on the proposal, under Email reminders. An agent needs the reminders.schedule permission from the owner.' } }])
  assert.deepEqual(first.totals, [{ currency: 'USD', count: 2, valueCents: 104000 }])
  const next = { period: 'due', limit: 1, cursor: first.nextCursor }
  const second = await read(next)

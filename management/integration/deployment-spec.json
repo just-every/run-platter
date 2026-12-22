@@ -858,6 +858,12 @@
       "name": "0136_agreement_changes.sql",
       "sha256": "24348c29d4b037c4d87ec73ad9874c22073e6a4ef6a9a33bdc1c1cc1f9064a01",
       "sql": "-- What the firm and client agreed after signing: a lower price, or a cancelled job and what is kept for it.\n-- The signed acceptance never changes. The highest sequence says what the client owes now.\n-- Only adds a table. Nothing depends on this file's number.\nCREATE TABLE p_agreement_changes (\n id TEXT PRIMARY KEY,\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id),\n revision INTEGER NOT NULL,\n sequence INTEGER NOT NULL CHECK(sequence > 0),\n currency TEXT NOT NULL,\n kind TEXT NOT NULL CHECK(kind IN ('reduced','cancelled','corrected')),\n previous_cents INTEGER NOT NULL CHECK(previous_cents >= 0),\n total_cents INTEGER NOT NULL CHECK(total_cents >= 0),\n deposit_cents INTEGER NOT NULL CHECK(deposit_cents >= 0 AND deposit_cents <= total_cents),\n amounts TEXT NOT NULL CHECK(json_valid(amounts)),\n agreed_on TEXT NOT NULL,\n agreed_by TEXT NOT NULL,\n reason TEXT NOT NULL,\n recorded_by TEXT NOT NULL REFERENCES oa_operators(id),\n recorded_at INTEGER NOT NULL,\n UNIQUE(proposal_id,revision,sequence)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0139_other_payment_methods.sql",
+      "sha256": "083a7625ca5ad2a1b8ef978433956e028a21a5379c42531ec9ce7b02ab94aac0",
+      "sql": "-- Money received outside Platter by any other way (a card terminal, cash, a bank transfer outside the US) keeps its\n-- name in plain words here. A receipt with a name was paid by method 'other', whatever its method column holds:\n-- 0045 allows only stripe, check, wire and ach_credit there. Read both through src/platter/payment-methods.ts.\n-- The column's CHECK stays as it is on purpose. A rewritten column or table would refuse every archive made before\n-- this file; an added column restores them. Nothing else reads this file's number.\nALTER TABLE p_payment_records ADD COLUMN method_name TEXT CHECK(method_name IS NULL OR length(method_name) BETWEEN 1 AND 60);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -41,7 +41,9 @@ test('Built Worker delivery — lost MCP body, restart, exact replay, later clie
   [1,l.fields.scope,l.fields.terms,10000,2500])
  assert.equal((await act('decline',{revision:1,reason:'Private reason'},cookie)).status,410)
  const updated=await l.lookup(input)
- assert.deepEqual(updated,{...original,clientResponse:'declined',withdrawn:true})
+ assert.equal(original.reminders.willSend,false)
+ assert.deepEqual(updated,{...original,clientResponse:'declined',withdrawn:true,
+  reminders:{revision:1,willSend:false,missing:'The buyer declined the offer.',who:'No one. A new revision needs its own schedule.'}})
  assert.deepEqual(await l.call(deliver,input),updated)
  assert.equal(l.mail.length,2,'Only the invitation and verification mail')
  assert.equal(await l.count('p_acceptances'),0)

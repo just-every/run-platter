@@ -40,7 +40,8 @@ async function company(t, currency, tax) {
 }
 const shows = (copies, ...words) => { for (const copy of copies) for (const word of words) assert.ok(copy.includes(word), `${word} is missing from: ${copy.slice(0, 2500)}`) }
 
-test('PRICE-005 a UK studio charges VAT by line, none to a client abroad and monthly on a retainer', { timeout: 120_000 }, async t => {
+test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters prices with GST, and every copy shows the signed figures', { timeout: 180_000 }, async t => {
+ await australian(t)
  const { h, a, clientId, draft, agree } = await company(t, 'GBP', { country: 'GB', registration: 'GB 123 4567 89', standardRate: '20', reasons: abroad })
  const site = { title: 'Site', depositPercent: 50, ...priced([line('Design', '1000'), line('Printed guide', '333.33', { tax: 'zero' })], { optionalItems: [{ id: 'host', label: 'Hosting', unitPrice: '99.99', min: 1, max: 1, quantity: 1, editable: false, tax: 'standard' }] }) }
  // Before the option: 1000.00 + 200.00 VAT + 333.33. With it the 20% applies to 1099.99, which is 220.00.
@@ -66,7 +67,8 @@ test('PRICE-005 a UK studio charges VAT by line, none to a client abroad and mon
  assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(id).first()).snapshot, signed)
 })
 
-test('PRICE-005 an Australian agency enters prices with GST and the client pays exactly those', { timeout: 60_000 }, async t => {
+/** Prices entered with GST: the client pays exactly those. */
+async function australian(t) {
  const { draft, agree } = await company(t, 'AUD', { country: 'AU', registration: '51 824 753 556', standardRate: '10', pricesIncludeTax: true })
  // 1349.99 with GST holds 122.73 (one eleventh); 80.00 is GST-free.
  const au = await agree((await draft({ title: 'Launch', depositPercent: 30, ...priced([line('Campaign', '1100'), line('Photos', '249.99'), line('First aid course', '80', { tax: 'zero' })]) })).id)
@@ -74,4 +76,4 @@ test('PRICE-005 an Australian agency enters prices with GST and the client pays 
  shows(au.copies, '1,307.26', '122.73', '1,429.99', '429.00', 'GST-free', '51 824 753 556')
  assert.equal(au.obligations.reduce((sum, o) => sum + o.taxCents, 0), 12273)
  assert.equal(au.obligations.reduce((sum, o) => sum + o.netCents, 0), 130726)
-})
+}

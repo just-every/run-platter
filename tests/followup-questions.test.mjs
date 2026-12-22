@@ -130,7 +130,8 @@ test('FOLLOW-004 guarded detail follows sent threads through negotiation, answer
  assert.deepEqual((await list()).rows.map(r => r.id), ['other'])
 })
 
-test('FOLLOW-002 guarded detail rechecks Honolulu midnight, assignment and native folder permissions', async t => {
+test('FOLLOW-002 / FOLLOW-004 a guarded row goes stale after Honolulu midnight, reassignment, folder permissions or a corrected sent revision', async t => {
+ await correctedRevision(t)
  const { h, member, owner, retained, schedule, tick, manager, list, inspect, refused, stale, waiting, conflict } = await managerLab(t, ['sales','manager'])
  const team = await h.cmd('team.create', { name: 'Private sales' })
  const sales = await member('sales', [team.id]), staff = await member('manager', [team.id])
@@ -176,7 +177,8 @@ test('FOLLOW-002 guarded detail rechecks Honolulu midnight, assignment and nativ
  assert.deepEqual(await waiting(), [])
 })
 
-test('FOLLOW-004 a corrected sent revision invalidates the same working revision without relabelling an older question', async t => {
+/** A corrected sent revision invalidates the same working revision without relabelling an older question. */
+async function correctedRevision(t) {
  const { h, client, retained, list, stale, inspect, waiting } = await managerLab(t)
  const id = 'revised'
  const snapshot = await retained(id, { question: true })
@@ -194,4 +196,4 @@ test('FOLLOW-004 a corrected sent revision invalidates the same working revision
  assert.deepEqual([detail.revision, detail.sentRevision, detail.questions[0].revision], [3, 2, 1])
  const native = (await h.state()).proposals.find(p => p.id === id)
  assert.deepEqual([native.revision, native.sentRevision, (await waiting())[0].revision], [3, 2, 1])
-})
+}

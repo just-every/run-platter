@@ -82,7 +82,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b7fb7b0b226422e53c55bff55645b2e7eed424dbfcd760e0d5009830d7b8970f",
+      "sha256": "5273b5abfade5ca02094197e529dca9f27d94808ddee3f7e1dff39aeaea5fe04",
       "executable": false
     },
     "agent-surface.json": {
@@ -98,7 +98,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "8d652fd50aeb3d6bd35b4d7635f762c068c36c2790bdf2c909bfba7690a58f3a",
+      "sha256": "04e4b6b8cb3b2529a7a26a7ee46504e6b6b31813e3977ff3018cdf3949a7bab2",
       "executable": false
     },
     "composition.lock.json": {
@@ -106,7 +106,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a385706e2bb9bdfb995dcbaba8ed6d1cdb419cc736661d53fd46e008c2e6bbe1",
+      "sha256": "382ed711bc4fea605dcb6009df369577c1d3d3a3485a46cd98bccb878cc81966",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1570,7 +1570,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "6b2c9def5fe34d5721c035991260ca86b2834166b879485e3ae9a40142b3a64d",
+      "sha256": "98ef308dd0b7517ee122ab053ce2ad5adb952918016a6854dd90b31f8930f672",
       "executable": false
     },
     "rer-project.json": {
@@ -4890,7 +4890,7 @@
       "executable": false
     },
     "tests/company-tax.test.mjs": {
-      "sha256": "6be25d8f3db450c73184c62e67522c9e2e4ab172cbffc9b4ce713fd4245f3707",
+      "sha256": "e4e9245732aca30f0b4b8c38d21731436f59854cd8822899c0e7e23bb3c48be4",
       "executable": false
     },
     "tests/completion-recipients.mjs": {
@@ -5026,7 +5026,7 @@
       "executable": false
     },
     "tests/followup-questions.test.mjs": {
-      "sha256": "aa2a2bfaf0466dd6dd85791c985c4375c2768a382fde9408e1e8ca5e9cc5b679",
+      "sha256": "103074bf4ca06520644d3fd255655bbe6a4c1782f355aff517b5a6948c92b387",
       "executable": false
     },
     "tests/followup-reporting-browser.mjs": {
@@ -5286,7 +5286,7 @@
       "executable": false
     },
     "tests/sell-without-email.test.mjs": {
-      "sha256": "cbb5a9a8a86962895ae94613be3bd7ee73dce6cc5e2aa5d08609fd9fb7fbab6d",
+      "sha256": "4b9850e1df237fd8735f127cccf2bea1fde5ca765416a3adc49b5405ef4f04a0",
       "executable": false
     },
     "tests/sender-notice-archive.mjs": {

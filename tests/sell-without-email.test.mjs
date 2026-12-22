@@ -9,7 +9,7 @@ const page = { accept: 'text/html' }
 const finishSetup = h => h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', body: 'confirm=yes', redirect: 'manual',
  headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
 
-test('PROP-002 / SIGN-001 / FOLLOW-002 with email off an agent finds how the client can accept, in person, and sees the deposit due', { timeout: 120000 }, async t => {
+test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client accepts in person or with a text code, and the agent sees the deposit due', { timeout: 180000 }, async t => {
  const { h, mail, settings, policy, agent } = await businessLab(t, { provider: 'none' })
  await settings()
  await policy([autonomous])
@@ -77,9 +77,12 @@ test('PROP-002 / SIGN-001 / FOLLOW-002 with email off an agent finds how the cli
  assert.deepEqual(await rows("SELECT status FROM p_report_mail WHERE status='uncertain'"), [])
  assert.deepEqual((await rows('SELECT skipped FROM p_report_runs')).map(run => JSON.parse(run.skipped)), [['email is off for this company, so nothing was sent']])
  assert.equal(mail.length, 0)
+
+ await byTextCode(t)
 })
 
-test('SIGN-006 with email off a client who agreed to texts proves who signs with a text code and accepts by link', { timeout: 60000 }, async t => {
+/** A client who agreed to texts proves who signs with a text code and accepts by link. */
+async function byTextCode(t) {
  const texts = [], recipient = 'kim@vale.example'
  const h = await harness({ origin: 'https://studio.example', auth: { AUTH_LOCAL: 'false', MAIL_PROVIDER: 'none', TWILIO_ACCOUNT_SID: 'synthetic-9801', TWILIO_AUTH_TOKEN: 'synthetic-9802', TWILIO_FROM: '+15005550006' },
   outboundService: async request => {
@@ -113,4 +116,4 @@ test('SIGN-006 with email off a client who agreed to texts proves who signs with
  const accepted = await h.send(link + '/action?name=accept', { optionId: 'one', name: 'Kim Vale', consent: true }, verified.cookie)
  assert.equal(accepted.status, 200, accepted.text)
  assert.equal((await h.db.prepare('SELECT method FROM p_signature_facts WHERE proposal_id=?').bind(offer.id).first('method')), 'SMS code')
-})
+}

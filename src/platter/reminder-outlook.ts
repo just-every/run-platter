@@ -16,7 +16,7 @@ export const reminderScope = 'reminders.schedule'
 
 type Earlier = { on: string; kind: string; mail: string | null }
 /** Whether a scheduled reminder email will go for one offer. `mail` is the recorded mail outcome, never proof of reading. */
-export type ReminderOutlook = { revision: number; earlier?: Earlier[]; /** The one automatic expiry warning email still to go, whatever the reminders do. */ expiryWarning?: { on: string; timeZone: string; note: string } } & (
+export type ReminderOutlook = { revision: number; earlier?: Earlier[]; /** The one automatic expiry warning email still to go, whatever the reminders do. */ expiryWarning?: { on: string; timeZone: string; what: string } } & (
  { willSend: true; nextOn: string; dates: string[]; timeZone: string; basis?: string }
  | { willSend: false; missing: string; who: string })
 
@@ -76,7 +76,8 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   if (deadlineAt === null || deadlineAt <= now) return {}
   const timeZone = (row.saved_recipient === row.recipient ? row.time_zone : null) ?? row.offer_zone ?? zone
   const on = warningDay(deadlineAt, row.warning_days, timeZone, policy, now)
-  return on ? { expiryWarning: { on, timeZone, note: 'One automatic expiry warning email goes to the client on this date, unless they have signed, declined or stopped email by then.'
+  // The follow-up list carries this, so its words name no private field of an offer.
+  return on ? { expiryWarning: { on, timeZone, what: 'One automatic expiry warning email goes to the buyer on this date, unless they have signed, declined or stopped email by then.'
    + (open ? '' : ' It counts from a send today.' + (actor.role === 'agent' ? ' When an agent sends the offer, it goes only where a yes of the company’s named it: an approval of the send, or the owner’s lasting yes.' : '')) } } : {}
  }
 

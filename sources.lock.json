@@ -4238,7 +4238,7 @@
       "executable": false
     },
     "src/platter/reminder-outlook.ts": {
-      "sha256": "f52bcbf382822f141531328151dd515b58e7dfedf84f6d5c827c8ecf8d8425c4",
+      "sha256": "7a1ae88618ba682a5f5d929e66eeff0b3c93dfb282255ca84042d328b4af076d",
       "executable": false
     },
     "src/platter/reminder-schedule.ts": {
@@ -4630,7 +4630,7 @@
       "executable": false
     },
     "src/platter/ui/reminders.ts": {
-      "sha256": "6ddb55934b66c963f485c99f66eb50610fddbe206bbc29e68a0c9bc4d71273a7",
+      "sha256": "d19e2deb0fbf25246d619360ac05ac401185d2ab7ee2ac24ec8c68307d472534",
       "executable": false
     },
     "src/platter/ui/renewal-notices.ts": {
@@ -5218,7 +5218,7 @@
       "executable": false
     },
     "tests/outside-month.test.mjs": {
-      "sha256": "ac40d1ade021765e3caf3c5ab13aacf5ac13f039ed96f36a441113a58be5ec6c",
+      "sha256": "a671ba86f88803cd5e88d8d13f97c6ba0b64387b206456b2e5ddabe6428856fc",
       "executable": false
     },
     "tests/overview-actors.test.mjs": {

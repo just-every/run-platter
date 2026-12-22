@@ -6,6 +6,9 @@ const day = 86400000, zone = 'America/Los_Angeles'
 
 test('FOLLOW-001 / PAY-007 one month: reminders go only for the offer whose send carried them, and a card terminal deposit is paid once', async t => {
  const lab = await businessLab(t, { worker: 'tests/business-clock-worker.mjs' }), { h, mail, agent, decide, later, renew } = lab
+ // The month starts about 10:00 for the buyer: reminders wait out quiet hours, so the hour the test runs must not matter.
+ const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: 'numeric', hourCycle: 'h23' }).format(lab.now() * 1000))
+ await later((34 - hour) % 24 * 3600000)
  await lab.settings({ display_name: 'Northstar', timezone: 'America/New_York' })
  await lab.policy([autonomous, { id: 'offers', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
  const scopes = [...selling, 'billing.read', 'settlements.read', 'payments.return']

@@ -1,6 +1,6 @@
 import { paymentTerms } from './payment-terms'
 import { isCurrency } from './currency'
-import { isCompanyTax } from './company-tax'
+import { addedTax, isCompanyTax } from './company-tax'
 import { legalText } from './documents/blocks'
 import { discountThreshold, percentBps } from './discounts'
 import { internalPricing, costReaders } from './internal-pricing'
@@ -59,11 +59,12 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  return evaluateApproval(db,row,a,settings,first,origin)
 }
 
-/** VAT or GST that comes on top of the entered prices, rounded up so a limit is never understated. */
+/** VAT or GST that comes on top of the entered prices, rounded as the offer rounds it: once for each rate. */
 function addedCompanyTax(o:any):bigint{
  const tax=o.tax;if(!isCompanyTax(tax)||tax.pricesIncludeTax||tax.charge==='none')return 0n
  const lines=(o.tables??[]).flatMap((t:any)=>t.lines).map((l:any)=>[l,BigInt(l.grossCents??l.lineTotalCents)]),items=(o.optionalItems??[]).map((i:any)=>[i,BigInt(i.unitCents)*BigInt(i.editable?i.max:i.quantity)*BigInt(i.recurrence?.term??1)])
- return [...(lines.length?lines:[[o,BigInt(o.discount?.grossCents??o.cents)]]),...items].reduce((sum:bigint,[line,cents]:any)=>sum+(cents*BigInt(line.taxCode==='standard'?tax.rates.standard:line.taxCode==='reduced'?tax.rates.reduced??0:0)+9999n)/10000n,0n)
+ const priced:any[]=[...(lines.length?lines:[[o,BigInt(o.discount?.grossCents??o.cents)]]),...items],at=(code:string)=>priced.reduce((sum:bigint,[line,cents])=>line.taxCode===code?sum+cents:sum,0n)
+ return addedTax(at('standard'),tax.rates.standard)+addedTax(at('reduced'),tax.rates.reduced??0)
 }
 /** The most any one package can commit to before discounts,in cents. Approval rules and company policy both use it. */
 export const highestTotal=(options:any[]):bigint=>(options.map((o:any)=>addedCompanyTax(o)+BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)) as bigint[]).reduce((a,b)=>a>b?a:b,0n)

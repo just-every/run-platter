@@ -1310,7 +1310,10 @@ not know, such as a card, is kept as `other` with its name, as is a bank
 transfer in a currency other than US dollars.
 
 Nectar takes the bill at `bills.propose` and returns these records from
-`GET /api/nectar/billed`. Any tool with these fields works the same way.
+`GET /api/nectar/billed`. A paired agent uses `nectar.bills.propose` and
+`nectar.bills.read` for the same. Any tool with these fields works the same
+way. Records of bills that belong to no agreement here are counted in
+`notFromPlatter` and change nothing.
 
 ### Tax on the offer and on its bills
 
@@ -1327,6 +1330,13 @@ with tax or without is `tax.pricesIncludeTax` on the agreement; the bill itself
 needs no such field. A bill from an offer that states no tax says `taxable`
 false and has no `tax`. If the company's tax must go on top of it, ask the
 company, then set `taxable` true and send `tax_on_top` true to the billing tool.
+When the offer gives a reason for charging no VAT or GST, the bill carries it in
+`tax_note`, and the invoice must print it.
+
+The billing tool has its own tax setting. If it refuses a bill because that
+setting charges no tax or another rate, nothing was billed. Tell the owner, who
+decides which of the two is right and corrects it there. Then send the same bill
+again. Never remove the tax from the bill to get it through.
 
 One bill takes one rate. An amount that mixes a standard and a reduced rate, or
 that a later price change altered on a VAT or GST offer, has no ready bill:
@@ -1823,7 +1833,7 @@ Optional, for faster recording: the owner can add a webhook endpoint in Stripe a
 
 Deposits already processing when you update are looked at from the first scheduled run, ten at a time. Any that cleared earlier are recorded then and their signed copies go out, so several may arrive at once.
 
-Tax limits for billing. One national rate per country and date. An offer may mix taxed and untaxed lines, but not a standard and a reduced rate. This does not apply to the United States. Change orders are in US dollars and untaxed. After a price change, a taxed agreement with untaxed lines is not split into bills: finance makes them. A Nectar bill can be voided only in US dollars, so use a credit for pounds and Australian dollars.
+Tax limits for billing. One national rate per country and date. An offer may mix taxed and untaxed lines, but not a standard and a reduced rate. This does not apply to the United States. Change orders are in US dollars and untaxed. After a price change, a taxed agreement with untaxed lines is not split into bills: finance makes them. In Nectar an unpaid bill can be voided and issued again in any currency, tax included. Once money or a credit is on it, use a credit.
 
 The translated wording for processing deposits was not reviewed by a native speaker. Stripe was simulated in tests. No real Stripe account, bank debit or webhook delivery was used.
 

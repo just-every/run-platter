@@ -91,10 +91,10 @@ export function untreatedOptions(options: any[]): any[] {
   ...(option.optionalItems ? { optionalItems: option.optionalItems.map(bare) } : {}) }))
 }
 
-const roundedTax = (amount: number, bps: number, included: boolean) => {
- const base = BigInt(included ? 10000 + bps : 10000)
- return Number((2n * BigInt(amount) * BigInt(bps) + base) / (2n * base))
-}
+const shareOf = (amount: bigint, bps: number, base: bigint) => (2n * amount * BigInt(bps) + base) / (2n * base)
+const roundedTax = (amount: number, bps: number, included: boolean) => Number(shareOf(BigInt(amount), bps, BigInt(included ? 10000 + bps : 10000)))
+/** The tax on top of everything at one rate, as an offer rounds it. */
+export const addedTax = (amount: bigint, bps: number) => shareOf(amount, bps, 10000n)
 export const revenueBeforeTax = (tax: CompanyTax, line: any, cents: number) => cents - roundedTax(cents, line?.taxCode === 'reduced' ? tax.rates.reduced ?? 0 : line?.taxCode === 'zero' || line?.taxCode === 'exempt' ? 0 : tax.rates.standard, true)
 /** One rounding per rate across the offer;each line then shows its exact share of that tax. */
 export function companySelectionTax(tax: CompanyTax, parts: { label: string; taxCode: string }[], entered: number[]) {

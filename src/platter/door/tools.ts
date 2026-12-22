@@ -6,9 +6,10 @@ import { recordAudit } from '../audit'
 import { currencies } from '../currency'
 import { inspectDelivery } from '../delivery-intent'
 import { deliveryOperation } from '../delivery-receipt'
-import { readClosedQuestions } from '../followup/agent'
+import { openAgreementQuestion, openOfferQuestion, readClosedQuestions } from '../followup/agent'
 import { downloadInput } from '../inputs'
-import { callTool, fundingSchema, tools as native, withInputs } from '../mcp'
+import { inputPlans } from '../inputs/ask'
+import { callTool, fundingSchema, sayTrue, tools as native, withInputs } from '../mcp'
 import { hash, isUnpriced, need, type Actor } from '../model'
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
 import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload } from '../movein/agent'
@@ -73,6 +74,16 @@ const draft = { id: string, revision: integer, version: integer }
 const standard = async (): Promise<ClassAndFacts[]> => [{ class: 'standard', facts: { measure: 1 } }]
 // The buyer has the offer or agreement already, so they are known. What this adds or removes is on their page.
 const toBuyer: Pick<Extra, 'classes' | 'classify'> = { classes: ['external'], classify: async () => [{ class: 'external', facts: { measure: 1, counterparty: 'known' } }] }
+// A repeat of a call the door already holds or answered comes from the door's own record, whatever has changed since.
+const repeated = async ({ env, ctx }: Call) => Boolean(ctx.idempotencyKey && !ctx.approvers.length
+ && await env.DB.prepare('SELECT 1 FROM agent_door_calls WHERE agent=? AND key=? AND outcome IS NOT NULL').bind(ctx.agent.id, ctx.idempotencyKey).first())
+/** Runs the act's own checks first, so nobody is asked to approve something Platter would then refuse. */
+const checkedFirst = (check: (args: Args, call: Call) => Promise<unknown>, about: Pick<Extra, 'classes' | 'classify'> = toBuyer): Pick<Extra, 'classes' | 'classify'> => ({
+ ...about, async classify(args, call) {
+  if (!await repeated(call)) await check(args, call)
+  return (about.classify ?? standard)(args, call)
+ } })
+const askable = (name: keyof typeof inputPlans) => checkedFirst((args, { env, actor }) => inputPlans[name](env.DB, actor, args))
 // Platter's own receipt for a send or a notes draft is keyed too. Both keys come from the one the agent chose.
 const operation = async (key: string) => 'door_' + await hash(key)
 // An agent looking up a lost answer needs to hear that nothing happened as plainly as that something did.
@@ -120,8 +131,7 @@ const sending = (needs: readonly string[], check?: typeof revisedOffer): Extra =
   // from the door's record: a later sign-in is another native identity, so its inspection would never match.
   // A new call and a yes must be sendable now, so nobody is asked to approve an offer Platter would refuse.
   const repeat = ctx.idempotencyKey && (await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
-   .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first()
-   || !ctx.approvers.length && await env.DB.prepare('SELECT 1 FROM agent_door_calls WHERE agent=? AND key=? AND outcome IS NOT NULL').bind(ctx.agent.id, ctx.idempotencyKey).first())
+   .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first() || await repeated({ env, actor, ctx }))
   if (!repeat) {
    await check?.(env, args)
    const current = await inspectDelivery(env, actor, { id: args.id, revision: args.revision, version: args.version })
@@ -250,6 +260,9 @@ const definitions = [
    return args
   } }),
  read('Read a proposal', doorNames.read_proposal, 'proposals.read', { from: 'read_proposal' }),
+ read('See what can be asked of or sent to a buyer now', 'platter.buyers.options', 'proposals.read', { from: 'platter.buyers.options', untrusted: false,
+  present: value => ({ ...value, options: value.options.map((option: any) => ({ ...option, ...(option.reason ? { reason: doorWords(option.reason) } : {}),
+   ...(option.tools ? { tools: option.act === 'send_revised_offer' ? ['platter.revisions.inspect', 'platter.revisions.send'] : option.tools.map(doorWords) } : {}) })) }) }),
  read('Read delivery and acceptance status', doorNames.read_engagement, 'proposals.read', { from: 'read_engagement' }),
  read('Find a template', doorNames.search_templates, 'templates.read', { from: 'search_templates', untrusted: false }),
  read('Read the catalog', doorNames.read_catalog, 'catalog.read', { from: 'read_catalog', untrusted: false }),
@@ -304,11 +317,13 @@ const definitions = [
   description: 'List unanswered questions on a signed agreement that closed when its receipts changed. They can no longer be answered here. Pass nextCursor as cursor with the same limit until null. On a record_changed refusal discard all pages and restart.',
   input: schema({ ...proposal, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: string }, ['id', 'revision', 'version']),
   run: ({ id, revision, version, limit, cursor }, { env, actor }) => readClosedQuestions(env.DB, actor, { id, revision, version, limit, cursor }) }),
- write('Answer a question on an offer', 'platter.offers.answer', 'offers.answer', { from: 'platter.offers.answer', also: ['questions.answer', 'offers.suggest'], ...toBuyer,
+ write('Answer a question on an offer', 'platter.offers.answer', 'offers.answer', { from: 'platter.offers.answer', also: ['questions.answer', 'offers.suggest'],
+  ...checkedFirst((args, { env, actor }) => openOfferQuestion(env, actor, args as Parameters<typeof openOfferQuestion>[2])),
   description: 'Answer one open buyer question on a sent, unsigned offer. The buyer sees it on the proposal page and gets the usual email notice. Pass the identifiers and followupStamp from platter.followups.list and a question id from platter.followups.inspect. ' +
-   'Answer only from the sent offer or facts the firm gave you. A different price, scope or term needs a revised offer: suggest it with platter.offers.suggest or leave the question to a person. No links. notice.status is the recorded mail outcome, never proof that the buyer read it.',
-  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500)] }) }),
- write('Answer a payment question', 'platter.questions.answer', 'questions.answer', { from: 'platter.questions.answer', also: ['offers.answer', 'offers.suggest'], ...toBuyer,
+   'Answer only from the sent offer or facts the firm gave you. A different price, scope or term needs a revised offer: suggest it with platter.offers.suggest or leave the question to a person. ' + sayTrue.replace('the private read', 'platter.followups.inspect') + ' No links. notice.status is the recorded mail outcome, never proof that the buyer read it.',
+  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500), ...(args.limitPrice === undefined ? [] : [`Says ${String(args.limitPrice).slice(0, 40)} is the lowest price`])] }) }),
+ write('Answer a payment question', 'platter.questions.answer', 'questions.answer', { from: 'platter.questions.answer', also: ['offers.answer', 'offers.suggest'],
+  ...checkedFirst((args, { env, actor }) => openAgreementQuestion(env.DB, actor, args as Parameters<typeof openAgreementQuestion>[2])),
   description: 'Post one plain-text answer to a buyer’s open question on their signed agreement while a balance remains. Pass the identifiers, acceptedAt and followupStamp from platter.followups.list and a question id from platter.followups.inspect. No links, payment instructions or revised terms. No email goes out.',
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500)] }) }),
 
@@ -317,7 +332,7 @@ const definitions = [
   input: schema(nativeTool('platter.offers.suggest').inputSchema.properties, ['id', 'revision', 'version']),
   prepare(args) {
    const has = (...names: string[]) => names.some(name => args[name] !== undefined)
-   need(has('reply') ? has('questionId') && !has('optionId', 'price', 'note') : has('optionId') && has('price'), 'Pass reply with questionId, or optionId with price')
+   need(has('reply') ? has('questionId') && !has('optionId', 'price', 'note') : has('optionId') && has('price') && !has('limitPrice', 'limitOptionId'), 'Pass reply with questionId and any limitPrice, or optionId with price')
    return args
   },
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.reply ?? `${args.optionId}: ${args.price}`).slice(0, 500)] }) }),
@@ -341,11 +356,11 @@ const definitions = [
    for (const byte of bytes.subarray(start, end)) binary += String.fromCharCode(byte)
    return { id: args.id, answerId: args.answerId, mediaType: file.headers.get('content-type'), size: bytes.length, base64: btoa(binary), nextOffset: end < bytes.length ? end : null }
   } }),
- write('Ask the buyer for items', 'platter.inputs.request', 'inputs.manage', { from: 'platter.inputs.request', ...toBuyer,
+ write('Ask the buyer for items', 'platter.inputs.request', 'inputs.manage', { from: 'platter.inputs.request', ...askable('platter.inputs.request'),
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: args.items.map((item: any) => String(item.name)) }) }),
- write('Change a requested item', 'platter.inputs.replace', 'inputs.manage', { from: 'platter.inputs.replace', ...toBuyer }),
- write('Stop asking for an item', 'platter.inputs.withdraw', 'inputs.manage', { from: 'platter.inputs.withdraw', ...toBuyer }),
- write('Record whether an item fits', 'platter.inputs.check', 'inputs.manage', { from: 'platter.inputs.check', ...toBuyer }),
+ write('Change a requested item', 'platter.inputs.replace', 'inputs.manage', { from: 'platter.inputs.replace', ...askable('platter.inputs.replace') }),
+ write('Stop asking for an item', 'platter.inputs.withdraw', 'inputs.manage', { from: 'platter.inputs.withdraw', ...askable('platter.inputs.withdraw') }),
+ write('Record whether an item fits', 'platter.inputs.check', 'inputs.manage', { from: 'platter.inputs.check', ...askable('platter.inputs.check') }),
  write('Draft a reminder for a person to send', 'platter.inputs.remind', 'inputs.manage', { from: 'platter.inputs.remind' }),
 
  read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({}),

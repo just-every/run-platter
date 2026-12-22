@@ -23,7 +23,7 @@ reviews and the record of every call.
 
 | Permission | Tools | Class |
 | --- | --- | --- |
-| `proposals.read` | `platter.proposals.overview`, `.search`, `.read`, `.engagement`, `platter.followups.list` | standard |
+| `proposals.read` | `platter.proposals.overview`, `.search`, `.read`, `.engagement`, `platter.followups.list`, `platter.buyers.options` | standard |
 | `changes.read` | `platter.proposals.changes` | standard |
 | `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
 | `clients.write` | `platter.clients.create`, `platter.clients.stop` | standard |
@@ -80,6 +80,17 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    like any other.
 
 `platter.proposals.changes` hands each recorded outcome on once, for another tool to pick up.
+
+Two reads keep what the agent tells the buyer true:
+
+- `limits`, on every read of an open offer, gives the lowest price staff set for each package or says that
+  none is set, and the lowest price this buyer was last told, with the date and place. An agent that calls a
+  price final passes it as `limitPrice` with its answer, so the next session finds it. See
+  [say only what is true about the price](AGENT-ACCESS.md#say-only-what-is-true-about-the-price).
+- `platter.buyers.options` lists what can be sent to this buyer or asked of them now, who does it, and the
+  reason for what cannot happen. Read it before saying that something is on its way.
+
+A request, answer or reminder that Platter would refuse is refused before a person is asked to approve it.
 
 ## When mail is refused
 

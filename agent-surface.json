@@ -292,6 +292,18 @@
    ]
   },
   {
+   "name": "platter.buyers.options",
+   "scope": "proposals.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-004",
+    "FOLLOW-012"
+   ]
+  },
+  {
    "name": "platter.offers.suggestions",
    "scope": "offers.suggest",
    "readOnly": true,
@@ -1034,6 +1046,24 @@
     "optionId": "one",
     "price": "2200.00",
     "note": "They asked for a lower price."
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "buyer-options",
+   "tool": "platter.buyers.options",
+   "args": {
+    "id": {
+     "$fixture": "haggle",
+     "pointer": "/id"
+    }
    },
    "expect": [
     {

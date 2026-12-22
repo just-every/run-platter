@@ -43,7 +43,7 @@ export const inputTools = [
  },
  {
   name: 'platter.inputs.remind',
-  description: 'Draft a short plain-text reminder about items the buyer still owes. The item list and page link are added for you. A person reviews and sends it. This sends nothing.',
+  description: 'Draft a short plain-text reminder about items the buyer still owes. The item list and page link are added for you. A person reviews and sends it. This sends nothing. Refused with the reason when no reminder could go to this buyer.',
   inputSchema: schema({ id: string, message: { ...string, maxLength: 1000 } }, ['id', 'message']),
  },
 ]

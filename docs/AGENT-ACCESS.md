@@ -155,7 +155,8 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `platter.inputs.replace` | Changes one open item or its due date and keeps the old one as history. |
 | `platter.inputs.withdraw` | Stops asking for one open item. |
 | `platter.inputs.check` | Records whether the latest answer fits the job. |
-| `platter.inputs.remind` | Drafts a reminder for a person to send. |
+| `platter.inputs.remind` | Drafts a reminder for a person to send. Refused with the reason when none could go. |
+| `platter.buyers.options` | Lists [what can be sent to this buyer or asked of them now](#check-before-you-announce-something), and the reason for what cannot. |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. Both read grants allow [stamped due detail](#inspect-a-due-question-privately). The assigned owner can also inspect [closed payment questions](#reconcile-closed-payment-questions). |
@@ -676,6 +677,42 @@ The same buyer gets one email and the earlier link stops working. A key without
 that permission is told so and a person sends it. Withdrawn offers, change
 orders, several recipients and offers sent to someone other than the client's
 own address stay with staff.
+
+### Say only what is true about the price
+
+On an open sent offer, `read_proposal`, `platter.proposals.overview` and
+`platter.offers.suggestions` return `limits` for each package:
+
+- `floor` is the lowest price the firm would accept, as staff set it under
+  **Lowest price** on the proposal. With none there, it is worked out from the
+  company margin floor and the costs recorded for the package. Otherwise it says
+  that none is set, and then no price can be called final.
+- `lastTold` is the lowest price this buyer was last told, with its date, who
+  said it, where, and the recorded outcome of the email about it.
+
+When an answer calls a price final, best or lowest, pass it as `limitPrice`, with
+`limitOptionId` if the offer has more than one package. The same field goes with
+a suggested reply, and staff see it beside theirs. It is recorded when the answer
+is saved. A suggested reply counts only once a person sends it.
+
+```json
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"platter.offers.answer","arguments":{"id":"<proposal-id>","revision":1,"version":3,"followupStamp":"<followup-stamp>","questionId":"<question-id>","text":"5,400.00 is the lowest we can go for this scope.","limitPrice":"5400.00"}}}
+```
+
+`limits` informs the agent and blocks nothing. The floor is shown only to a key
+with `offers.answer` or `offers.suggest`. It is never on a client page, or in an
+email, PDF or download for the buyer. Platter does not read the wording of an
+answer, so it cannot stop an agent from typing the floor, and it knows nothing
+about prices named by phone or in other mail.
+
+### Check before you announce something
+
+`platter.buyers.options` takes a proposal `id` and lists the first or revised
+offer, a fresh link, an answer, items and a reminder. Each has `can`. When true,
+`by` says whether this key or a person does it, and `tools` names the calls. When
+false, `reason` says what stands in the way. It runs the checks of the acts
+themselves and sends nothing. Things can change after the read, so say that
+something was sent only once its own tool or status says so.
 
 ### Hand outcomes to another tool
 

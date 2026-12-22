@@ -17,10 +17,34 @@ async function owedItems(db: D1Database, id: string) {
  return owed
 }
 
-/** Saves wording only. A person reads it and decides whether it goes out. */
+const optedOut = 'SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?'
+const sentToday = "SELECT 1 FROM p_input_notices WHERE proposal_id=? AND status='sent' AND sent_on=?"
+type Row = { id: string; revision: number; recipient_plan: string }
+
+/** Who a reminder would go to and what about, or why none can go to this buyer. Drafting, sending and the list of options ask this. */
+export async function reminderStanding(db: D1Database, row: Row) {
+ const owed = await owedItems(db, row.id), signer = recipientPlan(row).find(recipient => recipient.role === 'signer')?.id ?? null
+ const share = await db.prepare(`SELECT s.token,s.slot_id,COALESCE(s.recipient,c.email) AS recipient FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id
+  JOIN p_clients c ON c.id=p.client_id WHERE p.id=? AND s.revision=p.revision AND p.status IN ('sent','accepted') AND (? IS NULL OR s.slot_id=?)`)
+  .bind(row.id, signer, signer).first<{ token: string; slot_id: string | null; recipient: string }>()
+ need(share, 'Send the proposal first. The buyer has no page to answer on yet.', 409)
+ need(!await db.prepare(optedOut).bind(row.id, row.revision, share.recipient).first(), 'The buyer stopped email reminders for this proposal', 409)
+ need(!await stopped(db, share.recipient), 'This person asked not to be emailed. The owner can lift that on Clients.', 409)
+ return { owed, share }
+}
+
+/** One reminder a day, whichever kind. A draft can wait for tomorrow. */
+export async function remindedToday(db: D1Database, row: Row, recipient: string, at: number, zone: string) {
+ const today = localDate(at, zone)
+ const reminders = (await db.prepare("SELECT queued_at FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND kind='manual' AND queued_at>?")
+  .bind(row.id, recipient, at - 2 * 86400000).all<{ queued_at: number }>()).results
+ return Boolean(await db.prepare(sentToday).bind(row.id, today).first()) || reminders.some(run => localDate(run.queued_at, zone) === today)
+}
+
+/** Saves wording only. A person reads it and decides whether it goes out. One that nobody could send is refused here. */
 export async function draftInputNotice(db: D1Database, actor: Actor, input: Record<string, unknown>) {
  const row = await inputProposal(db, actor, input.id), message = plain(input.message, 'the message', 1000)
- const owed = await owedItems(db, row.id), at = await currentTime(db), by = actorRow(actor), noticeId = crypto.randomUUID()
+ const { owed } = await reminderStanding(db, row), at = await currentTime(db), by = actorRow(actor), noticeId = crypto.randomUUID()
  await commit(db, actor, [
   db.prepare("UPDATE p_input_notices SET status='discarded',resolved_by=?,resolved_at=? WHERE proposal_id=? AND status='draft'").bind(by.id, at, row.id),
   db.prepare("INSERT INTO p_input_notices(id,proposal_id,message,status,actor_id,actor_role,created_at) VALUES(?,?,?,'draft',?,?,?)")
@@ -46,21 +70,9 @@ export async function discardInputNotice(db: D1Database, actor: Actor, input: Re
 export async function sendInputNotice(env: Bindings, actor: Actor, input: Record<string, unknown>) {
  const db = env.DB, row = await inputProposal(db, actor, input.id)
  need(senders.includes(actor.role), 'A person with sending rights sends this', 403)
- const message = plain(input.message, 'the message', 1000), owed = await owedItems(db, row.id)
- const signer = recipientPlan(row).find(recipient => recipient.role === 'signer')?.id ?? null
- const share = await db.prepare(`SELECT s.token,s.slot_id,COALESCE(s.recipient,c.email) AS recipient FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id
-  JOIN p_clients c ON c.id=p.client_id WHERE p.id=? AND s.revision=p.revision AND p.status IN ('sent','accepted') AND (? IS NULL OR s.slot_id=?)`)
-  .bind(row.id, signer, signer).first<{ token: string; slot_id: string | null; recipient: string }>()
- need(share, 'Send the proposal first. The buyer has no page to answer on yet.', 409)
- const optedOut = 'SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?', recipient = [row.id, row.revision, share.recipient]
- need(!await db.prepare(optedOut).bind(...recipient).first(), 'The buyer stopped email reminders for this proposal', 409)
- need(!await stopped(db, share.recipient), 'This person asked not to be emailed. The owner can lift that on Clients.', 409)
+ const message = plain(input.message, 'the message', 1000), { owed, share } = await reminderStanding(db, row), recipient = [row.id, row.revision, share.recipient]
  const at = await currentTime(db), zone = await installationZone(db), today = localDate(at, zone)
- const sentToday = "SELECT 1 FROM p_input_notices WHERE proposal_id=? AND status='sent' AND sent_on=?"
- const reminders = (await db.prepare("SELECT queued_at FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND kind='manual' AND queued_at>?")
-  .bind(row.id, share.recipient, at - 2 * 86400000).all<{ queued_at: number }>()).results
- need(!await db.prepare(sentToday).bind(row.id, today).first() && !reminders.some(run => localDate(run.queued_at, zone) === today),
-  'One reminder per calendar day is allowed', 429)
+ need(!await remindedToday(db, row, share.recipient, at, zone), 'One reminder per calendar day is allowed', 429)
  const locale = await recipientMailLocale(db, row.id, share.slot_id, share.recipient), mailId = crypto.randomUUID(), by = actorRow(actor)
  const body = [message, clientText('Still needed from you:', locale) + '\n' + owed.map(item => `- ${item.name} (${item.dueOn})`).join('\n'),
   clientText('Send these on your proposal page:', locale) + '\n' + env.AUTH_ORIGIN + '/p/' + share.token,

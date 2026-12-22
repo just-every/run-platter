@@ -34,7 +34,10 @@ test('FOLLOW-002 built Worker manager finds all 52 waiting proposals across 50 +
  }
  assert.equal((await inspect(rows[0])).questions[0].text, 'Private question')
  const row = rows[1]
- assert.deepEqual(await inspect(row), { ...row, action: 'Private first action', questions: [] })
+ // limits is said only to an agent that reads one proposal. This key may not answer, so it learns of no floor.
+ const { limits, ...read1 } = await inspect(row)
+ assert.deepEqual(read1, { ...row, action: 'Private first action', questions: [] })
+ assert.deepEqual(limits.packages.map(p => [p.floor.cents, p.lastTold]), [[null, null]])
  const ordinary = await read({ period: 'due' })
  assert.deepEqual(ordinary.rows, first.rows.map(({ waitingQuestion, sentRevision, followupStamp, ...original }) => original))
 

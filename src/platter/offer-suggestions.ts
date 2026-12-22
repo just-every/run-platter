@@ -6,6 +6,7 @@ import { currentTime } from './expiry-time'
 import { canReadPrivateFollowups } from './followup/agent'
 import { commit, dollars, exact, hash, need, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation, questionRevisionInput } from './negotiation'
+import { limitWrite, offerLimits, statedLimit } from './offer-limits'
 import { permitted } from './permissions'
 import { flatQuestionPackages } from './question-drafts'
 import { recordAnswer } from './questions'
@@ -62,11 +63,15 @@ export async function suggestOffer(env: Bindings, actor: Actor, input: Record<st
   return { id: offer.id, suggestionId, kind: 'price', revision, version, sentRevision: offer.revision, state: 'waiting' }
  }
  const body = text(input.reply, 'a suggested reply', 10000), block = 'reply:' + question!.id
- const same = await db.prepare('SELECT id FROM p_internal_threads WHERE proposal_id=? AND block_id=? AND text=? AND resolved_at IS NULL')
-  .bind(offer.id, `agent:${actor.keyId}:${block}`, body).first<{ id: string }>()
+ // The price a reply calls lowest waits with it, and counts as told only once a person sends that reply.
+ const limit = statedLimit(offer, input), stated = limit ? `limit:suggested:${limit.cents}:${limit.currency}:` : ''
+ const same = await db.prepare(`SELECT t.id FROM p_internal_threads t WHERE t.proposal_id=? AND t.block_id=? AND t.text=? AND t.resolved_at IS NULL
+   AND ${limit ? 'EXISTS' : 'NOT EXISTS'}(SELECT 1 FROM p_internal_threads l WHERE l.proposal_id=t.proposal_id AND l.block_id${limit ? "=?||t.id||?" : " GLOB 'limit:suggested:*:'||t.id||':*'"})`)
+  .bind(offer.id, `agent:${actor.keyId}:${block}`, body, ...(limit ? [stated, ':' + limit.option.id] : [])).first<{ id: string }>()
  const result = { id: offer.id, kind: 'reply', questionId: question!.id, revision: current.revision, version: offer.version, sentRevision: offer.revision, state: 'waiting' }
  if (same) return { ...result, suggestionId: same.id }
- const { suggestionId, writes } = noteWrites(db, actor, offer.id, offer.revision, block, 'Suggested reply from an agent', body, await currentTime(db))
+ const at = await currentTime(db), { suggestionId, writes } = noteWrites(db, actor, offer.id, offer.revision, block, 'Suggested reply from an agent', body, at)
+ if (limit) writes.push(limitWrite(db, actor, 'suggested', offer, limit, suggestionId, at))
  await commit(db, actor, writes, false, { sql: `${openOffer} AND ${unanswered}`, values: [offer.id, offer.version, offer.id, question!.id] })
  return { ...result, suggestionId }
 }
@@ -98,7 +103,7 @@ export async function suggestionDecision(env: Bindings, a: Actor, name: string, 
  ]
  if (name === 'offer-suggestion.reply') {
   need(kind === 'reply', 'Approve a suggested price as a revised offer', 409)
-  const { answerId } = await recordAnswer(env, a, { id: offer.id, questionId: subject, text: input.text, sourceId: 'suggestion:' + note.id }, {
+  const { answerId } = await recordAnswer(env, a, { id: offer.id, questionId: subject, text: input.text, sourceId: 'suggestion:' + note.id, limitPrice: input.limitPrice, limitOptionId: input.limitOptionId }, {
    guard: { sql: `${waiting.sql} AND ${unanswered}`, values: [...waiting.values, subject] }, writes: decide(name) })
   return { id: offer.id, suggestionId: note.id, answerId }
  }
@@ -141,5 +146,6 @@ export async function readSuggestions(db: D1Database, actor: Actor, input: Recor
    state: note.decision ? 'dismissed' : note.resolved_at ? 'replaced' : offer.revision === revision ? 'sent'
     : pending?.revision === revision ? note.rejected ? 'rejected' : pending.approved_by ? 'approved' : 'waiting' : later ? 'changed' : 'offer_closed' })
  }
- return { id: offer.id, revision: negotiatedView(offer, pending).revision, version: offer.version, status: offer.status, suggestions }
+ const limits = (await offerLimits(db, actor, [offer.id])).get(offer.id)
+ return { id: offer.id, revision: negotiatedView(offer, pending).revision, version: offer.version, status: offer.status, suggestions, ...(limits ? { limits } : {}) }
 }

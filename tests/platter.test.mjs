@@ -1087,7 +1087,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const initialized=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Platter acceptance MCP client',version:'1'}})
  assert.equal(initialized.protocolVersion,'2025-06-18');assert.ok(initialized.capabilities.tools)
  const notified=await h.send(endpoint,{jsonrpc:'2.0',method:'notifications/initialized'},'',{authorization:'Bearer '+key.token});assert.equal(notified.status,202);assert.equal(notified.text,'')
- const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['create_client','platter.billing.read','platter.followups.list','platter.proposals.overview','prepare_from_notes','prepare_from_template','prepare_proposal','read_agreement_renewals','read_catalog','read_engagement','read_funded_proposal_cohort','read_proposal','read_proposal_cohort','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
+ const listed=await rpc('tools/list');assert.ok(listed.tools.every(t=>t.inputSchema.type==='object'));assert.deepEqual(listed.tools.map(t=>t.name).sort(),['create_client','platter.billing.read','platter.buyers.options','platter.followups.list','platter.proposals.overview','prepare_from_notes','prepare_from_template','prepare_proposal','read_agreement_renewals','read_catalog','read_engagement','read_funded_proposal_cohort','read_proposal','read_proposal_cohort','read_settlements','request_send','revise_proposal','search_proposals','search_templates'])
  assert.equal(listed.tools.find(t=>t.name==='read_settlements').annotations.readOnlyHint,true)
  const expectedMappings={
   read_catalog:['platter.cat.manage_service_and_product_catalog',['CAT-001'],'agentCatalog',null],
@@ -1097,6 +1097,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'readAgentFollowups',null],
   'platter.questions.answer':['platter.questions.answer',['FOLLOW-004'],'answerAgreementQuestion',null],
   'platter.offers.answer':['platter.questions.answer',['FOLLOW-004'],'answerOfferQuestion',null],
+  'platter.buyers.options':['platter.proposals.read',['FOLLOW-004','FOLLOW-012'],'readBuyerOptions',null],
   'platter.proposals.changes':['platter.outcomes.record',['FOLLOW-005'],'readChanges',null],
   'platter.offers.suggest':['platter.neg.manage_negotiated_revisions_after_sending',['NEG-001'],'suggestOffer','proposal.revised'],
   'platter.offers.suggestions':['platter.neg.manage_negotiated_revisions_after_sending',['NEG-001'],'readSuggestions',null],

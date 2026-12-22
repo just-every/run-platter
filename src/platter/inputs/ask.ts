@@ -65,16 +65,27 @@ function askWrites(db: D1Database, actor: Actor, row: { id: string; revision: nu
 }
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
-export async function requestInputs(db: D1Database, actor: Actor, input: Record<string, unknown>) {
- const row = await inputProposal(db, actor, input.id)
+/** Whether anything can be asked on this proposal now, and how much more. */
+export async function askStanding(db: D1Database, row: { id: string; status: string }) {
  live(row)
+ const open = (await proposalInputs(db, row.id)).filter(isOpen)
+ need(open.length < openLimit, `Keep at most ${openLimit} items open on one proposal`, 409)
+ return open
+}
+
+// Each write below is planned first. The door runs the plan alone, so a request that would be refused is refused before a person is asked.
+async function planRequest(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+ const row = await inputProposal(db, actor, input.id), open = await askStanding(db, row)
  need(Array.isArray(input.items) && input.items.length > 0 && input.items.length <= askLimit, `Ask for 1 to ${askLimit} items`)
  const at = await currentTime(db), dueOn = await dueDate(db, input.dueOn, at), note = plain(input.note, 'the note', 1000, true)
  const items = input.items.map(item => ({ ...itemInput(item), id: crypto.randomUUID() }))
  need(items.every((item, i) => !items.slice(0, i).some(other => sameName(other.name, item.name))), 'Give each item its own name')
- const open = (await proposalInputs(db, row.id)).filter(isOpen)
  for (const item of items) need(!open.some(other => sameName(other.name, item.name)), item.name + ' is already asked for. Read the request, or replace that item.', 409)
  need(open.length + items.length <= openLimit, `Keep at most ${openLimit} items open on one proposal`, 409)
+ return { row, items, dueOn, note, at }
+}
+export async function requestInputs(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+ const { row, items, dueOn, note, at } = await planRequest(db, actor, input)
  await commit(db, actor, [...askWrites(db, actor, row, items, dueOn, note, at), auditInput(db, actorRow(actor), 'input.request', row.id, at)], false,
   { sql: `${liveSql} AND (SELECT COUNT(*) FROM p_input_items WHERE proposal_id=? AND closed_at IS NULL)<=?`, values: [row.id, row.id, openLimit - items.length] })
  return result(db, row.id, items.map(item => item.id))
@@ -90,8 +101,12 @@ const closeItem = (db: D1Database, actor: Actor, itemId: string, reason: 'withdr
  db.prepare('UPDATE p_input_items SET closed_at=?,closed_by=?,closed_reason=? WHERE id=?').bind(at, actorRow(actor).id, reason, itemId)
 const openSql = 'EXISTS(SELECT 1 FROM p_input_items WHERE id=? AND proposal_id=? AND closed_at IS NULL)'
 
+async function planWithdrawal(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+ const row = await inputProposal(db, actor, input.id)
+ return { row, item: await openItem(db, row.id, input.itemId) }
+}
 export async function withdrawInput(db: D1Database, actor: Actor, input: Record<string, unknown>) {
- const row = await inputProposal(db, actor, input.id), item = await openItem(db, row.id, input.itemId), at = await currentTime(db)
+ const { row, item } = await planWithdrawal(db, actor, input), at = await currentTime(db)
  await commit(db, actor, [closeItem(db, actor, item.id, 'withdrawn', at), auditInput(db, actorRow(actor), 'input.withdraw', row.id, at)],
   false, { sql: openSql, values: [item.id, row.id] })
  return result(db, row.id, [item.id])
@@ -99,6 +114,12 @@ export async function withdrawInput(db: D1Database, actor: Actor, input: Record<
 
 /** Changes the ask or its due date. Fields left out keep their value. The old item and its answers stay as history. */
 export async function replaceInput(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+ const { row, old, next, dueOn, note, at } = await planReplacement(db, actor, input)
+ await commit(db, actor, [closeItem(db, actor, old.id, 'replaced', at), ...askWrites(db, actor, row, [next], dueOn, note, at),
+  auditInput(db, actorRow(actor), 'input.replace', row.id, at)], false, { sql: `${liveSql} AND ${openSql}`, values: [row.id, old.id, row.id] })
+ return result(db, row.id, [old.id, next.id])
+}
+async function planReplacement(db: D1Database, actor: Actor, input: Record<string, unknown>) {
  const row = await inputProposal(db, actor, input.id)
  live(row)
  const old = await openItem(db, row.id, input.itemId), at = await currentTime(db), dueOn = await dueDate(db, input.dueOn, at)
@@ -106,20 +127,20 @@ export async function replaceInput(db: D1Database, actor: Actor, input: Record<s
  const next = { ...itemInput({ name: input.name ?? name, detail: input.detail ?? detail, kind: input.kind ?? kind, required: input.required ?? required }),
   id: crypto.randomUUID(), replaces: old.id }
  need(!(await proposalInputs(db, row.id)).some(item => isOpen(item) && item.id !== old.id && sameName(item.name, next.name)), next.name + ' is already asked for', 409)
- const note = plain(input.note ?? old.note, 'the note', 1000, true)
- await commit(db, actor, [closeItem(db, actor, old.id, 'replaced', at), ...askWrites(db, actor, row, [next], dueOn, note, at),
-  auditInput(db, actorRow(actor), 'input.replace', row.id, at)], false, { sql: `${liveSql} AND ${openSql}`, values: [row.id, old.id, row.id] })
- return result(db, row.id, [old.id, next.id])
+ return { row, old, next, dueOn, note: plain(input.note ?? old.note, 'the note', 1000, true), at }
 }
 
-/** Arriving is not fitting. This records who looked at the exact answer and what they decided. */
-export async function checkInput(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+async function planCheck(db: D1Database, actor: Actor, input: Record<string, unknown>) {
  const row = await inputProposal(db, actor, input.id), item = await openItem(db, row.id, input.itemId), answer = latest(item)
  need(typeof input.fits === 'boolean', 'Say whether it fits')
  need(answer && answer.kind === 'sent', 'Nothing has arrived for this item', 409)
  need(answer.id === input.answerId, 'A newer answer arrived. Read it before confirming.', 409)
  need(!input.fits || answer.rights?.granted !== false, 'The buyer has not given permission to use this', 409)
- const note = plain(input.note, 'the note', 1000, input.fits), at = await currentTime(db), by = actorRow(actor)
+ return { row, item, answer, note: plain(input.note, 'the note', 1000, input.fits) }
+}
+/** Arriving is not fitting. This records who looked at the exact answer and what they decided. */
+export async function checkInput(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+ const { row, item, answer, note } = await planCheck(db, actor, input), at = await currentTime(db), by = actorRow(actor)
  await commit(db, actor, [
   db.prepare(`INSERT INTO p_input_checks(id,answer_id,sequence,fits,note,actor_id,actor_role,checked_at)
    VALUES(?,?,(SELECT COUNT(*)+1 FROM p_input_checks WHERE answer_id=?),?,?,?,?,?)`)
@@ -129,3 +150,6 @@ export async function checkInput(db: D1Database, actor: Actor, input: Record<str
   values: [item.id, row.id, answer.id, item.id] })
  return result(db, row.id, [item.id])
 }
+
+/** What each request would be refused for now, without saving anything. */
+export const inputPlans = { 'platter.inputs.request': planRequest, 'platter.inputs.replace': planReplacement, 'platter.inputs.withdraw': planWithdrawal, 'platter.inputs.check': planCheck }

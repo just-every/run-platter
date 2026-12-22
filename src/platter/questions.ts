@@ -7,6 +7,7 @@ import { commit, exact, fail, hash, need, text, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
 import { isRefused, mailStatusSql, refusalNext, refusalReason, refusedForGood } from './mail-outcome'
 import { offerAnswerScopes } from './agent-registry'
+import { limitWrite, statedLimit } from './offer-limits'
 import { prepareReplyNotice } from './question-reply-mail'
 import { draftQuestion, type QuestionDraft } from './question-drafts'
 import { agreementQuestionEvent, agreementThreadSql, saveQuestionBasis, unpaidAgreementSql } from './agreement-questions'
@@ -166,6 +167,8 @@ export async function createQuestion(env:Bindings,c:ClientContext,input:Record<s
 
 export interface AnswerInput {
  id:unknown; questionId:unknown; text:unknown; source?:'app'|'email'; sourceId?:unknown
+ /** The lowest price this answer names, as the person states it. */
+ limitPrice?:unknown; limitOptionId?:unknown
 }
 
 /** The buyer's notice of an answer. Staff and delegated answers send the same mail, under the answer's own id. */
@@ -174,18 +177,23 @@ function answerNotice(env:Bindings,question:any,body:string,senderId:string,mail
  return queueMail(env,question.proposal_id,question.client_email,clientText('Answer to your question: ',language)+question.title,clientText('The firm answered your ',language)+(language==='en'?question.section:clientText(({scope:'Scope',pricing:'Pricing',terms:'Terms'} as Record<string,string>)[question.section]??question.section,language))+clientText(' question on revision ',language)+question.revision+clientText('.\n\nYour question:\n',language)+question.text+clientText('\n\nAnswer:\n',language)+body,senderId,null,mailId)
 }
 
-export type OfferReply = { id: string; revision: number; version: number; questionId: string; followupStamp: string; text: string }
+export type OfferReply = { id: string; revision: number; version: number; questionId: string; followupStamp: string; text: string; limitPrice?: string | number; limitOptionId?: string }
+
+/** Every refusal of a delegated answer that does not depend on the moment it is saved. */
+export async function checkOfferAnswer(env: Bindings, actor: Actor, input: OfferReply) {
+ need(actor.role === 'agent' && actor.keyId && offerAnswerScopes.every(s => actor.scopes?.includes(s)), 'No grant for this action', 403)
+ const body = text(input.text, 'your answer', 10000)
+ need(!/(?::\/\/|www\.|mailto:|\/p\/[a-f0-9]{64})/i.test(body), 'Answer without links')
+ const question = await env.DB.prepare('SELECT q.*,p.title,p.options,p.currency,p.revision AS sent FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?')
+  .bind(input.questionId, input.id).first<any>()
+ need(question, 'Question not found on this proposal', 404)
+ return { body, question, limit: statedLimit(question, input) }
+}
 
 /** A delegated answer on a sent, unsigned offer. The caller has matched the same key's stamped read.
  * The answer, its audit entry and its notice share one id, so the transport can recheck the key. */
 export async function saveOfferAnswer(env: Bindings, actor: Actor, input: OfferReply, marker: string) {
- need(actor.role === 'agent' && actor.keyId && offerAnswerScopes.every(s => actor.scopes?.includes(s)), 'No grant for this action', 403)
- const { id, revision, version, questionId } = input, db = env.DB
- const body = text(input.text, 'your answer', 10000)
- need(!/(?::\/\/|www\.|mailto:|\/p\/[a-f0-9]{64})/i.test(body), 'Answer without links')
- const question = await db.prepare('SELECT q.*,p.title FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?')
-  .bind(questionId, id).first<any>()
- need(question, 'Question not found on this proposal', 404)
+ const { id, revision, version, questionId } = input, db = env.DB, { body, question, limit } = await checkOfferAnswer(env, actor, input)
  const visible = scope(actor, 'view'), answerId = crypto.randomUUID(), at = await currentTime(db)
  await commit(db, actor, [
   // The owner's private email reply address answers once. This answer spends it.
@@ -193,6 +201,7 @@ export async function saveOfferAnswer(env: Bindings, actor: Actor, input: OfferR
   db.prepare(`INSERT INTO p_question_answers(id,question_id,text,owner_id,owner_email,source,source_key,created_at)
    VALUES(?,?,?,?,?,'app',?,?)`).bind(answerId, questionId, body, actor.id, actor.email, await hash('offer-answer\n' + questionId), at),
   answerNotice(env, question, body, actor.id, answerId),
+  ...(limit ? [limitWrite(db, actor, 'told-by-agent', { id, revision: question.sent }, limit, answerId, at)] : []),
   audit(db, 'agent:' + actor.keyId, 'agent', 'question.answer', questionId, at, answerId),
  ], false, {
   sql: `EXISTS(SELECT 1 FROM p_proposals p JOIN p_questions q ON q.proposal_id=p.id
@@ -205,7 +214,7 @@ export async function saveOfferAnswer(env: Bindings, actor: Actor, input: OfferR
  // The answer is saved. A mail problem is reported as its recorded status, not as a failed answer.
  try { await dispatchMail(env, id, answerId) } catch { /* The row below holds the outcome. */ }
  const notice = await db.prepare(`SELECT ${mailStatusSql()} AS status,held_reason AS heldReason FROM p_mail m WHERE id=?`).bind(answerId).first<{status:string;heldReason:string|null}>()
- return { id, revision, version, questionId, answerId, notice: notice && isRefused(notice.heldReason) ? { ...notice, reason: refusalReason(notice.heldReason), next: 'The answer is on the proposal page, so do not answer again.' + (refusedForGood(notice.heldReason) ? ' ' + refusalNext(notice.heldReason) : '') + ' A person tells the buyer another way.' } : notice }
+ return { id, revision, version, questionId, answerId, limitRecorded: limit ? { optionId: limit.option.id, currency: limit.currency, cents: limit.cents } : null, notice:notice && isRefused(notice.heldReason) ? { ...notice, reason: refusalReason(notice.heldReason), next: 'The answer is on the proposal page, so do not answer again.' + (refusedForGood(notice.heldReason) ? ' ' + refusalNext(notice.heldReason) : '') + ' A person tells the buyer another way.' } : notice }
 }
 
 /** Called only after a real native session or authenticated inbound-mail edge resolves the owner.
@@ -221,8 +230,9 @@ export async function recordAnswer(env:Bindings,a:Actor,input:AnswerInput,hook?:
  need(source!=='email'||hook,'Authenticated inbound authorization is required',403)
  const sourceId=input.sourceId===undefined?await hash(`${a.id}\n${id}\n${questionId}\n${body}`):text(input.sourceId,'a message identity',500)
  const sourceKey=await hash(`${source}\n${sourceId}`),answerId=crypto.randomUUID(),at=await currentTime(db)
- const question=await db.prepare('SELECT q.*,p.title FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?').bind(questionId,id).first<any>()
+ const question=await db.prepare('SELECT q.*,p.title,p.options,p.currency,p.revision AS sent FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?').bind(questionId,id).first<any>()
  need(question,'Question not found on this proposal',404)
+ const limit=statedLimit(question,input)
  const guard={sql:`EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND email=? AND version=? AND status='active')
   AND EXISTS(SELECT 1 FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id
    WHERE q.id=? AND q.proposal_id=? AND q.revision=? AND q.client_id=? AND q.client_email=? AND ${openThreadSql})`,values:[owner.id,owner.email,owner.version,questionId,id,question.revision,question.client_id,question.client_email]}
@@ -236,6 +246,7 @@ export async function recordAnswer(env:Bindings,a:Actor,input:AnswerInput,hook?:
    VALUES(?,?,?,?,?,?,?,MAX(?,COALESCE((SELECT MAX(created_at)+1 FROM p_question_answers WHERE question_id=?),0)))`)
    .bind(answerId,questionId,body,a.id,a.email,source,sourceKey,at,questionId),
   answerNotice(env,question,body,a.id,answerId),
+  ...(limit?[limitWrite(db,a,'told-by-staff',{id,revision:question.sent},limit,answerId,at)]:[]),
   audit(db,a.id,a.role,'question.answer',questionId,at)
  ],true,guard) }catch(error){
   // A concurrent delivery may have committed the same authenticated message first.
@@ -281,7 +292,7 @@ export async function questionCommand(env:Bindings,a:Actor,name:string,input:Rec
   return {id,questionId,message:'Question notice queued for your owner mailbox.'}
  }
  // Source and message identity are chosen by the server; app clients cannot impersonate inbound mail.
- return recordAnswer(env,a,{id:input.id,questionId:input.questionId,text:input.text,sourceId:input.requestId})
+ return recordAnswer(env,a,{id:input.id,questionId:input.questionId,text:input.text,sourceId:input.requestId,limitPrice:input.limitPrice,limitOptionId:input.limitOptionId})
 }
 function audit(db:D1Database,actorId:string,role:string,action:string,subject:string,at:number,id=crypto.randomUUID()) {
  return db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(id,actorId,role,action,subject,at)

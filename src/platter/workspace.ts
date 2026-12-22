@@ -1,10 +1,13 @@
 import { workspaceNotices, noticeSnapshots } from './notifications/settings'
 import { reminderMessageDefaults } from './reminder-message-defaults'
 import { commit, need, type Actor } from './model'
+import { paymentDays } from './payment-terms'
 import { administrators } from './permissions'
 import { installationZone } from './reports/report-state'
 // FOLLOW-006 specifies these defaults for fresh installs and future upgraded drafts.
 const initial=()=>({remindersEnabled:true,reminderDays:[2,5,9],beforeExpiryDays:[3],reminderCap:3,expiryDays:60 as number|null,warningDays:1 as number|null,paymentMethods:['card']})
+/** Days the client has to pay on a new offer whose template says nothing. */
+export const defaultPaymentDays=async(db:D1Database):Promise<number|null>=>(await workspaceDefaults(db)).paymentDays??null
 export async function workspaceDefaults(db:D1Database){
  const row=await db.prepare('SELECT * FROM p_workspace_defaults WHERE singleton=1').first<any>()
  return {...(row?JSON.parse(row.settings):initial()),version:row?.version??0}
@@ -25,13 +28,14 @@ export async function workspaceCommand(db:D1Database,a:Actor,p:Record<string,unk
  const expiry=nullableDays(p.expiryDays,old.expiryDays),warning=nullableDays(p.warningDays,old.warningDays),cap=p.reminderCap===undefined?old.reminderCap:Number(p.reminderCap)
  for(const [label,value] of [['Expiry',expiry],['Warning',warning]] as const)need(value===null||Number.isInteger(value)&&value>=1&&value<=36500,label+' days must be from 1 to 36500, or empty')
  need(Number.isInteger(cap)&&cap>=0&&cap<=365,'Choose a reminder cap from 0 to 365')
+ const payDays=p.paymentDays===undefined?old.paymentDays??null:paymentDays(p.paymentDays)
  const methodFields=Object.keys(p).filter(k=>k.startsWith('method:'))
  let methods:any=p.paymentMethods??(p.methodsProvided==='yes'||methodFields.length?methodFields.filter(k=>p[k]==='yes').map(k=>k.slice(7)):old.paymentMethods)
  if(typeof methods==='string'){try{methods=JSON.parse(methods)}catch{need(false,'Choose payment methods')}}
  need(Array.isArray(methods)&&methods.length<=4&&methods.every((m:any)=>['card','ach','apple_pay','google_pay'].includes(m))&&new Set(methods).size===methods.length,'Choose distinct supported payment methods')
  need(p.externalContentEnabled===undefined||[true,false,'yes','no'].includes(p.externalContentEnabled as any),'Choose whether external content is allowed')
  const external=p.externalContentEnabled===undefined?old.externalContentEnabled:p.externalContentEnabled===true||p.externalContentEnabled==='yes'
- const settings={...(external!==undefined?{externalContentEnabled:external}:{}),remindersEnabled:enabled,reminderDays:dayList(p.reminderDays,old.reminderDays),beforeExpiryDays:dayList(p.beforeExpiryDays,old.beforeExpiryDays),reminderCap:cap,expiryDays:expiry,warningDays:warning,paymentMethods:methods}
+ const settings={...(external!==undefined?{externalContentEnabled:external}:{}),remindersEnabled:enabled,reminderDays:dayList(p.reminderDays,old.reminderDays),beforeExpiryDays:dayList(p.beforeExpiryDays,old.beforeExpiryDays),reminderCap:cap,expiryDays:expiry,warningDays:warning,...(payDays===null?{}:{paymentDays:payDays}),paymentMethods:methods}
  await commit(db,a,[db.prepare('INSERT INTO p_workspace_defaults(singleton,settings) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET settings=excluded.settings,version=p_workspace_defaults.version+1').bind(JSON.stringify(settings))],true,{sql:'COALESCE((SELECT version FROM p_workspace_defaults WHERE singleton=1),0)=?',values:[old.version]})
  return {id:'workspace'}
 }

@@ -2,7 +2,7 @@ import { discountDeadline } from './discounts'
 import { currentTime } from './expiry-time'
 import { prepareAttachment } from './attachments'
 import { acceptanceTerms } from './signing'
-import { commit, exact, need, text, type Actor } from './model'
+import { askedDeposit, commit, exact, need, text, type Actor } from './model'
 
 // SIGN-008: a client signed in its own system; the owner records and attests to that copy.
 export const paperConsent = "Owner attests this upload is the client's signed copy of the sent revision. Platter did not verify the signature."
@@ -19,7 +19,7 @@ export function signedOn(value: unknown, at: number) {
 export async function paperAcceptance(db: D1Database, a: Actor, form: FormData) {
  need(a.role === 'owner', 'Only the owner records acceptance signed outside Platter', 403)
  const id = text(form.get('id'), 'a proposal')
- const row = await db.prepare('SELECT p.*,c.name AS clientName,COALESCE(s.recipient,c.email) AS clientEmail FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=?').bind(id).first<any>()
+ const row = askedDeposit(await db.prepare('SELECT p.*,c.name AS clientName,COALESCE(s.recipient,c.email) AS clientEmail FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=?').bind(id).first<any>())
  need(row, 'Proposal not found', 404); exact(row, { version: form.get('version') })
  need(row.recipient_plan==='[]','Record each required signature through its personal invitation',409)
  need(row.status === 'sent' && row.approved_by, 'Record a client-signed copy only for a sent proposal', 409)

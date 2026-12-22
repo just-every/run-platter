@@ -26,7 +26,7 @@ function withoutPrice(value: any): any {
  if (!value || typeof value !== 'object') return value
  return Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined && !/^cents$|Cents$|discount|^thresholdBps$/i.test(key)).map(key => [key, withoutPrice(value[key])]))
 }
-const content = (offer: any, optionId: string) => JSON.stringify(withoutPrice([offer.scope, offer.terms ?? '', offer.deposit_bps, offer.payment_terms ?? null, offer.section_conditions ?? {},
+const content = (offer: any, optionId: string) => JSON.stringify(withoutPrice([offer.scope, offer.terms ?? '', offer.deposit_bps, offer.payment_terms ?? null, offer.payment_days ?? null, offer.section_conditions ?? {},
  offer.attachments ?? [], documentOf(offer), offer.options.find((option: any) => option.id === optionId)]))
 /** What the buyer's own choice cost in one version: the price, and the first year of anything that recurs. */
 function asked(offer: any, optionId: string, items: any[]) {

@@ -166,10 +166,10 @@ and `taxCents`.
 
 ## Negotiate a sent offer
 
-1. `platter.offers.suggest` saves a reply to an open question, or a new price. A reply also needs
-   `followups.private.read`. The buyer sees nothing and keeps the offer they have. A suggested price is
-   not an offer.
-2. A person sends, changes or dismisses the reply, and approves, edits, rejects or dismisses the price,
+1. `platter.offers.suggest` saves a reply to an open question, or a changed offer: a new `title`, a new
+   `scope`, a new price, or all in one call. A reply also needs `followups.private.read`. The buyer sees
+   nothing and keeps the offer they have. A suggestion is not an offer.
+2. A person sends, changes or dismisses the reply, and approves, edits, rejects or dismisses the changed offer,
    on the proposal in Platter. `platter.offers.suggestions` shows what they decided.
 3. After approval, `platter.revisions.inspect` and `platter.revisions.send` replace the buyer's offer.
    They need `revisions.deliver`, and they never send a first invitation. Give `proposals.deliver` too,

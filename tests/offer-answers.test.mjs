@@ -62,8 +62,22 @@ test('FOLLOW-004 a delegated agent answers a buyer before signing, notifies them
  assert.match(await call(key, 'platter.offers.answer', { ...reply, text: 'See https://example.test' }), /without links/)
  assert.match(await call(key, 'platter.offers.answer', { ...reply, followupStamp: '0'.repeat(64) }), /\(409\)/)
 
+ // While approvals are required, a private key's words wait for a person and the buyer sees nothing.
+ const before = mail.length, held = await call(key, 'platter.offers.answer', reply)
+ assert.partialDeepStrictEqual(held, { kind: 'reply', state: 'waiting', questionId: reply.questionId })
+ assert.deepEqual(await call(key, 'platter.offers.answer', reply), held)
+ assert.equal(mail.length, before)
+ assert.ok(!(await h.send(path, undefined, cookie)).text.includes(text))
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ assert.match((await h.send('/app/proposal?id=' + draft.id, undefined, h.owner)).text, /Suggested reply from an agent · Not sent[\s\S]*Window lettering is part of this price/)
+ const { open } = await call(key, 'platter.proposals.overview', {})
+ assert.partialDeepStrictEqual(open.find(row => row.id === draft.id).next, { step: 'answer_question', by: 'person' })
+ await h.cmd('offer-suggestion.dismiss', { id: draft.id, suggestionId: held.suggestionId })
+
+ // A company that switched approvals off lets the key answer by itself.
+ await h.cmd('approval.policy', { version: 0, required: false, defaultRole: 'owner' })
+
  // Two copies race. The buyer sees and is told once.
- const before = mail.length
  const results = await Promise.all([call(key, 'platter.offers.answer', reply), call(key, 'platter.offers.answer', reply)])
  const [answer] = results.filter(r => r.answerId)
  assert.equal(results.filter(r => /\(409\)/.test(r)).length, 1)

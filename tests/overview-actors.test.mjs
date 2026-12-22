@@ -19,6 +19,8 @@ test('FOLLOW-002 / FOLLOW-004 the overview and refusals name who can answer for 
  const studio = await week.studio(t), { h, mail, at, owner, agent, buyer } = studio
  await at(week.monday, '09:00')
  const offer = await sent(studio, alder)
+ // With approvals off a key's answer goes out by itself, so its notice can be stopped below.
+ await owner('approval.policy', { version: 0, required: false, defaultRole: 'owner' })
  const answering = await studio.grant([...reads, 'offers.answer']), reading = await studio.grant([...reads, 'questions.answer']), plain = await studio.grant(['proposals.read'])
  await buyer(offer, 'question.create', { revision: 1, section: 'scope', text: 'Does the guide cover vans?' })
 

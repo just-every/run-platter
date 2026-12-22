@@ -131,10 +131,19 @@ export function taxSplit(name: string, drawn: TaxPart[]): TaxSplit {
  return { name, netCents: rates.reduce((sum, rate) => sum + rate.netCents, 0), taxCents: rates.reduce((sum, rate) => sum + rate.taxCents, 0), rates }
 }
 
-type Words = (value: string) => string
+/** The split of one amount after its price changed. One rate still says exactly how much of the new amount is tax. With two, nobody agreed which of them the change came off. */
+export function changedSplit(split: TaxSplit, signed: number, now: number): TaxSplit | undefined {
+ if (signed === now) return split
+ if (!now) return { ...split, netCents: 0, taxCents: 0, rates: [] }
+ if (split.rates.length !== 1) return undefined
+ const taxCents = roundedTax(now, split.rates[0].bps, true), netCents = now - taxCents
+ return { ...split, netCents, taxCents, rates: [{ ...split.rates[0], netCents, taxCents }] }
+}
+
+export type Words = (value: string) => string
 const plain: Words = value => value
 /** A whole sentence is translated before its amounts go in. */
-const say = (tr: Words, sentence: string, values: Record<string, string>) => tr(sentence).replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '')
+export const say =(tr: Words, sentence: string, values: Record<string, string>) => tr(sentence).replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '')
 const amountText = (currency: string) => (cents: number) => currency + ' ' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export function companyTaxLines(tax: any, currency: string, tr: Words = plain): string[] {
@@ -148,7 +157,7 @@ export function companyTaxLines(tax: any, currency: string, tr: Words = plain): 
    : say(tr, '{name} {rate}% on {net}: {amount}', { name, rate: String(part.bps / 100), net: money(part.netCents), amount: money(part.taxCents) })),
   say(tr, 'Total {name}: {amount}', { name, amount: money(tax.taxCents) }),
   say(tr, 'Total including {name}: {amount}', { name, amount: money(tax.totalCents) }),
-  ...(tax.deposit ? [say(tr, 'The deposit includes {name}: {amount}', { name, amount: money(tax.deposit.taxCents) })] : []),
+  ...(tax.deposit && (tax.deposit.netCents || tax.deposit.taxCents) && tax.deposit.netCents + tax.deposit.taxCents !== tax.totalCents ? [say(tr, 'The deposit includes {name}: {amount}', { name, amount: money(tax.deposit.taxCents) })] : []),
   registration,
  ]
 }

@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { operationPattern } from './discovery-operations'
 import { deliveryScopes } from './agent-registry'
+import { installationZone } from './installation-zone'
 import { dispatchMail } from './mail'
 import { isRefused, refusalNext, refusalReason } from './mail-outcome'
 import { agentAuthority, hash, need, type Actor } from './model'
@@ -30,6 +31,18 @@ function nextAction(submission:string, event:string|null, refused:string|null) {
  return 'Check client response separately. Provider evidence does not establish reading, agreement or payment.'
 }
 
+/** What happened to the offer email, in one sentence a person can act on. The provider taking it is not delivery. */
+function whatHappened(submission:string, event:string|null, at:number|null, zone:string) {
+ const when = at ? ` on ${new Date(at).toLocaleString('en-GB',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:zone})} (${zone})` : ''
+ if (event==='delivered') return `The client’s mail server took the offer email. The mail provider had it${when}.`
+ if (event && ['bounced','rejected','complained','failed'].includes(event)) return `The mail provider took the offer email${when}, and then reported it as ${event}.`
+ if (submission==='accepted' || event) return `Sent: the mail provider took the offer email${when}. Whether it arrived is not known yet.`
+ if (submission==='pending') return 'Not sent yet: the offer email is queued.'
+ if (submission==='local') return 'Not sent: this installation keeps its mail to itself.'
+ if (submission==='withheld' || submission==='rejected') return 'Not sent: the offer email was held back or refused.'
+ return 'Not known: nobody can say yet whether the offer email left.'
+}
+
 export async function deliveryOperation(env: Bindings, actor: Actor, input: Record<string,any>, send?: (delivery:Delivery)=>Promise<void>) {
  const db = env.DB
  need(actor.role==='agent' && actor.keyId && deliveryScopes.every(s=>actor.scopes?.includes(s)), 'Proposal read and delivery grants required',403)
@@ -45,6 +58,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
   // with live visibility may learn its receipt, even after a competing commit.
   const row = await db.prepare(`SELECT d.proposal_id AS id,d.revision,d.version,d.digest,d.mail_id AS mailId,d.queued_at AS queuedAt,
     p.status,p.revision AS currentRevision,m.recipient,m.status AS submission,m.held_reason,
+    (SELECT occurred_at FROM p_mail_attributions t WHERE t.mail_id=m.id AND t.outcome='accepted') AS takenAt,
     s.status AS event,s.occurred_at AS eventAt,
     EXISTS(SELECT 1 FROM p_acceptances a WHERE a.proposal_id=p.id AND a.revision=d.revision) AS accepted,
     EXISTS(SELECT 1 FROM p_outcome_records o WHERE o.proposal_id=p.id AND o.revision=d.revision AND o.kind='declined') AS declined,
@@ -74,7 +88,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
   return {
    id:row.id,revision:row.revision,version:row.version,digest:row.digest,mailId:row.mailId,queuedAt:row.queuedAt,
    recipient:row.recipient, sentVersion:row.version+1, currentRevision:row.currentRevision,
-   submission, reason:refusalReason(row.held_reason), deliveryEvent:row.event, eventAt:row.eventAt,
+   submission, happened:whatHappened(submission,row.event,row.takenAt,await installationZone(db)), takenAt:row.takenAt, reason:refusalReason(row.held_reason), deliveryEvent:row.event, eventAt:row.eventAt,
    clientResponse:row.accepted?'accepted':row.declined?'declined':'none_recorded',
    // Whether later reminders go is its own fact. Sending the offer never implies them.
    ...(row.currentRevision===row.revision?{reminders:await reminderOutlook(env,row.id,actor)}:{}),

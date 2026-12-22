@@ -11,13 +11,14 @@ import { documentOf, bindDocument } from './documents/blocks'
 import { agentDeliveryDefaults } from './reminder-message-defaults'
 import { assertTemplateLocks } from './section-locks'
 import { folderGuard, resourceScope, resourceEditors, requireAudienceConsent } from './folders'
-import { templateDefaults, resolveTemplateDelivery, dayList } from './workspace'
+import { templateDefaults, resolveTemplateDelivery, dayList, defaultPaymentDays } from './workspace'
+import { depositShare } from './payment-terms'
 import { saveTemplateCosts, startTemplateCosts } from './internal-pricing'
 import type { Bindings } from '../auth.server'
 import { starterTemplate } from './starter-templates'
 import { copyAttachments, vendorDocuments } from './attachments'
 import { currentTime } from './expiry'
-import { commit, dollars, exact, need, proposal, snapshot, text, type Actor } from './model'
+import { commit, depositColumns, dollars, exact, need, proposal, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { installationZone } from './reports/report-state'
 import { bindRecipientFields, checkRecipientFields, recipientPlan, type Recipient } from './recipients'
@@ -163,7 +164,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const workspace = await workspaceCurrency(db)
  let content = starter ? { ...starter.content, currency: workspace, attachments: await vendorDocuments(db) } : JSON.parse(personal.snapshot)
  const countersigner=await templateCountersigner(db,recipientPlan(content))
- if(content.importedContent){const percent=Number(input.depositPercent);need(input.depositPercent!==undefined&&Number.isFinite(percent)&&percent>=0.01&&percent<=100,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:Math.round(percent*100)}}
+ if(content.importedContent){need(input.depositPercent!==undefined&&input.depositPercent!=='','Choose a new deposit percentage for this draft, or 0 for none; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:depositShare(input.depositPercent)}}
  if(!content.options?.length&&content.documentType!=='unpriced'){need(input.price!==undefined&&input.price!=='','This content has no source price. Enter a new proposal price before starting a draft',409);content={...content,options:[{id:'imported',label:'Reviewed content',cents:dollars(input.price)}]}}
  if(documentOf(content).merge){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{})},true),fields=proposalFields(fill.fields);content={...content,...fields,options:keepCompanyTax(fields.options,optionTax(content.options??[])),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
  if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>r.role==='countersigner'?{...r,email:r.id===countersigner?.id?countersigner.email:null}:r)
@@ -187,14 +188,14 @@ export async function templateDraft(db:D1Database,a:Actor,template:any,content:a
  const sections: string[] = starter ? [] : JSON.parse(personal.suggestion_sections)
  need(content.currency === currency, 'Templates start drafts only in the workspace currency ('+currency+')', 409)
  const attachments=copyAttachments(content.attachments ?? [])
- const row={...content,options,document:bindRecipientFields(bindDocument(content.document,clientId),recipientPlan(content)),id,client_id:clientId,title,revision:1,attachments}
+ const row={...content,options,document:bindRecipientFields(bindDocument(content.document,clientId),recipientPlan(content)),id,client_id:clientId,title,revision:1,attachments,payment_days:content.payment_days??await defaultPaymentDays(db)}
  const preparer=a.role==='agent'?`agent:${a.keyId}`:a.email
  const writes=[
   db.prepare(`INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,
-   prepared_by,created_at,currency,sales_owner_id,sales_owner_name,attachments,recipient_plan,section_conditions,document,payment_terms)
-   VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,?,?,?,?)`)
-   .bind(id,clientId,title,row.scope,row.terms??'',row.deposit_bps,JSON.stringify(row.options),preparer,at,currency,a.id,a.email,JSON.stringify(attachments),
-    JSON.stringify(row.recipient_plan??[]),JSON.stringify(row.section_conditions??{}),JSON.stringify(documentOf(row)),row.payment_terms?JSON.stringify(row.payment_terms):null),
+   prepared_by,created_at,currency,sales_owner_id,sales_owner_name,attachments,recipient_plan,section_conditions,document,payment_terms,payment_days,no_deposit)
+   VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+   .bind(id,clientId,title,row.scope,row.terms??'',depositColumns(row.deposit_bps)[0],JSON.stringify(row.options),preparer,at,currency,a.id,a.email,JSON.stringify(attachments),
+    JSON.stringify(row.recipient_plan??[]),JSON.stringify(row.section_conditions??{}),JSON.stringify(documentOf(row)),row.payment_terms?JSON.stringify(row.payment_terms):null,row.payment_days,depositColumns(row.deposit_bps)[1]),
   db.prepare('INSERT INTO p_template_sources(proposal_id,template_id,template_version) VALUES(?,?,?)').bind(id,template.id,template.version),
   ...noticeSnapshots(db,id,notices.settings),
   ...(!starter?[

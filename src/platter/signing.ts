@@ -31,7 +31,7 @@ import { suggest, suggestionState } from './suggestions'
 // Adapted from Inkwell's scoped email-code signer flow: 10 minutes, five
 // attempts, a minute between requests, ten generations, single-use verification.
 import type { Bindings } from '../auth.server'
-import { need,text,hash,secret,snapshot,fail,commit,authority,isUnpriced } from './model'
+import { askedDeposit,need,text,hash,secret,snapshot,fail,commit,authority,isUnpriced } from './model'
 import { clearHostedStep, hostedStepGuard, type HostedSigning } from './hosted-session'
 import { queueMail,dispatchMail } from './mail'
 import { mailOff } from '../mail.server.mjs'
@@ -40,7 +40,7 @@ import { paperRow,paperView } from './paper-record'
 import { installationZone } from './reports/report-state'
 const cookieName='platter_client'
 export function sixDigitCode(){const limit=4294000000,v=new Uint32Array(1);do crypto.getRandomValues(v);while(v[0]>=limit);return String(v[0]%1000000).padStart(6,'0')}
-export async function clientContext(env:Bindings,token:string,request:Request,hosted?:HostedSigning){need(/^[a-f0-9]{64}$/.test(token),'Proposal invitation not found',404);const share=await env.DB.prepare('SELECT * FROM p_shares WHERE token=?').bind(token).first<any>();need(share,'Proposal invitation not found',404);const row=await env.DB.prepare('SELECT p.*,lang.locale AS client_locale,c.name AS clientName,c.email AS clientEmail,pub.name AS publicSignerName,pub.company AS clientCompany FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id LEFT JOIN p_public_signing_submissions pub ON pub.proposal_id=p.id WHERE p.id=?').bind(share.proposal_id).first<any>();need(row&&share.revision===row.revision&&['sent','accepted'].includes(row.status),'This proposal has been replaced',409)
+export async function clientContext(env:Bindings,token:string,request:Request,hosted?:HostedSigning){need(/^[a-f0-9]{64}$/.test(token),'Proposal invitation not found',404);const share=await env.DB.prepare('SELECT * FROM p_shares WHERE token=?').bind(token).first<any>();need(share,'Proposal invitation not found',404);const row=askedDeposit(await env.DB.prepare('SELECT p.*,lang.locale AS client_locale,c.name AS clientName,c.email AS clientEmail,pub.name AS publicSignerName,pub.company AS clientCompany FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id LEFT JOIN p_public_signing_submissions pub ON pub.proposal_id=p.id WHERE p.id=?').bind(share.proposal_id).first<any>());need(row&&share.revision===row.revision&&['sent','accepted'].includes(row.status),'This proposal has been replaced',409)
  if(share.recipient)row.clientEmail=share.recipient
  if(row.publicSignerName)row.clientName=row.publicSignerName
  row.client_locale=await invitationLocale(env.DB,row,share,request)
@@ -78,7 +78,7 @@ export function acceptanceTerms(row:any,optionId:unknown,input:Record<string,any
  if(!selection)return {option:undefined,deposit:0,frozen:{...agreementContent(snapshot(row),''),...facts,agreedAmountCents:null},consent:'I agree to this document and sign this exact revision.'}
  const {option,deposit}=selection
  assertDiscountDates([option],at)
- return{option,deposit,frozen:{...agreementContent(snapshot(row),option.id,selection.items),...(selection.paymentSchedule?{paymentSchedule:selection.paymentSchedule}:{}),...(option.optionalItems?.length||selection.discountCents||selection.fees||selection.tax?{selection:{...(selection.tax?{tax:selection.tax}:{}),...(option.concealDiscount?{concealDiscount:true}:{}),...(selection.fees?{fees:selection.fees}:{}),optionId:option.id,items:selection.items,totalCents:option.cents,depositCents:deposit,...(selection.discountCents?{grossCents:selection.grossCents,discountCents:selection.discountCents,discountBps:selection.discountBps}:{})}}:{}),...facts},consent:selection.paymentSchedule?'I accept the selected option, scope, deposit and payment schedule.':'I accept the selected option, scope and deposit.'}
+ return{option,deposit,frozen:{...agreementContent(snapshot(row),option.id,selection.items),...(selection.paymentSchedule?{paymentSchedule:selection.paymentSchedule}:{}),...(option.optionalItems?.length||selection.discountCents||selection.fees||selection.tax?{selection:{...(selection.tax?{tax:selection.tax}:{}),...(option.concealDiscount?{concealDiscount:true}:{}),...(selection.fees?{fees:selection.fees}:{}),optionId:option.id,items:selection.items,totalCents:option.cents,depositCents:deposit,...(selection.discountCents?{grossCents:selection.grossCents,discountCents:selection.discountCents,discountBps:selection.discountBps}:{})}}:{}),...facts},consent:deposit===0?selection.paymentSchedule?'I accept the selected option, scope and payment schedule.':'I accept the selected option and scope.':deposit===option.cents?'I accept the selected option, scope and full price due on signing.':selection.paymentSchedule?'I accept the selected option, scope, deposit and payment schedule.':'I accept the selected option, scope and deposit.'}
 }
 export function acceptanceView(a:any,frozen=JSON.parse(a.snapshot)){
  const amounts=isUnpriced(frozen)?{documentType:'unpriced',optionId:null,totalCents:null,depositCents:null,agreedAmountCents:null}:{optionId:a.option_id,totalCents:a.total_cents,depositCents:a.deposit_cents}

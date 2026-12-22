@@ -13,7 +13,7 @@ import { copyCosts } from './internal-pricing'
 import type { Bindings } from '../auth.server'
 import { copyAttachments } from './attachments'
 import { currentTime } from './expiry'
-import { commit, exact, need, proposal, snapshot, text, type Actor } from './model'
+import { commit, depositColumns, exact, need, proposal, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 
 /** Start an independent draft from the currently displayed proposal content. */
@@ -38,18 +38,18 @@ export async function duplicateProposal(env: Bindings, a: Actor, input: Record<s
  const copiedDocument=bindDocument(displayed.document,clientId)
  if(input.title===undefined&&!titleLocked&&copiedDocument.merge?.patterns['/title'])copiedDocument.merge.patterns['/title']+=' (copy)'
  const row = { recipient_plan:recipientPlan(displayed).map((r,i)=>({...r,email:documentOf(displayed).merge?.patterns['/recipientPlan/'+i+'/email']?r.email:null})), document:copiedDocument, id, client_id: clientId, title, scope: displayed.scope, terms: displayed.terms ?? '', section_conditions: displayed.section_conditions??{},
-  payment_terms:paymentTerms(displayed), revision: 1, deposit_bps: displayed.deposit_bps, options, currency: displayed.currency, attachments }
+  payment_terms:paymentTerms(displayed), payment_days:displayed.payment_days??null, revision: 1, deposit_bps: displayed.deposit_bps, options, currency: displayed.currency, attachments }
  await commit(db, a, [
   db.prepare(`INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,
    prepared_by,created_at,currency,sales_owner_id,sales_owner_name,attachments)
    VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?)`)
-   .bind(id, clientId, title, row.scope, row.terms, row.deposit_bps, JSON.stringify(options), a.email, at, row.currency, a.id, a.email, JSON.stringify(attachments)),
+   .bind(id, clientId, title, row.scope, row.terms, depositColumns(row.deposit_bps)[0], JSON.stringify(options), a.email, at, row.currency, a.id, a.email, JSON.stringify(attachments)),
   db.prepare('INSERT INTO p_proposal_locks(proposal_id,section) SELECT ?,section FROM p_proposal_locks WHERE proposal_id=?').bind(id,source.id),
   db.prepare('INSERT INTO p_proposal_block_locks(proposal_id,section) SELECT ?,section FROM p_proposal_block_locks WHERE proposal_id=?').bind(id,source.id),
   db.prepare('INSERT INTO p_template_sources(proposal_id,template_id,template_version) SELECT ?,template_id,template_version FROM p_template_sources WHERE proposal_id=?').bind(id,source.id),
   copyDocumentMedia(db,source.id,id,documentOf(displayed)),copyCosts(db,source.id,displayed.revision,id,1),copyDefaults(db,source.id,id),...copyNotices(db,source.id,id),
   db.prepare('UPDATE p_proposals SET recipient_plan=? WHERE id=?').bind(JSON.stringify(row.recipient_plan),id),
-  db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(typeof row.section_conditions==='string'?row.section_conditions:JSON.stringify(row.section_conditions),JSON.stringify(documentOf(row)),row.payment_terms?JSON.stringify(row.payment_terms):null,id),
+  db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=?,payment_days=?,no_deposit=? WHERE id=?').bind(typeof row.section_conditions==='string'?row.section_conditions:JSON.stringify(row.section_conditions),JSON.stringify(documentOf(row)),row.payment_terms?JSON.stringify(row.payment_terms):null,row.payment_days,depositColumns(row.deposit_bps)[1],id),
   db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)')
    .bind(id, JSON.stringify(snapshot(row)), a.email, at, row.currency),
   db.prepare('INSERT INTO p_pdf_settings(proposal_id,enabled) SELECT ?,enabled FROM p_pdf_settings WHERE proposal_id=?')

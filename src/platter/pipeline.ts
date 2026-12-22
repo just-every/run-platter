@@ -4,7 +4,7 @@ import { need } from './model'
 import { packageTotal } from './taxes'
 import { proposalReferenceLabel } from './customization'
 
-export const nextActions = { approve: 'Approve revision', send: 'Send approved offer', 'await-client': 'Await client decision', 'export-deposit': 'Export deposit invoice', complete: 'Deposit invoice exported', withdrawn: 'Prepare a new revision', reopen: 'Review expiry or reopening', followup: 'Sales follow-up' }
+export const nextActions = { approve: 'Approve revision', send: 'Send approved offer', 'await-client': 'Await client decision', 'export-deposit': 'Export deposit invoice', complete: 'Deposit invoice exported', 'no-deposit': 'No deposit to invoice', withdrawn: 'Prepare a new revision', reopen: 'Review expiry or reopening', followup: 'Sales follow-up' }
 const statuses = ['draft', 'awaiting-approval', 'approved', 'sent', 'viewed', 'accepted', 'expired', 'withdrawn', 'declined', 'lost', 'won']
 const sorts = ['status', 'value', 'owner', 'client', 'age', 'nextAction', 'dueDate']
 function bound(params: URLSearchParams, key: string, money = false) {
@@ -39,7 +39,7 @@ export function pipeline(proposals: any[], params = new URLSearchParams(), now =
   ...(proposalReferenceLabel ? { proposalReference: p.proposal_reference ?? null } : {}),
   dueDate: followups?.rows.find((r:any)=>r.id===p.id)?.dueDate??null,
   dueFollowup: Boolean(followups?.rows.some((r:any)=>r.id===p.id&&['overdue','today'].includes(r.period))),
-  nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice || !p.options.length ? 'complete' : 'export-deposit') as keyof typeof nextActions,
+  nextAction: (followups?.rows.some((r:any)=>r.id===p.id&&r.scheduled)?'followup':p.pipelineStatus === 'withdrawn' || p.status === 'withdrawn' ? 'withdrawn' : p.pipelineStatus === 'expired' || p.status === 'expired' ? 'reopen' : ['draft','approved'].includes(p.status) ? (p.approval ? p.approval.complete ? 'send' : 'approve' : p.status==='draft'?'approve':'send') : p.status === 'sent' ? 'await-client' : p.invoice || !p.options.length ? 'complete' : p.acceptance?.depositCents === 0 ? 'no-deposit' : 'export-deposit') as keyof typeof nextActions,
  }))
  const currencies=[...new Set(proposals.map(p=>String(revenue?p.acceptance.currency:p.currency)))].sort()
  const owners = [...new Map(rows.map(r => [r.ownerId || 'unrecorded', { id: r.ownerId || 'unrecorded', name: r.owner }])).values()].sort((a,b) => a.name.localeCompare(b.name))

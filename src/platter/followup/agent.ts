@@ -41,7 +41,7 @@ function offers(db: D1Database, visible: { sql: string; values: unknown[] }, pri
    COALESCE(json_extract(n.snapshot,'$.currency'),p.currency) AS currency,
    CASE WHEN a.proposal_id IS NOT NULL THEN '[]'
         ELSE COALESCE(json_extract(n.snapshot,'$.options'),p.options) END AS options,
-   COALESCE(json_extract(n.snapshot,'$.deposit_bps'),p.deposit_bps) AS deposit_bps,
+   COALESCE(json_extract(n.snapshot,'$.deposit_bps'),CASE WHEN p.no_deposit=1 AND p.deposit_bps=1 THEN 0 ELSE p.deposit_bps END) AS deposit_bps,
    CASE WHEN n.proposal_id IS NULL THEN p.payment_terms ELSE json_extract(n.snapshot,'$.payment_terms') END AS payment_terms,
    EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AS activeWithdrawal,
    ${waitingQuestionSql} AS waitingQuestion, e.sent_at AS sentAt, e.deadline_at AS deadlineAt,

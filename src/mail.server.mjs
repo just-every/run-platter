@@ -32,17 +32,23 @@ async function refusalIn(body) {
   return code && { code, reason: token(error?.reason) ?? token(error?.details?.reason) ?? token(value?.reason) }
  } catch { return null } finally { clearTimeout(timer); reader.cancel().catch(() => {}) }
 }
-/** The pinned mail module drops the body of a refusal. This keeps the relay's own code beside its result. */
+/** Seconds a Retry-After header asks for, as a number or a date. Null when it says neither. */
+function secondsAsked(header) {
+ const seconds = /^\d+$/.test(header ?? '') ? Number(header) : (Date.parse(header ?? '') - Date.now()) / 1000
+ return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : null
+}
+/** The pinned mail module drops the body and headers of a refusal. This keeps the relay's own code, or how long it asks to wait, beside its result. */
 async function sendByRelay(config, message) {
- let refused
+ let refused, wait = null
  const result = await createMailSender(config, { fetch: async (url, init) => {
   const response = await fetch(url, init)
+  if (response.status === 429) wait = secondsAsked(response.headers.get('retry-after'))
   if (response.status !== 403) return response
   refused = response.body
   return new Response(null, { status: 403 })
  } }).send(message)
  const refusal = refused && result.status === 'rejected' ? await refusalIn(refused) : null
- return refusal ? { ...result, refusal } : result
+ return refusal ? { ...result, refusal } : result.status === 'rate_limited' && wait !== null ? { ...result, retryAfter: wait } : result
 }
 
 export function operatorMail(env) {

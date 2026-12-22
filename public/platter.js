@@ -81,11 +81,11 @@ window.platterRevisionSaved=(id,previous,result)=>{
     const update = event => {
       if (event?.type === 'input') edited = true;
       const taxed = form.dataset.taxed === 'yes';
-      const percent = Number(form.elements.depositPercent?.value);
+      const typedPercent = form.elements.depositPercent?.value.trim(), percent = typedPercent ? Number(typedPercent) : NaN;
       const fixed = form.elements.scheduleEnabled?.value === 'yes' && form.elements.depositKind?.value === 'fixed';
       if (form.elements.depositPercent) form.elements.depositPercent.required = !fixed;
-      const fixedAmount = cents(form.elements.depositAmount?.value ?? '');
-      const valid = Number.isFinite(percent) && percent > 0 && percent <= 100;
+      const fixedAmount = cents(form.elements.depositAmount?.value ?? '', true);
+      const valid = fixed || Number.isFinite(percent) && percent >= 0 && percent <= 100;
       for (const tier of form.querySelectorAll('.tier[data-tier]')) {
         const id = tier.dataset.tier, field = tier.querySelector('.tier-price input');
         if (!field) continue;

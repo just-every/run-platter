@@ -84,7 +84,7 @@ async function outcome(env: Bindings, accepted: any, changeId: string, alreadyRe
   ...(paymentRequest && !paymentRequest.closed ? [paymentRequest.why] : []),
   'Change, credit or void any bill for the old amount in the billing tool. Platter does not do that. For a bill made from platter.billing.read, then bring it back with platter.billing.sync: the same reduction is counted once.',
  ]
- return { id: accepted.proposal_id, changeId, recorded: true, alreadyRecorded, kind: changes.at(-1)!.kind, signedTotalCents, currentTotalCents, remainingCents, owedBackCents,
+ return { id: accepted.proposal_id, changeId, recorded: true, alreadyRecorded, kind: changes.at(-1)!.kind, signedTotalCents, currentTotalCents, ...(changes.at(-1)!.tax ? { currentTax: changes.at(-1)!.tax } : {}), remainingCents, owedBackCents,
   ...(paymentRequest ? { paymentRequest } : {}), next }
 }
 

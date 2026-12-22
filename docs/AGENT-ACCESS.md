@@ -35,12 +35,12 @@ the assistant read and prepare drafts under the company's approval rules.
 | `requests.write` | Request review of an exact visible revision |
 | `followups.private.read` | Inspect [due threads and saved actions](#inspect-a-due-question-privately) and [closed payment questions](#reconcile-closed-payment-questions) with `proposals.read` |
 | `questions.answer` | [Post one reply to an open payment question on a signed agreement](#answer-a-payment-question-after-signing) with both proposal and private follow-up read permissions |
-| `offers.answer` | [Answer an open buyer question on a sent, unsigned offer](#answer-a-question-before-signing), with a notice to the buyer, without your review. Needs both proposal and private follow-up read permissions |
+| `offers.answer` | [Answer an open buyer question on a sent, unsigned offer](#answer-a-question-before-signing). It waits for a person while approvals are required. With approvals off, it goes to the buyer with a notice, without your review. Needs both proposal and private follow-up read permissions |
 | `inputs.manage` | [Ask the buyer for items, read what arrives, confirm it fits and draft reminders](#ask-the-buyer-for-what-a-job-needs) with `proposals.read` |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `reminders.schedule` | [Get reminder emails going](PROPOSAL-DELIVERY.md#get-reminders-going) for one offer, with its send or later. Also needs `proposals.read` and `proposals.deliver`. No earlier grant has it |
 | `revisions.deliver` | [Send a revised offer](#negotiate-a-sent-offer) after a person approves it, to the same buyer. Also needs `proposals.read` and `proposals.deliver` |
-| `offers.suggest` | [Suggest a reply or a revised price](#negotiate-a-sent-offer) on a sent offer for a person to decide. Also needs `proposals.read`. A reply also needs `followups.private.read` |
+| `offers.suggest` | [Suggest a reply, new words or a revised price](#negotiate-a-sent-offer) on a sent offer for a person to decide. Also needs `proposals.read`. A reply also needs `followups.private.read` |
 | `changes.read` | [List what changed on visible offers](#hand-outcomes-to-another-tool) with `proposals.read` |
 | `engagement.read` | [See how far each buyer got and what stopped them](#find-out-why-a-buyer-is-stuck) with `proposals.read`. Shows openings and refused steps, which the other proposal reads never do. No earlier grant has it |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
@@ -151,7 +151,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `platter.proposals.overview` | [What to do first today and why](#plan-the-day-and-report-the-week), and what was signed, lost or withdrawn between two dates |
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. With settlement access, opt into [signed deposit gaps](#find-signed-deposit-gaps). |
 | `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
-| `platter.offers.answer` | [Answers one open question on a sent, unsigned offer](#answer-a-question-before-signing) and notifies the buyer. |
+| `platter.offers.answer` | [Answers one open question on a sent, unsigned offer](#answer-a-question-before-signing). A person sends it first while approvals are required. Otherwise the buyer is notified at once. |
 | `platter.inputs.read` | Lists proposals with open items, or every item on one proposal with its answers and [who owes what](#ask-the-buyer-for-what-a-job-needs). |
 | `platter.inputs.request` | Asks the buyer for named files, facts or permissions by a due date. Sends no message. |
 | `platter.inputs.replace` | Changes one open item or its due date and keeps the old one as history. |
@@ -623,8 +623,10 @@ then, even after a later answer. See the
 ### Answer a question before signing
 
 A verified buyer can ask about a sent offer from their proposal page. To let an
-agent answer, the owner grants all three scopes on one key. The third means its
-answers reach the buyer without your review.
+agent answer, the owner grants all three scopes on one key. While the company
+requires approvals, each answer waits under the question on the proposal until a
+person sends it, changes it or dismisses it. With approvals switched off, it
+reaches the buyer without your review.
 
 ```json
 {"name":"agent.create","input":{"label":"Offer answers","scopes":["proposals.read","followups.private.read","offers.answer"]}}
@@ -641,8 +643,14 @@ answers reach the buyer without your review.
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"platter.offers.answer","arguments":{"id":"<proposal-id>","revision":1,"version":3,"followupStamp":"<followup-stamp>","questionId":"<question-id>","text":"Yes. Shop window lettering is part of the signage in this price."}}}
 ```
 
-The answer appears on the buyer's page and the buyer gets the same notice as
-for a staff answer. `notice.status` is the recorded mail outcome. `accepted`
+`state: "waiting"` means the answer waits for a person and the buyer has seen
+nothing: say so, and do not call it answered. A repeat returns the same waiting
+answer, and a new text replaces it. The question leaves the due list once a
+person sends it. Under a paired Business the owner's yes to the first answer
+takes this step's place.
+
+With approvals off, the answer appears on the buyer's page and the buyer gets
+the same notice as for a staff answer. `notice.status` is the recorded mail outcome. `accepted`
 means the mail provider took it, not that it arrived or was read. `pending`
 means it has not left. `local` means a development install captured it. `rejected` means it was refused and not
 sent. `uncertain` needs a person to check. `heldReason` says why when known, and
@@ -675,9 +683,14 @@ one, and no email leaves, until a person sends the reply or the approved
 revision is sent. A new suggestion replaces the key's own waiting one. It never
 replaces a revision a person or another key prepared, or an approved one.
 
-A price suggestion covers packages with one flat price. People change scope,
-terms, line items, options, discounts and tax on the proposal. Saving a price
-raises `version`, so read again before the next step.
+Pass `title`, `scope` or both for new words, alone or in one call with
+`optionId` and `price`. `scope` replaces the whole text, so send all of it.
+The person deciding reads the new words beside what the buyer has now, and the
+buyer sees none of them before the approved revision is sent.
+
+A price suggestion covers packages with one flat price. People change terms,
+line items, options, discounts and tax on the proposal. Saving a price or new
+words raises `version`, so read again before the next step.
 
 Once a person approves the revision, a key with `revisions.deliver` can send
 it. Call `inspect_delivery` with the new revision and version, check
@@ -1408,10 +1421,13 @@ that a later price change altered on a VAT or GST offer, has no ready bill:
    open. `show: "late"` lists only those with an amount past its agreed date.
 2. Read one by id. Create the customer once, with `customer.id` as the
    billing tool's external id. Search for that id first.
-3. Bill each obligation whose status is `due`, using its `amount` unchanged.
-   Bill it on `issueOn` and make it payable by `dueOn`. Put `obligationRef`
-   on the charge or invoice line and in the request's idempotency key. Many
-   tools forget a key after a day, so look for the reference before you retry.
+3. Bill each obligation whose status is `due`, using its `amount` unchanged,
+   and make it payable by `dueOn`. If the billing tool plans later bills, hand
+   it every `upcoming` amount now, each with its `issueOn`, and do not bill
+   those again on their day. Otherwise bill each one on its `issueOn`. Put
+   `obligationRef` on the bill as its reference, either way. That reference is
+   what prevents a second bill, so never make a new one. Look for it in the
+   billing tool before you bill or retry.
 4. When the billing tool shows money received, record it with that tool's own
    payment id. When money has gone back, record it with that tool's refund id.
    Repeating either call returns the same record. Leave out `obligationRef`
@@ -1423,7 +1439,7 @@ that a later price change altered on a VAT or GST offer, has no ready bill:
 | Status | Meaning |
 | --- | --- |
 | `due` | Bill it now. `issueOn` has arrived and `dueOn` has not passed |
-| `upcoming` | Not yet. Bill it on `issueOn` |
+| `upcoming` | Not owed yet. Hand it over now if the billing tool plans later bills, and do not bill it again. Otherwise bill it on `issueOn` |
 | `late` | `dueOn` has passed and `remainingCents` is still unpaid |
 | `waiting_for_event` | The owner has not recorded that `event` is done |
 | `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
@@ -1874,7 +1890,7 @@ proposal review checks above operate independently.
 
 Under a paired Business an agent's first email of each kind to a client waits for the owner's yes: a first offer, a revised offer, reminders and an answer. The request shows the words, the amount and the address, and names the expiry warning with its day where the offer has one. A lasting yes covers later ones of that kind. A company rule that names customer sends and says autonomous is already the yes.
 
-A private key at `/api/platter/agent/mcp` does not pass that ask. With `offers.answer` it emails the agent's own words to a buyer with no person approving. With `proposals.deliver` it sends a revision a person approved in Platter, or with no person at all where Platter's approvals are off and the key follows workspace policy. With `revisions.deliver` it sends an approved revised offer, and with `reminders.schedule` it sets reminder emails.
+A private key at `/api/platter/agent/mcp` does not pass that ask. With `offers.answer`, the agent's own words wait for a person while Platter's approvals are on, and are emailed to the buyer with no person approving where they are off. With `proposals.deliver` it sends a revision a person approved in Platter, or with no person at all where Platter's approvals are off and the key follows workspace policy. With `revisions.deliver` it sends an approved revised offer, and with `reminders.schedule` it sets reminder emails.
 
 `platter.buyers.progress` is new and needs `engagement.read`, which no existing key or grant has, with `proposals.read`, and `settlements.read` for payments. `platter.reports.first_sends` and `read_proposal_cohort` also give `firstPrice`. List the tools again.
 

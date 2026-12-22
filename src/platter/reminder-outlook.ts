@@ -98,7 +98,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   if (JSON.parse(row.recipient_plan ?? '[]').length) return none('Offers with several people to sign get no reminder emails, only expiry warnings.', 'A person writes to them.')
   if (row.stopped) return none('This person asked not to be emailed.', 'Only the owner can lift that, if the person asked for email again.')
   if (row.opted_out) return none('The buyer stopped reminders for this offer.', 'No one. Do not remind them by another email.')
-  if (mailOff(env)) return none('Email is turned off for this installation.', 'The owner, in the mail settings.')
+  if (mailOff(env)) return none('Email is turned off for this installation.', 'Whoever runs this installation connects email. No page in Platter does it.')
   if (row.settings_revision !== revision) return none('No one authorized reminders for this ' + (row.settings_revision ? 'revision' : 'offer') + '. The buyer’s time zone and a yes are missing.', authorize)
   if (!row.enabled) return none('A person turned reminders off for this offer.', `A person who may send this offer turns them on ${onPage}.`)
   const again = `A person who may send this offer authorizes them again ${onPage}.`

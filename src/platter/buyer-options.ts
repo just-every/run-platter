@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { answerScopes, deliveryScopes, inputScopes, offerAnswerScopes, revisionScopes } from './agent-registry'
-import { approvalPlan } from './approvals'
+import { answerWaits, approvalPlan } from './approvals'
 import { inspectDelivery } from './delivery-intent'
 import { currentTime, localDate } from './expiry-time'
 import { askStanding, buyerPage } from './inputs/ask'
@@ -47,7 +47,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   if (offer.status === 'accepted') return no(act, 'This agreement is signed. Its price or scope changes only by a recorded change or a change order a person prepares.')
   if (offer.status === 'withdrawn') return no(act, 'This offer was declined or withdrawn. A person decides whether to offer again.')
   if (offer.status === 'sent' && !row.negotiating) return no(act, 'There is no revised offer. The buyer has revision ' + offer.revision + ' and nothing else is waiting to go out.',
-   'A person prepares one, or approves a price from platter.offers.suggest. Until that is approved, do not say one is coming.')
+   'A person prepares one, or approves new words or a price from platter.offers.suggest. Until that is approved, do not say one is coming.')
   if (!ways && mine && has(row.negotiating ? revisionScopes : deliveryScopes)) {
    const ready = await standing(() => inspectDelivery(env, actor, { id: row.id, revision: row.revision, version: row.version }))
    if (ready.refused === undefined) return { act, can: true, by: 'agent', tools: ['inspect_delivery', 'platter.proposals.send'], note: 'Company policy, or the owner’s yes where tools/list says one is needed, may still hold it. Say it is sent only once the send says so.' }
@@ -71,7 +71,8 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   if (!question.results.length) return no('answer_question', 'The buyer has no unanswered question here.', 'Agents cannot start a message to a buyer. A person contacts them.')
   const note = signed ? 'The buyer reads it on their agreement page. No email goes out.' : 'The buyer reads it on their proposal page and is emailed about it.' + (ways ? ' Email is off, so no email goes and the buyer cannot verify to read it there: a person tells them directly.' : '')
   const agent = mine && has(signed ? answerScopes : offerAnswerScopes) && (signed || !parked.results.length)
-  return { act: 'answer_question', can: true, by: agent ? 'agent' : 'person', tools: agent ? [signed ? 'platter.questions.answer' : 'platter.offers.answer'] : undefined, note }
+  const waits = agent && !signed && await answerWaits(db, actor) ? 'A person sends your answer from the proposal page first. ' : ''
+  return { act: 'answer_question', can: true, by: agent ? 'agent' : 'person', tools: agent ? [signed ? 'platter.questions.answer' : 'platter.offers.answer'] : undefined, note: waits + note }
  }
 
  const ask = async (): Promise<Option> => {

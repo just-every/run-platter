@@ -91,4 +91,10 @@ async function australian(t) {
  shows(au.copies, '1,307.26', '122.73', '1,429.99', '429.00', 'GST-free', '51 824 753 556')
  assert.equal(au.obligations.reduce((sum, o) => sum + o.taxCents, 0), 12273)
  assert.equal(au.obligations.reduce((sum, o) => sum + o.netCents, 0), 130726)
+ // Seven visits at 366.69 with GST, nothing up front and 14 days to pay: no deposit is shown or owed, and each visit is billed on its own.
+ const visits = await agree((await draft({ title: 'Visits', depositPercent: 0, paymentDays: 14, ...priced([line('Visit', '366.69', { unit: 'month', interval: 'monthly', term: 7, startsOn: '2099-02-01' })]) })).id)
+ assert.equal(visits.signed[1], 0)
+ for (const copy of visits.copies) assert.doesNotMatch(copy, /deposit/i)
+ assert.deepEqual(visits.obligations.map(o => [o.kind, o.amountCents, o.issueOn, o.dueOn])[0], ['recurring', 36669, '2099-02-01', '2099-02-15'])
+ assert.deepEqual([visits.obligations.length, visits.obligations.reduce((sum, o) => sum + o.amountCents, 0)], [7, visits.signed[0]])
 }

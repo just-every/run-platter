@@ -6,10 +6,12 @@ import { fail, hash, need, type Actor } from '../model'
 import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
 import { obligationRef } from '../payment-application'
 import { likelySame, offlineMethod, twinColumns, twinWords, type Twin } from '../payment-methods'
+import { upFrontLabel } from '../payment-terms'
 import { recordReceipt, recordReversal } from '../payments'
 import { permitted } from '../permissions'
 import { actorById } from '../credentials'
 import { installationZone } from '../reports/report-state'
+import { stageIndex } from './bill'
 import { recordScope } from './read'
 
 type Receipt = { id: string; proposal_id: string; request_id: string | null; method: string; cents: number; version: number; reference: string }
@@ -79,6 +81,23 @@ export async function recordPayment(env: Bindings, actor: Actor, input: Record<s
  }, input.separate ? undefined : { sql: `NOT EXISTS(SELECT 1 ${twin.sql})`, values: twin.values })
  const applied = input.obligationRef ? await apply(env, actor, accepted, receipt.id, input) : await applyOnlyFit(env, actor, accepted, receipt.id, input)
  return { id: accepted.proposal_id, paymentId, receiptId: receipt.id, recorded: true, alreadyRecorded: Boolean(known), ...applied }
+}
+
+/** What the person deciding reads beside the amount: which part of the payment this call allots, and to what. */
+export async function paymentPart(db: D1Database, input: Record<string, any>): Promise<string[]> {
+ const accepted = await db.prepare(`SELECT a.*,${latestChange('a')} AS change,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a WHERE a.proposal_id=?`).bind(input.id).first<any>()
+ if (!accepted) return []
+ const known = await db.prepare(`SELECT cents-(SELECT COALESCE(SUM(cents),0) FROM p_payment_allocations WHERE payment_id=r.id)-(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=r.id) AS free
+  FROM p_payment_records r WHERE r.proposal_id=? AND r.request_id=?`).bind(input.id, input.paymentId).first<{ free: number }>()
+ const same = known ? ['This payment is already recorded once. No second payment is added.'] : []
+ if (!input.obligationRef) return same
+ const agreed = allocatableRows(accepted), index = stageIndex(input.obligationRef), row = agreed?.rows[index]
+ if (!row) return [...same, 'For the agreement as a whole: the amount named has no date or cannot take payments one by one.']
+ const applied = (await db.prepare('SELECT COALESCE(SUM(cents),0) AS cents FROM p_payment_allocations WHERE proposal_id=? AND revision=? AND row_index=?').bind(input.id, accepted.revision, index).first<number>('cents'))!
+ const cents = input.applyCents ?? Math.min(known?.free ?? input.amountCents, Math.max(0, agreed!.owed[index] - applied))
+ const label = row.kind === 'deposit' ? upFrontLabel(row.amountCents, accepted.total_cents) : row.label, code = accepted.currency
+ const when = row.date ? new Date(row.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : row.event === 'Acceptance' ? 'due on signing' : row.event
+ return [`${code} ${amount(cents)} of it for ${label}, ${when} (${code} ${amount(agreed!.owed[index])} agreed)`, ...same]
 }
 
 const untied = 'This agreement has no separate amount to apply to (no deposit or schedule, tax, several signers or card collection). The money counts toward the whole agreement.'

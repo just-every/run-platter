@@ -41,7 +41,7 @@ Verify the record in the booking system before relying on it.
 
 In the composer, the owner, an admin or a manager of the proposal's team can choose **Include schedule**. Use the deposit percentage or choose a fixed deposit amount in the proposal's currency. A fixed deposit must fit every offered package.
 
-Add milestone labels, their percentages of the balance after the deposit, and a calendar date or named event such as Design approval. Milestone percentages must sum to 100. Choose net 15 or net 30 for milestone and retainer payments. Deposits remain due at acceptance. An optional monthly retainer uses a percentage of the selected package value, a first date and a month count; it is additional to the package price. Dates such as January 31 become February 28 in a shorter month.
+Add milestone labels, their percentages of the balance after the deposit, and a calendar date or named event such as Design approval. Milestone percentages must sum to 100. Choose net 15 or net 30 for milestone and retainer payments. **Days to pay each amount** sets how long the client has for every other amount: 0 means due the day they sign. Set your usual number under Workspace defaults, and change it on a template or an offer. Offers already signed keep what they say. For a job with nothing to pay up front, enter a deposit of 0: the client then sees no deposit line and is not asked for a payment when they sign. An optional monthly retainer uses a percentage of the selected package value, a first date and a month count; it is additional to the package price. Dates such as January 31 become February 28 in a shorter month.
 
 Review package and optional-item quantities in the client preview. The same server calculation supplies the client page, unsigned PDF and frozen agreement JSON. A template copies its terms into each new draft; changing that draft's deposit from 30% to 25% leaves the template unchanged. Revision restore, duplication and installation archives retain the terms. Legacy offers without a schedule keep their original percentage-deposit snapshots.
 
@@ -197,7 +197,7 @@ In **Client questions**, Platter suggests replies that quote the sent proposal a
 
 The original verified recipient can choose **Acknowledge answer**, including after verifying a replacement invitation. Until then, the thread stays in **Open client questions**. A proposal decision closes its remaining threads and preserves their history.
 
-An agent with the owner's [`offers.answer` grant](AGENT-ACCESS.md#answer-a-question-before-signing) can answer an open question on a sent, unsigned offer. The buyer gets the same notification. Without that grant the question waits for the sales owner.
+An agent with the owner's [`offers.answer` grant](AGENT-ACCESS.md#answer-a-question-before-signing) can answer an open question on a sent, unsigned offer. While approvals are required, the answer waits under the question until you send, change or dismiss it. With approvals off it goes out at once. The buyer gets the same notification. Without that grant the question waits for the sales owner.
 
 After signing, the verified buyer can use **Ask about payment** under **Agreement question history** on the original page while the signed price has a recorded balance, even after a partial payment or the offer deadline. If a receipt, allocation or return closes an earlier question, ask again about the current balance. Previous questions and answers stay in the history. Full payment closes the form.
 

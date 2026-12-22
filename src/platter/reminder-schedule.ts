@@ -9,6 +9,11 @@ export function reminderSlots(settings:{afterDays:number[];beforeDays:number[]},
  if(expiry.date)for(const day of settings.beforeDays){const [y,m,d]=addDays(expiry.deadlineAt===null?expiry.date:localDate(expiry.deadlineAt,zone),-day).split('-').map(Number);slots.push({id:'before:'+expiry.date+':'+day,at:localHour(y,m,d,policy.quiet_end,zone)})}
  return slots.sort((a,b)=>a.at-b.at)
 }
+/** The days of a schedule set on an offer that is already out which are still to come. */
+export function slotsAhead(settings:{afterDays:number[];beforeDays:number[]},sentAt:number,zone:string,expiry:{date:string|null;deadlineAt:number|null},policy:{quiet_end:number},now:number){
+ const ahead=new Set(reminderSlots(settings,sentAt,zone,expiry,policy).filter(slot=>slot.at>now&&(expiry.deadlineAt===null||slot.at<expiry.deadlineAt)).map(slot=>slot.id))
+ return {count:ahead.size,afterDays:settings.afterDays.filter(day=>ahead.has('after:'+day)),beforeDays:settings.beforeDays.filter(day=>ahead.has(`before:${expiry.date}:${day}`))}
+}
 /** The reminders still to come: unclaimed, after quiet hours, before the offer closes and within the cap. */
 export function upcomingReminders(settings:{afterDays:number[];beforeDays:number[];cap:number},sentAt:number,zone:string,expiry:{expiresOn:string|null;deadlineAt:number|null},policy:{quiet_start:number;quiet_end:number},claimed:string[],now:number){
  return reminderSlots(settings,sentAt,zone,{date:expiry.expiresOn,deadlineAt:expiry.deadlineAt},policy).filter(slot=>!claimed.includes(slot.id))

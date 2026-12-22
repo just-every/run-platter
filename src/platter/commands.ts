@@ -25,7 +25,7 @@ import { signerMethodCommand } from './signer-methods'
 import { smsCommand } from './sms'
 import { surchargeCommand } from './collection-fees'
 import { collectionPolicyCommand } from './collection-policy'
-import { scheduleInput, editableTerms, paymentTerms } from './payment-terms'
+import { depositShare, scheduleInput, editableTerms, paymentDays, paymentTerms } from './payment-terms'
 import { saveOutcomeSettings, configureCrmOutcome, synchronizeOutcome } from './outcomes'
 import { detachChangedLibraryCopies } from './library-links'
 import { notificationCommand } from './notifications/commands'
@@ -42,7 +42,7 @@ import { assertSectionLocks, sectionLockCommand } from './section-locks'
 import { folderCommand, fileProposal } from './folders'
 import { paymentCommand } from './payments'
 import { connectionCommand } from './connections'
-import { defaultStatements, workspaceCommand } from './workspace'
+import { defaultPaymentDays, defaultStatements, workspaceCommand } from './workspace'
 import { applyDeliverySuggestion, recordDeliveryEvidence, saveCost, copyCosts, patchCosts, type CostPatch } from './internal-pricing'
 import { libraryCommand } from './library'
 import { approvalCommand } from './approvals'
@@ -69,7 +69,7 @@ import { refreshVendorDocuments } from './attachment-commands'
 import type { Bindings } from '../auth.server'
 import { createPortability } from '@runeditrun/rer/modules/portability'
 import archivePolicy from './archive-policy.mjs'
-import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,isUnpriced,type Actor } from './model'
+import { need,fail,text,email,dollars,exact,commit,depositColumns,proposal,snapshot,isUnpriced,type Actor } from './model'
 import { sendProposal } from './proposal-send'
 import { exportInvoice } from './invoices'
 import { suggestionCommand } from './suggestions'
@@ -90,17 +90,17 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot|null){
   const client_id=text(p.clientId,'a client')
   return {client_id,title:text(p.title,'a title'),scope:unpricedText(p.scope,'document text'),terms:unpricedText(p.terms,'the terms'),
    section_conditions:sectionConditions(p.sectionConditions,options),document:proposalDocument(p.document,options,client_id),
-   payment_terms:null,deposit_bps:1,options}
+   payment_terms:null,payment_days:null,deposit_bps:1,options}
  }
  const tables=tableInputs(p.pricingTables)
  const price=(id:string,value:unknown)=>tables.some(t=>t&&t.optionId===id)?1:dollars(value,'package:'+id)
- const schedule=scheduleInput(p),deposit=Number(schedule?.depositFixedCents!=null&&(p.depositPercent===undefined||p.depositPercent==='')?100:p.depositPercent);need(Number.isFinite(deposit)&&Number.isInteger(deposit*100)&&deposit>0&&deposit<=100,'Deposit must be from 0.01 to 100 percent')
+ const schedule=scheduleInput(p),deposit=depositShare(schedule?.depositFixedCents!=null&&(p.depositPercent===undefined||p.depositPercent==='')?100:p.depositPercent)
  const terms=p.terms??'';need(typeof terms==='string'&&terms.length<=10000,'Terms must be text up to 10000 characters')
  const options=p.packages===undefined?null:packageInputs(p.packages,tables)
  const conditions=sectionConditions(p.sectionConditions??Object.fromEntries(['scope','terms'].filter(k=>p[k+'Option']).map(k=>[k,p[k+'Option']==='variable'?'variable:'+String(p[k+'Variable']??'')+'='+String(p[k+'VariableValue']??''):p[k+'Option']])),options??[{id:'one'},{id:'two'}])
  const rawPriced=pricedOptions(options??[{id:'one',label:text(p.optionOne,'the first option',200),cents:price('one',p.priceOne)},{id:'two',label:text(p.optionTwo,'the second option',200),cents:price('two',p.priceTwo)}],tables)
  const priced:any[]=isCompanyTax(tax)?treatedOptions(rawPriced,tax):tax===null?untreatedOptions(rawPriced):rawPriced.map(o=>tax?{...o,tax}:o);validateTaxOptions(priced,schedule)
- return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:Math.round(deposit*100),options:priced}
+ return{payment_days:paymentDays(p.paymentDays),payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:deposit,options:priced}
 }
 export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null,revisionGuard?:{sql:string;values:any[]}):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
  // A suggestion checks its own grant and stays an unapproved revision beside the sent offer.
@@ -248,7 +248,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.negotiate'||name==='proposal.revise'){
   const current=await proposal(db,p.id),historical=firstRelease(current.currency,workspace)
   if(a.role==='agent'&&!suggestion&&!['draft','approved'].includes(current.status))need(false,current.status==='accepted'?signedNext:current.status!=='sent'?'This offer is closed and stays as it is. Ask the owner about a new offer or a change order.':
-   'The buyer has this offer, so it is frozen as sent. '+(a.scopes?.includes('offers.suggest')?'Save a revised price or a reply with platter.offers.suggest. The buyer sees nothing until a person approves it.'
+   'The buyer has this offer, so it is frozen as sent. '+(a.scopes?.includes('offers.suggest')?'Save a new title, scope or price, or a reply, with platter.offers.suggest. The buyer sees nothing until a person approves it.'
     :'Give the owner the change to prepare as a revised offer on the proposal, or ask for a key with offers.suggest to save it there yourself.'),409)
   if(a.role==='agent')need(p.clientId===current.client_id,'An agent revision must retain the client',403)
   if(!isUnpriced(current)&&p.pricingTables!==undefined&&tableInputs(p.pricingTables).length)need(!historical,'Historical AUD proposals keep their original pricing form',409)
@@ -258,6 +258,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   if(p.sectionConditions===undefined&&p.scopeOption===undefined&&p.termsOption===undefined){const pending=await pendingNegotiation(db,current.id);p={...p,sectionConditions:pending?JSON.parse(pending.snapshot).section_conditions??{}:current.section_conditions}}
   if(p.terms===undefined){const pending=await pendingNegotiation(db,current.id);p={...p,terms:pending?JSON.parse(pending.snapshot).terms??'':current.terms}}
   if(p.paymentTerms===undefined&&p.scheduleEnabled===undefined)p={...p,paymentTerms:editableTerms(negotiatedView(current,await pendingNegotiation(db,current.id)))}
+  if(p.paymentDays===undefined)p={...p,paymentDays:negotiatedView(current,await pendingNegotiation(db,current.id)).payment_days??null}
   if(p.document===undefined)p={...p,document:documentOf(negotiatedView(current,await pendingNegotiation(db,current.id)))}
   p=(await resolveVariables(env,a,p)).fields
   const nextFields=proposalFields(p,tax),oldContent=negotiatedView(current,await pendingNegotiation(db,current.id)),oldOptions=snapshot(oldContent).options
@@ -272,18 +273,19 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(preparing||name==='proposal.revise'||name==='proposal.change-order'){
   const changeOrder=name==='proposal.change-order'?await changeOrderDraft(db,a,p):undefined
   p=(await resolveVariables(env,a,changeOrder?.fields??p)).fields
-  const f=proposalFields(p,tax);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>packageTotal(o)>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
+  const f=proposalFields(p,tax);if(f.payment_days===undefined)f.payment_days=await defaultPaymentDays(db);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>packageTotal(o)>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
   const old=name==='proposal.revise'?await proposal(db,p.id):null;await validateDocumentMedia(db,f.document,old?.id);if(old){
    exact(old,p);need(['draft','approved'].includes(old.status),'Sent and accepted proposals are frozen',409)
    if(f.client_id!==old.client_id)need(!await isChangeOrder(db,old.id),'A change order stays with the signed agreement’s client',409)
   }
   if(p.recipientPlan!==undefined&&JSON.stringify(p.recipientPlan)!==JSON.stringify(JSON.parse(old?.recipient_plan??'[]')))need(a.role==='owner','Only the current owner changes recipient role slots',403)
   const id=old?.id??crypto.randomUUID(),revision=(old?.revision??0)+1,currency=old?.currency??workspace,attachments=old?restoredAttachments??JSON.parse(old.attachments):await vendorDocuments(db),row={id,...f,recipient_plan:p.recipientPlan===undefined?old?.recipient_plan??'[]':JSON.stringify(Array.isArray(p.recipientPlan)&&!p.recipientPlan.length?[]:recipientInput(p.recipientPlan,a)),revision,currency,attachments};const writes:D1PreparedStatement[]=[]
-  if(old){writes.push(db.prepare("UPDATE p_proposals SET client_id=?,title=?,scope=?,terms=?,attachments=?,version=version+1,revision=?,status='draft',deposit_bps=?,options=?,prepared_by=?,approved_by=NULL,approved_at=NULL WHERE id=?").bind(f.client_id,f.title,f.scope,f.terms,JSON.stringify(attachments),revision,f.deposit_bps,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(id))}
-  else writes.push(db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,terms,attachments) VALUES(?,?,?,?,1,?,'draft',?,?,?,?,?,?,?,?,?)").bind(id,f.client_id,f.title,f.scope,revision,f.deposit_bps,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,a.id,a.email,f.terms,JSON.stringify(attachments)))
+  const [depositStored,noDeposit]=depositColumns(f.deposit_bps)
+  if(old){writes.push(db.prepare("UPDATE p_proposals SET client_id=?,title=?,scope=?,terms=?,attachments=?,version=version+1,revision=?,status='draft',deposit_bps=?,options=?,prepared_by=?,approved_by=NULL,approved_at=NULL WHERE id=?").bind(f.client_id,f.title,f.scope,f.terms,JSON.stringify(attachments),revision,depositStored,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(id))}
+  else writes.push(db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,terms,attachments) VALUES(?,?,?,?,1,?,'draft',?,?,?,?,?,?,?,?,?)").bind(id,f.client_id,f.title,f.scope,revision,depositStored,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,a.id,a.email,f.terms,JSON.stringify(attachments)))
   writes.push(db.prepare('UPDATE p_proposals SET recipient_plan=? WHERE id=?').bind(row.recipient_plan,id))
   writes.push(...proposalReferenceWrites(db,id,p.proposalReference))
-  writes.push(db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(JSON.stringify(f.section_conditions),JSON.stringify(f.document),f.payment_terms?JSON.stringify(f.payment_terms):null,id))
+  writes.push(db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=?,payment_days=?,no_deposit=? WHERE id=?').bind(JSON.stringify(f.section_conditions),JSON.stringify(f.document),f.payment_terms?JSON.stringify(f.payment_terms):null,f.payment_days,noDeposit,id))
   writes.push(db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency,discovery_notes) VALUES(?,?,?,?,?,?,?)').bind(id,revision,JSON.stringify(snapshot(row)),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,discovery?JSON.stringify(discovery.sources):null))
   if(!old)writes.push(...await defaultStatements(db,id))
   if(changeOrder)writes.push(db.prepare('INSERT INTO p_change_orders(proposal_id,agreement_id) VALUES(?,?)').bind(id,changeOrder.agreementId),...patchCosts(db,id,revision,changeOrder.costs))

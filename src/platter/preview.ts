@@ -9,7 +9,7 @@ import { installationZone } from './reports/report-state'
 import { selectedContent } from './conditional'
 import type { Bindings } from '../auth.server'
 import { copyAttachments, downloadAttachment } from './attachments'
-import { need, snapshot } from './model'
+import { askedDeposit, need, snapshot } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { expiryFor } from './expiry'
 import { suggestionState } from './suggestions'
@@ -24,7 +24,7 @@ export async function previewResponse(request:Request,env:Bindings) {
  const media=url.pathname.match(/^\/app\/preview\/client\/media\/([\w-]+)$/)
  const file=url.pathname.match(/^\/app\/preview\/client\/attachments\/([\w-]+)$/)
  need(request.method==='GET'&&(['/app/preview','/app/preview/client'].includes(url.pathname)||file||media),'Preview actions cannot be submitted',403)
- const original=await env.DB.prepare('SELECT p.*,lang.locale AS client_locale,c.name AS clientName,c.email AS clientEmail FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE p.id=?').bind(url.searchParams.get('id')??'').first<any>()
+ const original=askedDeposit(await env.DB.prepare('SELECT p.*,lang.locale AS client_locale,c.name AS clientName,c.email AS clientEmail FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE p.id=?').bind(url.searchParams.get('id')??'').first<any>())
  need(original,'Proposal not found',404)
  const pending=await pendingNegotiation(env.DB,original.id),row=negotiatedView(original,pending)
  need(pending||['draft','approved'].includes(row.status),'Preview an unsent revision',409)

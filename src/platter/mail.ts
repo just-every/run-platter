@@ -16,6 +16,10 @@ import branding from '#platter-branding'
 export const capturesMail=(env:Bindings)=>env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'
 export const proposalMail=(title:string,shareUrl:string,locale:ClientLocale='en'):[string,string]=>[clientText('Your proposal: ',locale)+title,(branding.invitationIntro ? branding.invitationIntro+'\n\n' : '')+clientText('Review your proposal and verify your email before accepting:',locale)+'\n'+shareUrl]
 export function queueMail(env:Bindings,proposalId:string,to:string,subject:string,body:string,senderId:string|null=null,replyTo:SealedReplyAddress|null=null,mailId=crypto.randomUUID(),requiresApproval=false,replyConsent=false){return env.DB.prepare('INSERT INTO p_mail(id,proposal_id,recipient,subject,body,status,created_at,sender_id,provider,reply_to,requires_approval,reply_consent,proposal_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,(SELECT revision FROM p_proposals WHERE id=?))').bind(mailId,proposalId,to,subject,body,capturesMail(env)?'local':'pending',Date.now(),senderId,env.MAIL_PROVIDER??null,replyTo,requiresApproval?1:0,replyConsent?1:0,proposalId)}
+/** Mail `m` about a payment that failed or is asked for again. */
+const moneySql='(EXISTS(SELECT 1 FROM p_payment_failure_deliveries d WHERE d.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_deposit_recovery r WHERE r.mail_id=m.id))'
+/** Queued mail `m` that the schedule sends later by itself: signed copies and the mail above. */
+const resumedSql='('+moneySql+' OR EXISTS(SELECT 1 FROM p_completion_mail c JOIN p_completion_authority g ON g.proposal_id=c.proposal_id WHERE c.mail_id=m.id))'
 // Claim before contacting the provider; an uncertain attempt is never resent blindly.
 export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string){if(capturesMail(env)){
  // Captured messages retain the same artifact references without external provider contact.
@@ -23,7 +27,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
  return
  }
  const sender=operatorMail(env)
- const rows=(await env.DB.prepare("SELECT m.*,EXISTS(SELECT 1 FROM p_agent_deliveries d WHERE d.mail_id=m.id) AS delegated FROM p_mail m WHERE proposal_id=? AND status='pending' AND (? IS NULL OR id=?)").bind(proposalId,mailId??null,mailId??null).all<any>()).results
+ const rows=(await env.DB.prepare("SELECT m.*,EXISTS(SELECT 1 FROM p_agent_deliveries d WHERE d.mail_id=m.id) AS delegated FROM p_mail m WHERE proposal_id=? AND status='pending' AND (? IS NULL OR id=?) AND COALESCE(retry_at,0)<=?").bind(proposalId,mailId??null,mailId??null,Date.now()).all<any>()).results
  for(const row of rows){
   if(!sender&&(!row.sender_id||!await env.DB.prepare("SELECT id FROM p_connections WHERE operator_id=? AND provider IN ('gmail','microsoft') AND status='connected' AND broken_at IS NULL").bind(row.sender_id).first()))continue
   const [claimed]=await env.DB.batch([
@@ -42,7 +46,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    actor=await sendingActor(env,row)
    const sealedReply=actor?await prepareClientReply(env,actor,row):row.reply_to
    const replyTo=sealedReply?await openReplyAddress(env,sealedReply):undefined
-   let result:{status:string;providerMessageId:string|null;code?:string;refusal?:{code:string;reason:string|null}}|undefined
+   let result:{status:string;providerMessageId:string|null;code?:string;retryAfter?:number;refusal?:{code:string;reason:string|null}}|undefined
    if(mailbox&&!mailbox.broken&&actor){
     route=mailbox.connection.provider;address=mailbox.connection.mailbox_email
     if(route==='microsoft'&&attachments&&attachments.reduce((n,a)=>n+a.content.length,0)>graphFileBytes)await useLink()
@@ -65,6 +69,11 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
      result=await submit()
     }
    }
+   // At its limit the service took nothing. Mail about money owed stays queued until the time it named.
+   if(result?.status==='rate_limited'&&await env.DB.prepare(`SELECT 1 FROM p_mail m WHERE m.id=? AND ${moneySql}`).bind(row.id).first()){
+    const wait=Math.min(Math.max(result.retryAfter??3600,60),86400)
+    await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending',retry_at=? WHERE id=?").bind(Date.now()+wait*1000,row.id),failureDeliveryStatement(env,row.id,'pending'),env.DB.prepare('UPDATE p_deposit_recovery SET claimed_at=NULL WHERE mail_id=?').bind(row.id)]);continue
+   }
    const status=result?.status==='accepted'?'accepted':'uncertain',held=resultReason(result),shown=held?'rejected':status
    await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status=?,provider=?,provider_message_id=?,held_reason=COALESCE(?,held_reason) WHERE id=?").bind(status,route==='installation'?env.MAIL_PROVIDER??null:route,result?.providerMessageId??null,held,row.id),env.DB.prepare("UPDATE p_bounce_notices SET closed_at=? WHERE closed_at IS NULL AND id IN (SELECT notice_id FROM p_bounce_notice_transport WHERE correction_mail_id=?) AND ?='accepted'").bind(Date.now(),row.id,status),failureDeliveryStatement(env,row.id,shown)])
    await recordSender(env,row,route,address,shown,fallback)
@@ -86,6 +95,6 @@ export async function runCompletionMail(env:Bindings){
   WHERE status='sending' AND id IN (SELECT mail_id FROM p_deposit_recovery WHERE claimed_at<?)`).bind(Date.now()-20*60*1000).run()
  const waiting=(await env.DB.prepare('SELECT g.proposal_id FROM p_completion_authority g WHERE NOT EXISTS(SELECT 1 FROM p_completion_mail m WHERE m.proposal_id=g.proposal_id) LIMIT 10').all<{proposal_id:string}>()).results
  for(const row of waiting)await queueReadyCompletionMail(env,row.proposal_id)
- const rows=(await env.DB.prepare("SELECT DISTINCT m.proposal_id FROM p_mail m WHERE m.status='pending' AND (EXISTS(SELECT 1 FROM p_completion_mail c JOIN p_completion_authority g ON g.proposal_id=c.proposal_id WHERE c.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_payment_failure_deliveries d WHERE d.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_deposit_recovery r WHERE r.mail_id=m.id)) LIMIT 10").all<{proposal_id:string}>()).results
+ const rows=(await env.DB.prepare("SELECT DISTINCT m.proposal_id FROM p_mail m WHERE m.status='pending' AND COALESCE(m.retry_at,0)<=? AND "+resumedSql+' LIMIT 10').bind(Date.now()).all<{proposal_id:string}>()).results
  for(const row of rows)try{await dispatchMail(env,row.proposal_id)}catch{ /* Revoked authority remains held, without provider contact. */ }
 }

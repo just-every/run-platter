@@ -1,6 +1,7 @@
 import eventTranslations from './locale-events'
 import inputTranslations from './locale-inputs'
 import changeTranslations from './locale-changes'
+import paymentWords from './locale-payment'
 import noMailTranslations from './locale-no-mail'
 import french from './locale-fr'
 import german from './locale-de'
@@ -1270,6 +1271,7 @@ for(const [key,values] of Object.entries(paymentTranslations))for(const [i,local
 for(const [key,values] of Object.entries(eventTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(inputTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(changeTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
+for(const [key,values] of Object.entries(paymentWords))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(noMailTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(currencyTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(companyTaxTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]

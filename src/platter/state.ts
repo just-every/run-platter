@@ -67,7 +67,7 @@ import { reportState } from './reports/report-state'
 import { importJobs, documentMoveinState } from './movein'
 import { sameBuyer, stillOpen } from './movein/elsewhere'
 import { readStops } from './stops'
-import type { Actor } from './model'
+import { askedDeposit, type Actor } from './model'
 import { capturesMail } from './mail'
 import { revisionHistory } from './history'
 import { negotiatedView } from './negotiation'
@@ -88,7 +88,7 @@ export async function readFollowups(db:D1Database, proposals:any[], zone:string,
 async function salesInputs(env: Bindings, a: Actor, view: 'app' | 'queue' | 'pipeline', candidateIds?: string[]) {
  const db = env.DB, visibility = scope(a, 'view')
  const canWork = senders.includes(a.role), canReport = reporters.includes(a.role)
- const proposals = (await db.prepare('SELECT p.*,lang.locale AS client_locale,COALESCE(pub.name,c.name) AS clientName,c.email AS clientEmail,pub.company AS publicSigningCompany FROM p_proposals p JOIN p_clients c ON p.client_id=c.id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id LEFT JOIN p_public_signing_submissions pub ON pub.proposal_id=p.id WHERE ('+visibility.sql+')'+(candidateIds?' AND p.id IN (SELECT value FROM json_each(?))':'')+' ORDER BY p.created_at DESC,p.id').bind(...visibility.values,...(candidateIds?[JSON.stringify(candidateIds)]:[])).all<any>()).results
+ const proposals = (await db.prepare('SELECT p.*,lang.locale AS client_locale,COALESCE(pub.name,c.name) AS clientName,c.email AS clientEmail,pub.company AS publicSigningCompany FROM p_proposals p JOIN p_clients c ON p.client_id=c.id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id LEFT JOIN p_public_signing_submissions pub ON pub.proposal_id=p.id WHERE ('+visibility.sql+')'+(candidateIds?' AND p.id IN (SELECT value FROM json_each(?))':'')+' ORDER BY p.created_at DESC,p.id').bind(...visibility.values,...(candidateIds?[JSON.stringify(candidateIds)]:[])).all<any>()).results.map(askedDeposit)
  if (view === 'app') {
   const recipientLocales=(await db.prepare('SELECT proposal_id,slot_id,locale FROM p_recipient_locales WHERE proposal_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(proposals.map(p=>p.id))).all<any>()).results
   for(const proposal of proposals){proposal.recipientLocales=(typeof proposal.recipient_plan==='string'?JSON.parse(proposal.recipient_plan):proposal.recipient_plan??[]).map((r:any)=>({id:r.id,name:r.name,locale:recipientLocales.find(c=>c.proposal_id===proposal.id&&c.slot_id===r.id)?.locale??proposal.client_locale??'en'}))}

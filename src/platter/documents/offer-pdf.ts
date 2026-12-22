@@ -3,7 +3,7 @@ import { companyPricesSentence, isCompanyTax, lineTaxNote } from '../company-tax
 import { firstRelease, isCurrency, pricesSentence } from '../currency'
 import { fixedPagesPdf } from './import-export'
 import { feeLines } from '../recurring'
-import { depositCents, paymentTerms, scheduleLines } from '../payment-terms'
+import { depositCents, paymentDaysSentence, paymentTerms, scheduleLines, upFront } from '../payment-terms'
 import { displayOptions } from '../discounts'
 import { documentOf } from './blocks'
 import { documentSelection } from '../selection'
@@ -34,6 +34,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   need(Number.isSafeInteger(cents) && cents >= 0 && Number.isSafeInteger(cents * depositBps), 'Invalid offer price')
   return view.payment_terms ? depositCents(cents,depositBps,view) : Math.round(cents * depositBps / 10000)
  }
+ const dueOnSigning = (total: number) => { const cents = deposit(total); if (cents) pdf.text(`${cents === total ? 'Full price due on signing' : 'Deposit due'}: ${amount(cents, currency)}`) }
  const tax = optionTax(options), treated = (line: any) => { const note = lineTaxNote(tax, line); return note && ' · ' + note }
  const pdf = await PdfText.create(revision, fontBytes,signer?`Signed agreement, revision ${revision}`:undefined,documentOf(view).brand,view.paperSize)
  const imageForMark = signatureImages(pdf.document)
@@ -55,10 +56,10 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  pdf.text(`Selected option: ${selected.label}`, 13)
  if(selected.discount&&!selected.concealDiscount)pdf.text(`Package discount: ${selected.discount.bps/100}% off ${amount(selected.discount.grossCents,currency)}; discount ${amount(selected.discount.cents,currency)}${selected.discount.fixedCents?`; fixed reduction ${amount(selected.discount.fixedCents,currency)}`:''}`)
  pdf.text(`Selected option total: ${amount(selected.cents, currency)}`)
- pdf.text(`Deposit due: ${amount(deposit(selected.cents), currency)}`)
+ dueOnSigning(selected.cents)
  for(const line of taxLines(selection.tax,currency))pdf.text(line)
  for(const line of feeLines(selection.fees,currency))pdf.text(line)
- if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text('Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.');for(const line of scheduleLines(selection.paymentSchedule,currency))pdf.text(line)}
+ if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text('Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.');for(const line of scheduleLines(selection.paymentSchedule,currency,selected.cents))pdf.text(line)}
  if(selection.items.length){pdf.heading('Selected optional items');for(const item of selection.items)pdf.text(`${item.label}: ${item.quantity} x ${amount(item.unitCents,currency)}${item.recurrence?` x ${item.recurrence.term} installments`:""} = ${amount(item.totalCents,currency)}`)}
  }else if(signer)pdf.text('No amount agreed.')
 
@@ -94,14 +95,16 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  if(selection){
  pdf.heading('Offer options')
  pdf.text(isCompanyTax(tax) ? companyPricesSentence(tax, currency) : firstRelease(currency, view.workspaceCurrency) ? 'All prices are GST-free in AUD.' : currency !== 'USD' ? pricesSentence(currency, Boolean(selection.tax)) : selection.tax?'All prices are in USD. Selected total includes sales tax.':'All prices are in USD. Sales tax is not calculated.')
- pdf.text(view.payment_terms&&paymentTerms(view)?.depositFixedCents!=null?'Fixed deposit applies.':`Deposit: ${depositBps / 100}% of the chosen option.`)
+ const asked=upFront(view)
+ if(asked!=='nothing')pdf.text(asked==='full'?'The full price is due on signing.':view.payment_terms&&paymentTerms(view)?.depositFixedCents!=null?'Fixed deposit applies.':`Deposit: ${depositBps / 100}% of the chosen option.`)
+ if(paymentDaysSentence(view))pdf.text(paymentDaysSentence(view))
  for (const option of displayOptions(options)) {
   pdf.gap(8)
   pdf.text(`${option.id === optionId ? 'Selected option' : 'Option'}: ${option.label}`, 12)
   const total=packageTotal(option),included=packageTaxNote(option,cents=>amount(cents,currency))
   pdf.text(`Total: ${amount(total, currency)}${included?` (${included})`:''}`)
   if(option.discountExpiresOn)pdf.text(`Offer price expires on ${option.discountExpiresOn} (UTC)`)
-  pdf.text(`Deposit due: ${amount(deposit(total), currency)}`)
+  dueOnSigning(total)
   for(const [tableIndex,table] of (option.tables??[]).entries()){
    if(doc.blocks.some(b=>b.type==='pricing'&&b.optionId===option.id&&b.tableIndex===tableIndex))continue
    pdf.heading(table.name)

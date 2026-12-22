@@ -11,7 +11,7 @@ import { permitted, scope } from './permissions'
 import { recipientPlan } from './recipients'
 import { reminderCopy } from './reminder-messages'
 import { reminderOutlook, reminderScope } from './reminder-outlook'
-import { reminderSlots } from './reminder-schedule'
+import { slotsAhead } from './reminder-schedule'
 import { reminderBase, reminderBody, reminderDays, reminderPolicy } from './reminders'
 import { validZone } from './reports/zone'
 import { stopped } from './stops'
@@ -83,9 +83,9 @@ export async function agentSchedule(env: Bindings, actor: Actor, row: any, input
  let { afterDays, beforeDays } = schedule, sent = 0
  if (sentAt !== null) {
   // A day that passed before this yes is not made up for afterwards.
-  const ahead = new Set(reminderSlots(schedule, sentAt, zone, { date: expiry.date, deadlineAt: expiry.deadlineAt }, await reminderPolicy(db)).filter(slot => slot.at > now && (expiry.deadlineAt === null || slot.at < expiry.deadlineAt)).map(slot => slot.id))
-  afterDays = afterDays.filter(day => ahead.has('after:' + day)); beforeDays = beforeDays.filter(day => ahead.has(`before:${expiry.date}:${day}`))
-  need(ahead.size, `None of these days is still ahead. The offer went out on ${localDate(sentAt, zone)}. Name later days.`, 409)
+  const ahead = slotsAhead(schedule, sentAt, zone, { date: expiry.date, deadlineAt: expiry.deadlineAt }, await reminderPolicy(db), now);
+  ({ afterDays, beforeDays } = ahead)
+  need(ahead.count, `None of these days is still ahead. The offer went out on ${localDate(sentAt, zone)}. Name later days.`, 409)
   sent = (await db.prepare("SELECT COUNT(*) AS count FROM p_reminder_runs WHERE proposal_id=? AND revision=? AND recipient=? AND kind='scheduled'").bind(row.id, row.revision, recipient).first<number>('count'))!
   need(sent < limit, `The client already had the ${limit} scheduled reminder${limit === 1 ? '' : 's'} the firm allows on this offer.`, 409)
  }

@@ -7,7 +7,7 @@ import branding from '#platter-branding'
 
 // The app's one frame (owner pick A): a white top bar with the mark and serif wordmark, the tabs with the
 // gradient underline on the current one, the installation's clock and the person's initials.
-const tabs = [['/app', 'Proposals'], ['/app/clients', 'Clients'], ['/app/import', 'Import'], ['/app/access', 'Agent access'], ['/app/audit', 'Audit log'], ['/app/settings', 'Vendor documents'], ['/app/team','Team'], ['/app/approvals','Approvals']]
+const tabs = [['/app', 'Proposals'], ['/app/clients', 'Clients'], ['/app/import', 'Import'], ['/app/access', 'Agent access'], ['/app/audit', 'Audit log'], ['/app/settings', 'Settings'], ['/app/team','Team'], ['/app/approvals','Approvals']]
 const icons = '<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">'
 // Each part of the app's stylesheet is linked from the head so all load at once (an @import chain loads them in turn).
 const parts = ['shell', 'forms', 'panels', 'composer', 'line', 'document'].map(part => `<link rel="stylesheet" href="/app/${part}.css">`).join('')

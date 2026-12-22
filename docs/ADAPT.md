@@ -9,7 +9,7 @@ walks through an actual quote.
 | Business name and accent | Set `name` and a six-digit hex `primaryColor` in [src/branding.json](../src/branding.json) before first setup. The setup form also accepts application name and brand colour. | Lobby, sign-in, owner app, client proposal frame, and the subject and text message of a signing code. While the name is still `Platter`, codes name no one: "Your verification code". |
 | Customer-facing copy | Set `clientIntro` for the proposal page and `invitationIntro` for the default invitation email. Leave them empty to keep the seed's copy. | Open a client preview and review the invitation before sending. The owner can edit the invitation for a particular quote. |
 | An internal proposal field | Set `proposalReferenceLabel` in the same file to enable one optional, single-line reference up to 120 characters. | Create a blank or template-based draft, revise it before sending, search by the reference in the proposal pipeline, and download the filtered pipeline CSV. |
-| Default workflow | As owner or admin, go to **Vendor documents → Workspace defaults** at `/app/settings`. Set the desired expiry period and save. | Prepare a blank draft and inspect its expiry. Drafts copy the current setting. Templates can have their own overrides. |
+| Default workflow | As owner or admin, go to **Settings → Workspace defaults** at `/app/settings`. Set the desired expiry period and save. | Prepare a blank draft and inspect its expiry. Drafts copy the current setting. Templates can have their own overrides. |
 
 Setup preserves the extra branding properties when it saves its name and
 colour answers. A previously installed checkout can have saved setup answers,

@@ -27,5 +27,5 @@ export async function restoreFields(db: D1Database, actor: Actor, input: Record<
  const source = await db.prepare('SELECT snapshot FROM p_revisions WHERE proposal_id=? AND revision=?').bind(current.id, revision).first<any>()
  need(source, 'Revision not found', 404)
  const saved = JSON.parse(source.snapshot)
- return { ...input, restoredTax:optionTax(saved.options)??null, paymentTerms:editableTerms(saved), document:saved.document??{}, packages:editablePackages(saved.options), pricingTables:pricingInput(saved.options), clientId: saved.client_id, title: saved.title, scope: saved.scope, terms:saved.terms??'', sectionConditions:saved.section_conditions??{}, restoredAttachments:saved.attachments??[], ...(isUnpriced(saved)?{documentType:'unpriced'}:{depositPercent:String(saved.deposit_bps / 100)}) }
+ return { ...input, restoredTax:optionTax(saved.options)??null, paymentTerms:editableTerms(saved), paymentDays:saved.payment_days??null, document:saved.document??{}, packages:editablePackages(saved.options), pricingTables:pricingInput(saved.options), clientId: saved.client_id, title: saved.title, scope: saved.scope, terms:saved.terms??'', sectionConditions:saved.section_conditions??{}, restoredAttachments:saved.attachments??[], ...(isUnpriced(saved)?{documentType:'unpriced'}:{depositPercent:String(saved.deposit_bps / 100)}) }
 }

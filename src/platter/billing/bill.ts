@@ -1,3 +1,5 @@
+import { addDays } from '../expiry-time'
+
 // The plain shape one agreed amount leaves Platter in, and the plain record a
 // billing tool hands back for it. Neither names a product. Any tool that keeps a
 // bill under the caller's own reference can take the first and give the second.
@@ -56,7 +58,7 @@ type Stage = { obligationRef: string; label: string; amountCents: number; issueO
 type Signed = { id: string; revision: number; currency: string; title: string; signedOn: string; changes?: string; customer: { id: string; name: string; email: string } }
 
 /** Without tax in what was signed, the one line says so: it is not taxable, and the bill asks exactly the agreed amount. */
-export function billFor(signed: Signed, stage: Stage, taxed: BillTax | null, today: string) {
+export function billFor(signed: Signed, stage: Stage, taxed: BillTax | null, today: string, payDays?: number | null) {
  const description = `${signed.title}: ${stage.label}`.slice(0, 300)
  const lines = taxed ? [
   { cents: taxed.taxableCents, taxable: true, description },
@@ -71,7 +73,9 @@ export function billFor(signed: Signed, stage: Stage, taxed: BillTax | null, tod
   ...(taxed?.rate ? { tax: { label: taxed.rate.label, rate: decimal(taxed.rate.bps), amount: decimal(taxed.taxCents) } } : {}),
   ...(taxed?.note ? { tax_note: taxed.note } : {}),
   total: decimal(stage.amountCents),
-  ...(stage.issueOn && stage.dueOn ? { service_date: stage.issueOn, due_date: stage.dueOn < today ? today : stage.dueOn } : {}),
+  ...(stage.issueOn && stage.dueOn ? { service_date: stage.issueOn, due_date: stage.dueOn < today ? today : stage.dueOn }
+   // An amount agreed without a date has no service date. The days to pay the client signed count from its bill.
+   : payDays != null ? { due_date: addDays(today, payDays) } : {}),
  }
 }
 

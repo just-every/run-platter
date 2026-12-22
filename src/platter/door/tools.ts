@@ -6,6 +6,7 @@ import { highestTotal } from '../approvals'
 import { checkReminders, checkSendReminders, reminderMail, requestedSchedule, scheduleWords } from '../agent-reminders'
 import { reminderScope } from '../reminder-outlook'
 import { recordAudit } from '../audit'
+import { paymentPart } from '../billing/record'
 import { newMoney } from '../billing/sync'
 import { currencies } from '../currency'
 import { inspectDelivery } from '../delivery-intent'
@@ -24,6 +25,7 @@ import { openElsewhere } from '../movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { mailLeaves } from '../no-mail'
 import { changeCursor } from '../offer-changes'
+import { oneSuggestion } from '../offer-suggestions'
 import { offlineMethod } from '../payment-methods'
 import { bookingIdentifier } from '../proposal-origin'
 import { answerMail } from '../questions'
@@ -53,6 +55,8 @@ type Extra = {
  prepare?(args: Args): Args
  run?(args: Args, call: Call): Promise<unknown>
  present?(value: any): unknown
+ /** What came of it, in Platter's own words. The page where a person said yes shows it as the link to the record. */
+ happened?(value: any): string
  classes?: ClassAndFacts['class'][]
  classify?(args: Args, call: Call): Promise<ClassAndFacts[]>
  /** The kind of client email this sends. The owner says yes to the first of each kind. Null when no email goes out. */
@@ -187,7 +191,7 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
    items: [later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
- present: value => ({ ...value, next: doorWords(value.next) }) })
+ present: value => ({ ...value, next: doorWords(value.next) }), happened: value => value.happened })
 /** Refused here, with nothing run: there is no record to describe to a person or to act on. */
 async function onRecord(args: Args, env: Bindings) {
  need(await details(env, args.id), 'No Platter proposal has this id, so nothing was recorded. A document moved in from another product (platter.movein.records) is read-only here and cannot be billed or repriced: record money or a changed price in that product, and keep a change of price here with notes on a new platter.movein.preview of its report.', 404)
@@ -202,8 +206,8 @@ const payment: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
  },
  async summary(args, env) {
   const row = await details(env, args.id)
-  return { target: { id: args.id, name: row?.title }, payee: row?.name, amount: { value: args.amountCents, currency: args.currency },
-   items: [args.returnId ? `Already returned on ${args.returnedOn}: ${args.reason}`.slice(0, 200) : `Already received on ${args.receivedOn} by ${args.methodName ?? String(args.method).replace('ach_credit', 'ACH credit')}, reference ${args.reference}`.slice(0, 200)] }
+  return { target: { id: args.id, name: row?.title }, ...(args.returnId ? { payee: row?.name } : {}), amount: { value: args.amountCents, currency: args.currency },
+   items: [args.returnId ? `Already returned on ${args.returnedOn}: ${args.reason}`.slice(0, 200) : `Already received on ${args.receivedOn} by ${args.methodName ?? String(args.method).replace('ach_credit', 'ACH credit')}, reference ${args.reference}`.slice(0, 200), ...(args.returnId ? [] : [...(await paymentPart(env.DB, args)).map(part => part.slice(0, 200)), ...(row ? [`Paid by ${row.name}`.slice(0, 200)] : [])])] }
  },
 }
 /** What the company gives up by it. Policy and the person approving see that amount and the new total. */
@@ -266,7 +270,8 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
    const shown = extra.present?.(value) ?? value
    await recordAudit(env.DB, actor, 'mcp.' + (from ?? name), String((value as any)?.id ?? args.id ?? 'proposals'))
    // Native results may carry undefined fields, which JSON leaves out.
-   return { result: JSON.parse(JSON.stringify(Array.isArray(shown) ? { items: shown } : shown)) }
+   return { result: JSON.parse(JSON.stringify(Array.isArray(shown) ? { items: shown } : shown)),
+    ...(extra.happened ? { resources: [{ uri: `${env.AUTH_ORIGIN}/app/proposal?id=${encodeURIComponent(String(args.id))}`, name: extra.happened(value) }] } : {}) }
   }),
  })
 }
@@ -326,9 +331,9 @@ const definitions = [
   run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) })),
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
  write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft,
-  more: 'A template imported from another product holds no deposit or scope, so give depositPercent and scope for one of those, and price when it has none.',
+  more: 'A template imported from another product holds no deposit or scope, so give depositPercent (0 for none) and scope for one of those, and price when it has none.',
   input: { ...nativeTool('prepare_from_template').inputSchema, properties: { ...nativeTool('prepare_from_template').inputSchema.properties,
-   depositPercent: { type: 'number', minimum: 0.01, maximum: 100 }, scope: { type: 'string', minLength: 1, maxLength: 10000 }, price: { type: 'string', pattern: '^[0-9]{1,8}(\\.[0-9]{1,2})?$' } } } }),
+   depositPercent: { type: 'number', minimum: 0, maximum: 100, description: '0 when nothing is paid up front.' }, scope: { type: 'string', minLength: 1, maxLength: 10000 }, price: { type: 'string', pattern: '^[0-9]{1,8}(\\.[0-9]{1,2})?$' } } } }),
  write('Revise a draft', doorNames.revise_proposal, 'proposals.write', { from: 'revise_proposal', also: ['offers.suggest'], output: draft }),
  write('Prepare a draft from call notes', doorNames.prepare_from_notes, 'discovery.write', { from: 'prepare_from_notes', output: { id: string },
   description: 'Prepare catalog packages from timestamped notes such as [04:12] Requirement: SKU. Repeating the call with the same idempotency_key returns the same draft. After a lost response, platter.drafts.recover finds it without creating another.',
@@ -349,7 +354,7 @@ const definitions = [
   description: 'Check one revised offer a person approved before it replaces the offer the buyer has. replacesRevision names that one. Read platter.proposals.read first and pass its exact id, revision and version. Returns the digest platter.revisions.send needs. Sends nothing.',
   input: schema(proposal), run: checking(revisionScopes, revisedOffer) }),
  read('Look up a send', 'platter.deliveries.lookup', 'proposals.deliver', { from: 'inspect_delivery',
-  description: 'See what became of one platter.proposals.send or platter.revisions.send: queued, submission, any delivery event and the client’s response. Use it after a lost or uncertain response, before anything else. It finds only sends this agent made under its current connection. accepted means the mail provider took it, never that the buyer received or read it.',
+  description: 'See what became of one platter.proposals.send or platter.revisions.send: queued, submission, any delivery event and the client’s response. Use it after a lost or uncertain response, before anything else. Pass the idempotency_key of that send as originalKey. It finds only sends this agent made under its current connection. accepted means the mail provider took it, never that the buyer received or read it.',
   input: schema({ originalKey }), output: { found: { type: 'boolean' } },
   run: async (args, { env, actor }) => lookedUp(deliveryOperation(env, actor, { operationKey: await operation(args.originalKey) }),
    'No send with this key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
@@ -397,15 +402,12 @@ const definitions = [
   description: 'Post one plain-text answer to a buyer’s open question on their signed agreement while a balance remains. Pass the identifiers, acceptedAt and followupStamp from platter.followups.list and a question id from platter.followups.inspect. No links, payment instructions or revised terms. No email goes out.',
   stamped: true, summary: async (args, env) => ({ ...await aboutProposal(args, env), text: String(args.text).trim() }) }),
 
- write('Suggest a reply or a price', 'platter.offers.suggest', 'offers.suggest', { from: 'platter.offers.suggest', also: ['followups.private.read'],
+ write('Suggest a reply, new words or a price', 'platter.offers.suggest', 'offers.suggest', { from: 'platter.offers.suggest', also: ['followups.private.read'],
   more: 'A suggestion that names a question also needs the followups.private.read permission.',
   input: schema(nativeTool('platter.offers.suggest').inputSchema.properties, ['id', 'revision', 'version']),
-  prepare(args) {
-   const has = (...names: string[]) => names.some(name => args[name] !== undefined)
-   need(has('reply') ? has('questionId') && !has('optionId', 'price', 'note') : has('optionId') && has('price') && !has('limitPrice', 'limitOptionId'), 'Pass reply with questionId and any limitPrice, or optionId with price')
-   return args
-  },
-  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.reply ?? `${args.optionId}: ${args.price}`).slice(0, 500)] }) }),
+  prepare(args) { oneSuggestion(args); return args },
+  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: args.reply ? [String(args.reply).slice(0, 500)]
+   : [...(args.title ? [`New title: ${args.title}`.slice(0, 500)] : []), ...(args.price === undefined ? [] : [`${args.optionId}: ${args.price}`.slice(0, 500)])], ...(args.scope ? { text: `New scope:\n${args.scope}` } : {}) }) }),
  read('See what became of suggestions', 'platter.offers.suggestions', 'offers.suggest', { from: 'platter.offers.suggestions',
   more: 'Replies are listed only with the followups.private.read permission.' }),
 

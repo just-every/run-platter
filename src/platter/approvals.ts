@@ -15,6 +15,8 @@ export async function approvalSettings(db:D1Database){
  const rules=(await db.prepare('SELECT * FROM p_approval_rules ORDER BY position,id').all<any>()).results.map(r=>({...r,condition:JSON.parse(r.condition),approvers:JSON.parse(r.approvers),templates:JSON.parse(r.templates??'[]')}))
  return {policy,rules}
 }
+/** While the company requires approval, a private key's answer to a buyer waits for a person. Under a paired Business the owner's first yes covers it. */
+export const answerWaits=async(db:D1Database,a:Actor)=>a.role==='agent'&&Boolean(await db.prepare('SELECT 1 WHERE COALESCE((SELECT required FROM p_approval_policy WHERE singleton=1),1)=1 AND NOT EXISTS(SELECT 1 FROM p_door_keys WHERE key_id=?)').bind(a.keyId).first())
 export function approvalTrigger(snapshot:any,a:Actor){
  if(!snapshot)return {name:'Approval review',kind:'legacy',detail:'Trigger details were not recorded for this request.'}
  if(snapshot.kind==='marginBelow'&&!costReaders.includes(a.role))return {name:'Internal approval review',kind:snapshot.kind,detail:'Private pricing requires an eligible approver’s review.'}

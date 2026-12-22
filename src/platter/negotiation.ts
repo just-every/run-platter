@@ -12,7 +12,7 @@ import { fulfilRequests } from './send-requests'
 import { invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
 import { expirySendStatements, currentTime } from './expiry'
 import type { Bindings } from '../auth.server'
-import { commit, dollars, exact, hash, need, secret, snapshot, text, type Actor } from './model'
+import { commit, depositColumns, dollars, exact, hash, need, secret, snapshot, text, type Actor } from './model'
 import { dispatchMail } from './mail'
 import { permitted, senders } from './permissions'
 import { editableVariableFields } from './variables'
@@ -24,7 +24,7 @@ export async function pendingNegotiation(db: D1Database, id: string) {
  return db.prepare('SELECT * FROM p_negotiations WHERE proposal_id=?').bind(id).first<any>()
 }
 export function negotiatedView(offer: any, pending: any) {
- return pending ? { ...offer,payment_terms:null,attachments:[], ...JSON.parse(pending.snapshot), recipient_plan:offer.recipient_plan, status: pending.approved_by ? 'approved' : 'draft', prepared_by: pending.prepared_by, approved_by: pending.approved_by, approved_at: pending.approved_at, negotiating: true, sentRevision: offer.revision, questionId:pending.question_id } : offer
+ return pending ? { ...offer,payment_terms:null,payment_days:null,attachments:[], ...JSON.parse(pending.snapshot), recipient_plan:offer.recipient_plan, status: pending.approved_by ? 'approved' : 'draft', prepared_by: pending.prepared_by, approved_by: pending.approved_by, approved_at: pending.approved_at, negotiating: true, sentRevision: offer.revision, questionId:pending.question_id } : offer
 }
 
 export async function questionRevisionInput(db:D1Database,actor:Actor,input:Record<string,unknown>){
@@ -37,7 +37,14 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
  const question=questionId?await db.prepare('SELECT section,block_id FROM p_questions WHERE id=? AND proposal_id=? AND revision=?').bind(questionId,offer.id,offer.revision).first<Pick<DraftQuestion,'section'|'block_id'>>():null
  need(!questionId||question,'Question not found on the current sent revision',404)
  const current=snapshot(offer),fields=editableVariableFields(current)
- if(input.scope!==undefined){
+ // An agent proposes the offer's own title and scope, with or without a price. They wait for a person like the price does.
+ const words=agent?(['title','scope'] as const).filter(field=>input[field]!==undefined):[]
+ for(const field of words){
+  const revised=text(input[field],field==='title'?'a title':'the scope',field==='title'?undefined:10000)
+  need(revised!==current[field],`Enter a change to the ${field}`)
+  fields[field]=revised
+ }
+ if(!agent&&input.scope!==undefined){
   const target=question&&questionTextTarget(question,current)
   need(target,'This question has no editable text section')
   const revised=text(input.scope,'the revised section text',10000)
@@ -47,7 +54,7 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
    const document=documentOf(current)
    fields.document={...document,blocks:document.blocks.map(block=>block.id===target.blockId?{...block,text:revised}:block)}
   }
- }else{
+ }else if(!words.length||input.price!==undefined){
   const option=flatQuestionPackages(current).find(item=>item.id===input.optionId)
   need(option,agent?'Choose the id of a package with one flat price. A person changes line items, options, discounts and tax on the proposal.':'Choose a flat-price package for this revision')
   const cents=dollars(input.price)
@@ -131,8 +138,8 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  const schedule=delivery?.reminders?await agentSchedule(env,actor,{...offer,...next},delivery.reminders,null,at):undefined
  if(schedule){guard.sql+=' AND '+schedule.guard.sql;guard.values.push(...schedule.guard.values)}
  await commit(db, actor, [
-  db.prepare("UPDATE p_proposals SET title=?,scope=?,terms=?,attachments=?,options=?,deposit_bps=?,revision=?,previous_sent_revision=?,prepared_by=?,approved_by=?,approved_at=?,version=version+1 WHERE id=?").bind(next.title, next.scope, next.terms??'', JSON.stringify(next.attachments??[]), JSON.stringify(next.options), next.deposit_bps, next.revision, offer.revision, pending.prepared_by, pending.approved_by, pending.approved_at, offer.id),
-  db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(JSON.stringify(next.section_conditions??{}),JSON.stringify(documentOf(next)),next.payment_terms?JSON.stringify(next.payment_terms):null,offer.id),
+  db.prepare("UPDATE p_proposals SET title=?,scope=?,terms=?,attachments=?,options=?,deposit_bps=?,revision=?,previous_sent_revision=?,prepared_by=?,approved_by=?,approved_at=?,version=version+1 WHERE id=?").bind(next.title, next.scope, next.terms??'', JSON.stringify(next.attachments??[]), JSON.stringify(next.options), depositColumns(next.deposit_bps)[0], next.revision, offer.revision, pending.prepared_by, pending.approved_by, pending.approved_at, offer.id),
+  db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=?,payment_days=?,no_deposit=? WHERE id=?').bind(JSON.stringify(next.section_conditions??{}),JSON.stringify(documentOf(next)),next.payment_terms?JSON.stringify(next.payment_terms):null,next.payment_days??null,depositColumns(next.deposit_bps)[1],offer.id),
   voidSignatureStatement(db,offer.id,offer.revision,at,'Revision replaced'),
   ...(invitations?invitations.writes:[retireInvitations(db,offer.id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(offer.id),
   db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(offer.id, next.revision, token,recipient),...invitationMail(env,actor,input,{...next,id:offer.id},recipient,shareUrl,at,smsOnly,delivery?.mailId)]),

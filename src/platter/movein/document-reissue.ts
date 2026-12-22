@@ -3,7 +3,9 @@ import { currencyGuard, workspaceCurrency } from '../currency-setting'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import { prepareAttachment } from '../attachments'
 import { startingOptions } from '../taxes'
-import { commit, dollars, need, snapshot, text, type Actor } from '../model'
+import { depositShare } from '../payment-terms'
+import { defaultPaymentDays } from '../workspace'
+import { commit, depositColumns, dollars, need, snapshot, text, type Actor } from '../model'
 
 /** A new owner-reviewed draft has no imported approval, payment or recipient authority. */
 export async function documentReissue(db:D1Database,actor:Actor,name:string,input:Record<string,unknown>,move:any,originals:()=>Promise<any[]>){
@@ -16,8 +18,9 @@ export async function documentReissue(db:D1Database,actor:Actor,name:string,inpu
  if(prior){need(name==='document-import.reissue'&&input.fingerprint===prior.fingerprint,'This original already has a new draft',409);return {id:prior.proposal_id,documentId}}
  const client=await db.prepare('SELECT id,name,email,version FROM p_clients WHERE id=?').bind(text(input.clientId,'the new draft client')).first<any>()
  need(client,'Client not found',404)
- const scope=text(input.scope,'the new proposal scope',10000),cents=dollars(input.price),deposit=Number(input.depositPercent)
- need(input.depositPercent!==undefined&&Number.isFinite(deposit)&&deposit>=0.01&&deposit<=100,'Choose a new deposit percentage',409)
+ const scope=text(input.scope,'the new proposal scope',10000),cents=dollars(input.price)
+ need(input.depositPercent!==undefined&&input.depositPercent!=='','Choose a new deposit percentage, or 0 for none',409)
+ const deposit=depositShare(input.depositPercent)/100
  const choices={documentId,clientId:client.id,scope,price:(cents/100).toFixed(2),depositPercent:String(deposit)},fingerprint=sha256(canonicalJson({owner:actor.id,source,client,choices}))
  const review={kind:'Document reissue',moveinId:move.id,title:document.title,sourceSha256:document.sha256,clientName:client.name,...choices,fingerprint}
  if(name==='document-import.reissue-preview')return review
@@ -28,9 +31,9 @@ export async function documentReissue(db:D1Database,actor:Actor,name:string,inpu
  need(file?.original.status==='retained','Original file unavailable',409)
  const bytes=Buffer.from(file.original.base64,'base64');need(sha256(bytes)===document.sha256,'Original integrity check failed',409)
  const retained=await prepareAttachment(db,{filename:'imported-original.pdf',mediaType:'application/pdf',bytes}),id=crypto.randomUUID(),at=Date.now(),options=await startingOptions(db,actor,[{id:'imported',label:'New reviewed price',cents}],at),content={version:1,blocks:[],fixedPdf:{fileId:retained.attachment.id,pages:document.pages}}
- const row={id,client_id:client.id,title:document.title,scope,terms:'',revision:1,deposit_bps:Math.round(deposit*100),options,currency:await workspaceCurrency(db),document:content}
+ const row={id,client_id:client.id,title:document.title,scope,terms:'',revision:1,deposit_bps:Math.round(deposit*100),options,currency:await workspaceCurrency(db),document:content,payment_days:await defaultPaymentDays(db)}
  await commit(db,actor,[...retained.writes,
-  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?)").bind(id,client.id,row.title,scope,'',row.deposit_bps,JSON.stringify(options),actor.email,at,row.currency,actor.id,actor.email,JSON.stringify(content)),
+  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document,payment_days,no_deposit) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,?,?)").bind(id,client.id,row.title,scope,'',depositColumns(row.deposit_bps)[0],JSON.stringify(options),actor.email,at,row.currency,actor.id,actor.email,JSON.stringify(content),row.payment_days,depositColumns(row.deposit_bps)[1]),
   db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id,JSON.stringify(snapshot(row)),actor.email,at,row.currency),
   db.prepare('INSERT INTO p_document_media(proposal_id,file_id) VALUES(?,?)').bind(id,retained.attachment.id),
   db.prepare('INSERT INTO p_imported_document_links(document_id,proposal_id) VALUES(?,?)').bind(documentId,id),

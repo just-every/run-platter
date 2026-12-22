@@ -3,7 +3,7 @@ import { isCompanyTax } from '../company-tax'
 import { optionTax, packageTotal } from '../taxes'
 import { currencySign, firstRelease } from '../currency'
 import { variableCondition } from '../variables'
-import { depositCents, paymentTerms } from '../payment-terms'
+import { depositCents, paymentTerms, upFront } from '../payment-terms'
 import { scheduleEditor } from './payment-terms'
 import { catalogShelf } from './catalog-shelf'
 import { editablePackages } from '../pricing'
@@ -108,7 +108,8 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
     + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '',
       // A fixed deposit replaces the percentage; platter.js follows a change on the page.
-      (proposal && paymentTerms(proposal)?.depositFixedCents != null ? '' : 'required ') + 'inputmode="decimal" placeholder="25"')
+      (proposal && paymentTerms(proposal)?.depositFixedCents != null ? '' : 'required ') + 'inputmode="decimal" placeholder="25" title="Enter 0 when nothing is paid up front"')
+    + field('Days to pay each amount', 'paymentDays', proposal ? proposal.payment_days ?? '' : state.workspaceDefaults?.paymentDays ?? '', 'type="number" min="0" max="365" placeholder="0" title="Empty means each amount is due on its day"')
     + (proposalReferenceLabel && mode !== 'negotiate' && !proposal?.negotiating
       ? field(proposalReferenceLabel, 'proposalReference', proposal?.proposal_reference, `maxlength="${proposalReferenceLimit}"`) : '') + '</div>'
   const body = (proposal ? identity : hidden('currency', currency)) + tiers + `<h2 class="shelf-title">Details</h2>` + details + (state.companyTax?(packages?companyTaxEditor(options,state.companyTax,state.actor?.role==='owner'):''):state.actor?.role==='owner'?taxEditor(options,currency,state.taxSettings?.rates):'') + (['owner','admin','manager'].includes(state.actor?.role)?scheduleEditor(proposal):'<fieldset disabled><legend>Payment schedule (owner, admin or team manager)</legend>'+scheduleEditor(proposal)+'</fieldset>') + (packages ? `<div class="itemised">${pricingEditor(options)}</div>` : '') + (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')
@@ -121,7 +122,8 @@ export function receiptSum(options: any[], bps: number, currency: string, chosen
   const tax = optionTax(options)
   const named = options.map((o: any) => `<span class="${o.id === chosen ? 'picked' : ''}"><strong class="serif">${escape(o.label)}</strong> <span data-sum-price="${escape(o.id)}">${money(packageTotal(o),currency === 'USD' ? undefined : currency)}</span></span>`).join(' <span class="muted">or</span> ')
   const deposits = options.map((o: any) => `<span data-sum-deposit="${escape(o.id)}">${depositOf(o, bps, currency,terms)}</span>`).join(' or ')
-  return `<p class="receipt-sum">${named} <span class="sep">·</span> <span data-sum-percent>${paymentTerms(terms)?.depositFixedCents!=null?'Fixed':escape(bps / 100)}</span>${paymentTerms(terms)?.depositFixedCents!=null?' deposit':'% deposit'} ${deposits}<span class="currency-note"> <span class="sep">·</span> <span class="muted">${firstRelease(currency, workspace) ? 'GST-free in AUD' : isCompanyTax(tax) ? escape(`${currency} · ${tax.charge === 'none' ? 'no' : 'including'} ${tax.name}`) : currency !== 'USD' ? escape(currency)+(tax?' · selection includes '+escape((tax as any).components[0].jurisdiction):'') : options.some(o=>o.tax)?'USD · selection includes sales tax':'USD · sales tax not calculated'}</span></span></p>`
+  const asked = upFront({deposit_bps:bps,payment_terms:terms?.payment_terms})
+  return `<p class="receipt-sum">${named} <span class="sep">·</span> <span data-sum-percent>${asked==='nothing'?'No':paymentTerms(terms)?.depositFixedCents!=null?'Fixed':escape(bps / 100)}</span>${asked==='nothing'||paymentTerms(terms)?.depositFixedCents!=null?' deposit':'% deposit'} ${asked==='nothing'?'':deposits}<span class="currency-note"> <span class="sep">·</span> <span class="muted">${firstRelease(currency, workspace) ? 'GST-free in AUD' : isCompanyTax(tax) ? escape(`${currency} · ${tax.charge === 'none' ? 'no' : 'including'} ${tax.name}`) : currency !== 'USD' ? escape(currency)+(tax?' · selection includes '+escape((tax as any).components[0].jurisdiction):'') : options.some(o=>o.tax)?'USD · selection includes sales tax':'USD · sales tax not calculated'}</span></span></p>`
 }
 
 export function receipt(sum: string, actions: string, note = ''): string {

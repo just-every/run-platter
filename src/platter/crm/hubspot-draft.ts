@@ -3,10 +3,10 @@ import { currencyGuard, workspaceCurrency } from '../currency-setting'
 import { providerCredential, providerJson } from '../connections'
 import { proposalFields } from '../commands'
 import { currentTime } from '../expiry-time'
-import { commit, email, hash, need, snapshot, text, type Actor } from '../model'
+import { commit, depositColumns, email, hash, need, snapshot, text, type Actor } from '../model'
 import { administrators, permitted } from '../permissions'
 import { startingOptions } from '../taxes'
-import { defaultStatements } from '../workspace'
+import { defaultPaymentDays, defaultStatements } from '../workspace'
 import { copiedContactFields } from '../variables'
 
 const connectionId = 'workspace:hubspot'
@@ -85,7 +85,7 @@ export async function reviewedDraftCommand(env: Bindings, actor: Actor, name: st
    await commit(db, actor, [], true, connectionGuard(read.connection, provider))
    return { crmReview: true, provider, ...read.choices, draftScope: String(input.crmScope ?? input.scope ?? ''), held: 'Explicitly select the company and contact to review.' }
   }
-  const content = { ...read.content!, options: await startingOptions(db, actor, read.content!.options, at) }, fields = JSON.stringify(copiedContactFields(read.source.contact, read.source.company.address))
+  const content = { ...read.content!, payment_days: await defaultPaymentDays(db), options: await startingOptions(db, actor, read.content!.options, at) }, fields = JSON.stringify(copiedContactFields(read.source.contact, read.source.company.address))
   const client = await db.prepare('SELECT * FROM p_clients WHERE email=?').bind(read.source.contact.email).first<any>()
   need(!client || client.name === read.source.company.name && canonical(JSON.parse(client.variable_fields)) === canonical(JSON.parse(fields)), 'This contact already belongs to different client details; reconcile the client before review', 409)
   const clientJson = client ? canonical(client) : null, sourceJson = canonical(read.source), contentJson = canonical(content), digest = await hash(sourceJson + '\n' + contentJson + '\n' + clientJson), id = crypto.randomUUID()
@@ -113,7 +113,7 @@ export async function reviewedDraftCommand(env: Bindings, actor: Actor, name: st
  guard.values.push(source.currency)
  await commit(db, actor, [
   ...(client ? [] : [db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(clientId, source.company.name, source.contact.email, JSON.stringify(copiedContactFields(source.contact, source.company.address)))]),
-  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document,section_conditions) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,'{}')").bind(id, clientId, row.title, row.scope, row.terms, row.deposit_bps, JSON.stringify(row.options), actor.email, at, row.currency, actor.id, actor.email, JSON.stringify(row.document)),
+  db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document,section_conditions,payment_days,no_deposit) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,'{}',?,?)").bind(id, clientId, row.title, row.scope, row.terms, depositColumns(row.deposit_bps)[0], JSON.stringify(row.options), actor.email, at, row.currency, actor.id, actor.email, JSON.stringify(row.document), row.payment_days ?? null, depositColumns(row.deposit_bps)[1]),
   db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id, JSON.stringify(snapshot(row)), actor.email, at, row.currency),
   ...await defaultStatements(db, id),
   db.prepare('INSERT INTO p_crm_draft_sources(proposal_id,provider,account_id,connection_version,deal_id,company_id,contact_id,source_json,digest,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id, provider, review.account_id, review.connection_version, source.dealId, source.company.id, source.contact.id, review.source_json, review.digest, actor.id, review.created_at),

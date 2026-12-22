@@ -20,8 +20,8 @@ export const signedHere = (signed: SignedHere) => inClientLocale(signed.locale, 
  const file = (name: string, label: string) => `<p><a href="${hostedPath}/${name}">${escape(label)}</a></p>`
  return panel(waiting ? ui('Agreement signed — waiting for payment') : unpriced ? ui('Document signed') : ui('Proposal accepted'),
    (waiting ? `<p>${ui('Your signature is retained. Acceptance completes when the deposit succeeds.')}</p>` : '')
-   + ui`<dl><dt>Accepted by</dt><dd>${escape(accepted.name)}</dd>${unpriced ? '' : ui`<dt>Chosen option</dt><dd>${escape(signed.optionLabel)}</dd><dt>Total</dt><dd>${money(accepted.totalCents, currency)}</dd><dt>Deposit due</dt><dd>${money(accepted.depositCents, currency)}</dd>`}<dt>Accepted at</dt><dd>${date(accepted.acceptedAt)}</dd></dl>`)
-  + (accepted.selection ? selectedSummary(accepted.selection, currency) : '') + schedulePanel(accepted.paymentSchedule, currency)
+   + ui`<dl><dt>Accepted by</dt><dd>${escape(accepted.name)}</dd>${unpriced ? '' : ui`<dt>Chosen option</dt><dd>${escape(signed.optionLabel)}</dd><dt>Total</dt><dd>${money(accepted.totalCents, currency)}</dd>${accepted.depositCents ? `<dt>${ui(accepted.depositCents === accepted.totalCents ? 'Full price due on signing' : 'Deposit due')}</dt><dd>${money(accepted.depositCents, currency)}</dd>` : ''}`}<dt>Accepted at</dt><dd>${date(accepted.acceptedAt)}</dd></dl>`)
+  + (accepted.selection ? selectedSummary(accepted.selection, currency) : '') + schedulePanel(accepted.paymentSchedule, currency, accepted.totalCents)
   + (waiting || !signed.files ? '' : panel(ui('Keep a copy'), (signed.copyNotSent ? `<p>${ui('No copy was emailed to you. Before you hand the device back, open the PDF to print it or send it to yourself, or ask the firm for it.')}</p>` : '')
    + file('agreement.pdf', ui('Signed agreement PDF')) + file('certificate.pdf', ui('Certificate of completion'))))
 })))

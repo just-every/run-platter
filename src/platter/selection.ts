@@ -45,8 +45,8 @@ export function offerSelection(options: any[], depositBps: number, optionId: unk
  need(Number.isSafeInteger(gross),'Invalid selected total')
  const subtotalCents=scopedNet(gross,bps,offered.discount?.fixedCents??0);const tax=selectionTax(offered,items,subtotalCents),company=isCompanyTax(tax)?tax as any:undefined,cents=company?company.totalCents:subtotalCents+(tax?.taxCents??0);need(Number.isSafeInteger(cents)&&cents<=1000000000,'Selected total must not exceed $10,000,000')
  const discount=offered.discount?{...offered.discount,bps,grossCents:gross,cents:gross-subtotalCents}:undefined
- const t=paymentTerms(terms),deposit=t?.depositFixedCents??Math.round(cents*depositBps/10000),schedule=paymentSchedule(cents,deposit,t,company)
- const recurring=recurringSelection(offered,items,cents,deposit,t,company)
+ const t=paymentTerms(terms),deposit=t?.depositFixedCents??Math.round(cents*depositBps/10000),days=terms?.payment_days??0,schedule=paymentSchedule(cents,deposit,t,company,days)
+ const recurring=recurringSelection(offered,items,cents,deposit,t,company,days)
  need(!recurring||!t?.retainer,'Use recurring pricing lines instead of an additional schedule retainer')
  // Each payment states its own net and tax, so an invoice for it never has to work them out again.
  if(company){const rows=(recurring??{paymentSchedule:schedule}).paymentSchedule?.rows,pool=company.components.map((part:any)=>({...part}));company.deposit=rows?.[0].tax??taxSplit(company.name,drawTax(pool,deposit));if(!rows)company.balance=taxSplit(company.name,pool)}

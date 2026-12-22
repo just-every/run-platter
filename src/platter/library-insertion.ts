@@ -10,7 +10,7 @@ import { pendingNegotiation, negotiatedView } from './negotiation'
 import { assertSectionLocks } from './section-locks'
 import { permitted, scope } from './permissions'
 import { folderGuard } from './folders'
-import { commit, exact, need, snapshot, text, type Actor } from './model'
+import { askedDeposit, commit, exact, need, snapshot, text, type Actor } from './model'
 
 /** An inserted table is priced under the VAT or GST the offer already carries. */
 const repriced=(options:any[],tables:any[])=>{const priced=pricedOptions(packageInputs(editablePackages(options),tables),tables),tax=optionTax(options);return isCompanyTax(tax)?treatedOptions(priced,tax):priced}
@@ -76,7 +76,7 @@ export async function libraryUsage(db:D1Database,a:Actor,itemId:string){
 
 export async function propagateLibrary(db:D1Database,a:Actor,old:any,next:any,at:number){
  if(old.title===next.title&&old.content===next.content&&old.kind===next.kind)return []
- const uses=(await db.prepare('SELECT p.*,u.proposal_id,u.block_id,u.item_id,u.linked,u.item_version,u.title AS source_title,u.content,u.kind FROM p_library_uses u JOIN p_proposals p ON p.id=u.proposal_id WHERE u.item_id=? AND u.linked=1').bind(old.id).all<any>()).results
+ const uses=(await db.prepare('SELECT p.*,u.proposal_id,u.block_id,u.item_id,u.linked,u.item_version,u.title AS source_title,u.content,u.kind FROM p_library_uses u JOIN p_proposals p ON p.id=u.proposal_id WHERE u.item_id=? AND u.linked=1').bind(old.id).all<any>()).results.map(askedDeposit)
  const writes:D1PreparedStatement[]=[]
  for(const id of new Set(uses.map(u=>u.proposal_id))){
   const group=uses.filter(u=>u.proposal_id===id),row=group[0],pending=await pendingNegotiation(db,id)

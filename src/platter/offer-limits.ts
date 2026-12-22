@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { currentTime, localDate } from './expiry-time'
 import { proposalPricing } from './internal-pricing'
 import { mailStatusSql } from './mail-outcome'
-import { commit, dollars, need, text, type Actor } from './model'
+import { askedDeposit, commit, dollars, need, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { permitted } from './permissions'
 import { groupRows } from './proposal-rows'
@@ -80,7 +80,7 @@ export async function offerLimits(db: D1Database, actor: Actor, ids: string[]) {
  const said = (await db.prepare(`SELECT a.id,a.question_id,COALESCE(q.block_title,q.section) AS about,(SELECT ${mailStatusSql()} FROM p_mail m WHERE m.id=a.id) AS mail
   FROM p_question_answers a JOIN p_questions q ON q.id=a.question_id WHERE a.id ${listed}`)
   .bind(JSON.stringify(notes.results.map((row: any) => limitNote(row.block_id)?.subject))).all<{ id: string; question_id: string; about: string; mail: string | null }>()).results
- const zone = await installationZone(db), notesFor = groupRows(notes.results, 'proposal_id'), priced = offers.results.filter((offer: any) => packages(offer).length)
+ const zone = await installationZone(db), notesFor = groupRows(notes.results, 'proposal_id'), priced = offers.results.map(askedDeposit).filter((offer: any) => packages(offer).length)
  const marginBps = settings.results[0]?.margin_floor_bps as number | null | undefined, open = mayPrice(actor)
  const costs = open && marginBps != null && marginBps < 10000 ? await proposalPricing(db, systemReader, priced) : undefined
  return new Map(await Promise.all(priced.map(async (offer: any) => {

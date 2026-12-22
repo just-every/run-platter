@@ -78,7 +78,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   by: 'person', how: 'A person cancels that payment in Stripe. If the client already paid, it is recorded here by itself once it clears.' + (has('agreements.change') ? ' Repeating platter.agreements.change with the same details tries to close it again.' : '') }
  if (money?.lateCents) return { step: 'late_payment', since: startOfDate(money.lateSince!, zone), why: `${price(money.lateCents)} agreed is past its date, by the money recorded here.`,
   by: 'person', how: 'Read platter.billing.read with this id. ' + (has('payments.record')
-   ? 'If the billing tool or bank already shows the money, record it with platter.payments.record. Otherwise a person contacts the buyer.'
+   ? 'If the billing tool or bank already shows the money, bring it here: for a bill made in the billing tool with platter.billing.sync, otherwise with platter.payments.record. Without it a person contacts the buyer.'
    : 'A person checks the billing tool or bank, records money already received, or contacts the buyer.') + less + review }
  const manage = has('inputs.manage')
  if (inputs.owedByFirm.length) return { step: 'settle_items', since: null, why: `The studio has to settle: ${names(inputs.owedByFirm)}.`,

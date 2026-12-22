@@ -15,10 +15,14 @@ type Receipt = { id: string; proposal_id: string; request_id: string | null; met
 
 const amount = (cents: number) => (cents / 100).toFixed(2)
 
-async function agreementFor(db: D1Database, actor: Actor, input: Record<string, any>) {
+export async function recorder(db: D1Database, actor: Actor) {
  need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes(recordScope), 'Recording payments needs a key with payments.record', 403)
  const sponsor = await actorById(db, actor.id)
  need(sponsor && financeRoles.includes(sponsor.role), 'Payment access is required', 403)
+}
+
+export async function agreementFor(db: D1Database, actor: Actor, input: Record<string, any>) {
+ await recorder(db, actor)
  const { id } = await permitted(db, actor, input.id)
  const accepted = await db.prepare(`SELECT a.*,${latestChange('a')} AS change,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection
   FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id AND p.revision=a.revision AND p.status='accepted' WHERE a.proposal_id=?`).bind(id).first<any>()
@@ -28,9 +32,23 @@ async function agreementFor(db: D1Database, actor: Actor, input: Record<string, 
  return accepted
 }
 
-async function notFuture(db: D1Database, day: string) {
+export async function notFuture(db: D1Database, day: string) {
  const today = localDate(await currentTime(db), await installationZone(db))
  need(day <= today, `Use a date up to today, ${today}`)
+}
+
+/**
+ * A deposit paid online is Platter's own to record. A bank or billing tool shows the same money, often days after Stripe
+ * made the charge, so the same date cannot be what tells them apart. Says what it may repeat, or nothing.
+ */
+export async function onlineDeposit(db: D1Database, accepted: any, cents: number, receivedOn: string) {
+ const found = await db.prepare(`SELECT i.status,r.id,r.received_on FROM p_collection_intents i LEFT JOIN p_payment_records r ON r.id=i.id
+  WHERE i.proposal_id=?1 AND i.revision=?2 AND (i.deposit_cents=?3 OR i.cents=?3)
+   AND (i.status='processing' OR i.status='succeeded' AND ?4 BETWEEN r.received_on AND date(r.received_on,'+14 days'))`)
+  .bind(accepted.proposal_id, accepted.revision, cents, receivedOn).first<{ status: string; id: string | null; received_on: string | null }>()
+ if (!found) return null
+ return found.id ? { id: found.id, why: `Already recorded? Platter recorded the online deposit of this amount itself as ${found.id}, charged ${found.received_on}.` }
+  : { id: null, why: 'The buyer paid a deposit of this amount online and the bank has not confirmed it. Platter records it by itself when it clears.' }
 }
 
 /** Record money a billing tool or bank already shows as received. The billing tool's own payment id makes every retry the same receipt. */
@@ -47,6 +65,9 @@ export async function recordPayment(env: Bindings, actor: Actor, input: Record<s
  if (!known && !input.separate) {
   const same = await db.prepare(`SELECT id,request_id,reference ${twin}`).bind(...twinValues).first<Receipt>()
   if (same) fail(`Already recorded? ${same.request_id ?? same.id} (reference ${same.reference}) has this amount and date. If this is a second payment, send separate: true. Nothing was recorded.`, 409)
+  // An amount named for a later stage is clearly other money.
+  const online = /\/(0|deposit)$/.test(input.obligationRef ?? '/0') ? await onlineDeposit(db, accepted, input.amountCents, input.receivedOn) : null
+  if (online) fail(`${online.why} If this is other money, send separate: true. Nothing was recorded.`, 409)
  }
  const receipt = await recordReceipt(db, actor, {
   id: accepted.proposal_id, revision: input.revision, currency: input.currency, method: input.method, reference: input.reference,
@@ -87,7 +108,7 @@ async function applyOnlyFit(env: Bindings, actor: Actor, accepted: any, receiptI
 }
 
 // The receipt stands even when it cannot be tied to one agreed amount. Say why.
-async function apply(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
+export async function apply(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
  const db = env.DB, ref: string = input.obligationRef, agreed = allocatableRows(accepted), last = ref.split('/').at(-1)!
  const index = agreed && !agreed.scheduled && last === 'deposit' ? 0 : agreed?.scheduled ? Number(last) : NaN, row = agreed?.rows[index]
  const none = (why: string) => ({ appliedCents: 0, why })

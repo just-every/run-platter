@@ -8,11 +8,11 @@ const clientWords = { reduced: 'Lower price agreed', cancelled: 'Job cancelled',
 export function clientChangePanel(view: any) {
  const position = view.agreementChange
  if (!position) return ''
- const { currency, signedTotalCents, currentTotalCents, paidCents, remainingCents, owedBackCents, changes } = position
+ const { currency, signedTotalCents, currentTotalCents, paidCents, creditedCents, remainingCents, owedBackCents, changes } = position
  const row = (label: string, cents: number) => `<dt>${ui(label)}</dt><dd>${money(cents, currency)}</dd>`
  return `<div id="agreement-change">${panel(ui('Change to this agreement'), `<p>${ui('The signed document stays as it is. This change was agreed afterwards and decides what is owed now.')}</p><ul>` +
   changes.map((change: RecordedChange) => `<li>${escape(change.agreedOn)} · ${ui(clientWords[change.kind])} · ${money(change.previousCents, currency)} → ${money(change.totalCents, currency)} · ${ui('Agreed by')} ${escape(change.agreedBy)}</li>`).join('') +
-  `</ul><dl>${row('Total as signed', signedTotalCents)}${row('Total now', currentTotalCents)}${row('Received by the firm', paidCents)}${row('Still to pay', remainingCents)}${owedBackCents ? row('Owed back to you', owedBackCents) : ''}</dl>` +
+  `</ul><dl>${row('Total as signed', signedTotalCents)}${row('Total now', currentTotalCents)}${row('Received by the firm', paidCents)}${creditedCents ? row('Credited by the firm', creditedCents) : ''}${row('Still to pay', remainingCents)}${owedBackCents ? row('Owed back to you', owedBackCents) : ''}</dl>` +
   (owedBackCents ? `<p>${ui('The firm decides with you how this is returned.')}</p>` : ''))}</div>`
 }
 

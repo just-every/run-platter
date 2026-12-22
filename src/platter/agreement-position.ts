@@ -15,8 +15,9 @@ export async function agreementPosition(db: D1Database, id: string) {
  ])
  const agreement = agreementEvidence(money).get(id)
  if (!agreement) return
- const { totalCents, currency, outstandingCents, overpaidCents } = settlement(agreement), currentTotalCents = agreement.change?.totalCents ?? totalCents
- return { currency, signedTotalCents: totalCents, currentTotalCents, paidCents: currentTotalCents - outstandingCents + overpaidCents, remainingCents: outstandingCents, owedBackCents: overpaidCents,
+ const { totalCents, currency, outstandingCents, overpaidCents, creditedCents = 0 } = settlement(agreement), currentTotalCents = agreement.change?.totalCents ?? totalCents
+ // A credit is not money received, so it is never shown as paid.
+ return { currency, signedTotalCents: totalCents, currentTotalCents, paidCents: currentTotalCents - creditedCents - outstandingCents + overpaidCents, ...(creditedCents ? { creditedCents } : {}), remainingCents: outstandingCents, owedBackCents: overpaidCents,
   changes: (changes.results as RecordedChange[]).map(({ kind, previousCents, totalCents, agreedOn, agreedBy }) => ({ kind, previousCents, totalCents, agreedOn, agreedBy })) }
 }
 

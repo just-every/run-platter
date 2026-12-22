@@ -46,6 +46,7 @@ reviews and the record of every call.
 | `billing.read`, `settlements.read`, `reports.read` | `platter.billing.read`, `platter.settlements.read`, `platter.deposits.gaps`, `platter.reports.*` | standard |
 | `payments.record`, `payments.return` | `platter.payments.record`, `platter.payments.return` | money |
 | `agreements.change` | `platter.agreements.change`, for a lower price or cancelled job already agreed | commitment |
+| `payments.record` | `platter.billing.sync` | money |
 
 `tools/list` shows the tools an agent has permission for. Any other one answers `insufficient_scope`.
 Commitment is the offer's highest-priced package, in the offer's own currency.

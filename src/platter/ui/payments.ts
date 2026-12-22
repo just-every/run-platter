@@ -1,4 +1,5 @@
 import { agreementChangePanel } from './agreement-changes'
+import { billingTool } from '../billing/bill'
 import { escape, area, date, field, form, hidden, money, panel, proposalPath } from './shared'
 
 const recoveryStatus:Record<string,string>={
@@ -52,7 +53,10 @@ function receiptCard(r:any,back:string,confirm:string){
 
 function allocationControls(s:any,p:any,back:string,confirm:string){
  const schedule=s.paymentSchedules.find((x:any)=>x.proposalId===p.id)
- if(!schedule)return ''
+ if(!schedule){
+  const taxed=s.taxedSchedules.find((x:any)=>x.proposalId===p.id),events=taxed?.rows.filter((row:any)=>row.completion||!row.ready)??[]
+  return events.length?'<h3>Stages that wait for an event</h3><p>Record when each is done. Its bill can then be made in your billing tool.</p>'+events.map((row:any)=>'<article data-payment-milestone="'+row.index+'"><h4>'+escape(row.label)+'</h4><p>'+escape(row.event)+' · '+money(row.amountCents,taxed.currency)+' with tax</p>'+completionControl(s,p,taxed,row,back,confirm)+'</article>').join(''):''
+ }
  const receipts=s.paymentRecords.filter((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.currency===schedule.currency&&['check','wire','ach_credit'].includes(x.method)&&x.unallocatedCents>0)
  const obligations=schedule.deposit?[schedule.deposit,...schedule.rows]:schedule.rows
  return '<h3>Accepted payment schedule</h3><p>This schedule shows offline allocations only. Check linked Stripe deposits separately. Applying a receipt to a milestone leaves the deposit unchanged. Returns keep the original allocations for review.</p>'+obligations.map((row:any)=>{
@@ -70,6 +74,7 @@ function accountingControls(s:any,p:any,schedule:any,row:any,history:any[],back:
  const invoice=s.offlineInvoices.find((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.row_index===row.index)
  const connection=s.connections.find((x:any)=>x.provider==='quickbooks'&&x.status==='connected')
  if(!invoice)return ['owner','admin'].includes(s.actor.role)&&connection&&row.ready&&row.allocatedCents===0?form('payment.invoice-link',back,hidden('id',p.id)+hidden('rowIndex',row.index)+hidden('agreementHash',schedule.agreementHash)+hidden('rowHash',row.rowHash)+hidden('connectionVersion',connection.version)+'<p>Link an existing unpaid QuickBooks invoice after reviewing its customer, number, amount, currency and remittance instructions. This does not issue an invoice or move funds.</p>'+field('Existing QuickBooks invoice id','invoiceId','','required maxlength="100"')+field('Reviewed QuickBooks customer id','customerId','','required maxlength="100"')+field('Reviewed invoice number','documentNumber','','required maxlength="100"')+confirm+'<button>Link reviewed accounting invoice</button>'):''
+ if(invoice.realm_id===billingTool)return '<div data-accounting-invoice><h4>Invoice '+escape(invoice.document_number)+' in your billing tool · '+escape(invoice.balanceStatus)+'</h4><p>Still open there '+money(invoice.balance_cents,invoice.currency)+' of '+money(invoice.total_cents,invoice.currency)+' · Due '+escape(invoice.due_on)+'</p><p>Last brought here '+date(invoice.observed_at)+'. Collect this amount there, not from Platter.</p></div>'
  return '<div data-accounting-invoice><h4>QuickBooks invoice '+escape(invoice.document_number)+' · '+escape(invoice.balanceStatus)+'</h4><p>Provider balance '+money(invoice.balance_cents,invoice.currency)+' · Due '+escape(invoice.due_on)+'</p><p>Provider balance last checked '+date(invoice.observed_at)+'</p><p>Remittance instructions: '+escape(invoice.remittance)+'</p>'+(invoice.authorized?form('payment.invoice-refresh',back,hidden('id',p.id)+hidden('invoiceId',invoice.id)+confirm+'<button>Refresh accounting balance</button>'):'')+(['owner','admin'].includes(s.actor.role)?form('payment.invoice-share',back,hidden('id',p.id)+hidden('invoiceId',invoice.id)+hidden('enabled',invoice.clientVisible?'no':'yes')+'<label><input type="checkbox" name="consent" value="yes" required>I authorize this invoice visibility change for the verified agreement client.</label><button>'+(invoice.clientVisible?'Hide invoice from client':'Show invoice to verified client')+'</button>'):'')+(!invoice.authorized?'<p>Accounting writes are inactive. The retained invoice is history only.</p>':'')+(invoice.needsReview?'<p>An accounting write needs review. Reconcile it in QuickBooks before taking further action.</p>':'')+history.map((x:any)=>{
   const record=s.offlineAccounting.find((v:any)=>v.allocation_id===x.id)
   if(record)return '<p>'+money(x.cents,x.currency)+' · QuickBooks '+escape(record.status)+'</p>'

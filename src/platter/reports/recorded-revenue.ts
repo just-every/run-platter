@@ -6,6 +6,7 @@ import { add, type Allocation } from '../payment-application'
 import { financeRoles } from '../payment-allocations'
 import { scope } from '../permissions'
 import { applicationStatements, settlementApplication } from './settlement-application'
+import { billingTool, creditBeyondChange } from '../billing/bill'
 
 export { add }
 export const revenueReaders=['owner','admin','manager','sales','viewer','billing']
@@ -25,8 +26,13 @@ export type Agreement = {
  openPaymentRequest: boolean
  /** The deposit a client sent online that Stripe has not confirmed. It is not received, and nobody owes it again meanwhile. */
  processingCents: number
+ /** Credits and write-offs on another tool's bills that go beyond any recorded price cut. Absent when there are none. */
+ creditedCents?: number
+ /** The part of creditedCents that is off the deposit. */
+ creditedDepositCents?: number
 }
 type EvidenceRow = {
+ credits: string
  proposal_id: string; revision: number; accepted_at: number; currency: string; total_cents: number; deposit_cents: number
  change: string | null; open_request: number; processing_cents: number | null
 } & ({ invoice_id: null } | { invoice_id: string; number: string; exported_at: number })
@@ -44,7 +50,11 @@ export function agreementStatement(db: D1Database, visibility: { sql: string; va
    r.version, r.request_id IS NOT NULL AS recorded_request,
    r.method='stripe' AND r.provider_charge IS NOT NULL AND r.cents=a.deposit_cents+COALESCE(c.fee_cents,0)
     AND (c.id IS NULL OR (c.status='succeeded' AND c.cents=r.cents AND c.deposit_cents=a.deposit_cents)) AS bound_deposit,
-   f.cents AS refund_cents, f.status, f.refunded_on, f.completed_at, f.provider_refund
+   f.cents AS refund_cents, f.status, f.refunded_on, f.completed_at, f.provider_refund,
+   (SELECT json_group_array(json_array(b.row_index,b.total_cents,json_extract(b.invoice_json,'$.reduced_cents'),
+      COALESCE(json_extract(a.snapshot,'$.paymentSchedule.rows['||b.row_index||'].amountCents'),CASE b.row_index WHEN 0 THEN a.deposit_cents ELSE a.total_cents-a.deposit_cents END)))
+    FROM p_offline_invoices b WHERE b.proposal_id=a.proposal_id AND b.revision=a.revision AND b.currency=a.currency AND b.realm_id='${billingTool}'
+     AND json_extract(b.invoice_json,'$.status')='issued' AND json_extract(b.invoice_json,'$.reduced_cents')>0) AS credits
   FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=p.revision
   LEFT JOIN p_invoices i ON i.proposal_id=a.proposal_id AND i.currency=a.currency
   LEFT JOIN p_payment_records r ON r.proposal_id=a.proposal_id AND r.revision=a.revision AND r.currency=a.currency
@@ -53,6 +63,17 @@ export function agreementStatement(db: D1Database, visibility: { sql: string; va
   WHERE p.status='accepted' AND json_array_length(p.options)>0 AND (${visibility.sql})${id ? ' AND p.id=?' : ''}
   ORDER BY a.accepted_at, a.proposal_id, r.recorded_at, r.id, f.requested_at, f.id`)
   .bind(...visibility.values, ...(id ? [id] : []))
+}
+
+/** Each credited bill as [row, billed, credited, signed]. A credit that answers a recorded price cut is not taken off twice. */
+function credits(value: string, change: AgreementChange | null) {
+ let creditedCents = 0, creditedDepositCents = 0
+ for (const [index, billed, reduced, signed] of JSON.parse(value) as [number, number, number, number][]) {
+  const extra = creditBeyondChange(billed, reduced, change?.amounts[index] ?? signed)
+  creditedCents += extra
+  if (index === 0) creditedDepositCents += extra
+ }
+ return creditedCents ? { creditedCents, ...(creditedDepositCents ? { creditedDepositCents } : {}) } : {}
 }
 
 export function agreementEvidence(rows: D1Result, perAgreement = false) {
@@ -69,6 +90,7 @@ export function agreementEvidence(rows: D1Result, perAgreement = false) {
     totalCents: row.total_cents, depositCents: row.deposit_cents,
     invoice: row.invoice_id ? { id: row.invoice_id, number: row.number, exportedAt: row.exported_at, amountCents: row.deposit_cents, currency: row.currency } : null,
     receipts: [], change: changeOf(row.change), openPaymentRequest: Boolean(row.open_request), processingCents: row.processing_cents ?? 0,
+    ...credits(row.credits, changeOf(row.change)),
    }
    agreements.set(agreement.id, agreement)
   }
@@ -138,17 +160,18 @@ export async function recordedRevenue(db: D1Database, actor: Actor) {
 }
 
 /** totalCents and depositCents stay as signed. What is owed counts from the change recorded since, if there is one. */
-export function settlement({ receipts, change, openPaymentRequest: _request, processingCents, ...agreement }: Agreement) {
+export function settlement({ receipts, change, openPaymentRequest: _request, processingCents, creditedDepositCents = 0, ...agreement }: Agreement) {
  // A card surcharge contributes to cash separately from the agreed price.
  const credited = receipts.reduce((n, r) => add(n, Math.max(0, r.cents - r.feeCents - r.refundedCents)), 0)
- const { totalCents, depositCents } = change ?? agreement
+ const { totalCents, depositCents } = change ?? agreement, asked = totalCents - (agreement.creditedCents ?? 0)
  return {
   ...agreement, ...(change ? { currentTotalCents: totalCents, change: { kind: change.kind, agreedOn: change.agreedOn } } : {}),
   exportedDepositCents: agreement.invoice?.amountCents ?? 0, ...cashTotals(receipts),
-  outstandingCents: Math.max(0, totalCents - credited),
-  depositShortfallCents: Math.max(0, depositCents - credited), ...(processingCents ? { processingCents } : {}),
-  overpaidCents: Math.max(0, credited - totalCents),
-  receipts: receipts.map(r => ({
+  outstandingCents: Math.max(0, asked - credited),
+  // Nobody is chased for a deposit that a credit took off.
+  depositShortfallCents: Math.max(0, Math.min(depositCents - creditedDepositCents, asked) - credited), ...(processingCents ? { processingCents } : {}),
+  overpaidCents: Math.max(0, credited - asked),
+  receipts:receipts.map(r => ({
    id: r.id, method: r.method, currency: agreement.currency, amountCents: r.cents, receivedOn: r.on,
    feeCents: r.feeCents, refundedCents: r.refundedCents, uncertainRefundCents: r.uncertainRefundCents, refunds: reportedRefunds(r),
   })),

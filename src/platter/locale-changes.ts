@@ -10,6 +10,7 @@ export default {
  'Total as signed': ['Total firmado', 'Total signé', 'Unterschriebener Gesamtbetrag', 'Total assinado'],
  'Total now': ['Total actual', 'Total actuel', 'Gesamtbetrag jetzt', 'Total atual'],
  'Received by the firm': ['Recibido por la empresa', 'Reçu par l’entreprise', 'Von der Firma erhalten', 'Recebido pela empresa'],
+ 'Credited by the firm': ['Abonado por la empresa', 'Avoir accordé par l’entreprise', 'Von der Firma gutgeschrieben', 'Creditado pela empresa'],
  'Still to pay': ['Pendiente de pago', 'Reste à payer', 'Noch zu zahlen', 'Ainda a pagar'],
  'Owed back to you': ['A devolver a usted', 'À vous restituer', 'An Sie zurückzuzahlen', 'A devolver a você'],
  'The firm decides with you how this is returned.': ['La empresa acuerda con usted cómo se devuelve.', 'L’entreprise convient avec vous de la façon de le restituer.', 'Die Firma klärt mit Ihnen, wie dies zurückgezahlt wird.', 'A empresa combina com você como isso será devolvido.'],

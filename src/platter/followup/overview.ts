@@ -1,0 +1,173 @@
+import type { Bindings } from '../../auth.server'
+import { addDays, localDate, startOfDate } from '../expiry-time'
+import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
+import { need, type Actor } from '../model'
+import { groupRows } from '../proposal-rows'
+import { waitingThreadSql } from '../questions'
+import { utcMidnight } from '../reports/proposal-cohort'
+import { installationZone } from '../reports/report-state'
+import { offerSelection } from '../selection'
+import { salesReport } from '../state'
+import { canReadPrivateFollowups } from './agent'
+
+type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offset?: number }
+
+/** Most urgent first. A buyer who is waiting on the studio comes before anything the studio waits for. */
+export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'settle_items',
+ 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'decide_expired', 'check_in', 'wait'] as const
+type Step = { step: typeof steps[number]; since: number | null; why: string; by: 'agent' | 'person' | 'buyer'; how: string }
+/** Silence this long after the last recorded contact is worth a person's message. */
+const quietDays = 7
+
+type Facts = {
+ questions: { id: string; created_at: number; answered_at: number | null }[]
+ bouncedAt: number | null; followup?: { due_date: string; closed_at: number | null }
+ request?: { status: string }; optedOut: boolean; fromBuyer: number | null; inputs: InputSummary
+}
+
+function nextStep(p: any, facts: Facts, actor: Actor, now: number, date: (at: number) => string): Step {
+ const has = (...scopes: string[]) => scopes.every(scope => actor.scopes?.includes(scope))
+ const today = date(now), names = (items: { name: string }[]) => items.map(item => item.name).join(', ')
+ const { inputs, followup } = facts, signed = Boolean(p.acceptance), deadline = p.expiry.deadlineAt as number | null
+ const open = facts.questions.filter(q => q.answered_at === null && q.id !== p.questionId)
+ if (open.length) {
+  const asked = `The buyer has ${open.length} unanswered question${open.length > 1 ? 's' : ''}, the oldest from ${date(open[0].created_at)}.`
+  const read = canReadPrivateFollowups(actor) ? 'Read the text with the followupStamp from platter.followups.list. ' : 'This grant cannot read the text. '
+  return signed && p.sales_owner_id === actor.id && has('questions.answer')
+   ? { step: 'answer_question', since: open[0].created_at, why: asked, by: 'agent', how: read + 'Then use platter.questions.answer.' }
+   : { step: 'answer_question', since: open[0].created_at, why: asked, by: 'person',
+     how: read + 'A person answers on the proposal, or prepares a revised price there. Give them a suggested reply.' }
+ }
+ if (facts.bouncedAt !== null) return { step: 'fix_delivery', since: facts.bouncedAt, why: `An email to the buyer bounced on ${date(facts.bouncedAt)}.`,
+  by: 'person', how: 'A person corrects the address on the proposal.' }
+ const reopen = p.expiry.reopenRequests.find((r: any) => r.resolvedAt === null)
+ if (!signed && reopen) return { step: 'decide_reopening', since: reopen.requestedAt, why: `The offer expired and the buyer asked on ${date(reopen.requestedAt)} to reopen it.`,
+  by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }
+
+ const unsent = ['draft', 'approved'].includes(p.status), kind = p.negotiating ? 'revision' as const : 'offer' as const
+ if (unsent) {
+  const held = p.awaitingApproval && facts.request?.status === 'dismissed'
+  if (p.approval.rejected || held) return { step: 'revise_offer', since: null, why: held ? `The owner dismissed the review request for revision ${p.revision}.` : `An approver rejected revision ${p.revision}.`,
+   by: p.negotiating || !has('proposals.write') ? 'person' : 'agent', how: p.negotiating ? 'A person revises it.' : 'Ask what to change, then use revise_proposal.' }
+  const replaces = p.negotiating ? ` The buyer still has revision ${p.sentRevision}.` : ''
+  if (p.awaitingApproval) return { step: `approve_${kind}`, since: null, why: `Revision ${p.revision} is waiting for approval.` + replaces, by: 'person',
+   how: facts.request?.status === 'pending' ? 'Review is already requested. An approver decides.'
+    : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.' }
+  const deliver = !p.negotiating && p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver')
+  return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
+   how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' : 'A person sends it.' }
+ }
+ const manage = has('inputs.manage')
+ if (inputs.owedByFirm.length) return { step: 'settle_items', since: null, why: `The studio has to settle: ${names(inputs.owedByFirm)}.`,
+  by: manage ? 'agent' : 'person', how: manage ? 'Read with platter.inputs.read, then check, replace or withdraw each item.' : 'A person checks the items on the proposal.' }
+ const late = inputs.owedByBuyer.filter(item => item.dueOn < today)
+ if (late.length && !p.expiry.expired) return { step: 'chase_items', since: null, why: `The buyer still owes: ${names(late)}. Due ${late.map(item => item.dueOn).sort()[0]}.`,
+  by: manage ? 'agent' : 'person', how: manage ? 'Draft with platter.inputs.remind. A person sends it.' : 'A person sends a reminder from the proposal.' }
+ if (!signed) {
+  if (p.expiry.expired) return { step: 'decide_expired', since: deadline, why: `The offer expired unsigned on ${date(deadline!)}. The buyer cannot accept it.`,
+   by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }
+  if (deadline !== null && date(deadline) <= addDays(today, 3)) return { step: 'expiring', since: p.expiry.sentAt, why: `The offer closes at the start of ${date(deadline)} and is not signed.`,
+   by: 'person', how: 'A person decides whether to contact the buyer or extend it.' }
+  if (followup && followup.closed_at === null && followup.due_date <= today) return { step: 'planned_follow_up', since: null, why: `A follow-up was planned for ${followup.due_date}.`,
+   by: 'person', how: 'A person does it and records it on the proposal.' }
+ }
+ const waits: string[] = []
+ if (inputs.owedByBuyer.length) waits.push(`The buyer owes: ${names(inputs.owedByBuyer)}. Due ${inputs.owedByBuyer.map(item => item.dueOn).sort()[0]}.`)
+ if (facts.questions.some(q => q.answered_at !== null)) waits.push('The last answer to the buyer is not acknowledged.')
+ const contact = Math.max(p.expiry.sentAt ?? 0, facts.fromBuyer ?? 0, ...facts.questions.map(q => q.answered_at ?? 0))
+ const buyer = { by: 'buyer' as const, how: 'Nothing to do today.' }
+ if (signed) return { step: 'wait', since: null, why: waits.join(' '), ...buyer }
+ if (!contact) return { step: 'check_in', since: null, why: 'The offer is sent but its send date is not recorded.', by: 'person', how: 'A person checks the history.' }
+ if (followup?.closed_at != null) waits.push('The last planned follow-up is closed and none is planned.')
+ else if (followup) waits.push(`A follow-up is planned for ${followup.due_date}.`)
+ const days = Math.round((utcMidnight(today) - utcMidnight(date(contact))) / 86400000)
+ waits.unshift(p.expiry.sentAt === contact ? `Sent ${date(contact)}, ${days} day${days === 1 ? '' : 's'} ago, with nothing back from the buyer since.` : `Last contact was ${date(contact)}, ${days} day${days === 1 ? '' : 's'} ago.`)
+ if (days < quietDays || followup || inputs.owedByBuyer.length) return { step: 'wait', since: contact, why: waits.join(' '), ...buyer }
+ return { step: 'check_in', since: contact, why: waits.join(' ') + (facts.optedOut ? ' The buyer stopped reminder emails.' : ''), by: 'person',
+  how: facts.optedOut ? 'A person decides. Do not suggest another reminder email.' : 'Suggest a short message. A person sends it.' }
+}
+
+/** Same package value as the follow-up queue: the first year of recurring fees, otherwise the price. */
+function offered(p: any) {
+ if (!p.options.length) return null
+ const cents = p.options.map((o: any) => offerSelection(p.options, p.deposit_bps, o.id, [], p).fees?.firstYearCents ?? o.cents)
+ return { currency: p.currency, fromCents: Math.min(...cents), toCents: Math.max(...cents) }
+}
+
+/** One read for the day's work and for what was decided. It reports records. It changes and sends nothing. */
+export async function readOverview(env: Bindings, actor: Actor, input: Request) {
+ need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
+ const db = env.DB, { limit = 50, offset = 0 } = input
+ const { proposals, now } = await salesReport(env, actor, 'queue')
+ const ids = JSON.stringify(proposals.map(p => p.id)), listed = 'IN (SELECT value FROM json_each(?))'
+ const read = (sql: string) => db.prepare(sql).bind(ids)
+ const [zones, questions, bounces, followups, requests, optouts, contacts, withdrawals, outcomes] = await db.batch<any>([
+  db.prepare('SELECT time_zone FROM p_members WHERE operator_id=?').bind(actor.id),
+  read(`SELECT q.id,q.proposal_id,q.created_at,(SELECT MAX(a.created_at) FROM p_question_answers a WHERE a.question_id=q.id) AS answered_at
+   FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE p.id ${listed} AND ${waitingThreadSql} ORDER BY q.created_at,q.id`),
+  read(`SELECT proposal_id,MIN(created_at) AS at FROM p_bounce_notices WHERE closed_at IS NULL AND proposal_id ${listed} GROUP BY proposal_id`),
+  read(`SELECT proposal_id,revision,due_date,closed_at FROM p_followups WHERE proposal_id ${listed}`),
+  read(`SELECT proposal_id,revision,status FROM p_send_requests WHERE proposal_id ${listed} ORDER BY requested_at`),
+  read(`SELECT proposal_id,revision FROM p_reminder_optouts WHERE proposal_id ${listed}`),
+  // When the buyer last did something on record. Page views are private tracking and never count.
+  db.prepare(`SELECT proposal_id,MAX(at) AS at FROM (SELECT proposal_id,created_at AS at FROM p_questions
+   UNION ALL SELECT q.proposal_id,a.acknowledged_at FROM p_question_answers a JOIN p_questions q ON q.id=a.question_id
+   UNION ALL SELECT i.proposal_id,a.created_at FROM p_input_answers a JOIN p_input_items i ON i.id=a.item_id
+   UNION ALL SELECT proposal_id,received_at FROM p_mail_replies) WHERE proposal_id ${listed} GROUP BY proposal_id`).bind(ids),
+  read(`SELECT proposal_id,revision,withdrawn_at,reason FROM p_withdrawals WHERE proposal_id ${listed}`),
+  read(`SELECT proposal_id,revision,kind,actor_role,occurred_at,reason FROM (SELECT * FROM p_outcomes UNION ALL SELECT * FROM p_outcome_records) WHERE proposal_id ${listed}`),
+ ])
+ const zone = zones.results[0]?.time_zone ?? await installationZone(db), date = (at: number) => localDate(at, zone)
+ const itemsFor = await inputItems(db, proposals.map(p => p.id)), questionsFor = groupRows(questions.results, 'proposal_id')
+ const current = (rows: any[], p: any, revision = p.revision) => rows.findLast(row => row.proposal_id === p.id && row.revision === revision)
+ const about = (p: any) => ({ id: p.id, title: p.title, clientName: p.clientName })
+
+ const work = proposals.flatMap(p => {
+  if (p.status === 'withdrawn') return []
+  const signed = Boolean(p.acceptance), items = itemsFor(p.id)
+  // Agreement questions belong to the private read. A plain proposal grant never learns of them.
+  const waiting = signed && !canReadPrivateFollowups(actor) ? [] : questionsFor(p.id)
+  const inputs = inputSummary(items)
+  if (signed && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length) return []
+  const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
+  const next = nextStep(p, { questions: waiting as any, bouncedAt, inputs, followup: current(followups.results, p), request: current(requests.results, p),
+   optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, date)
+  return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
+   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p),
+   sentOn: p.expiry.sentAt === null ? null : date(p.expiry.sentAt), closesOn: signed || p.expiry.deadlineAt === null ? null : date(p.expiry.deadlineAt) }]
+ })
+ const value = (row: typeof work[number]) => row.offer?.toCents ?? 0
+ work.sort((a, b) => steps.indexOf(a.next.step) - steps.indexOf(b.next.step)
+  || (a.next.since ?? '9999').localeCompare(b.next.since ?? '9999') || value(b) - value(a) || a.id.localeCompare(b.id))
+ const end = offset + limit
+ const result = { observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
+ if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
+
+ const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before
+ const signed = [], lost = [], withdrawn = [], recordedWon = []
+ for (const p of proposals) {
+  if (p.acceptance) {
+   const { revision, optionId, totalCents, depositCents, acceptedAt, currency } = p.acceptance
+   if (within(acceptedAt)) signed.push({ ...about(p), revision, signedOn: date(acceptedAt), chosen: p.options.find((o: any) => o.id === optionId)?.label ?? null,
+    currency, totalCents, depositCents })
+   continue
+  }
+  // Only the offer now in force can be lost. One that was reissued since is open again.
+  if (p.status !== 'withdrawn') continue
+  const outcome = current(outcomes.results, p), withdrawal = current(withdrawals.results, p), at = outcome?.occurred_at ?? withdrawal?.withdrawn_at
+  if (at === undefined || !within(at)) continue
+  const row = { ...about(p), revision: p.revision, on: date(at), reason: outcome?.reason ?? withdrawal.reason, offer: offered(p) }
+  if (!outcome) withdrawn.push(row)
+  else if (outcome.kind === 'won') recordedWon.push(row)
+  else lost.push({ ...row, by: outcome.kind === 'declined' ? 'buyer' : 'firm' })
+ }
+ const totals = new Map<string, { currency: string; count: number; totalCents: number; depositCents: number }>()
+ for (const row of signed) if (row.totalCents !== null) {
+  const total = totals.get(row.currency) ?? { currency: row.currency, count: 0, totalCents: 0, depositCents: 0 }
+  total.count++; total.totalCents += row.totalCents; total.depositCents += row.depositCents
+  need(Number.isSafeInteger(total.totalCents), 'Signed value exceeds the exact reporting limit', 409)
+  totals.set(row.currency, total)
+ }
+ return { ...result, decided: { from: input.decidedFrom, to: input.decidedTo, signed, signedTotals: [...totals.values()], lost, withdrawn, recordedWon,
+  note: 'Signed totals are agreed prices, not money received. An expired offer is still open and listed above. recordedWon has no signature.' } }
+}

@@ -336,6 +336,17 @@ Until personal zones exist, due dates and "today" use the installation's IANA ti
 
 *Acceptance (current capabilities):* With the clock at 10 March, create the same seven amounts and due dates above, using a real bounce business record for C and a verified question for D. With engagement unavailable the exact order is A, C, D, B, F, E, G; the original viewed/unopened order is inherited above. Complete C with a logged call and retain its separate bounce correction; notify B and retain its open action; refuse a reason-free dismissal of E (400). Assert default actions, owner filtering, exact totals, expiry precedence, time-zone dates, deterministic sent-time/id ties, explicit reopening, acceptance and withdrawal closure, member/agent refusal, and logged actor/time/action custody. Extend REPORT-001's 30-proposal fixture with due filters, next action, sorting, counts and totals; exercise real screens at 1440/390 and restore open/completed actions through the public CLI.
 
+**Agent overview.** `platter.proposals.overview` needs `proposals.read` and
+reads the same visible proposals as the queue. It gives each open one a single
+next step from recorded facts, not from its creation date. Only an unanswered
+question ranks as waiting on the firm. A question the firm answered waits on
+the buyer. Agreement questions appear only with `followups.private.read`.
+A follow-up saved for later, or closed by staff, silences the seven-day
+silence reminder. A reminder opt-out is shown and no reminder email is suggested.
+Between two dates in the key owner's time zone it also reports signed
+agreements and the current revision's decline, loss or withdrawal. A reissued
+offer is open, not lost. It changes, approves and sends nothing.
+
 **Scoped MCP queue.** `platter.followups.list` uses the current owner-bound
 `proposals.read` grant and native view and folder scope on each call. It feeds
 the working revision, sales owner zone, saved dates, withdrawal, waiting-thread

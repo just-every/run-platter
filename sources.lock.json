@@ -4038,7 +4038,7 @@
       "executable": false
     },
     "src/platter/notifications/dispatch.ts": {
-      "sha256": "1e676683a418ae6969c6488d07c55350867f5ca2a0764ad42a753f5ab6c223d7",
+      "sha256": "7346bd92194ace1189c2c8cc16cdddb0ec2dcaec314430cd96acd8932a7972ac",
       "executable": false
     },
     "src/platter/notifications/expiry.ts": {
@@ -4226,7 +4226,7 @@
       "executable": false
     },
     "src/platter/reports/schedules.ts": {
-      "sha256": "3a0678d90974cbe52d741a267ef0c03d12c8f2700c214f35d8150f82e8989d83",
+      "sha256": "7d4a55dc56ccc76a9f243988c23eb76ee448f7aa13a135fadbf3e23a30b3fb85",
       "executable": false
     },
     "src/platter/reports/settlement-application.ts": {
@@ -4298,7 +4298,7 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "f4fd1aef76a20fd44fd62317d271f6581afe24b514edb9aa76f94bc292e273d6",
+      "sha256": "35211a220cf5503a52de804875dddd2a89acd8b55b24753a2ef4750c300e16d5",
       "executable": false
     },
     "src/platter/stops.ts": {
@@ -4830,7 +4830,7 @@
       "executable": false
     },
     "tests/billing-handoff.test.mjs": {
-      "sha256": "c1e0ae6aca29af41478891f909c8de8141700bdf341d156fefdab8950f56f6fa",
+      "sha256": "f7822372d91bfa7dad4ec22df02cd156ea106c31ca304b295e276cabce82e42d",
       "executable": false
     },
     "tests/browser-edge.mjs": {
@@ -5286,7 +5286,7 @@
       "executable": false
     },
     "tests/sell-without-email.test.mjs": {
-      "sha256": "2858f297c5f9c8e3a8c24581fdb6991deb4f00ee477415ab1c2d1dbd3ebdc923",
+      "sha256": "b3c5fc00c27b06a4ee80c84276dc56dc1e7f1d243a781e02c0a6433979da6a37",
       "executable": false
     },
     "tests/sender-notice-archive.mjs": {

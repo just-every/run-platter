@@ -59,6 +59,7 @@ import { proposalSuggestions } from './suggestions'
 import { sendRequests } from './send-requests'
 import type { Bindings } from '../auth.server'
 import { mailOff } from '../mail.server.mjs'
+import { mailStatusSql } from './mail-outcome'
 import { agentKeys } from './credentials'
 import { acceptanceView } from './signing'
 import { paperRows,paperView } from './paper-record'
@@ -187,7 +188,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const invitationMessages=a.role==='agent'?[]:(await db.prepare('SELECT * FROM p_invitation_messages ORDER BY queued_at DESC,id DESC').all<any>()).results
  const pdf=await pdfState(db)
  const delivery=await deliveryState(env,a)
- const deliveries=(await db.prepare("SELECT proposal_id,status FROM p_mail WHERE subject LIKE 'Your proposal:%' ORDER BY created_at DESC").all<any>()).results
+ const deliveries=(await db.prepare("SELECT m.proposal_id,"+mailStatusSql()+" AS status FROM p_mail m WHERE m.subject LIKE 'Your proposal:%' ORDER BY m.created_at DESC").all<any>()).results
  const shares=canWork?await db.prepare('SELECT proposal_id,token,slot_id,embed_origin FROM p_shares').all<any>():{results:[]}
  const approvalRequests=await requestStates(env,a,ids)
  const visible=new Set(ids)

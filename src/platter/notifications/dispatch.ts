@@ -1,7 +1,7 @@
 import { activeWatcher } from './watchers'
 import type { Bindings } from '../../auth.server'
 import { demoEffect } from '../../modules/demo/index.mjs'
-import { operatorMail } from '../../mail.server.mjs'
+import { mailOff, operatorMail } from '../../mail.server.mjs'
 import { capturesMail } from '../mail'
 import { providerCredential, providerFetch, type ProviderCredential } from '../connections'
 import { actorById } from '../credentials'
@@ -55,6 +55,8 @@ export async function flushNotifications(env:Bindings) {
   const claimed=await db.prepare("UPDATE p_notification_outbox SET status='sending' WHERE id=? AND status='pending'").bind(row.id).run();if(!claimed.meta.changes)continue
   try{
    if(capturesMail(env)){await db.prepare("UPDATE p_notification_outbox SET status='local' WHERE id=?").bind(row.id).run();continue}
+   // The company's own switch stops this before any contact, so it was withheld, not possibly sent.
+   if(!row.route_id&&mailOff(env)){await db.prepare("UPDATE p_notification_outbox SET status='withheld' WHERE id=?").bind(row.id).run();continue}
    if(row.route_id){
     const r=await db.prepare('SELECT * FROM p_notification_routes WHERE id=?').bind(row.route_id).first<any>(),credential=await providerCredential(env,'workspace:'+r.provider)
     let destination=r.destination

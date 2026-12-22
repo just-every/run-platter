@@ -33,6 +33,9 @@ test('PAY-007 / PAY-008 an agent bills exactly what was signed and records recei
  ])
  assert.equal(bill.obligations.reduce((n, o) => n + o.amountCents, 0), 725050)
  assert.deepEqual([bill.bought.option, bill.tax.includedCents, bill.dueCents], ['Sign', 0, 217515])
+ // The billing tool refuses a line that does not say whether it is taxable, also when nothing signed holds tax.
+ const [ready] = (await run('billing.read', { show: 'to_bill' })).agreements[0].bills
+ assert.deepEqual([ready.lines.map(line => [line.amount, line.taxable]), ready.tax], [[['2175.15', false]], undefined])
 
  // One day later the unpaid deposit is late and no money has been invented.
  await tick(instant + day)

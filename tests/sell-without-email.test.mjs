@@ -46,6 +46,9 @@ test('PROP-002 / SIGN-001 / FOLLOW-002 with email off an agent finds how the cli
  assert.equal((await h.send(link + '/action?name=accept', { optionId: 'full', name: 'Robin Reed', consent: 'yes' }, '')).status, 401)
  assert.equal((await step()).status, 'sent')
 
+ // The owner asks for a report by email while still signed in.
+ await h.cmd('report.schedule', { cadence: 'daily', hour: 8, recipients: [h.auth.OWNER_EMAIL] })
+
  // A code nobody can receive is refused before the owner's session ends.
  assert.match((await h.send('/hosted-signing/start', { id: draft.id, version: 3, requireMailbox: 'yes' }, h.owner)).text, /signers cannot get an emailed code/)
  const device = (await h.send('/hosted-signing/start', { id: draft.id, version: 3, signerName: 'Robin Reed' }, h.owner)).cookie
@@ -61,6 +64,12 @@ test('PROP-002 / SIGN-001 / FOLLOW-002 with email off an agent finds how the cli
  const sale = await step()
  assert.deepEqual([sale.status, sale.next.step, sale.money.dueCents, sale.signedCopy.sent], ['accepted', 'due_payment', 26250, false])
  assert.equal((await seller.call('platter.proposals.engagement', { id: draft.id })).acceptance.totalCents, 105000)
+
+ // Mail the company's own switch stops is never left as a send that may have happened.
+ await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(Date.now() + 2 * 86400000), cron: '*/15 * * * *' })
+ const rows = async sql => (await h.db.prepare(sql).all()).results
+ assert.deepEqual(await rows("SELECT status FROM p_report_mail WHERE status='uncertain'"), [])
+ assert.deepEqual((await rows('SELECT skipped FROM p_report_runs')).map(run => JSON.parse(run.skipped)), [['email is off for this company, so nothing was sent']])
  assert.equal(mail.length, 0)
 })
 

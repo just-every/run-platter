@@ -1,6 +1,6 @@
 import { actorById } from '../credentials'
 import type { Bindings } from '../../auth.server'
-import { operatorMail } from '../../mail.server.mjs'
+import { mailOff, operatorMail } from '../../mail.server.mjs'
 import { demoEffect } from '../../modules/demo/index.mjs'
 import { capturesMail } from '../mail'
 import { notSupported } from '../mail-outcome'
@@ -70,10 +70,13 @@ export async function runDueReports(env: Bindings, at: number) {
   const person=await actorById(db,s.owner_id),owner=person&&['owner','admin'].includes(person.role)?person:undefined
   const runId = crypto.randomUUID(), people = await activePeople(db), ids: string[] = JSON.parse(s.recipients)
   const to = owner ? people.filter(p => ids.includes(p.id)) : [], skipped = owner ? ids.filter(id => !to.some(p => p.id === id)).map(() => 'no longer active') : ['schedule owner is no longer an active owner']
+  // With email off nothing is queued, so no receipt can read as a send that may have happened.
+  const off = mailOff(env)
+  if (off && to.length) skipped.push('email is off for this company, so nothing was sent')
   const snapshot=owner?await state(env,owner):null
   const report = snapshot ? pipeline(snapshot.proposals,new URLSearchParams(s.filters),at,snapshot.followups) : { rows: [], count: 0 }
   const writes = [db.prepare('INSERT INTO p_report_runs(id,schedule_id,ran_at,row_count,skipped) VALUES(?,?,?,?,?)').bind(runId, s.id, at, report.count, JSON.stringify(skipped))]
-  if (owner) {
+  if (owner && !off) {
    const [subject, body] = pipelineMail(report as any, s.filters)
    for (const person of to) writes.push(db.prepare('INSERT INTO p_report_mail(id,run_id,recipient,subject,body,status,created_at) VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(), runId, person.email, subject, body, capturesMail(env) ? 'local' : 'pending', at))
   }

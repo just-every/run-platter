@@ -12,6 +12,7 @@ import { openElsewhere } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { permitted, scope } from './permissions'
 import { stopped } from './stops'
+import { hasTaxable, optionTax } from './taxes'
 
 // Keep the issuer's sender permission AND the key's narrower folder visibility.
 // Reuse the same query in the send transaction. Filing, audience, recipient,
@@ -121,6 +122,8 @@ export async function inspectDelivery(env: Bindings, actor: Actor, input: Record
  const row = negotiatedView(offer,await pendingNegotiation(env.DB,offer.id))
  need(row.id===input.id && row.revision===input.revision && row.version===input.version,'Read the exact current revision and version first.',409)
  const {preview} = await deliveryIntent(env,actor,row,await approvalPlan(env.DB,row,actor))
+ const {options} = snapshot(row)
+ need(!hasTaxable(options) || optionTax(options) || row.currency==='USD','Lines are marked taxable but this offer carries no VAT or GST, so it cannot be sent. The owner sets it under Settings, VAT or GST. Then revise the draft with a tax treatment for each line.',409)
  const client = await env.DB.prepare('SELECT name,email,variable_fields FROM p_clients WHERE id=?').bind(row.client_id).first<{name:string;email:string;variable_fields:string|null}>()
  // An offer the last product still has open with this buyer is a fact for whoever decides, not a refusal: it can be about other work.
  const elsewhere = await openElsewhere(env.DB,client!)

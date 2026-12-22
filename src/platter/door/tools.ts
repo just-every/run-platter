@@ -259,7 +259,7 @@ const definitions = [
  write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
   description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
   input: withoutKey('prepare_proposal'),
-  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
+  run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) })),
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
  write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft,
   more: 'A template imported from another product holds no deposit or scope, so give depositPercent and scope for one of those, and price when it has none.',

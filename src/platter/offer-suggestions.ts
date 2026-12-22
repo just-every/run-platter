@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { signedNext } from './agreement-change-model'
 import { suggestScopes } from './agent-registry'
 import { command } from './commands'
+import { isCompanyTax } from './company-tax'
 import { currentTime } from './expiry-time'
 import { canReadPrivateFollowups } from './followup/agent'
 import { commit, dollars, exact, hash, need, text, type Actor } from './model'
@@ -78,7 +79,7 @@ export async function priceSuggestion(db: D1Database, actor: Actor, input: Recor
  const offer = await permitted(db, actor, input.id, 'edit'), at = await currentTime(db)
  const option = flatQuestionPackages({ options: JSON.parse(offer.options) }).find(o => o.id === input.optionId)!
  const amount = (cents: number) => `${offer.currency} ${(cents / 100).toFixed(2)}`
- const body = `${option.label}: ${amount(dollars(input.price))} instead of ${amount(option.cents)}.` + (input.note === undefined ? '' : '\n' + text(input.note, 'a note for the owner', 1000))
+ const body = `${option.label}: ${amount(dollars(input.price))} instead of ${amount(option.cents)}${isCompanyTax(option.tax) && option.tax.charge === 'lines' ? `, ${option.tax.pricesIncludeTax ? 'including' : 'before'} ${option.tax.name}` : ''}.` + (input.note === undefined ? '' : '\n' + text(input.note, 'a note for the owner', 1000))
  return { ...prepared, note: (revision: number) => noteWrites(db, actor, offer.id, revision, 'price:' + revision, 'Suggested price from an agent', body, at) }
 }
 

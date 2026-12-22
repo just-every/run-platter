@@ -1,6 +1,7 @@
 import { ui, renderingLocale } from '../locales'
 import { depositCents } from '../payment-terms'
 import { moneyText } from '../currency'
+import { packageTaxNote, packageTotal } from '../taxes'
 export type Feedback = { message?: string; error?: string; result?: any; status?: number; field?: string; command?: string; input?: Record<string, unknown> }
 export const escape = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!)
 // Amounts without an explicit currency read in the page's currency: the workspace's on staff pages
@@ -55,4 +56,6 @@ export function notices(feedback?: Feedback, focus = false): string {
   return html
 }
 export const statusPill = (value: unknown): string => `<span class="status status-${escape(String(value).toLowerCase().replace(/[^a-z]+/g, '-'))}">${escape(value)}</span>`
-export const optionPair = (options: any[], depositBps: number, chosen?: string, currency?: string,terms?:any): string => `<div class="option-pair">${options.map(option => ui`<div class="offer-option${option.id === chosen ? ' chosen' : ''}"><strong>${escape(option.label)}</strong><span class="option-price">${money(option.cents,currency)}</span><span class="muted">Deposit ${money(depositCents(option.cents,depositBps,terms),currency)}</span></div>`).join('')}</div>`
+/** The VAT or GST inside a package price, or nothing for every other offer. */
+export const taxNote = (option: any, currency?: string): string => { const note = packageTaxNote(option, cents => moneyText(cents, currency || pageCurrency, Boolean(currency)), ui); return note && `<span class="muted">${escape(note)}</span>` }
+export const optionPair =(options: any[], depositBps: number, chosen?: string, currency?: string,terms?:any): string => `<div class="option-pair">${options.map(option => ui`<div class="offer-option${option.id === chosen ? ' chosen' : ''}"><strong>${escape(option.label)}</strong><span class="option-price">${money(packageTotal(option),currency)}</span>${taxNote(option,currency)}<span class="muted">Deposit ${money(depositCents(packageTotal(option),depositBps,terms),currency)}</span></div>`).join('')}</div>`

@@ -1,4 +1,5 @@
 import { selectionTax, taxFlags } from './taxes'
+import { drawTax, isCompanyTax, taxSplit } from './company-tax'
 import { recurringSelection } from './recurring'
 import { paymentTerms, paymentSchedule } from './payment-terms'
 import { scopedNet } from './discounts'
@@ -42,12 +43,14 @@ export function offerSelection(options: any[], depositBps: number, optionId: unk
  items.sort((a: any, b: any) => offered.optionalItems.findIndex((x: any) => x.id === a.id) - offered.optionalItems.findIndex((x: any) => x.id === b.id))
  const gross=(offered.discount?.grossCents??offered.cents)+items.reduce((sum:number,item:any)=>sum+item.totalCents,0),bps=offered.discount?.bps??0
  need(Number.isSafeInteger(gross),'Invalid selected total')
- const subtotalCents=scopedNet(gross,bps,offered.discount?.fixedCents??0);const tax=selectionTax(offered,items,subtotalCents),cents=subtotalCents+(tax?.taxCents??0);need(Number.isSafeInteger(cents)&&cents<=1000000000,'Selected total must not exceed $10,000,000')
+ const subtotalCents=scopedNet(gross,bps,offered.discount?.fixedCents??0);const tax=selectionTax(offered,items,subtotalCents),company=isCompanyTax(tax)?tax as any:undefined,cents=company?company.totalCents:subtotalCents+(tax?.taxCents??0);need(Number.isSafeInteger(cents)&&cents<=1000000000,'Selected total must not exceed $10,000,000')
  const discount=offered.discount?{...offered.discount,bps,grossCents:gross,cents:gross-subtotalCents}:undefined
- const t=paymentTerms(terms),deposit=t?.depositFixedCents??Math.round(cents*depositBps/10000),schedule=paymentSchedule(cents,deposit,t)
- const recurring=recurringSelection(offered,items,cents,deposit,t)
+ const t=paymentTerms(terms),deposit=t?.depositFixedCents??Math.round(cents*depositBps/10000),schedule=paymentSchedule(cents,deposit,t,company)
+ const recurring=recurringSelection(offered,items,cents,deposit,t,company)
  need(!recurring||!t?.retainer,'Use recurring pricing lines instead of an additional schedule retainer')
- return {...(tax?{tax}:{}),...(schedule?{paymentSchedule:schedule}:{}),...(recurring??{}),option:{...offered,cents,...(discount?{discount}:{})},items,baseCents:offered.cents,deposit,...(discount?{grossCents:gross,discountCents:gross-subtotalCents,discountBps:bps}:{})}
+ // Each payment states its own net and tax, so an invoice for it never has to work them out again.
+ if(company){const rows=(recurring??{paymentSchedule:schedule}).paymentSchedule?.rows,pool=company.components.map((part:any)=>({...part}));company.deposit=rows?.[0].tax??taxSplit(company.name,drawTax(pool,deposit));if(!rows)company.balance=taxSplit(company.name,pool)}
+ return {...(tax?{tax}:{}),...(schedule?{paymentSchedule:schedule}:{}),...(recurring??{}),option:{...offered,...(company?{tax:undefined}:{}),cents,...(discount?{discount}:{})},items,baseCents:offered.cents,deposit,...(discount?{grossCents:gross,discountCents:gross-subtotalCents,discountBps:bps}:{})}
 }
 
 /** The signing-only path has no package or item selection to calculate. */

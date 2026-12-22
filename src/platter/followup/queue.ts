@@ -1,5 +1,6 @@
 import { offerSelection } from '../selection'
 import { localDate, addDays } from '../expiry-time'
+import { packageTotal } from '../taxes'
 import type { FollowupDraft } from './drafts'
 
 export const followupReasons = { bounced: 'Bounced email', question: 'Client question waiting', expiring: 'Expiring within 3 days', viewed: 'Viewed but not signed', unopened: 'Unopened', unavailable: 'Engagement unavailable', renewal: 'Agreement term ending' }
@@ -35,7 +36,7 @@ export function followupQueue(proposals:any[], records:any[], notices:any[], zon
   const section=[...totals.values()].filter(r=>r.milliseconds>0).sort((a,b)=>b.milliseconds-a.milliseconds||a.label.localeCompare(b.label))[0]
   const engagementReason=reason==='viewed'&&section?'Read '+section.label+' for '+(section.milliseconds/1000).toFixed(1)+' seconds':undefined
   const drafts=draftsByProposal?.get(p.id)
-  return [{...(engagementReason?{engagementReason}:{}),...(drafts?{drafts}:{}),id:p.id,title:p.title,ownerId:p.sales_owner_id,owner:p.sales_owner_name||'Not recorded',revision:p.revision,version:p.version,currency:p.currency,valueCents:Math.max(0,...p.options.map((o:any)=>{const s=offerSelection(p.options,p.deposit_bps,o.id,[],p);return s.fees?.firstYearCents??o.cents})),dueDate,timeZone:ownerZone,ownerToday,action:saved?.action??(['draft','approved'].includes(p.status)?(p.approval?p.approval.complete?'Send approved offer':'Approve revision':p.status==='draft'?'Approve revision':'Send approved offer'):p.status==='expired'?'Review expiry or reopening':'Follow up with client'),reason,engagement:p.engagement??'unavailable',scheduled:Boolean(saved),sentAt:p.expiry?.sentAt??null,period:dueDate<ownerToday?'overdue':dueDate===ownerToday?'today':'upcoming'}]
+  return [{...(engagementReason?{engagementReason}:{}),...(drafts?{drafts}:{}),id:p.id,title:p.title,ownerId:p.sales_owner_id,owner:p.sales_owner_name||'Not recorded',revision:p.revision,version:p.version,currency:p.currency,valueCents:Math.max(0,...p.options.map((o:any)=>{const s=offerSelection(p.options,p.deposit_bps,o.id,[],p);return s.fees?.firstYearCents??packageTotal(o)})),dueDate,timeZone:ownerZone,ownerToday,action:saved?.action??(['draft','approved'].includes(p.status)?(p.approval?p.approval.complete?'Send approved offer':'Approve revision':p.status==='draft'?'Approve revision':'Send approved offer'):p.status==='expired'?'Review expiry or reopening':'Follow up with client'),reason,engagement:p.engagement??'unavailable',scheduled:Boolean(saved),sentAt:p.expiry?.sentAt??null,period:dueDate<ownerToday?'overdue':dueDate===ownerToday?'today':'upcoming'}]
  }).filter(row => {
   if (owner && (row.ownerId || 'unrecorded') !== owner) return false
   if (period === 'due') return row.period === 'overdue' || row.period === 'today'

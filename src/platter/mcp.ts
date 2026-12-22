@@ -10,6 +10,7 @@ import { answerAgreementQuestion, answerOfferQuestion, canReadPrivateFollowups, 
 import { readOverview } from './followup/overview'
 import { need, type Actor } from './model'
 import { inputSummary, proposalInputs } from './inputs'
+import { offerTax } from './tax-summary'
 import { callInputTool, inputTools } from './inputs/tools'
 import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
 import { inspectDelivery } from './delivery-intent'
@@ -51,7 +52,9 @@ const privateProposalSchema = {
  not: { required: ['followupStamp', 'closedQuestions'] },
 }
 const draftRequired=['clientId','title','scope','depositPercent']
-const draftingFields={...fields,terms:{type:'string',maxLength:10000,description:'Contract terms the buyer reads and signs, kept apart from scope. Use wording the firm supplied. Omit on a revision to keep the current terms. Approval rules on terms apply.'},packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group. Server rounds each extended line half up to cents and recomputes totals.'}}}
+const draftingFields={...fields,terms:{type:'string',maxLength:10000,description:'Contract terms the buyer reads and signs, kept apart from scope. Use wording the firm supplied. Omit on a revision to keep the current terms. Approval rules on terms apply.'},packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. Prices and optional-item totals are always calculated by the server. Where the company charges VAT or GST, a package without pricingTables and each optional item takes tax: standard, reduced, zero or exempt. None named means standard.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group, and tax (standard, reduced, zero or exempt) where the company charges VAT or GST. Server rounds each extended line half up to cents and recomputes totals.'}},
+ tax:{type:'object',properties:{charge:{type:'string',enum:['lines','none']},reason:{type:'string',maxLength:300},pricesIncludeTax:{type:'boolean'}},additionalProperties:true,
+  description:'The company’s own VAT or GST, only where its owner set one up. A new offer uses it without this field. Say pricesIncludeTax when the prices you were given are entered differently from the company’s setting. For a client who is charged none (abroad or a business), charge none with one of the saved reasons, which is printed on the offer. Which treatment applies is the firm’s decision, never yours to infer from an address: ask when you were not told. The answer’s tax shows every net, tax, total and deposit, the rates and the saved reasons. A revision keeps what the offer has.'}}
 const operationKey = {...string,maxLength:128,pattern:operationPattern}
 const followupSchema = schema({ owner: string, period: { type: 'string', enum: ['due', 'overdue', 'today', 'upcoming'] },
  ...followupPaging })
@@ -148,8 +151,8 @@ export const tools = [
   inputSchema: schema({ id: string }, ['id']),
  },
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
- { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
- { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Check inputs before pricing or starting work: it names what the buyer still owes and never treats silence as ready. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. questions, mailReplies and reminder fields are withheld and always empty in this ordinary read, so use platter.proposals.overview to see whether the buyer is waiting. In deliveries, purpose signed_copy is the signed agreement: form says attached or link, and rejected means not sent, with reason and next. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
+ { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField, tax: draftingFields.tax }, ['templateId', 'templateVersion', 'clientId']) },
+ { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Check inputs before pricing or starting work: it names what the buyer still owes and never treats silence as ready. tax, when present, states the offer’s VAT or GST: net, tax, total and deposit per package as the client sees them.Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. questions, mailReplies and reminder fields are withheld and always empty in this ordinary read, so use platter.proposals.overview to see whether the buyer is waiting. In deliveries, purpose signed_copy is the signed agreement: form says attached or link, and rejected means not sent, with reason and next. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
  { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. After signing, signedCopies says for the buyer, each signer and the firm whether the signed agreement went, as attached PDFs or a private link, and why and what next if it was refused. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
   name: 'read_agreement_renewals',
@@ -293,8 +296,16 @@ export async function callTool(env: Bindings, actor: Actor, name: string, input:
   viewTracking: { available: false, reason: 'View detail is available only to the signed-in owner.' }, sectionReading: { available: false, reason: 'Section-level reading analytics are not implemented.' } }
 }
 
+const draftingTools = ['prepare_proposal', 'revise_proposal', 'prepare_from_template', 'prepare_from_notes']
 // An outstanding item informs these steps. It never blocks them, and never enters the frozen offer or its digest.
-export async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, value: any) {
+export async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, given: any) {
+ let value = given
+ // The tax an offer carries is worked out here, so the agent that drafts or sends it sees the same figures as the client.
+ const wholeOffer = name === 'read_proposal' && !input.followupStamp && !input.closedQuestions || name === 'inspect_delivery' && !input.operationKey
+ if (value?.id && (wholeOffer || draftingTools.includes(name))) {
+  const tax = await offerTax(env.DB, value.id)
+  if (tax) value = { ...value, tax }
+ }
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)
  return items.length ? { ...value, inputs: inputSummary(items) } : value

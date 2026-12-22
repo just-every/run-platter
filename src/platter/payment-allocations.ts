@@ -1,4 +1,5 @@
 import { changeOf, latestChange } from './agreement-change-model'
+import { isCompanyTax } from './company-tax'
 import { calendarDate, currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
 import type { Bindings } from '../auth.server'
@@ -29,11 +30,14 @@ export function frozenSchedule(frozen: any, depositCents: number): { rows: Sched
   (!index || ['milestone', 'balance', 'recurring', 'retainer'].includes(row.kind))) ? schedule : null
 }
 
+/** US sales tax is agreed on the whole selection only. VAT or GST is inside every agreed amount, so those take payments like any other. */
+const salesTax = (frozen: any) => Boolean(frozen.tax || frozen.selection?.tax && !isCompanyTax(frozen.selection.tax))
+
 export function allocationBoundary(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
  // Installments already subtract the deposit credit. Keep that separate
  // from an explicit allocation to the deposit itself.
- return !agreement.collection && !frozen.recipient_plan?.length && !frozen.selection?.tax && !frozen.tax
+ return !agreement.collection && !frozen.recipient_plan?.length && !salesTax(frozen)
   ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
@@ -46,7 +50,7 @@ export function agreedRows(frozen: any, depositCents: number): ScheduleRow[] | n
 /** Every amount a received payment can be applied to, under the same limits as a schedule. */
 export function allocatableRows(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
- if (agreement.collection || frozen.recipient_plan?.length || frozen.selection?.tax || frozen.tax) return null
+ if (agreement.collection || frozen.recipient_plan?.length || salesTax(frozen)) return null
  const rows = agreedRows(frozen, agreement.deposit_cents)
  return rows && { rows, owed: owedNow(agreement, rows), scheduled: Boolean(frozen.paymentSchedule) }
 }

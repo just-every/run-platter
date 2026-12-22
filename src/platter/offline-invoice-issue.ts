@@ -12,6 +12,8 @@ export async function prepareOfflineInvoice(env: Bindings, actor: Actor, input: 
  const proposal = await permitted(env.DB, actor, input.id), db = env.DB
  const schedule = (await allocationState(env, actor)).paymentSchedules.find(x => x.proposalId === proposal.id), row = schedule?.rows.find(x => x.index === Number(input.rowIndex))
  need(schedule && row && schedule.agreementHash === input.agreementHash && row.rowHash === input.rowHash && row.allocatedCents === 0, 'Choose an unallocated frozen installment', 409)
+ const signed = await db.prepare("SELECT json_extract(snapshot,'$.selection.tax.name') AS tax FROM p_acceptances WHERE proposal_id=?").bind(proposal.id).first<{ tax: string | null }>()
+ need(!signed?.tax, `Platter issues tax-free QuickBooks invoices only, and this agreement states ${signed?.tax}. Create the invoice in QuickBooks with the net and tax in Billing (platter.billing.read), then link it here.`, 409)
  need(input.consent === true || input.consent === 'yes', 'Confirm permission to read the accounting customer and item')
  const { connection } = await providerCredential(env, 'workspace:quickbooks')
  need(connection.version === Number(input.connectionVersion), 'The connection changed. Reload.', 409)

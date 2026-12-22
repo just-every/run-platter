@@ -38,7 +38,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
    'Write the document or upload its PDF before sending',409)
  }
  const offer = snapshot(current)
- need(!hasTaxable(offer.options) || optionTax(offer.options),'Set explicit owner-configured tax addresses before sending taxable items.',409)
+ need(!hasTaxable(offer.options) || optionTax(offer.options),current.currency==='USD'?'Set explicit owner-configured tax addresses before sending taxable items.':'Lines are marked taxable but this offer carries no VAT or GST. The owner sets it under Settings, VAT or GST. Then revise the draft with a tax treatment for each line.',409)
  const missing = [...new Set([...unfilledVariables(offer),...missingMerge(current)])]
  need(!missing.length,'Fill variables before sending: '+missing.join(', '),409)
  assertDiscountDates(offer.options,at)

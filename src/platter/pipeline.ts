@@ -1,6 +1,7 @@
 import { documentText } from './documents/blocks'
 import { periodRevenue, revenueKeys, revenuePeriods } from './reports/recorded-revenue'
 import { need } from './model'
+import { packageTotal } from './taxes'
 import { proposalReferenceLabel } from './customization'
 
 export const nextActions = { approve: 'Approve revision', send: 'Send approved offer', 'await-client': 'Await client decision', 'export-deposit': 'Export deposit invoice', complete: 'Deposit invoice exported', withdrawn: 'Prepare a new revision', reopen: 'Review expiry or reopening', followup: 'Sales follow-up' }
@@ -32,7 +33,7 @@ export function pipeline(proposals: any[], params = new URLSearchParams(), now =
  const financial=new Map(proposals.filter(p=>revenue).map(p=>[p.id,periodRevenue(p,periods!)]))
  let rows = proposals.filter(p=>!revenue||financial.get(p.id)!.included).map(p => ({
   ...(revenue?{recordedRevenue:financial.get(p.id)!.recordedRevenue,bookedOn:financial.get(p.id)!.bookedOn}:{}),folderId:p.folderId??null,id: String(p.id), title: String(p.title), status: String(p.pipelineStatus ?? p.status), currency: String(revenue?p.acceptance.currency:p.currency),
-  valueCents: Number(revenue?financial.get(p.id)!.valueCents:p.acceptance ? p.acceptance.totalCents : Math.max(0,...p.options.map((o: any) => o.cents))),
+  valueCents: Number(revenue?financial.get(p.id)!.valueCents:p.acceptance ? p.acceptance.totalCents : Math.max(0,...p.options.map(packageTotal))),
   ownerId: p.sales_owner_id as string | null, owner: p.sales_owner_name || 'Not recorded',
   clientId: String(p.client_id), client: String(p.clientName), age: Math.max(0, Math.floor((now - p.created_at) / 86400000)),
   ...(proposalReferenceLabel ? { proposalReference: p.proposal_reference ?? null } : {}),

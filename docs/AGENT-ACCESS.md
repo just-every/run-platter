@@ -1235,8 +1235,9 @@ Grant `proposals.read` and `settlements.read` to see what to bill. Add
 
 Dates follow the installation's time zone. An amount is due through its
 `dueOn` and late the next day. `tax.includedCents` is already inside every
-amount, so bill with no added tax and state the included tax. `bought` holds
-the quantities the buyer chose. Status reflects money recorded in Platter
+amount, so bill with no added tax and state the included tax. With VAT or GST,
+each amount has its own `netCents`, `taxCents` and `taxRates`: invoice those.
+They are left out once a later change altered the amount. `bought` holds the quantities the buyer chose. Status reflects money recorded in Platter
 and proves nothing about another tool or a bank.
 
 `appliedCents` ties a payment to one agreed amount. When it is 0, `why` gives

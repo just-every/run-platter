@@ -5,6 +5,7 @@ import { proposalFields } from '../commands'
 import { currentTime } from '../expiry-time'
 import { commit, email, hash, need, snapshot, text, type Actor } from '../model'
 import { administrators, permitted } from '../permissions'
+import { startingOptions } from '../taxes'
 import { defaultStatements } from '../workspace'
 import { copiedContactFields } from '../variables'
 
@@ -84,7 +85,7 @@ export async function reviewedDraftCommand(env: Bindings, actor: Actor, name: st
    await commit(db, actor, [], true, connectionGuard(read.connection, provider))
    return { crmReview: true, provider, ...read.choices, draftScope: String(input.crmScope ?? input.scope ?? ''), held: 'Explicitly select the company and contact to review.' }
   }
-  const content = read.content!, fields = JSON.stringify(copiedContactFields(read.source.contact, read.source.company.address))
+  const content = { ...read.content!, options: await startingOptions(db, actor, read.content!.options, at) }, fields = JSON.stringify(copiedContactFields(read.source.contact, read.source.company.address))
   const client = await db.prepare('SELECT * FROM p_clients WHERE email=?').bind(read.source.contact.email).first<any>()
   need(!client || client.name === read.source.company.name && canonical(JSON.parse(client.variable_fields)) === canonical(JSON.parse(fields)), 'This contact already belongs to different client details; reconcile the client before review', 409)
   const clientJson = client ? canonical(client) : null, sourceJson = canonical(read.source), contentJson = canonical(content), digest = await hash(sourceJson + '\n' + contentJson + '\n' + clientJson), id = crypto.randomUUID()

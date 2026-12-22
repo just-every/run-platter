@@ -7,6 +7,7 @@ import portuguese from './locale-pt'
 import { commit, exact, need, type Actor } from './model'
 import { permitted } from './permissions'
 import { currencyTranslations } from './currency'
+import { companyTaxTranslations } from './company-tax'
 
 export const clientLocales = ['en','es','fr','de','pt'] as const
 export type ClientLocale = typeof clientLocales[number]
@@ -1262,7 +1263,8 @@ for(const [key,values] of Object.entries(eventTranslations))for(const [i,locale]
 for(const [key,values] of Object.entries(inputTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(changeTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
 for(const [key,values] of Object.entries(currencyTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
-const exactOnly = new Set(['email',' role','state','county','city','district','service','billing','week','month','quarter','year','Deposit','Acceptance','Monthly retainer','One-off balance','Yes','No','signer','countersigner','approver','viewer','cc'])
+for(const [key,values] of Object.entries(companyTaxTranslations))for(const [i,locale] of (['es','fr','de','pt'] as const).entries())catalogs[locale][key]=values[i]
+const exactOnly = new Set([...Object.keys(companyTaxTranslations),'email',' role','state','county','city','district','service','billing','week','month','quarter','year','Deposit','Acceptance','Monthly retainer','One-off balance','Yes','No','signer','countersigner','approver','viewer','cc'])
 const keys = Object.keys(spanish).filter(key => !exactOnly.has(key)).sort((a,b) => b.length-a.length)
 const matcher = new RegExp(keys.map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g')
 export function clientText(text: string, locale: ClientLocale): string {

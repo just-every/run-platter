@@ -1,5 +1,7 @@
 import { libraryBlock, libraryMatches as matches, libraryKind } from './library-content'
 import { firstRelease } from './currency'
+import { isCompanyTax, treatedOptions } from './company-tax'
+import { optionTax } from './taxes'
 import { workspaceCurrency } from './currency-setting'
 import { pricedOptions, pricingInput, editablePackages, packageInputs } from './pricing'
 import { documentOf, proposalDocument } from './documents/blocks'
@@ -10,7 +12,10 @@ import { permitted, scope } from './permissions'
 import { folderGuard } from './folders'
 import { commit, exact, need, snapshot, text, type Actor } from './model'
 
-/** Use ordinary revision custody, never mutate an earlier revision or sent content. */
+/** An inserted table is priced under the VAT or GST the offer already carries. */
+const repriced=(options:any[],tables:any[])=>{const priced=pricedOptions(packageInputs(editablePackages(options),tables),tables),tax=optionTax(options);return isCompanyTax(tax)?treatedOptions(priced,tax):priced}
+
+/** Use ordinary revision custody,never mutate an earlier revision or sent content. */
 async function documentWrites(db:D1Database,a:Actor,row:any,document:any,at:number,options?:any[]){
  need(row.status!=='accepted','Accepted proposals are frozen',409)
  const pending=await pendingNegotiation(db,row.id),current=negotiatedView(row,pending)
@@ -44,14 +49,14 @@ export async function insertLibrary(db:D1Database,a:Actor,p:Record<string,unknow
  if(item.kind==='pricing'){
   need(!firstRelease(row.currency,await workspaceCurrency(db))&&option,'Choose a package in a current proposal for the library table')
   const tables=pricingInput(options),saved=JSON.parse(item.content).table
-  tables.push({optionId,...saved});nextOptions=pricedOptions(packageInputs(editablePackages(options),tables),tables)
+  tables.push({optionId,...saved});nextOptions=repriced(options,tables)
  }
  const additions:any[]=[]
  const imported=await db.prepare('SELECT * FROM p_imported_library WHERE item_id=?').bind(item.id).first<any>()
  if(imported){
   const saved=proposalDocument(JSON.parse(imported.document)),savedTables=JSON.parse(imported.options),tables=pricingInput(options)
   for(const block of saved.blocks){const copy={...block,id:crypto.randomUUID()};if(copy.type==='pricing'){const source=savedTables.filter((t:any)=>t.optionId===copy.optionId)[copy.tableIndex!];need(source&&option,'Choose a package for imported pricing');copy.optionId=optionId;copy.tableIndex=tables.filter((t:any)=>t.optionId===optionId).length;tables.push({...source,optionId})}doc.blocks.push(copy);additions.push(copy)}
-  if(tables.length)nextOptions=pricedOptions(packageInputs(editablePackages(options),tables),tables)
+  if(tables.length)nextOptions=repriced(options,tables)
  }else doc.blocks.push(libraryBlock(item,blockId,optionId,option?.tables?.length??0))
  const change=await documentWrites(db,a,row,doc,Date.now(),nextOptions)
  change.writes.push(db.prepare('INSERT INTO p_document_media(proposal_id,file_id) SELECT ?,file_id FROM p_library_media WHERE item_id=? ON CONFLICT DO NOTHING').bind(row.id,item.id))
@@ -85,7 +90,7 @@ export async function propagateLibrary(db:D1Database,a:Actor,old:any,next:any,at
    writes.push(db.prepare('INSERT INTO p_document_media(proposal_id,file_id) SELECT ?,file_id FROM p_library_media WHERE item_id=? ON CONFLICT DO NOTHING').bind(id,old.id))
    writes.push(db.prepare('UPDATE p_library_uses SET item_version=?,title=?,content=?,kind=? WHERE proposal_id=? AND block_id=?').bind(old.version+1,next.title,next.content,next.kind,id,use.block_id))
   }
-  if(changed)writes.push(...(await documentWrites(db,a,{...row,id},doc,at,prices?pricedOptions(packageInputs(editablePackages(options),pricingInput(options)),pricingInput(options)):undefined)).writes)
+  if(changed)writes.push(...(await documentWrites(db,a,{...row,id},doc,at,prices?repriced(options,pricingInput(options)):undefined)).writes)
  }
  return writes
 }

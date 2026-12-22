@@ -1,4 +1,6 @@
-import { withoutTaxAddresses } from './taxes'
+import { keepCompanyTax, optionTax, startingOptions } from './taxes'
+import { firstRelease } from './currency'
+import { workspaceCurrency } from './currency-setting'
 import { resolveVariables, editableVariableFields } from './variables'
 import { proposalFields } from './commands'
 import { recipientPlan } from './recipients'
@@ -20,6 +22,7 @@ export async function duplicateProposal(env: Bindings, a: Actor, input: Record<s
  const db = env.DB, source = await proposal(db, input.id)
  exact(source, input)
  let displayed = negotiatedView(source, await pendingNegotiation(db, source.id))
+ const offeredTo = displayed.client_id, offeredTax = optionTax(snapshot(displayed).options)
  const clientId = input.clientId === undefined ? displayed.client_id : text(input.clientId, 'a client')
  need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(clientId).first(), 'Client not found', 404)
  if(documentOf(displayed).merge){const resolved=await resolveVariables(env,a,{...editableVariableFields(displayed),clientId,...(input.deal?{variableDeal:input.deal}:{})},true);displayed={...displayed,...proposalFields(resolved.fields),recipient_plan:resolved.fields.recipientPlan}}
@@ -31,7 +34,7 @@ export async function duplicateProposal(env: Bindings, a: Actor, input: Record<s
  const id = crypto.randomUUID(), at = await currentTime(db)
  const attachments = copyAttachments(typeof displayed.attachments === 'string' ? JSON.parse(displayed.attachments) : displayed.attachments)
  const sourceOptions = typeof displayed.options === 'string' ? JSON.parse(displayed.options) : displayed.options
- const options=clientId===displayed.client_id?sourceOptions:withoutTaxAddresses(sourceOptions)
+ const options=firstRelease(displayed.currency,await workspaceCurrency(db))?sourceOptions:await startingOptions(db,a,keepCompanyTax(sourceOptions,offeredTax),at,clientId===offeredTo)
  const copiedDocument=bindDocument(displayed.document,clientId)
  if(input.title===undefined&&!titleLocked&&copiedDocument.merge?.patterns['/title'])copiedDocument.merge.patterns['/title']+=' (copy)'
  const row = { recipient_plan:recipientPlan(displayed).map((r,i)=>({...r,email:documentOf(displayed).merge?.patterns['/recipientPlan/'+i+'/email']?r.email:null})), document:copiedDocument, id, client_id: clientId, title, scope: displayed.scope, terms: displayed.terms ?? '', section_conditions: displayed.section_conditions??{},

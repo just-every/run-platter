@@ -76,7 +76,11 @@ window.platterRevisionSaved=(id,previous,result)=>{
   for (const form of document.querySelectorAll('form.composer')) {
     const currency = form.dataset.currency || 'USD';
     const page = form.closest('.composer-page');
-    const update = () => {
+    // VAT or GST is worked out by the server, so totals that contain it wait for the save instead of being guessed here.
+    let edited = false;
+    const update = event => {
+      if (event?.type === 'input') edited = true;
+      const taxed = form.dataset.taxed === 'yes';
       const percent = Number(form.elements.depositPercent?.value);
       const fixed = form.elements.scheduleEnabled?.value === 'yes' && form.elements.depositKind?.value === 'fixed';
       if (form.elements.depositPercent) form.elements.depositPercent.required = !fixed;
@@ -90,13 +94,16 @@ window.platterRevisionSaved=(id,previous,result)=>{
         const figure = tier.querySelector('.money-figure');
         if (figure) figure.textContent = gross === null ? field.value.trim() : show(gross, currency);
         const deposit = price === null || !valid ? null : fixed ? fixedAmount : Math.round(price * percent * 100 / 10000);
-        tier.querySelector('[data-line="deposit"]').textContent = show(deposit, currency);
-        tier.querySelector('[data-line="balance"]').textContent = show(deposit === null ? null : price - deposit, currency);
+        if (taxed) { if (edited) for (const line of tier.querySelectorAll('[data-line="deposit"],[data-line="balance"],[data-line="total"]')) line.textContent = 'After saving'; }
+        else {
+          tier.querySelector('[data-line="deposit"]').textContent = show(deposit, currency);
+          tier.querySelector('[data-line="balance"]').textContent = show(deposit === null ? null : price - deposit, currency);
+        }
         if (valid) { const output=tier.querySelector('[data-line="percent"]'); output.textContent = fixed ? 'Fixed' : String(percent); if(output.nextSibling)output.nextSibling.textContent=fixed?' deposit':'% deposit'; }
         if (!page || !id) continue;
         const sum = page.querySelector(`[data-sum-price="${id}"]`), part = page.querySelector(`[data-sum-deposit="${id}"]`);
-        if (sum) { sum.textContent = show(price, currency); sum.classList.toggle('invalid', price === null); }
-        if (part) part.textContent = show(deposit, currency);
+        if (sum && (!taxed || edited)) { sum.textContent = taxed ? 'total after saving' : show(price, currency); sum.classList.toggle('invalid', price === null); }
+        if (part && (!taxed || edited)) part.textContent = taxed ? 'after saving' : show(deposit, currency);
         const label = sum?.previousElementSibling, typed = tier.querySelector('.tier-name input')?.value.trim();
         if (label && typed) label.textContent = typed;
       }

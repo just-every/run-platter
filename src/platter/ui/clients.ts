@@ -1,4 +1,5 @@
 import { date, empty, escape, field, form, hidden, money, ownerOnly, panel, proposalPath, statusPill } from './shared'
+import { packageTotal } from '../taxes'
 
 // The client cards (owner pick A's dense, cared-for screen): each client's proposals, the value still open and
 // the last thing that happened. Erase sits behind a quiet disclosure, offered only where client.erase can succeed.
@@ -19,7 +20,7 @@ function lastActivity(state: any, proposals: any[]): [number, string] | undefine
 function card(state: any, client: any): string {
   const proposals = (state.proposals ?? []).filter((p: any) => p.client_id === client.id)
   const value = new Map<string, number>()
-  for (const p of proposals) if (open.includes(p.status)) value.set(p.currency ?? 'USD', (value.get(p.currency ?? 'USD') ?? 0) + Math.max(0, ...(p.options ?? []).map((o: any) => Number(o.cents))))
+  for (const p of proposals) if (open.includes(p.status)) value.set(p.currency ?? 'USD', (value.get(p.currency ?? 'USD') ?? 0) + Math.max(0, ...(p.options ?? []).map((o: any) => Number(packageTotal(o)))))
   const last = lastActivity(state, proposals)
   const erasable = !proposals.length && !(state.importedClients ?? []).includes(client.id)
   const facts = `<dl class="client-facts"><dt>Proposals</dt><dd>${proposals.length}</dd><dt>Open value</dt><dd>${value.size ? [...value].map(([currency, cents]) => shown(cents, currency)).join(' · ') : '—'}</dd><dt>Last activity</dt><dd>${last ? `${date(last[0])} · ${escape(last[1])}` : 'No proposals yet'}</dd></dl>`

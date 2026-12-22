@@ -2,6 +2,8 @@ import { originPanel } from './proposal-origin'
 import { recipientPlan } from '../recipients'
 import { failureHistoryPanel } from './collection'
 import { firstRelease, pricesSentence } from '../currency'
+import { companyPricesSentence, isCompanyTax } from '../company-tax'
+import { optionTax, packageTotal } from '../taxes'
 import { renewalNoticePanel } from './renewal-notices'
 import { expiryNoticePanel } from './expiry-notices'
 import { smsPanel } from './sms'
@@ -47,7 +49,7 @@ import { proposalReferenceLabel } from '../customization'
 import { reportSchedulesPanel } from './report-schedules'
 import { composerForm, composerShelf, discoveryComposer, discoveryReview, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
 import { hostedPath } from '../hosted-session'
-import { area, date, empty, escape, field, form, hidden, money, notices, panel, proposalPath, statusPill, type Feedback } from './shared'
+import { area, date, empty, escape, field, form, hidden, money, notices, panel, proposalPath, statusPill, taxNote, type Feedback } from './shared'
 
 export function proposalsPage(state: any, selection = new URLSearchParams(), feedback?: Feedback): string {
   const proposals = state.proposals ?? []
@@ -75,7 +77,7 @@ export function proposalEyebrow(state: any, id: string): string {
 
 function offerCards(p: any): string {
   const chosen = p.acceptance?.optionId
-  const card = (o: any, i: number) => `<article class="tier${(chosen ? o.id === chosen : i === 1) ? ' raised' : ''}"><p class="tier-legend">${i ? 'Option two' : 'Option one'}${o.id === chosen ? ' · chosen' : ''}</p><h2 class="tier-title">${escape(o.label)}</h2><p class="tier-amount">${money(o.cents, p.currency)}</p><dl class="tier-lines"><dt>Deposit at acceptance</dt><dd>${money(depositCents(o.cents,p.deposit_bps,p), p.currency)}</dd><dt>Balance after the deposit</dt><dd>${money(o.cents - depositCents(o.cents,p.deposit_bps,p), p.currency)}</dd></dl><p class="chip sage"><span class="tick" aria-hidden="true"></span>${paymentTerms(p)?.depositFixedCents!=null?'Fixed deposit':escape(Number(p.deposit_bps) / 100)+'% deposit'}${o.id === chosen ? ` · chosen by ${escape(p.acceptance.name)}` : ''}</p></article>`
+  const card = (o: any, i: number) => `<article class="tier${(chosen ? o.id === chosen : i === 1) ? ' raised' : ''}"><p class="tier-legend">${i ? 'Option two' : 'Option one'}${o.id === chosen ? ' · chosen' : ''}</p><h2 class="tier-title">${escape(o.label)}</h2><p class="tier-amount">${money(packageTotal(o), p.currency)}</p>${taxNote(o, p.currency)}<dl class="tier-lines"><dt>Deposit at acceptance</dt><dd>${money(depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd><dt>Balance after the deposit</dt><dd>${money(packageTotal(o) - depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd></dl><p class="chip sage"><span class="tick" aria-hidden="true"></span>${paymentTerms(p)?.depositFixedCents!=null?'Fixed deposit':escape(Number(p.deposit_bps) / 100)+'% deposit'}${o.id === chosen ? ` · chosen by ${escape(p.acceptance.name)}` : ''}</p></article>`
   return `<div class="tiers">${(p.options ?? []).map(card).join('')}<article class="tier scope-tier"><h2 class="tier-legend">Scope of work</h2><p class="preserve">${escape(p.scope)}</p><h2 class="tier-legend">Terms</h2><p class="preserve">${escape(p.terms || 'No additional terms.')}</p></article></div>`
 }
 
@@ -125,7 +127,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const person = Boolean(p.canEdit)
   const frozen = p.status === 'sent' || p.status === 'accepted' || p.status === 'expired' || p.status === 'withdrawn'
   const unpriced = p.options.length === 0
-  const pricing = unpriced ? 'Document for signing.' : firstRelease(p.currency, state.workspaceCurrency) ? 'All prices are GST-free in AUD.' : pricesSentence(p.currency, Boolean(p.options?.some((o:any)=>o.tax)))
+  const offerTax = optionTax(p.options), pricing = unpriced ? 'Document for signing.' : isCompanyTax(offerTax) ? escape(companyPricesSentence(offerTax, p.currency)) : firstRelease(p.currency, state.workspaceCurrency) ? 'All prices are GST-free in AUD.' : pricesSentence(p.currency, Boolean(p.options?.some((o:any)=>o.tax)))
   const sum = unpriced ? '<p class="receipt-sum">Document without pricing</p>' : receiptSum(p.options ?? [], Number(p.deposit_bps), p.currency, p.acceptance?.optionId,p,state.workspaceCurrency)
   const withdrawn = p.withdrawals?.some((w: any) => w.revision === p.sentRevision)
   const clientView = owner && p.shareToken && !withdrawn ? `<div class="band-actions"><a class="button-link secondary" href="/p/${encodeURIComponent(p.shareToken)}">Open revision ${escape(p.sentRevision)} as ${escape(p.clientName)} sees it</a></div>` : ''

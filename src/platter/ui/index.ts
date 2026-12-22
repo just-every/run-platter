@@ -25,6 +25,7 @@ import { escape, inCurrency, inZone, panel, type Feedback } from './shared'
 import { document } from './shell'
 import type { Actor } from '../model'
 import { currencyPanel } from './currency'
+import { inCompanyTax } from './taxes'
 export { renderClient } from './client'
 
 export function renderMissing(): Response {
@@ -41,7 +42,7 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
   const zone = state.personalTimeZone ?? state.timeZone ?? 'UTC'
   // A refused composer save is shown in the composer's own band, not over the page.
   const composerRefusal = feedback?.error && /^package:/.test(feedback.field ?? '') ? feedback : undefined
-  return inCurrency(state.workspaceCurrency, () => inZone(zone, () => {
+  return inCompanyTax(state.companyTax, () => inCurrency(state.workspaceCurrency, () => inZone(zone, () => {
     let content: string
     let title: string
     let above = ''
@@ -73,5 +74,5 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
     const name = (state.reportPeople ?? []).find((person: any) => person.email === state.actor?.email)?.name
     content=trackingNotices(state)+(content??'')
     return document(title, content, { styles:url.pathname==='/app/proposal'?documentBrandCss(state.proposals?.find((p:any)=>p.id===url.searchParams.get('id'))??{}):undefined,status: feedback?.status, actor: state.actor, path, feedback, zone, name, layout, eyebrow: above, inlineNotices: url.pathname === '/app/proposal' || Boolean(url.pathname === '/app' && composerRefusal), beforeTitle: url.pathname === '/app/proposal' ? '<p class="breadcrumb"><a href="/app">All proposals</a></p>' : undefined })
-  }))
+  })))
 }

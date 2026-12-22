@@ -1,4 +1,5 @@
 import { dollars, need, text } from './model'
+import { drawTax, includedTaxNote, taxSplit } from './company-tax'
 
 /** Absent terms stay absent, including in historical AUD snapshots. */
 export function paymentTerms(row:any):any {
@@ -26,13 +27,15 @@ export function editableTerms(row:any):any {
  const t=paymentTerms(row);return t?{netDays:t.netDays,depositFixed:t.depositFixedCents==null?null:(t.depositFixedCents/100).toFixed(2),milestones:t.milestones.map(({bps,...m}:any)=>({...m,percent:bps/100})),retainer:t.retainer?{percent:t.retainer.bps/100,startsOn:t.retainer.startsOn,months:t.retainer.months}:null}:null
 }
 export function depositCents(total:number,bps:number,terms:any):number {return paymentTerms(terms)?.depositFixedCents??Math.round(total*bps/10000)}
-export function paymentSchedule(total:number,deposit:number,t:any):any {
+export function paymentSchedule(total:number,deposit:number,t:any,tax?:any):any {
  if(!t)return undefined
  need(deposit<=total,'The fixed deposit exceeds the selected package total')
  const rows:any[]=[{kind:'deposit',label:'Deposit',event:'Acceptance',amountCents:deposit,netDays:0}]
  const balance=total-deposit;let allocated=0,allocatedBps=0
  for(const [i,m] of t.milestones.entries()){allocatedBps+=m.bps;const amount=Math.round(balance*allocatedBps/10000)-allocated;allocated+=amount;rows.push({kind:'milestone',label:m.label,...(m.date?{date:m.date}:{event:m.event}),amountCents:amount,netDays:t.netDays})}
  if(t.retainer){const r=t.retainer,[y,m,d]=r.startsOn.split('-').map(Number),amount=Math.round(total*r.bps/10000);for(let i=0;i<r.months;i++){const month=new Date(Date.UTC(y,m-1+i,1));const last=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate();month.setUTCDate(Math.min(d,last));rows.push({kind:'retainer',label:'Monthly retainer',date:month.toISOString().slice(0,10),amountCents:amount,netDays:t.netDays})}}
+ // The deposit and milestones share the agreed total; an additional retainer is charged beside it.
+ if(tax){const whole=()=>tax.components.map((part:any)=>({...part})),pool=whole();for(const row of rows)row.tax=taxSplit(tax.name,drawTax(row.kind==='retainer'?whole():pool,row.amountCents))}
  return {netDays:t.netDays,rows}
 }
-export function scheduleLines(schedule:any,currency:string):string[]{return schedule.rows.map((r:any)=>`${r.label}: ${currency} ${(r.amountCents/100).toFixed(2)} · ${r.date??r.event}${r.prepaidCents?` · deposit credit ${currency} ${(r.prepaidCents/100).toFixed(2)}`:""} · net ${r.netDays}`)}
+export function scheduleLines(schedule:any,currency:string):string[]{return schedule.rows.map((r:any)=>`${r.label}: ${currency} ${(r.amountCents/100).toFixed(2)}${r.tax?.taxCents?` (${includedTaxNote(r.tax,cents=>currency+' '+(cents/100).toFixed(2))})`:''} · ${r.date??r.event}${r.prepaidCents?` · deposit credit ${currency} ${(r.prepaidCents/100).toFixed(2)}`:""} · net ${r.netDays}`)}

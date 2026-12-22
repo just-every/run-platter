@@ -150,6 +150,8 @@ In **Client questions**, Platter suggests replies that quote the sent proposal a
 
 The original verified recipient can choose **Acknowledge answer**, including after verifying a replacement invitation. Until then, the thread stays in **Open client questions**. A proposal decision closes its remaining threads and preserves their history.
 
+An agent with the owner's [`offers.answer` grant](AGENT-ACCESS.md#answer-a-question-before-signing) can answer an open question on a sent, unsigned offer. The buyer gets the same notification. Without that grant the question waits for the sales owner.
+
 After signing, the verified buyer can use **Ask about payment** under **Agreement question history** on the original page while the signed price has a recorded balance, even after a partial payment or the offer deadline. If a receipt, allocation or return closes an earlier question, ask again about the current balance. Previous questions and answers stay in the history. Full payment closes the form.
 
 A [separately authorized agent](AGENT-ACCESS.md#answer-a-payment-question-after-signing) can post one **Team answer** there. Return to that page to see and acknowledge it. These questions and replies send no email. The original offer and agreement remain unchanged.

@@ -327,7 +327,7 @@ test('AI-003 answer scope is elected independently of delivery, drafts, private 
  assert.deepEqual(mapping, registry.compatibilityTools[replyTool])
  assert.deepEqual([mapping.job, mapping.requiredScopes, mapping.coreClauses, mapping.nativeAction, mapping.eventType],
   [replyTool, scopes, ['FOLLOW-004'], 'answerAgreementQuestion', null])
- assert.deepEqual(registry.jobs.find(job => job.name === replyTool).compatibilityTools, [replyTool])
+ assert.deepEqual(registry.jobs.find(job => job.name === replyTool).compatibilityTools, [replyTool, 'platter.offers.answer'])
  assert.equal(registry.authority.machineSending, false)
  assert.equal(registry.authority.agreementAnswering, true)
  const privateOnly = await rpc('resources/read', { uri: 'platter://registry' }, manager)

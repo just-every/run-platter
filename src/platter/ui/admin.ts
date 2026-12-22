@@ -10,6 +10,7 @@ export function accessPage(state: any): string {
     ['proposals.read', 'Read proposal and client context, templates and follow-ups'],
     ['followups.private.read', 'Read private due questions, answers and saved actions, plus closed unanswered payment questions on my signed agreements (also select proposal access)'],
     ['questions.answer', 'Post one buyer-visible reply per open payment question on my signed agreements with a balance due, including after partial payment (also select both reads above). No email.'],
+    ['offers.answer', 'Answer open buyer questions on my sent, unsigned offers without my review. The buyer sees each answer and gets an email (also select proposal access and private due questions)'],
     ['proposals.write', 'Prepare and revise proposal drafts'],
     ['requests.write', 'Request review of a revision'],
     ['proposals.deliver', 'Send the first invitation for my priced offers to the existing client (also select proposal read access)'],

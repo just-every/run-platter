@@ -102,7 +102,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a2bba7508add1e7754533ae40b7450ffba9668f4d27a3f9612ea2f3f37396f06",
+      "sha256": "0712b582a760e77528aa06e706087607ca65c36fa795428fe872e29ecb19a0e2",
       "executable": false
     },
     "deploy-demo.json": {
@@ -122,7 +122,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "3dc67080216900c6933bbe8c1dad7edd7dfcaf7ee1b56481e4474629dc5b3cf7",
+      "sha256": "232c634a01321ed26c85bb9cefa119c5f06b1f6e9c0fdccb0755af2c7988efb1",
       "executable": false
     },
     "docs/AGREEMENT-BALANCE.md": {
@@ -146,7 +146,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "04ff58de4520893d827955f3a6d0c73cbeb62bf5559eadfd9105886dbcf5f037",
+      "sha256": "52aecfdbcce12f19b8894459c0ae6688717e6646a4253e17d71751939955938b",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -186,7 +186,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "06047e3f1978b64a3d6531622c22028592192826ddc5de35f9b1bcb139f13593",
+      "sha256": "d2ea28cdf6b0e24a90bf7accaf849ea33efeec7564dc1eecdb8e9ab294ed65a0",
       "executable": false
     },
     "docs/README.md": {
@@ -2794,7 +2794,7 @@
       "executable": false
     },
     "src/platter/agent-registry.ts": {
-      "sha256": "8549dd6102658c7c56b9f04a0ceeab1c7a568079d50d7dfbda37292bb227ea4c",
+      "sha256": "bbb780ae2521ed3f8cb072179f0ed3fd46f3253059d7b78346a023289a98ff70",
       "executable": false
     },
     "src/platter/agreement-questions.ts": {
@@ -2910,7 +2910,7 @@
       "executable": false
     },
     "src/platter/credentials.ts": {
-      "sha256": "4c438a52a00e538bc5041cef99c2f05f939be2b07267567389768f8b176cad85",
+      "sha256": "b434de402ff2b3fdf89e374a14239c2b02bfefb6e2105a5c543acc1ea6f2edb1",
       "executable": false
     },
     "src/platter/crm/hubspot-card.ts": {
@@ -3102,7 +3102,7 @@
       "executable": false
     },
     "src/platter/followup/agent.ts": {
-      "sha256": "9d5f28114135278f6d75b4f4b15712d0c00dabba16384dfc219bffa7181ad932",
+      "sha256": "6c5c03504b2ee231eeebe50a5ab19df98861ec3427aafae50c8bdbfcb3e10a59",
       "executable": false
     },
     "src/platter/followup/commands.ts": {
@@ -3230,15 +3230,15 @@
       "executable": false
     },
     "src/platter/mail.ts": {
-      "sha256": "31c6bc1e9eccf860aaac31688e7df4aa279fdbe5214bac84437d15fee3ec2e8e",
+      "sha256": "c5ff525eded6b804d2a730129380bb2fc7c133dd14cecf1bf515856eeccfa9e1",
       "executable": false
     },
     "src/platter/mailboxes.ts": {
-      "sha256": "213365a6f0f0c50ddfaf8def1359bd9ed5e93e7b69609b84930bd6330ac94510",
+      "sha256": "5c027286944ce3e590f66a553fc1dfb422728db67dc3453bf79e461eb8ec1f20",
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "4b4cfb7dc8b53b71912ec4321ede6932ac42f012f39e141bfb928de283b50579",
+      "sha256": "a683be6514a6b88c1a440ab1deff914218873331dfd54db292f5d3640bd476de",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -3478,7 +3478,7 @@
       "executable": false
     },
     "src/platter/questions.ts": {
-      "sha256": "a930c7bc4411ef04b700b6fbf65a73d474687af5c0c50330d8a7e683510befe9",
+      "sha256": "792d31e4f3c0d2ddf082b4a91bd57044c7d5c2c31d10899f78421d7a2a6b1aa5",
       "executable": false
     },
     "src/platter/recipients.ts": {
@@ -3626,7 +3626,7 @@
       "executable": false
     },
     "src/platter/ui/admin.ts": {
-      "sha256": "fd49c48047e6cc1e4f7f8b3e8cae0a63044d40bbe261633e5295b12b856e4b62",
+      "sha256": "149316be61968d34af448093aa7eff484ea358100ebc485330675e0ceade8233",
       "executable": false
     },
     "src/platter/ui/approvals.ts": {
@@ -4042,7 +4042,7 @@
       "executable": false
     },
     "tests/agreement-questions.test.mjs": {
-      "sha256": "fe31536331858730053b8ecc53dd971d41181d6904fc8b89f05a7d5118e5caef",
+      "sha256": "65e761a78ab689c6f2822a98d5bd3c4eacd15ac6a0449f9273f0dff886414f3f",
       "executable": false
     },
     "tests/agreement-renewals.test.mjs": {
@@ -4329,6 +4329,10 @@
       "sha256": "12eaf4517b230f4417606d0ba4360cd9505730a6563818248cb5fa924b15b31a",
       "executable": false
     },
+    "tests/offer-answers.test.mjs": {
+      "sha256": "d63a1847dc04c9827240d0f0cb2383c14aae8f355af00878075d0faf8b735bd4",
+      "executable": false
+    },
     "tests/offline-accounting-browser.mjs": {
       "sha256": "7de55b93e5b9f948109f3ef66ea5045e717d2bd3ec906f8284ab20794ac1aa12",
       "executable": false
@@ -4366,7 +4370,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "8867217d2c0b6b07f6f467eea010fdf8574df551e7f2600680891c8b1210d897",
+      "sha256": "f63d2ee012e4772992df3e8dfa7fbf4dc81b6fa33bf0e5359f944a0b98c8e124",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

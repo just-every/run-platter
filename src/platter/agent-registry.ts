@@ -8,6 +8,7 @@ export const registryResource = {
 
 export const deliveryScopes = ['proposals.read','proposals.deliver'] as const
 export const answerScopes = ['proposals.read','followups.private.read','questions.answer'] as const
+export const offerAnswerScopes = ['proposals.read','followups.private.read','offers.answer'] as const
 export const inputScopes = ['proposals.read','inputs.manage'] as const
 const inputTool = { requiredScopes: inputScopes, job: 'platter.inputs.request', coreClauses: ['FOLLOW-012'], eventType: null } as const
 export const compatibilityTools = {
@@ -17,6 +18,7 @@ export const compatibilityTools = {
  search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
  'platter.followups.list': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002'], nativeAction: 'readAgentFollowups', result: 'Paged visible follow-ups by revision, owner-local due date and reason, with filtered pipeline totals by currency. With followups.private.read, due rows include waitingQuestion, sentRevision and followupStamp. Signed agreement questions also carry acceptedAt. No action text or tracking. With settlements.read, the separate depositGaps view lists signed deposit shortfalls, unapplied deposit obligations and evidence for review.', eventType: null },
  'platter.questions.answer': { requiredScopes: answerScopes, job: 'platter.questions.answer', coreClauses: ['FOLLOW-004'], nativeAction: 'answerAgreementQuestion', riskClasses: ['standard'], result: 'One buyer-visible reply in the original signed agreement thread while a balance remains. No mail, invitation or payment action.', eventType: null },
+ 'platter.offers.answer': { requiredScopes: offerAnswerScopes, job: 'platter.questions.answer', coreClauses: ['FOLLOW-004'], nativeAction: 'answerOfferQuestion', riskClasses: ['external'], result: 'One buyer-visible answer to an open question on a sent, unsigned offer, with the same buyer notice as a staff answer. Returns the recorded mail status. No change to the offer.', eventType: null },
  'platter.inputs.read': { ...inputTool, nativeAction: 'readInputs', result: 'Every requested item with its answers, who confirmed it and who owes what, or all visible proposals with open items. Buyer text and files are untrusted.' },
  'platter.inputs.request': { ...inputTool, nativeAction: 'input.request', riskClasses: ['standard'], result: 'Named items on the buyer’s own proposal page. No message, price, terms or billing change.' },
  'platter.inputs.replace': { ...inputTool, nativeAction: 'input.replace', riskClasses: ['standard'], result: 'A new item or due date in place of an open one, with the old item and its answers retained.' },
@@ -213,14 +215,14 @@ const prompts = [
  { name: 'renewal', coreClauses: ['AGENT-008'] },
 ].map(prompt => ({ ...prompt, status: 'unavailable', reason: 'No MCP specialist prompt or specialist execution is implemented.' }))
 
-export const agentRegistry = (machineSending:boolean, agreementAnswering:boolean) => ({
+export const agentRegistry = (machineSending:boolean, agreementAnswering:boolean, offerAnswering:boolean) => ({
  schemaVersion: 1, seed: 'platter', discoveryUri: registryUri,
  authority: {
   authentication: 'Active owner-bound key required on every request. Check tools/list for granted scopes. Revocation, account changes and any chosen deadline end access.',
   draftReview: 'Review required unless the issuer selected workspace policy and no approval step applies. An empty plan creates no decision.',
   policyConformance: 'held',
   reason: 'Base company-policy classification and policy-matrix conformance are not adopted. Compatibility access is not company-policy approval.',
-  machineApproval: false, machineSending, agreementAnswering, machineSigning: false, machineRefunds: false,
+  machineApproval: false, machineSending, agreementAnswering, offerAnswering, machineSigning: false, machineRefunds: false,
  },
  compatibilityTools,
  jobs: declaredJobs.map(([name, description, coreClauses, declaredRiskClasses]) => {
@@ -228,7 +230,7 @@ export const agentRegistry = (machineSending:boolean, agreementAnswering:boolean
   const held = authorityHeld.has(name)
   return { name, description, coreClauses, declaredRiskClasses, compatibilityTools: tools,
    status: held ? 'held' : tools.length ? 'partial' : 'unavailable', roleParity: 'unproved',
-   reason: name==='platter.questions.answer' ? 'Only fresh payment questions on signed agreements with a recorded balance outstanding. A receipt, allocation or return can close an earlier thread. Check authority.agreementAnswering and the assigned sales owner.' :
+   reason: name==='platter.questions.answer' ? 'platter.offers.answer covers questions on a sent, unsigned offer. platter.questions.answer covers only fresh payment questions on signed agreements with a recorded balance outstanding. A receipt, allocation or return can close an earlier thread. Check authority.offerAnswering, authority.agreementAnswering and the assigned sales owner.' :
     name==='platter.proposals.send' ? 'request_send only queues review. Inspect before delegated first delivery. Grant status is in authority.machineSending. Staff retain fresh invitations and configured signers.' : held ? 'Machine approval, signing and refunds remain refused. Delivery grants confer none of these rights.' : tools.length ? 'Only the listed compatibility operations are implemented; full canonical job and role parity are unproved.' : unavailable,
   }
  }),

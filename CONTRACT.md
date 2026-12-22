@@ -1873,7 +1873,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company’s policy decides every 
 | `platter.followups.manage_report` | Follow-up reporting and team visibility | FOLLOW-010 | standard | legacy action; MCP parity unproved |
 | `platter.followups.resolve` | Follow-up lifecycle and action history | FOLLOW-009 | standard | legacy action; MCP parity unproved |
 | `platter.notices.configure` | Expiry and renewal notifications | FOLLOW-003 | standard or external | legacy action; MCP parity unproved |
-| `platter.questions.answer` | Client questions and comments | FOLLOW-004 | standard or external | scoped MCP reply on current signed agreement questions with an outstanding balance |
+| `platter.questions.answer` | Client questions and comments | FOLLOW-004 | standard or external | scoped MCP reply on current signed agreement questions with an outstanding balance, and separately granted answers on sent, unsigned offers |
 | `platter.inputs.request` | Requested items from the buyer | FOLLOW-012 | standard or external | scoped MCP request, read, replace, withdraw, check and reminder draft; a person sends reminders |
 | `platter.outcomes.record` | Decline reasons and won or lost outcomes | FOLLOW-005 | standard or external | legacy action; MCP parity unproved |
 | `platter.deliverydefaults.update` | Default reminder schedule and expiry from the workspace and templates | FOLLOW-006, FOLLOW-011 | standard | legacy action; MCP parity unproved |

@@ -168,7 +168,8 @@ export async function readClosedQuestions(db: D1Database, actor: Actor, input: H
 export async function answerAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {
  const { row, detail } = await currentDetail(db, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
- need('acceptedAt' in row && row.acceptedAt === input.acceptedAt && detail.marker &&
+ need('acceptedAt' in row, 'This offer is not signed. A person answers questions before signing. Give the sales owner a suggested reply.', 409)
+ need(row.acceptedAt === input.acceptedAt && detail.marker &&
   detail.questions.some(q => q.id === input.questionId && q.revision === input.revision && q.status === 'open'),
   'Read the current agreement and open question before answering.', 409)
  return saveAgreementAnswer(db, actor, input, detail.marker)

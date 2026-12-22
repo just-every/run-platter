@@ -862,6 +862,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 6. Page without omissions or duplicates. Restart on changed results or local dates. Check the selected revision and version with `read_proposal`. Recheck visibility and refuse ended grants. Staff completion removes the action without resolving a separate question or authorizing a send or charge.
 7. With both `proposals.read` and `followups.private.read`, find all 52 waiting proposals across pages of 50 and 6 even though a bounce leaves only 51 primary question reasons. On a due sales row distinguish the sent revision from the working revision. Keep text out of pages, continuations and audit.
 8. Require the row’s ID, working revision, version and `followupStamp` together for private due `read_proposal` detail. Reject stale pages and detail after a masked question, answer, acknowledgement, same-date action edit, reassignment or sales owner midnight. Recheck the current grant and folder access. Keep tracking erasure independent.
+9. Play one studio week through `platter.proposals.overview` with only the key’s grant. Each morning the first row is the most urgent, with its reason and who acts. An answered question and a revision awaiting approval stop reading as unanswered. Keep buyer words, contact details and tracking out.
 
 #### FOLLOW-009 — Follow-up lifecycle and action history
 
@@ -940,6 +941,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 
 **Acceptance.**
 1. Decline as the client with the reason Budget, see the proposal lost and the HubSpot deal fake moved to Closed lost; mark another sent proposal lost and see each of its recipient links show the withdrawn page; reopen the declined one as a new revision and send.
+2. Read one local week through `platter.proposals.overview`. Signed totals, declined and lost reasons and still-open offers match the records once each. Expired offers stay open, and signed is never reported as paid.
 
 #### FOLLOW-006 — Default reminder schedule and expiry from the workspace and templates
 

@@ -138,6 +138,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `read_catalog` | Lists SKUs, names, units, recurrence and prices. |
 | `prepare_from_notes` | Matches timestamped requirements to catalog items. An optional operation key supports safe retry and receipt lookup. |
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
+| `platter.proposals.overview` | [What to do first today and why](#plan-the-day-and-report-the-week), and what was signed, lost or withdrawn between two dates |
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. With settlement access, opt into [signed deposit gaps](#find-signed-deposit-gaps). |
 | `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
 | `platter.inputs.read` | Lists proposals with open items, or every item on one proposal with its answers and [who owes what](#ask-the-buyer-for-what-a-job-needs). |
@@ -365,6 +366,46 @@ returns the same request. Editing the proposal makes the old request visibly sta
 The owner can dismiss it, or mark it fulfilled only after that same revision was
 actually sent. Requests and their opaque key provenance travel in business archives;
 the credentials themselves never do.
+
+## Plan the day and report the week
+
+With `proposals.read`, start each morning with `platter.proposals.overview`.
+`open` lists visible open work, most urgent first. Each row names the client,
+title, revision, version and one `next` step, with why, since when, who acts
+and how. `by` is `agent` when this grant can take the step, `person` when
+staff must, and `buyer` when nothing is needed today. The order is:
+
+1. A buyer's unanswered question, a bounced address or a request to reopen
+2. A revised price to approve or send, then received items to settle
+3. A first offer to approve, send or revise
+4. Overdue buyer items, an offer closing within three days, then a planned follow-up
+5. An expired offer, then seven days with no recorded contact
+6. `wait`
+
+For an owner's report, add both dates. They are inclusive in `timeZone`.
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"platter.proposals.overview","arguments":{"decidedFrom":"2026-06-01","decidedTo":"2026-06-05"}}}
+```
+
+`decided` holds signed agreements with exact totals by currency, offers the
+buyer declined or the firm marked lost with the recorded reason, and offers
+withdrawn without an outcome. Signed is not paid. An expired offer stays in
+`open`, because the firm can still extend it. A won mark without a signature
+is listed apart in `recordedWon` and never counted as signed.
+
+Pass `nextOffset` as `offset` until it is null. Read again if records change
+between pages. The overview gives no question text, email address, page view or
+delivery proof. It sends and approves nothing. Before signing, a person
+answers questions and decides prices. The ordinary `read_proposal` always returns
+empty question and reminder fields. That never means the buyer asked nothing.
+
+An invented agency's week is kept as a runnable example. After a build, print
+every call and answer:
+
+```sh
+PLATTER_WEEK_TRACE=1 node --test tests/proposal-week.test.mjs
+```
 
 ## Find due follow-ups and confirm an acceptance
 

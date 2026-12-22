@@ -1870,6 +1870,18 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
+### The first yes, expiry warnings and buyer reads in 0.1.32
+
+Under a paired Business an agent's first email of each kind to a client waits for the owner's yes: a first offer, a revised offer, reminders and an answer. The request shows the words, the amount and the address, and names the expiry warning with its day where the offer has one. A lasting yes covers later ones of that kind. A company rule that names customer sends and says autonomous is already the yes.
+
+A private key at `/api/platter/agent/mcp` does not pass that ask. With `offers.answer` it emails the agent's own words to a buyer with no person approving. With `proposals.deliver` it sends a revision a person approved in Platter, or with no person at all where Platter's approvals are off and the key follows workspace policy. With `revisions.deliver` it sends an approved revised offer, and with `reminders.schedule` it sets reminder emails.
+
+`platter.buyers.progress` is new and needs `engagement.read`, which no existing key or grant has, with `proposals.read`, and `settlements.read` for payments. `platter.reports.first_sends` and `read_proposal_cohort` also give `firstPrice`. List the tools again.
+
+Apply migrations 0140, 0141 and 0142 and keep the same database and bindings. 0142 holds back the expiry warning of offers an agent already sent. For GST or VAT sales, update Nectar first: a bill with `tax_note` needs a Nectar newer than v0.1.40, and none is released yet. Requests waiting at the update have to be asked again. Reminder schedules saved before keep running.
+
+To undo, switch email off or pause mail dispatch first and delete the rows in `p_refused_steps`, then run signed v0.1.31 on the same database. It sends without a first ask, refuses a request that was waiting for one, and sends expiry warnings at midnight, including held ones.
+
 ### Billing hand-off, late deposits and price limits in 0.1.31
 
 An agent can now hand signed amounts to a billing tool and bring the money back. platter.billing.read with show to_bill gives a complete bill for each amount that is due and has none. platter.billing.sync takes back the tool's bills with their payments, refunds and credits, so what is still to come matches in both. The hand-over needs Nectar v0.1.39 or later, or another tool that takes the same bills. The owner can now set one national tax rate outside the United States and mark an event stage done on a taxed agreement.

@@ -70,7 +70,7 @@ test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters 
  await policy([{ id: 'hold', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'P30D' }, autonomous])
  const { pending } = await a.answer('platter.proposals.send', { id: held, revision: 1, version, digest, ...once() })
  assert.deepEqual((await h.send('/agents/api/approvals/' + pending.id, undefined, h.owner)).value.approval.summary.amount, { value: 148148, currency: 'GBP' })
- await policy([autonomous])
+ await policy([letsSendsGo, autonomous])
  // Twelve months at 500.00 + 100.00. The 10% deposit of 720.00 covers the first month and 120.00 of the second.
  const care = await agree((await draft({ title: 'Care', depositPercent: 10, ...priced([line('Care', '500', { unit: 'month', interval: 'monthly', term: 12, startsOn: '2099-02-01' })]) })).id)
  assert.deepEqual(care.signed, [720000, 72000])

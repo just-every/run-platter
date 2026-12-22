@@ -876,6 +876,12 @@
       "name": "0141_refused_steps.sql",
       "sha256": "2ac69a01b620cf04408ead6d44059645fdb4b0ba798b6c63898ef1490fabc894",
       "sql": "-- A buyer's step that Platter refused: which offer, which step, why and when. No signature, card detail, message text,\n-- name or address is kept. It is measuring, so src/platter/tracking.ts applies the owner's choice, retention, holds and\n-- erasure to it as it does to p_views. One row for each reason; a repeat moves its time.\n-- Nothing else reads this file's number.\nCREATE TABLE p_refused_steps(\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id), revision INTEGER NOT NULL,\n step TEXT NOT NULL CHECK(step IN ('open','verify','sign','pay')), reason TEXT NOT NULL,\n verified INTEGER NOT NULL CHECK(verified IN (0,1)), refused_at INTEGER NOT NULL,\n PRIMARY KEY(proposal_id,revision,step,reason,verified)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0142_expiry_warning_told.sql",
+      "sha256": "4f44fefbd449a4d2ca955938dd2c07d9871934b1ac2e79c8cadf8fee92f7a87e",
+      "sql": "-- An offer's expiry warning is an email to the client. For an offer an agent sent, it goes only where a yes of the\n-- company's covered words that told of it. 1 holds it back. Offers agents sent before this change were never told of.\nALTER TABLE p_expiry ADD COLUMN warning_hold INTEGER NOT NULL DEFAULT 0 CHECK(warning_hold IN (0,1));\n-- Which agent sent it, and on which lasting yes, as for its reminders: a Stop, a revocation or a taken-back yes holds it.\nALTER TABLE p_expiry ADD COLUMN warning_agent TEXT;\nUPDATE p_expiry SET warning_hold=1 WHERE EXISTS(SELECT 1 FROM p_agent_deliveries d JOIN p_proposals p ON p.id=d.proposal_id AND p.revision=d.revision\n WHERE d.proposal_id=p_expiry.proposal_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

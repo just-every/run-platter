@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { mailOff } from '../mail.server.mjs'
 import { actorById } from './credentials'
+import { warningDay } from './expiry'
 import { currentTime, expiryDeadline, localDate } from './expiry-time'
 import { mailStatusSql } from './mail-outcome'
 import { agentAuthority, type Actor } from './model'
@@ -15,7 +16,7 @@ export const reminderScope = 'reminders.schedule'
 
 type Earlier = { on: string; kind: string; mail: string | null }
 /** Whether a scheduled reminder email will go for one offer. `mail` is the recorded mail outcome, never proof of reading. */
-export type ReminderOutlook = { revision: number; earlier?: Earlier[] } & (
+export type ReminderOutlook = { revision: number; earlier?: Earlier[]; /** The one automatic expiry warning email still to go, whatever the reminders do. */ expiryWarning?: { on: string; timeZone: string; note: string } } & (
  { willSend: true; nextOn: string; dates: string[]; timeZone: string; basis?: string }
  | { willSend: false; missing: string; who: string })
 
@@ -40,7 +41,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
  const db = env.DB, visible = JSON.stringify(ids), now = await currentTime(db)
  const [facts, runs] = await db.batch<any>([
   db.prepare(`SELECT p.id,p.status,p.revision,p.recipient_plan,p.sales_owner_id,COALESCE(sh.recipient,c.email) AS recipient,
-    e.sent_at,e.deadline_at,e.mode,e.period_days,e.expires_on,
+    e.sent_at,e.deadline_at,e.mode,e.period_days,e.expires_on,e.warning_days,e.warning_sent_at,e.warning_hold,e.warning_agent,e.owner_id AS expiry_owner,e.time_zone AS offer_zone,
     s.revision AS settings_revision,s.sender_id,s.recipient AS saved_recipient,s.time_zone,s.enabled,s.settings,
     EXISTS(SELECT 1 FROM p_reminder_authority a WHERE a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version) AS authorized,
     EXISTS(SELECT 1 FROM p_reminder_optouts o WHERE o.proposal_id=p.id AND o.revision=p.revision AND o.recipient=COALESCE(sh.recipient,c.email)) AS opted_out,
@@ -66,6 +67,18 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
  }
  const access = new Map<string, boolean>()
  const byId = new Map<string, any>(facts.results.map((row: any) => [row.id, row]))
+ /** The warning the scheduled run will send for the offer the client has, or for one about to be sent. */
+ const warningDue = async (row: any, open: boolean): Promise<Pick<ReminderOutlook, 'expiryWarning'>> => {
+  if (row.warning_days === null || row.mode === 'never' || !open && unsent === undefined || row.stopped || mailOff(env)) return {}
+  if (open && (row.opted_out || row.withdrawn || row.declined || row.warning_sent_at !== null || row.warning_hold
+   || !await scheduleAccess(db, row.expiry_owner, JSON.parse(row.warning_agent ?? '{}')))) return {}
+  const deadlineAt = open ? row.deadline_at : expiryDeadline(row.mode, row.period_days, row.expires_on, now, zone).deadlineAt
+  if (deadlineAt === null || deadlineAt <= now) return {}
+  const timeZone = (row.saved_recipient === row.recipient ? row.time_zone : null) ?? row.offer_zone ?? zone
+  const on = warningDay(deadlineAt, row.warning_days, timeZone, policy, now)
+  return on ? { expiryWarning: { on, timeZone, note: 'One automatic expiry warning email goes to the client on this date, unless they have signed, declined or stopped email by then.'
+   + (open ? '' : ' It counts from a send today.' + (actor.role === 'agent' ? ' When an agent sends the offer, it goes only where a yes of the company’s named it: an approval of the send, or the owner’s lasting yes.' : '')) } } : {}
+ }
 
  return async (id: string): Promise<ReminderOutlook | null> => {
   const row = byId.get(id)
@@ -73,7 +86,8 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   const revision = unsent ?? row.revision, open = unsent === undefined && row.status === 'sent'
   const own = runs.results.filter((run: any) => run.proposal_id === id && run.revision === revision)
   const earlier = own.length ? { earlier: own.map((run: any) => ({ on: run.local_date, kind: run.kind, mail: run.mail })) } : {}
-  const none = (missing: string, who: string): ReminderOutlook => ({ revision, willSend: false, missing, who, ...earlier })
+  const warning = await warningDue(row, open)
+  const none = (missing: string, who: string): ReminderOutlook => ({ revision, willSend: false, missing, who, ...earlier, ...warning })
   const can = actor.role === 'agent' && actor.scopes?.includes(reminderScope) && row.sales_owner_id === actor.id
   const authorize = can ? (open ? 'You can, with platter.reminders.schedule' : 'You can, by passing reminders with the send') + `, once you know the buyer’s time zone. Or a person who may send this offer, ${onPage}.`
    : `A person who may send this offer gives both ${onPage}.` + (actor.role === 'agent' ? ` An agent needs the ${reminderScope} permission from the owner.` : '')
@@ -103,7 +117,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   const claimed = own.filter((run: any) => run.kind === 'scheduled' && run.recipient === row.recipient).map((run: any) => run.slot)
   const dates = [...new Set(upcomingReminders(settings, sentAt, row.time_zone, expiry, policy, claimed, now).map(slot => slot.date))]
   if (!dates.length) return none(claimed.length ? 'No scheduled reminder is left for this offer.' : 'None of the scheduled days falls before the offer closes.', `A person who may send this offer sets more days ${onPage}.`)
-  return { revision, willSend: true, nextOn: dates[0], dates, timeZone: row.time_zone, ...(open ? {} : { basis: 'If it is sent today.' }), ...earlier }
+  return { revision, willSend: true, nextOn: dates[0], dates, timeZone: row.time_zone, ...(open ? {} : { basis: 'If it is sent today.' }), ...earlier, ...warning }
  }
 }
 export const reminderOutlook = async (env: Bindings, id: string, actor: Actor, unsent?: number) => (await reminderOutlooks(env, [id], actor, unsent))(id)

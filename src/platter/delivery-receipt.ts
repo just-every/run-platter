@@ -95,6 +95,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
      .bind(...identity,id,revision,version,digest,mailId,at),
     db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,'agent','proposal.send',?,?)")
      .bind(crypto.randomUUID(),'agent:'+actor.keyId,id,at),
+    db.prepare('UPDATE p_expiry SET warning_hold=?,warning_agent=? WHERE proposal_id=?').bind(actor.toldOfWarning?0:1,JSON.stringify({agentKey:actor.keyId,standing:actor.standing}),id),
    ]})
   } catch (error) {
    const winner = await lookup()

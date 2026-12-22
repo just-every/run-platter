@@ -52,7 +52,8 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  const [sent, ...more] = to(first.email)
  assert.deepEqual(more, [])
  const words = `Subject: ${sent.subject}\n\n${sent.text}`.replace(/https:\/\/studio\.example\/p\/[a-f0-9]{64}/, '[the client’s private link to this offer]')
- assert.equal(shown.ask.text, words); assert.equal(summary.text, words)
+ // After those words the request tells of the warning this offer also sends.
+ assert.equal(shown.ask.text.split('\n\n\nThen, ')[0], words); assert.equal(summary.text, shown.ask.text)
  assert.equal((await today(held)).state, 'executed')
 
  // The next one goes by itself. Reminders and answers are kinds of their own.
@@ -86,13 +87,33 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.deepEqual(standing.map(item => item.surface).sort(), ['platter.offers.first', 'platter.offers.reminders'])
  for (const { id } of standing) assert.equal((await h.send(`/agents/api/standing/${id}/take-back`, {}, owner)).status, 200)
  const third = await offer('Menu boards')
- assert.ok((await send(third.input)).pending); assert.equal(to(third.email).length, 0)
+ const later = await send(third.input)
+ assert.ok(later.pending); assert.equal(to(third.email).length, 0)
  const outlook = async id => (await s.call('platter.proposals.read', { id })).reminders
  assert.equal((await outlook(first.id)).willSend, true)
  assert.match((await outlook(second.id)).missing, /took back the yes/)
+ assert.equal((await outlook(second.id)).expiryWarning, undefined)
+ const [, told] = (await approval(later.pending.id)).summary.text.split('\n\n\nThen, unless the client has signed, declined or stopped email by then, one automatic expiry warning email 1 day before the offer closes, which is 60 days after the day it is sent, outside quiet hours:\n\n')
+ await answer(later, 'approve', { yes: 'once' }); await s.call('platter.proposals.send', third.input)
 
  // A company rule that names client sends is the yes already.
  await lab.policy([letsSendsGo, autonomous])
- await s.call('platter.proposals.send', (await offer('Window film')).input)
+ const film = await offer('Window film')
+ await s.call('platter.proposals.send', film.input)
  assert.deepEqual(await need('platter.proposals.send'), ['not_needed'])
+
+ // The warning goes once, in the client's allowed hours, in the words the owner said yes to. As with reminders, one sent on a yes
+ // since taken back, or let through by a rule that showed nobody the words, gets none.
+ const closes = async ({ id }) => h.db.prepare('SELECT deadline_at,expires_on FROM p_expiry WHERE proposal_id=?').bind(id).first()
+ const warnings = ({ email }) => to(email).filter(message => message.subject.startsWith('Expiry warning:'))
+ const worker = await h.mf.getWorker(), run = (from, hours) => worker.scheduled({ scheduledTime: new Date(from.deadline_at - hours * 3600000), cron: '*/15 * * * *' })
+ await run(await closes(first), 32)
+ assert.deepEqual([first, second].map(item => warnings(item).length), [1, 0], 'the first one the owner read; the second went on the yes since taken back')
+ const last = await closes(third)
+ await run(last, 17); assert.equal(warnings(third).length, 0, 'still quiet hours')
+ await run(last, 16); await run(last, 15)
+ const [warning, ...twice] = warnings(third)
+ assert.deepEqual(twice, [])
+ assert.equal(`Subject: ${warning.subject}\n\n${warning.text}`.replace(/https:\/\/studio\.example\/p\/[a-f0-9]{64}/, '[the client’s private link to this offer]').replace(last.expires_on, '[the expiry date]'), told)
+ assert.equal(warnings(film).length, 0)
 })

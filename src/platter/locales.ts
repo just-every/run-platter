@@ -666,11 +666,11 @@ const mailTranslations:Record<string,string[]> = {
   "). Bestätigen Sie Ihre E-Mail-Adresse, um das Angebot vor diesem Datum zu prüfen und anzunehmen.",
   "). Verifique seu e-mail para revisar e aceitar antes dessa data."
  ],
- "This is a fixed automatic expiry warning. Shared editable email templates are not available.": [
-  "Este es un aviso automático fijo de vencimiento. No hay plantillas de correo electrónico compartidas editables.",
-  "Cet avis d’expiration automatique est fixe. Les modèles d’e-mail partagés modifiables ne sont pas disponibles.",
-  "Dies ist eine feste automatische Ablaufwarnung. Bearbeitbare gemeinsame E-Mail-Vorlagen sind nicht verfügbar.",
-  "Este é um aviso automático fixo de vencimento. Não há modelos compartilhados de e-mail editáveis."
+ "This is a fixed automatic expiry warning.": [
+  "Este es un aviso automático fijo de vencimiento.",
+  "Cet avis d’expiration automatique est fixe.",
+  "Dies ist eine feste automatische Ablaufwarnung.",
+  "Este é um aviso automático fixo de vencimento."
  ],
  "To stop reminders, verify your mailbox on the proposal and opt out.": [
   "Para detener los recordatorios, verifique su correo electrónico en la propuesta y desactívelos.",

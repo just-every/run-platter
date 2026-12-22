@@ -2,7 +2,7 @@ import { paymentTerms } from './payment-terms'
 import { documentFields } from './documents/blocks'
 import { sectionConditions } from './conditional'
 import { copyAttachments } from './attachments'
-export interface Actor { id:string; email:string; role:'owner'|'admin'|'manager'|'sales'|'content_editor'|'viewer'|'billing'|'member'|'agent'; keyId?:string; scopes?:readonly string[]; memberVersion?:number; permission?:{sql:string;values:any[]}; /** The shared agent door adds its own live check to each transaction. */ batch?:(statements:D1PreparedStatement[])=>Promise<unknown>; /** The owner's lasting yes this agent's send runs on. */ standing?:string; /** When a call that waited for a person was asked. */ askedAt?:number }
+export interface Actor { id:string; email:string; role:'owner'|'admin'|'manager'|'sales'|'content_editor'|'viewer'|'billing'|'member'|'agent'; keyId?:string; scopes?:readonly string[]; memberVersion?:number; permission?:{sql:string;values:any[]}; /** The shared agent door adds its own live check to each transaction. */ batch?:(statements:D1PreparedStatement[])=>Promise<unknown>; /** The owner's lasting yes this agent's send runs on. */ standing?:string; /** When a call that waited for a person was asked. */ askedAt?:number; /** A yes of the company’s covered words that name the client’s expiry warning. */ toldOfWarning?:true }
 export const fail = (message:string,status=400):never => { throw Object.assign(new Error(message),{status}) }
 export function need(value:unknown,message:string,status=400):asserts value { if(!value)fail(message,status) }
 /** What an agent is told beside a refusal: its own code, and a next step that works. */

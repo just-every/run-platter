@@ -37,7 +37,9 @@ const ended = 'business_access_ended', takenBack = 'standing_approval_withdrawn'
 
 /** The native actor for one call, holding only the named rights. */
 export async function doorActor(ctx: ToolContext, scopes: readonly string[], write = false): Promise<Actor> {
- const { standing } = ctx, actor: Actor = { id: ctx.person.id, email: ctx.person.email, role: 'agent', keyId: await identityFor(ctx), scopes, ...(standing ? { standing: standing.standing } : {}) }
+ const { standing } = ctx, actor: Actor = { id: ctx.person.id, email: ctx.person.email, role: 'agent', keyId: await identityFor(ctx), scopes, ...(standing ? { standing: standing.standing } : {}),
+  // Approved for this call, or run on the lasting yes. A company rule that lets a send go on its own tells nobody.
+  ...(standing || ctx.approvers.length ? { toldOfWarning: true as const } : {}) }
  if (!write) return actor
  let committed = false
  // The lasting yes this call runs on must still stand in the write that sends.

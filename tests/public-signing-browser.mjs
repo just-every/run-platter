@@ -39,6 +39,9 @@ export async function publicSigningBrowser() {
   await page.getByRole('button',{name:'Finish setup'}).click()
   const ownerEmail=(await state()).actor.email
   await cmd('workspace.defaults',{version:0,expiryDays:7,warningDays:7})
+  // A warning waits for quiet hours to end, so here they end with the hour this runs in.
+  const hour=new Date().getUTCHours()
+  await cmd('reminder.policy',{version:0,quietStart:(hour+23)%24,quietEnd:hour})
   const sample=await cmd('client.save',{name:'Sample review client',email:'sample@public-form.example'})
   const offer={
    clientId:sample.id,title:'Studio services agreement',scope:'Studio work at the published prices.',terms:'Delivery in two weeks.',

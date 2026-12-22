@@ -246,7 +246,7 @@ Every recipient role and shared link extends SEND-010 revocation and its named a
 
 ## SEND-004
 
-A proposal expires a set number of days after it is sent (its expiry period, copied from its template or the workspace defaults under `FOLLOW-006`), or on a date the sender picks, or never when the sender removes it; the client page shows the expiry date. When the warning is on, each unsigned signer gets the `SEND-006` expiry notice the set number of days before expiry. The sender changes the expiry before and after sending. After expiry the client sees an expired page and can ask the firm to reopen it; the owner extends or reissues. An accepted agreement never expires.
+A proposal expires a set number of days after it is sent (its expiry period, copied from its template or the workspace defaults under `FOLLOW-006`), or on a date the sender picks, or never when the sender removes it; the client page shows the expiry date. When the warning is on, each unsigned signer gets the `SEND-006` expiry notice the set number of days before expiry, outside quiet hours in their time zone where reminders record one and in the offer's zone otherwise. An offer that an agent sent warns only where a yes of the company's named the warning. The sender changes the expiry before and after sending. After expiry the client sees an expired page and can ask the firm to reopen it; the owner extends or reissues. An accepted agreement never expires.
 
 Before this capability ships, it extends the `REPORT-001` dashboard and its named public-door fixture with expired, including filters, sorting, counts and totals under its visibility rules.
 

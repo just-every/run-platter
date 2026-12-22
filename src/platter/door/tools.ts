@@ -14,6 +14,7 @@ import { openAgreementQuestion, openOfferQuestion, readClosedQuestions } from '.
 import { downloadInput } from '../inputs'
 import { inputPlans } from '../inputs/ask'
 import { callTool, fundingSchema, sayTrue, tools as native, withInputs } from '../mcp'
+import { warningAsked } from '../expiry'
 import { clientLocale } from '../locales'
 import { proposalMail } from '../mail'
 import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../model'
@@ -135,7 +136,7 @@ async function revisedOffer(env: Bindings, args: Args) {
  need(await env.DB.prepare('SELECT 1 FROM p_negotiations WHERE proposal_id=? AND revision=?').bind(args.id, args.revision).first(),
   'This is not a waiting revision of an offer the buyer has. Read the proposal again. A first offer goes out with platter.deliveries.inspect and platter.proposals.send.', 409)
 }
-const sendRules = 'No reminder follows unless you pass reminders here, and the same yes covers them. Company policy may hold it for a person, and the workspace’s own approval steps must be complete. ' +
+const sendRules = 'No reminder follows unless you pass reminders here, and the same yes covers them. An offer set to warn before it expires also emails one automatic warning, which the request for the yes names with its day. Company policy may hold it for a person, and the workspace’s own approval steps must be complete. ' +
  'If the outcome is unclear, use platter.deliveries.lookup with this idempotency_key and do not send again. The mail provider accepting it proves neither delivery nor a reply, a signature or payment.'
 /** Reminders are their own permission. A send without it still sends, and refuses only reminders asked for with it. */
 const withReminders = (actor: Actor, ctx: ToolContext): Actor => ctx.scopes.includes(reminderScope) ? { ...actor, scopes: [...actor.scopes ?? [], reminderScope] } : actor
@@ -148,6 +149,12 @@ const checking = (needs: readonly string[], check?: typeof revisedOffer) => asyn
 /** An email as the person who says yes reads it. The client's own link does not exist before the send. */
 const privateLink = '[the client’s private link to this offer]'
 const written = ([subject, body]: [string, string]) => `Subject: ${subject}\n\n${body}`
+/** The other email an offer sends by itself, with its day and the words the client will get. Null for an offer without one. */
+async function warned(env: Bindings, id: string, ask: Omit<Parameters<typeof warningAsked>[2], 'link'>) {
+ const warning = await warningAsked(env.DB, id, { ...ask, link: privateLink })
+ return warning && { text: `Then, unless the client has signed, declined or stopped email by then, one automatic expiry warning email ${warning.when}:\n\n${written(warning.mail)}`,
+  item: `Expiry warning email ${warning.when}`.slice(0, 200) }
+}
 /** A send already recorded under this key only returns its receipt. */
 const alreadySent = async ({ env, actor, ctx }: Call) => Boolean(ctx.idempotencyKey && await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
  .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first())
@@ -174,9 +181,10 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
   const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)]), elsewhere = row ? await openElsewhere(env.DB, row) : []
   const current = negotiatedView(await savedOffer(env.DB, args.id), await pendingNegotiation(env.DB, args.id))
   const later = args.reminders && await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, args.id, args.reminders)), mail: await reminderMail(env.DB, current, args.reminders, privateLink, true) }))
+  const warning = await warned(env, args.id, { open: false, buyerZone: args.reminders?.timeZone, title: current.title, locale: clientLocale(current) })
   return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
-   text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : [])].join('\n\n\n'),
-   items: [later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
+   text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
+   items: [later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }) })
@@ -347,18 +355,19 @@ const definitions = [
    'No send with this key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
   present: value => ({ ...value, next: doorWords(value.next) }) }),
  write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { ...sending(deliveryScopes, ['platter.offers.first',
-   'Agents may email a client the first version of an offer once Platter’s own approval steps for it are done, with any reminder emails named in the same request.']),
+   'Agents may email a client the first version of an offer once Platter’s own approval steps for it are done, with any reminder emails named in the same request, and the one automatic warning email of an offer set to warn before it expires.']),
   description: 'Freeze one exact priced offer and email its client the first invitation. Pass id, revision, version and digest from platter.deliveries.inspect. ' + sendRules }),
  write('Send a revised offer', 'platter.revisions.send', 'revisions.deliver', { ...sending(revisionScopes, ['platter.offers.revised',
-   'Agents may email a client a revised offer that a person approved in Platter, in place of the one they have, with any reminder emails named in the same request.'], revisedOffer),
+   'Agents may email a client a revised offer that a person approved in Platter, in place of the one they have, with any reminder emails named in the same request, and the one automatic warning email of an offer set to warn before it expires.'], revisedOffer),
   description: 'Send one revised offer a person approved to the same buyer. It replaces the offer they have and closes the earlier link. Pass id, revision, version and digest from platter.revisions.inspect. ' + sendRules }),
 
  write('Schedule reminder emails', 'platter.reminders.schedule', reminderScope, { from: 'platter.reminders.schedule', ...toBuyer((args, { env, actor }) => checkReminders(env, actor, args)),
   // While no email can go out, Platter refuses the schedule before this is asked.
-  standing: { words: { 'platter.offers.reminders': 'Agents may set reminder emails, in your own wording and up to the limit on the offer, for an offer a client already has.' }, kind: async () => 'platter.offers.reminders' },
+  standing: { words: { 'platter.offers.reminders': 'Agents may set reminder emails, in your own wording and up to the limit on the offer, for an offer a client already has. An offer set to warn before it expires also emails its one automatic warning.' }, kind: async () => 'platter.offers.reminders' },
   async summary({ id, revision: _revision, ...asked }, env) {
-   const about = await aboutProposal({ id }, env), saved = await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, id, asked)), mail: await reminderMail(env.DB, await savedOffer(env.DB, id), asked, privateLink, false) }))
-   return { ...about, recipients: about.target?.email ? [about.target.email] : [], ...(saved ? { text: written(saved.mail), items: [saved.days] } : { items: ['These reminder emails can no longer be scheduled'] }) }
+   const about = await aboutProposal({ id }, env), saved = await unlessRefused(async () => { const offer = await savedOffer(env.DB, id); return { days: scheduleWords(await requestedSchedule(env.DB, id, asked)), mail: await reminderMail(env.DB, offer, asked, privateLink, false),
+    warning: await warned(env, id, { open: true, buyerZone: (asked as Args).timeZone, title: offer.title, locale: clientLocale(offer) }) } })
+   return { ...about, recipients: about.target?.email ? [about.target.email] : [], ...(saved ? { text: [written(saved.mail), ...(saved.warning ? [saved.warning.text] : [])].join('\n\n\n'), items: [saved.days, ...(saved.warning ? [saved.warning.item] : [])] } : { items: ['These reminder emails can no longer be scheduled'] }) }
   } }),
  read('List follow-ups','platter.followups.list', 'proposals.read', { from: 'platter.followups.list',
   more: 'With the followups.private.read permission, rows on your owner’s work also carry waitingQuestion and a followupStamp for platter.followups.inspect. In the default queue, rows with acceptedAt are payment questions on signed agreements.' }),

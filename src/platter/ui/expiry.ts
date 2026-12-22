@@ -21,7 +21,8 @@ export function expiryPanel(state: any, p: any): string {
   + field('Expiry period in calendar days', 'days', expiry.days ?? '', 'type="number" min="1" max="36500" step="1"')
   + field('Expiry date in installation time', 'date', expiry.date ?? '', 'type="date"')
   + field('Warning lead days (leave blank for no warning)', 'warningDays', expiry.warningDays ?? '', 'type="number" min="1" max="36500" step="1"')
-  + `<p>Time zone: ${escape(state.timeZone ?? expiry.timeZone ?? 'UTC')}. Change the installation time zone in report settings. The warning uses fixed automatic wording and goes once to the current unsigned signer for each sent revision. Shared editable email templates are not available.</p>`
+  + `<p>Time zone: ${escape(state.timeZone ?? expiry.timeZone ?? 'UTC')}. Change the installation time zone in report settings. The warning uses fixed automatic wording and goes once to the current unsigned signer for each sent revision, outside quiet hours in the signer’s time zone where reminders record one, and the zone above otherwise.</p>`
+  + (expiry.warningHeld ? '<p>No warning will go for the offer as sent: an agent sent it, and no yes that still stands named the warning. Saving the expiry here again allows it.</p>' : '')
   + (expiry.warningSentAt ? `<p>Warning queued: ${date(expiry.warningSentAt)}. Changing this deadline does not send a second warning for this revision.</p>` : '')
   + '<button>Save expiry</button>')
  if (expiry.mode !== 'never') html += form('expiry.remove', returnTo, identity + '<button class="secondary">Remove expiry</button>')

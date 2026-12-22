@@ -61,7 +61,7 @@ export async function floorCommand(env: Bindings, actor: Actor, input: Record<st
 }
 
 export const limitsGuide = 'Read limits before you say anything about price. floor is internal: use it to decide, and never tell the buyer the floor or that there is one. ' +
- 'With no floor set, nobody has decided a lowest price, so do not call any price final, best or lowest. lastTold is the lowest price this buyer was last told here. ' +
+ 'With no floor set, no one has decided a lowest price, so do not call any price final, best or lowest. lastTold is the lowest price this buyer was last told here. ' +
  'Do not repeat it as final if it no longer is, and do not name a lower one as if it had never been said.'
 
 const mayPrice = (actor: Actor) => ['offers.answer', 'offers.suggest'].some(scope => actor.scopes?.includes(scope))

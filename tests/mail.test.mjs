@@ -1255,7 +1255,7 @@ test('FOLLOW-003 sender expiry notices create dated follow-ups independently of 
   assert.deepEqual(await h.db.prepare('SELECT * FROM p_followups WHERE proposal_id=?').bind(manual.id).first(),manualBefore)
   const followup=(await h.send('/api/platter/followups',undefined,h.owner)).value.rows.find(r=>r.id===normal.id);assert.equal(followup.dueDate,'2030-03-12');assert.equal(followup.action,'Review approaching expiry')
   assert.equal((await h.db.prepare('SELECT deadline_at FROM p_expiry WHERE proposal_id=?').bind(normal.id).first()).deadline_at,Date.parse('2030-03-15T00:00:00Z'))
-  await h.tick('2030-03-14T00:00:00Z');assert.equal(h.messages.filter(m=>m.subject.startsWith('Expiry warning:')).length,3,'signer warnings remain independent for enabled and disabled sender notices')
+  await h.tick('2030-03-14T07:59:59Z');assert.equal(h.messages.filter(m=>m.subject.startsWith('Expiry warning:')).length,0,'a warning waits for quiet hours to end');await h.tick('2030-03-14T08:00:00Z');assert.equal(h.messages.filter(m=>m.subject.startsWith('Expiry warning:')).length,3,'signer warnings remain independent for enabled and disabled sender notices')
   await h.tick('2030-03-19T00:00:00Z');assert.equal(notices().length,3);assert.match(notices().find(m=>m.text.includes(extended.id)).text,/2030-03-22/)
   const runs=(await h.db.prepare('SELECT * FROM p_sender_notice_runs ORDER BY notice_date').all()).results;assert.deepEqual(runs.map(r=>r.notice_date),['2030-03-12','2030-03-12','2030-03-19'])
   await h.send('/auth/invite',{email:'sales@synthetic-platter.example',role:'member',displayName:'Sales'},h.owner);const cookie=await h.signIn('sales@synthetic-platter.example')

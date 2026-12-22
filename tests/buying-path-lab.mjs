@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { autonomous, businessLab, once, selling } from './business-lab.mjs'
+import { autonomous, businessLab, letsSendsGo, once, selling } from './business-lab.mjs'
 import { depositEdge } from './collection-journey.mjs'
 
 const day = 86400000
@@ -12,11 +12,11 @@ const orderNumber = { version: 1, blocks: [{ id: 'po', type: 'field', title: 'Pu
  * The owner approves, starts a change of scope and records a loss. Each buyer uses their own emailed link and code.
  * Stripe and the mail company are simulated at the network edge.
  */
-export async function buyingPath(t, { tracking = true } = {}) {
- const stripe = depositEdge(), lab = await businessLab(t, { worker: 'tests/business-clock-worker.mjs', payments: stripe.outboundService })
+export async function buyingPath(t, { tracking = true, answered } = {}) {
+ const stripe = depositEdge(), lab = await businessLab(t, { worker: 'tests/business-clock-worker.mjs', payments: stripe.outboundService, answered })
  const { h, mail, agent } = lab
  await lab.settings()
- await lab.policy([autonomous])
+ await lab.policy([letsSendsGo, autonomous])
  let owner = h.owner
  const command = (name, input) => h.cmd(name, input, owner)
  const track = enabled => command('tracking.settings', { enabled: enabled ? 'yes' : 'no', alerts: 'no', consent: 'yes', retentionDays: 90, quietMinutes: 30 })

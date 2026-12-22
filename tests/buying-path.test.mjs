@@ -19,8 +19,10 @@ const table = {
  unknown: [0, undefined, []],
 }
 
-test('REPORT-001 TRACK-001 an agent reads what buyers did with the first price and what stopped each one', async t => {
- const lab = await buyingPath(t), { seller, offers, h } = lab, { replaced } = await twelveOffers(lab)
+test('REPORT-001 TRACK-001 TRACK-004 an agent reads what buyers did with the first price and what stopped each one, and the owner decides who sees that and whether it is kept', async t => {
+ // The mail service takes everything until the last part, where it refuses.
+ let takesMail = true
+ const lab = await buyingPath(t, { answered: () => takesMail || new Response('Refused', { status: 403 }) }), { seller, offers, h } = lab, { replaced } = await twelveOffers(lab)
  const until = lab.today(), from = new Date(Date.parse(until) - 5 * day).toISOString().slice(0, 10), period = { firstSentFrom: from, firstSentTo: until }
  const names = Object.fromEntries(Object.values(offers).map(o => [o.id, o.name]))
 
@@ -62,13 +64,22 @@ test('REPORT-001 TRACK-001 an agent reads what buyers did with the first price a
  assert.deepEqual(kept.map(row => [names[row.proposal_id], row.step, row.reason, row.verified]), [['field', 'sign', 'field_missing', 1], ['old', 'open', 'link_replaced', 0], ['expired', 'sign', 'offer_expired', 1]])
  assert.deepEqual(Object.keys(kept[0]), ['proposal_id', 'revision', 'step', 'reason', 'verified', 'refused_at'])
 
+ // A first email that was refused reached nobody: it is not a sent offer to the buyer, and its price is not a first price.
+ takesMail = false
+ const { id } = await lab.offer('refused', '700.00')
+ const { by: after } = await lab.progress(seller, { id })
+ assert.deepEqual([after.refused.reached, after.refused.stopped.step], ['not_sent', 'delivery'])
+ assert.match(after.refused.stopped.reason, /^The email with the link did not go out\. The mail service refused this message, so it was not sent/)
+ const unsent = (await seller.call('platter.reports.first_sends', period)).firstPrice
+ assert.deepEqual([unsent.notDelivered, unsent.currencies[0].offers, unsent.currencies[0].open], [{ count: 1, ids: [id] }, 18, usd.open])
+
  // A send Platter cannot date gives no first price, and none is guessed.
  await h.db.prepare("DELETE FROM p_webhook_events WHERE type='proposal.sent' AND proposal_id=?").bind(offers.unpaid.id).run()
  const gap = (await seller.call('platter.reports.first_sends', period)).firstPrice
  assert.deepEqual([gap.unknownFirstPrice, gap.currencies[0].acceptedAtFirstPrice.count], [{ count: 1, ids: [offers.unpaid.id] }, 4])
-})
 
-test('TRACK-001 TRACK-004 the owner decides who sees how far a buyer got, and whether it is kept', async t => {
+ // At a second studio the owner decides who sees how far a buyer got, and whether it is kept.
+ {
  const lab = await buyingPath(t, { tracking: false }), { offer, arrive, yes, h, agent, command } = lab
  const kept = async () => (await h.db.prepare('SELECT COUNT(*) AS n FROM p_refused_steps').first()).n
  const who = await offer('quiet', '1000.00'), buyer = await arrive(who)
@@ -114,4 +125,5 @@ test('TRACK-001 TRACK-004 the owner decides who sees how far a buyer got, and wh
  await refuse()
  await lab.track(false)
  assert.equal((await lab.progress()).by.quiet.stopped, null)
+ }
 })

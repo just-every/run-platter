@@ -24,8 +24,10 @@ export async function businessLab(t, { worker = 'dist/server/index.js', answered
    if (payments && new URL(request.url).hostname === 'api.stripe.com') return payments(request)
    assert.equal(request.url, 'https://api.resend.com/emails')
    mail.push(await request.json())
-   if (!answered(mail.at(-1))) throw Error('The answer was lost')
-   return Response.json({ id: 'message-' + mail.length })
+   // False loses the answer. A response is the mail service's own, such as a refusal.
+   const answer = answered(mail.at(-1))
+   if (!answer) throw Error('The answer was lost')
+   return answer instanceof Response ? answer : Response.json({ id: 'message-' + mail.length })
   } })
  const shut = h.close
  let closing

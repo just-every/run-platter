@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deliver,inspect,lab,rpc } from './proposal-delivery-lab.mjs'
 
-test('Built Worker delivery — queued invitations resume once only under current policy, content and folder',async t=>{
+test('Built Worker delivery — queued invitations resume once only under current policy, content and folder, and mail disabled refuses the freeze',async t=>{
  const l=await lab(t,{persistent:true,provider:'development'})
  const queue=async()=>{
   const input=await l.prepare(await l.approved())
@@ -32,6 +32,18 @@ test('Built Worker delivery — queued invitations resume once only under curren
  assert.equal(l.mail.length,1)
  assert.equal(await l.count('p_mail',"status='pending'"),1,'The separate staff invitation stays untouched')
  assert.equal(await l.count('p_agent_deliveries'),4)
+
+ // With email off nothing is frozen or queued at all.
+ {
+ const l=await lab(t,{provider:'none'})
+ const offer=await l.approved()
+ const refused=/Email is off.*\(409\) Code: mail_off\. Next: .*In-person signing.*signed outside Platter/
+ await l.call(inspect,offer,l.key,refused)
+ await l.call(deliver,{...offer,digest:'a'.repeat(64),operationKey:crypto.randomUUID()},l.key,refused)
+ assert.equal(await l.count('p_proposals',"status='approved'"),1)
+ assert.equal(await l.count('p_mail'),0)
+ assert.equal(l.mail.length,0)
+ }
 })
 
 test('Built Worker delivery — Stop and key deadlines also block pending mail picked up by native dispatch',async t=>{
@@ -65,17 +77,6 @@ test('Built Worker delivery — Stop and key deadlines also block pending mail p
  assert.equal(await l.count('p_mail',"held_reason='sender_not_authorized'"),3)
  assert.equal(await l.count('p_mail',"status='pending'"),0)
  assert.equal(await l.count('p_agent_deliveries'),3)
-})
-
-test('Built Worker delivery — mail disabled refuses the freeze',async t=>{
- const l=await lab(t,{provider:'none'})
- const offer=await l.approved()
- const refused=/Email is off.*\(409\) Code: mail_off\. Next: .*In-person signing.*signed outside Platter/
- await l.call(inspect,offer,l.key,refused)
- await l.call(deliver,{...offer,digest:'a'.repeat(64),operationKey:crypto.randomUUID()},l.key,refused)
- assert.equal(await l.count('p_proposals',"status='approved'"),1)
- assert.equal(await l.count('p_mail'),0)
- assert.equal(l.mail.length,0)
 })
 
 test('Built Worker delivery — the offer expires after inspection or while pending, and the sender must remain exact',async t=>{

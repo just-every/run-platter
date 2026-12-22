@@ -1,4 +1,4 @@
-import { clientText, recipientMailLocale } from './locales'
+import { clientText, recipientMailLocale, type ClientLocale } from './locales'
 import { deliveryChange } from './delivery-settings'
 import { actorById } from './credentials'
 import { permitted, senders } from './permissions'
@@ -7,8 +7,44 @@ import { commit, exact, fail, need, proposal, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
 import { installationZone } from './reports/report-state'
 import { stoppedSql } from './stops'
-import { addDays, calendarDate, currentTime, expiryDeadline, startOfDate } from './expiry-time'
+import { addDays, calendarDate, currentTime, expiryDeadline, localDate, startOfDate } from './expiry-time'
+import { afterQuietHours, reminderQuiet } from './reminder-schedule'
+import { reminderPolicy } from './reminders'
+import { scheduleAccess } from './reminder-outlook'
+import { localHour } from './reports/zone'
 export { currentTime } from './expiry-time'
+
+type Quiet = { quiet_start: number; quiet_end: number }
+/** The one expiry warning is due from the end of quiet hours, that many days before the closing date where the buyer is,
+ * as the reminders before expiry are. */
+function warningFrom(deadlineAt: number, days: number, zone: string, policy: Quiet) {
+ const [y, m, d] = addDays(localDate(deadlineAt, zone), -days).split('-').map(Number)
+ return localHour(y, m, d, policy.quiet_end, zone)
+}
+/** The day it goes if nothing changes. Null when no allowed hour is left before the offer closes. */
+export function warningDay(deadlineAt: number, days: number, zone: string, policy: Quiet, now: number) {
+ const at = afterQuietHours(Math.max(warningFrom(deadlineAt, days, zone, policy), now), zone, policy)
+ return at < deadlineAt ? localDate(at, zone) : null
+}
+/** As for its reminders: a warning on an offer an agent sent waits while that agent has no access or its lasting yes is taken back. */
+const warningAccess = (db: D1Database, row: { owner_id: string; warning_agent?: string | null }) => scheduleAccess(db, row.owner_id, JSON.parse(row.warning_agent ?? '{}'))
+const warningMail = (title: string, expiresOn: string, zone: string, link: string, locale: ClientLocale): [string, string] => [clientText('Expiry warning: ', locale) + title,
+ clientText('This proposal expires at the start of ', locale) + expiresOn + ' (' + zone + clientText('). Verify your email to review and accept before that date.', locale) + '\n' + link + '\n\n' + clientText('This is a fixed automatic expiry warning.', locale)]
+
+/** What the person who says yes reads about this offer's expiry warning, or null when none goes. `open` asks about the
+ * offer the client has now; otherwise about one about to be sent. Nothing here changes with the day it is read. */
+export async function warningAsked(db: D1Database, id: string, ask: { open: boolean; buyerZone?: string; title: string; link: string; locale: ClientLocale }) {
+ const row = await db.prepare(`SELECT e.*,(SELECT time_zone FROM p_reminder_settings WHERE proposal_id=e.proposal_id) AS reminder_zone
+  FROM p_expiry e WHERE e.proposal_id=?`).bind(id).first<any>()
+ if (!row || row.mode === 'never' || row.warning_days === null) return null
+ if (ask.open && (row.deadline_at === null || row.warning_sent_at !== null || row.warning_hold || row.deadline_at <= await currentTime(db) || !await warningAccess(db, row))) return null
+ const zone = ask.buyerZone ?? row.reminder_zone ?? row.time_zone ?? await installationZone(db), policy = await reminderPolicy(db)
+ const closing = ask.open ? row.deadline_at : row.mode === 'date' ? startOfDate(row.expires_on, row.time_zone ?? await installationZone(db)) : null
+ const days = `${row.warning_days} day${row.warning_days === 1 ? '' : 's'} before the offer closes`
+ const when = closing === null ? `${days}, which is ${row.period_days} day${row.period_days === 1 ? '' : 's'} after the day it is sent`
+  : `on ${localDate(warningFrom(closing, row.warning_days, zone, policy), zone)} (${zone}), ${days}${ask.open ? '' : ', or right after the send if that day has passed'}`
+ return { when: `${when}, outside quiet hours`, mail: warningMail(ask.title, closing === null ? '[the expiry date]' : row.expires_on, row.time_zone ?? zone, ask.link, ask.locale) }
+}
 
 /** Bind one logical currentTime after this fragment. The clock is re-read inside the commit. */
 export function expiryOpenSql(alias = 'p') {
@@ -18,7 +54,8 @@ export async function expiryFor(db: D1Database, row: any, at?: number) {
  const now = at ?? await currentTime(db)
  const saved = await db.prepare('SELECT * FROM p_expiry WHERE proposal_id=?').bind(row.id).first<any>()
  const requests = (await db.prepare('SELECT id,revision,deadline_at,requested_at,resolved_at,resolution FROM p_reopen_requests WHERE proposal_id=? ORDER BY requested_at,id').bind(row.id).all<any>()).results
- return expiryView(row, now, saved, requests, saved?.time_zone ?? await installationZone(db))
+ const view = expiryView(row, now, saved, requests, saved?.time_zone ?? await installationZone(db))
+ return saved && !await warningAccess(db, saved) ? { ...view, warningHeld: true } : view
 }
 
 // Keep expiry and reopen history in the same order for a pipeline page as
@@ -40,6 +77,7 @@ function expiryView(row: {status: string}, now: number, saved: any, requests: an
   mode: saved?.mode ?? 'never', days: saved?.period_days ?? null, date: saved?.expires_on ?? null,
   timeZone: saved?.time_zone ?? defaultZone, sentAt: saved?.sent_at ?? null,
   deadlineAt: saved?.deadline_at ?? null, warningDays: saved?.warning_days ?? null, warningSentAt: saved?.warning_sent_at ?? null,
+  ...(saved?.warning_hold ? { warningHeld: true } : {}),
   expired: row.status === 'sent' && saved?.deadline_at != null && saved.deadline_at <= now,
   reopenRequests: requests.map(r => ({ id: r.id, revision: r.revision, deadlineAt: r.deadline_at, requestedAt: r.requested_at, resolvedAt: r.resolved_at, resolution: r.resolution })),
  }
@@ -56,7 +94,7 @@ export async function expirySendStatements(db: D1Database, id: string, ownerId: 
  const deadline = expiryDeadline(mode, days, saved?.expires_on ?? null, sentAt, zone)
  const expiresOn = deadline.expiresOn, deadlineAt = mode === 'date' && expiresOn ? startOfDate(expiresOn,zone) : deadline.deadlineAt
  const writes = [db.prepare(`INSERT INTO p_expiry(proposal_id,mode,period_days,expires_on,time_zone,sent_at,deadline_at,warning_days,owner_id)
- VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET expires_on=excluded.expires_on,time_zone=excluded.time_zone,sent_at=excluded.sent_at,deadline_at=excluded.deadline_at,owner_id=excluded.owner_id,warning_sent_at=NULL`)
+ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET expires_on=excluded.expires_on,time_zone=excluded.time_zone,sent_at=excluded.sent_at,deadline_at=excluded.deadline_at,owner_id=excluded.owner_id,warning_sent_at=NULL,warning_hold=0,warning_agent=NULL`)
   .bind(id, mode, days, expiresOn, zone, sentAt, deadlineAt, saved?.warning_days ?? null, ownerId)]
  if (revision) writes.push(db.prepare("UPDATE p_reopen_requests SET resolved_at=?,resolution='reissued' WHERE proposal_id=? AND resolved_at IS NULL").bind(at, id))
  return writes
@@ -83,7 +121,7 @@ export async function expiryCommand(env: Bindings, a: Actor, name: string, p: Re
  const deadline = expiryDeadline(mode, days, explicitDate, sentAt, zone)
  const expiresOn = deadline.expiresOn, deadlineAt = mode === 'date' && row.status === 'sent' ? startOfDate(expiresOn!,zone) : deadline.deadlineAt
  const writes = [db.prepare(`INSERT INTO p_expiry(proposal_id,mode,period_days,expires_on,time_zone,sent_at,deadline_at,warning_days,owner_id)
- VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET mode=excluded.mode,period_days=excluded.period_days,expires_on=excluded.expires_on,time_zone=excluded.time_zone,sent_at=excluded.sent_at,deadline_at=excluded.deadline_at,warning_days=excluded.warning_days,owner_id=excluded.owner_id`)
+ VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET mode=excluded.mode,period_days=excluded.period_days,expires_on=excluded.expires_on,time_zone=excluded.time_zone,sent_at=excluded.sent_at,deadline_at=excluded.deadline_at,warning_days=excluded.warning_days,owner_id=excluded.owner_id,warning_hold=0,warning_agent=NULL`)
   .bind(row.id, mode, days, expiresOn, zone, sentAt, deadlineAt, warningDays, a.id),
   db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(row.id),deliveryChange(db,a,row,name,{mode,days,date:expiresOn,timeZone:zone,warningDays},at)]
  if (deadlineAt === null || deadlineAt > at) writes.push(db.prepare('UPDATE p_reopen_requests SET resolved_at=?,resolution=? WHERE proposal_id=? AND resolved_at IS NULL').bind(at, mode === 'never' ? 'removed' : 'extended', row.id))
@@ -116,8 +154,9 @@ export async function runExpiry(env: Bindings, at: number) {
  need(Number.isSafeInteger(at) && at >= 0, 'Invalid cron trigger time')
  const db = env.DB
  await db.prepare('INSERT INTO p_expiry_clock(singleton,observed_at) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET observed_at=MAX(observed_at,excluded.observed_at)').bind(at).run()
- const now = await currentTime(db)
- const due = (await db.prepare(`SELECT e.*,p.title,p.revision,p.version,s.slot_id,s.token,COALESCE(s.recipient,c.email) AS recipient
+ const now = await currentTime(db), policy = await reminderPolicy(db)
+ const due = (await db.prepare(`SELECT e.*,p.title,p.revision,p.version,s.slot_id,s.token,COALESCE(s.recipient,c.email) AS recipient,
+  (SELECT z.time_zone FROM p_reminder_settings z WHERE z.proposal_id=p.id AND z.recipient=COALESCE(s.recipient,c.email)) AS buyer_zone
  FROM p_expiry e JOIN p_proposals p ON p.id=e.proposal_id JOIN p_clients c ON c.id=p.client_id
  JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision
  WHERE p.status='sent' AND e.warning_days IS NOT NULL AND e.warning_sent_at IS NULL AND e.deadline_at>?
@@ -126,21 +165,25 @@ export async function runExpiry(env: Bindings, at: number) {
  AND (p.recipient_plan='[]' OR EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE json_extract(r.value,'$.id')=s.slot_id AND json_extract(r.value,'$.role') IN ('signer','countersigner')))
  AND (NOT EXISTS(SELECT 1 FROM p_public_signing_submissions pub WHERE pub.proposal_id=p.id)
       OR EXISTS(SELECT 1 FROM p_invitation_messages m WHERE m.proposal_id=p.id AND m.revision=p.revision AND m.recipient=COALESCE(s.recipient,c.email)))
- AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures sig WHERE sig.proposal_id=p.id AND sig.revision=p.revision AND sig.slot_id=s.slot_id)`).bind(now).all<any>()).results
+ AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures sig WHERE sig.proposal_id=p.id AND sig.revision=p.revision AND sig.slot_id=s.slot_id)
+ AND e.warning_hold=0
+ AND NOT EXISTS(SELECT 1 FROM p_outcome_records o WHERE o.proposal_id=p.id AND o.revision=p.revision AND o.kind='declined')
+ AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)
+ AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts x WHERE x.proposal_id=p.id AND x.revision=p.revision AND x.recipient=COALESCE(s.recipient,c.email))`).bind(now).all<any>()).results
  const handled=new Set<string>()
  for (const e of due) {
   if(handled.has(e.proposal_id))continue
+  // The client's allowed hours, where their time zone is known, and the offer's own zone otherwise.
+  const zone = e.buyer_zone ?? e.time_zone
+  if (warningFrom(e.deadline_at, e.warning_days, zone, policy) > now || reminderQuiet(now, zone, policy) || !await warningAccess(db, e)) continue
   handled.add(e.proposal_id)
-  if (startOfDate(addDays(e.expires_on, -e.warning_days), e.time_zone) > now) continue
   const owner = await actorById(db,e.owner_id)
   if(owner){try{await permitted(db,owner,e.proposal_id,'send')}catch{continue}}
   if (!owner || !senders.includes(owner.role)) continue
-  const subject = 'Expiry warning: ' + e.title
-  const body = `This proposal expires at the start of ${e.expires_on} (${e.time_zone}). Verify your email to review and accept before that date.\n${env.AUTH_ORIGIN}/p/${e.token}\n\nThis is a fixed automatic expiry warning. Shared editable email templates are not available.`
   try {
    await commit(db, owner, [
     db.prepare('UPDATE p_expiry SET warning_sent_at=? WHERE proposal_id=?').bind(now, e.proposal_id),
-    ...await Promise.all(due.filter(r=>r.proposal_id===e.proposal_id).map(async r=>{const locale=await recipientMailLocale(db,r.proposal_id,r.slot_id,r.recipient);return queueMail(env,r.proposal_id,r.recipient,clientText('Expiry warning: ',locale)+e.title,clientText('This proposal expires at the start of ',locale)+e.expires_on+' ('+e.time_zone+clientText('). Verify your email to review and accept before that date.',locale)+'\n'+env.AUTH_ORIGIN+'/p/'+r.token+'\n\n'+clientText('This is a fixed automatic expiry warning. Shared editable email templates are not available.',locale))})),
+    ...await Promise.all(due.filter(r=>r.proposal_id===e.proposal_id).map(async r=>{const locale=await recipientMailLocale(db,r.proposal_id,r.slot_id,r.recipient);return queueMail(env,r.proposal_id,r.recipient,...warningMail(e.title,e.expires_on,e.time_zone,env.AUTH_ORIGIN+'/p/'+r.token,locale))})),
     db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(), 'scheduler', 'owner', 'expiry.warning', e.proposal_id, now),
    ], true, { sql: `EXISTS(SELECT 1 FROM p_expiry e JOIN p_proposals p ON p.id=e.proposal_id JOIN p_shares s ON s.proposal_id=p.id
     WHERE p.id=? AND p.version=? AND p.status='sent' AND p.revision=? AND s.revision=p.revision AND s.token=?

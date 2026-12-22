@@ -175,7 +175,7 @@ export async function enqueueSms(env:Bindings,ctx:Awaited<ReturnType<typeof live
 export async function smsStates(env: Bindings, a: Actor, ids: string[]) {
  const db = env.DB, visible = JSON.stringify(ids)
  const filter = 'proposal_id IN (SELECT value FROM json_each(?))'
- const [consentFor,assentsFor,revocationsFor,authorityFor,reenablesFor,choicesFor,messagesFor,codesFor] = (await db.batch<any>([
+ const [consentFor,assentsFor,revocationsFor,authorityFor,reenablesFor,choicesFor,messagesFor,codesFor,methodsFor] = (await db.batch<any>([
   db.prepare(`SELECT * FROM p_sms_consent WHERE ${filter}`).bind(visible),
   db.prepare(`SELECT * FROM p_sms_assents WHERE ${filter} ORDER BY recorded_at,id`).bind(visible),
   db.prepare(`SELECT * FROM p_sms_revocations WHERE ${filter} ORDER BY revoked_at,id`).bind(visible),
@@ -189,6 +189,7 @@ export async function smsStates(env: Bindings, a: Actor, ids: string[]) {
    FROM p_sms_runs WHERE ${filter} ORDER BY queued_at,id`).bind(visible),
   db.prepare(`SELECT proposal_id,id,revision,generation,queued_at,status,assent_id
    FROM p_sms_code_runs WHERE ${filter} ORDER BY queued_at,id`).bind(visible),
+  db.prepare(`SELECT proposal_id FROM p_signer_methods WHERE method='SMS code' AND ${filter}`).bind(visible),
  ])).map(({results}) => groupRows(results,'proposal_id'))
  return async (id: string) => {
   const consent = consentFor(id)[0] ?? null, authorization = authorityFor(id)[0]
@@ -206,7 +207,7 @@ export async function smsStates(env: Bindings, a: Actor, ids: string[]) {
   }))
   return {hosted,consent,assents:assentsFor(id),revocations:revocationsFor(id),reenables:reenablesFor(id),
    suppression,canReenable:a.role==='owner',reenablement:consent&&suppression?Boolean(await reenableEligibility(env,consent.phone)):false,
-   authorized,activeAssentId:authorized?authorization.assent_id:null,disclosure:smsDisclosure,
+   authorized,activeAssentId:authorized?authorization.assent_id:null,textCode:methodsFor(id).length>0,disclosure:smsDisclosure,
    messages:messagesFor(id).map(({proposal_id,...message}) => message),
    codes:codesFor(id).map(({proposal_id,...code}) => code)}
  }

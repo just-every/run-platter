@@ -22,6 +22,14 @@ export function paperAcceptanceForm(state: any, p: any, params = new URLSearchPa
     + '<button>Record accepted by upload</button></form>') + '</div>'
 }
 
+/** The files a person passes on, and whether the client's own copy certainly did not leave. */
+export function signedCopyLinks(p: any): string {
+  const kept = p.acceptance?.verificationMethod && (!p.collection?.enabled || p.collection.complete), id = encodeURIComponent(p.id)
+  const missed = (p.deliveries ?? []).some((d: any) => d.purpose === 'signed_copy' && d.to !== 'firm' && d.status === 'rejected')
+  return (missed ? '<p><strong>The client was not emailed their signed copy.</strong> Unless they saved it when signing, download it here and give it to them.</p>' : '')
+    + (kept ? `<p><a href="/api/platter/agreement.pdf?id=${id}">Signed agreement PDF</a></p><p><a href="/api/platter/certificate.pdf?id=${id}">Certificate of completion</a></p>` : '')
+}
+
 export function acceptanceMethod(a: any, signedCopyBase?: string): string {
   if (a.verificationMethod==='in person') return ui('<dt>Acceptance method</dt><dd>In-person signature</dd>')
   if (a.method !== 'upload') return ui('<dt>Acceptance method</dt><dd>Platter e-signature after ')+(a.verificationMethod==='SMS code'?ui('text-code verification'):ui('mailbox verification'))+'</dd>'

@@ -5,6 +5,9 @@ import { copyAttachments } from './attachments'
 export interface Actor { id:string; email:string; role:'owner'|'admin'|'manager'|'sales'|'content_editor'|'viewer'|'billing'|'member'|'agent'; keyId?:string; scopes?:readonly string[]; memberVersion?:number; permission?:{sql:string;values:any[]}; /** The shared agent door adds its own live check to each transaction. */ batch?:(statements:D1PreparedStatement[])=>Promise<unknown> }
 export const fail = (message:string,status=400):never => { throw Object.assign(new Error(message),{status}) }
 export function need(value:unknown,message:string,status=400):asserts value { if(!value)fail(message,status) }
+/** What an agent is told beside a refusal: its own code, and a next step that works. */
+export type Refusal={code:string;next:string}
+export function needKnown(value:unknown,message:string,refusal:Refusal,status=409):asserts value { if(!value)throw Object.assign(new Error(message),{status,refusal}) }
 export function text(value:unknown,label:string,max=200) { need(typeof value==='string'&&value.trim().length>0&&value.length<=max,`Enter ${label} (up to ${max} characters)`);return value.trim() }
 export const hash=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')
 export const secret=()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')

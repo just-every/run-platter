@@ -6,6 +6,7 @@ import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
 import { refusalNext, refusalReason, refusedSql } from '../mail-outcome'
 import { need, type Actor } from '../model'
 import { awaitingPayment, currentOffers, offerLine } from '../movein/elsewhere'
+import { noMailReason, sendByHand, waysWithoutMail, withoutMail, type NoMail } from '../no-mail'
 import { limitsGuide, offerLimits } from '../offer-limits'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
@@ -19,22 +20,25 @@ import { canReadPrivateFollowups } from './agent'
 type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offset?: number }
 
 /** Most urgent first. A buyer who is waiting on the studio comes before anything the studio waits for. */
-export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'close_payment_request', 'late_payment', 'settle_items',
- 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'decide_expired', 'returned_money', 'owed_back', 'check_in', 'wait'] as const
+export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'close_payment_request', 'late_payment', 'due_payment', 'settle_items',
+ 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'hand_over_link', 'decide_expired', 'returned_money', 'owed_back', 'hand_over_copy', 'check_in', 'wait'] as const
 type Step = { step: typeof steps[number]; since: number | null; why: string; by: 'agent' | 'person' | 'buyer'; how: string }
 /** Silence this long after the last recorded contact is worth a person's message. */
 const quietDays = 7
+const copyByHand = 'A person downloads the signed agreement from the proposal and gives it to the buyer, unless the buyer saved it when signing. Platter does not send it again.'
 
 type Facts = {
  questions: { id: string; created_at: number; answered_at: number | null }[]
  bouncedAt: number | null; refused: { at: number; held_reason: string } | null; followup?: { due_date: string; closed_at: number | null }
  request?: { status: string }; optedOut: boolean; fromBuyer: number | null; inputs: InputSummary; money?: SignedMoney
+ /** Set while the firm's email is off. */
+ ways: NoMail | null; copyRefusedAt: number | null
 }
 
 function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string, date: (at: number) => string): Step {
  const has = (...scopes: string[]) => scopes.every(scope => actor.scopes?.includes(scope))
  const today = date(now), names = (items: { name: string }[]) => items.map(item => item.name).join(', ')
- const { inputs, followup } = facts, signed = Boolean(p.acceptance), deadline = p.expiry.deadlineAt as number | null
+ const { inputs, followup, ways } = facts, signed = Boolean(p.acceptance), deadline = p.expiry.deadlineAt as number | null
  const open = facts.questions.filter(q => q.answered_at === null && q.id !== p.questionId)
  if (open.length) {
   const asked = `The buyer has ${open.length} unanswered question${open.length > 1 ? 's' : ''}, the oldest from ${date(open[0].created_at)}.`
@@ -51,8 +55,12 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  }
  if (facts.bouncedAt !== null) return { step: 'fix_delivery', since: facts.bouncedAt, why: `An email to the buyer bounced on ${date(facts.bouncedAt)}.`,
   by: 'person', how: 'A person corrects the address on the proposal.' }
- if (facts.refused && (facts.fromBuyer ?? 0) < facts.refused.at) return { step: 'fix_delivery', since: facts.refused.at, why: `The last email to the buyer did not go out. ${refusalReason(facts.refused.held_reason)}`,
-  by: 'person', how: refusalNext(facts.refused.held_reason) ?? 'A person checks the recipient and the mail settings.' }
+ const refused = facts.refused && (facts.fromBuyer ?? 0) < facts.refused.at ? facts.refused : null
+ // With email off nothing is broken. The link goes by hand, below, after anything with a date on it.
+ const byHand = ways && refused?.held_reason === 'mail_off'
+ if (refused && !byHand) return { step: 'fix_delivery', since: refused.at, why: `The last email to the buyer did not go out. ${refusalReason(refused.held_reason)}`,
+  by: 'person', how: refused.held_reason === 'mail_off' ? 'Email is on again. A person chooses Send fresh client link on the proposal, which replaces any link the buyer already has.'
+   : refusalNext(refused.held_reason) ?? 'A person checks the recipient and the mail settings.' }
  const reopen = p.expiry.reopenRequests.find((r: any) => r.resolvedAt === null)
  if (!signed && reopen) return { step: 'decide_reopening', since: reopen.requestedAt, why: `The offer expired and the buyer asked on ${date(reopen.requestedAt)} to reopen it.`,
   by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }
@@ -64,8 +72,10 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
    by: p.negotiating || !has('proposals.write') ? 'person' : 'agent', how: p.negotiating ? 'A person revises it.' : 'Ask what to change, then use revise_proposal.' }
   const replaces = p.negotiating ? ` The buyer still has revision ${p.sentRevision}.` : ''
   if (p.awaitingApproval) return { step: `approve_${kind}`, since: null, why: `Revision ${p.revision} is waiting for approval.` + replaces, by: 'person',
-   how: facts.request?.status === 'pending' ? 'Review is already requested. An approver decides.'
-    : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.' }
+   how: (facts.request?.status === 'pending' ? 'Review is already requested. An approver decides.'
+    : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.')
+    + (ways ? ' Email is off, so say now that this client cannot accept by link: accept in platter.buyers.options has the other ways.' : '') }
+  if (ways) return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces + ' ' + noMailReason, by: 'person', how: sendByHand(ways) }
   const deliver = p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver', ...(p.negotiating ? ['revisions.deliver'] : []))
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
    how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' : 'A person sends it.' }
@@ -80,6 +90,12 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   by: 'person', how: 'Read platter.billing.read with this id. ' + (has('payments.record')
    ? 'If the billing tool or bank already shows the money, bring it here: for a bill made in the billing tool with platter.billing.sync, otherwise with platter.payments.record. Without it a person contacts the buyer.'
    : 'A person checks the billing tool or bank, records money already received, or contacts the buyer.') + less + review }
+ // An amount the buyer was already asked for can wait until its day.
+ const due = money?.due ?? [], act = due.filter(row => !row.asked || row.on <= today)
+ if (act.length) return { step: 'due_payment', since: p.acceptance?.acceptedAt ?? null, why: `${price(act.reduce((sum, row) => sum + row.cents, 0))} of the signed price is due now, the first of it by ${act.map(row => row.on).sort()[0]}, and is not recorded as received.`,
+  by: 'person', how: 'Read platter.billing.read with this id for each amount and its date. '
+   + (act.some(row => !row.asked) ? 'No bill or online payment for it is recorded here. A person bills it or tells the buyer how to pay.' : 'The buyer was asked for it. A person checks whether it arrived.')
+   + (has('payments.record') ? ' If the billing tool or bank already shows the money, bring it here with platter.billing.sync or platter.payments.record.' : ' Money already received is recorded by a person.') + less + review }
  const manage = has('inputs.manage')
  if (inputs.owedByFirm.length) return { step: 'settle_items', since: null, why: `The studio has to settle: ${names(inputs.owedByFirm)}.`,
   by: manage ? 'agent' : 'person', how: manage ? 'Read with platter.inputs.read, then check, replace or withdraw each item.' : 'A person checks the items on the proposal.' }
@@ -97,8 +113,14 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
    by: 'person', how: 'A person decides whether to contact the buyer or extend it.' }
   if (followup && followup.closed_at === null && followup.due_date <= today) return { step: 'planned_follow_up', since: null, why: `A follow-up was planned for ${followup.due_date}.`,
    by: 'person', how: 'A person does it and records it on the proposal.' }
+  // Nothing records a link passed on by hand. A planned follow-up shows that a person has it in hand.
+  if (byHand && (!followup || followup.closed_at !== null)) return { step: 'hand_over_link', since: refused!.at, why: 'The offer is frozen and has its client link, but email is off, so nothing was emailed to the buyer.',
+   by: 'person', how: 'A person passes the client link on, unless they already did, and plans a follow-up on the proposal. The client cannot accept by the link alone. ' + waysWithoutMail(ways!).join(' ') }
  }
+ if (signed && facts.copyRefusedAt !== null && now - facts.copyRefusedAt < quietDays * 86400000) return { step: 'hand_over_copy', since: facts.copyRefusedAt, why: 'The email with the signed agreement did not go out, so the buyer may have no copy.',
+  by: 'person', how: copyByHand }
  const waits: string[] = []
+ if (due.length) waits.push(`${price(due.reduce((sum, row) => sum + row.cents, 0))} was asked for and is due by ${due.map(row => row.on).sort()[0]}.`)
  if (inputs.owedByBuyer.length) waits.push(`The buyer owes: ${names(inputs.owedByBuyer)}. Due ${inputs.owedByBuyer.map(item => item.dueOn).sort()[0]}.`)
  if (facts.questions.some(q => q.answered_at !== null)) waits.push('The last answer to the buyer is not acknowledged.')
  const contact = Math.max(p.expiry.sentAt ?? 0, facts.fromBuyer ?? 0, ...facts.questions.map(q => q.answered_at ?? 0))
@@ -128,7 +150,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  const { proposals, now } = await salesReport(env, actor, 'queue')
  const ids = JSON.stringify(proposals.map(p => p.id)), listed = 'IN (SELECT value FROM json_each(?))'
  const read = (sql: string) => db.prepare(sql).bind(ids)
- const [zones, questions, bounces, followups, requests, optouts, contacts, withdrawals, outcomes, refusals] = await db.batch<any>([
+ const [zones, questions, bounces, followups, requests, optouts, contacts, withdrawals, outcomes, refusals, copies] = await db.batch<any>([
   db.prepare('SELECT time_zone FROM p_members WHERE operator_id=?').bind(actor.id),
   read(`SELECT q.id,q.proposal_id,q.created_at,(SELECT MAX(a.created_at) FROM p_question_answers a WHERE a.question_id=q.id) AS answered_at
    FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE p.id ${listed} AND ${waitingThreadSql} ORDER BY q.created_at,q.id`),
@@ -147,9 +169,11 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   read(`SELECT m.proposal_id,m.created_at AS at,m.held_reason FROM p_mail m WHERE m.proposal_id ${listed} AND ${refusedSql()} AND NOT EXISTS(
     SELECT 1 FROM p_mail n WHERE n.proposal_id=m.proposal_id AND n.rowid>m.rowid AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=n.proposal_id AND instr(n.body,s.token)))
    AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=m.proposal_id AND instr(m.body,s.token))`),
+  // A buyer's or signer's signed copy that certainly did not leave.
+  read(`SELECT c.proposal_id,MIN(m.created_at) AS at FROM p_completion_mail c JOIN p_mail m ON m.id=c.mail_id WHERE c.proposal_id ${listed} AND c.party<>'firm' AND ${refusedSql()} GROUP BY c.proposal_id`),
  ])
  const zone = zones.results[0]?.time_zone ?? await installationZone(db), date = (at: number) => localDate(at, zone)
- // Late and returned money needs the same grant as the billing read. Other keys never learn of it.
+ // Money due, late or returned needs the same grant as the billing read. Other keys never learn of it.
  const moneyFor = actor.scopes?.includes('settlements.read') ? await signedMoney(db, actor) : new Map<string, SignedMoney>()
  const itemsFor = await inputItems(db, proposals.map(p => p.id)), questionsFor = groupRows(questions.results, 'proposal_id')
  const changesFor = await agreementChanges(db, proposals.map(p => p.id))
@@ -164,12 +188,14 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   // A cancelled job asks nothing more of its buyer, whatever was requested for it.
   const summary = inputSummary(items), inputs = changesFor(p.id).at(-1)?.kind === 'cancelled' ? { ...summary, owedByBuyer: [] } : summary
   const money = signed ? moneyFor.get(p.id) : undefined
-  if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length) return []
+  const copyRefusedAt = signed ? copies.results.find((row: any) => row.proposal_id === p.id)?.at ?? null : null
+  if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length && !(copyRefusedAt !== null && now - copyRefusedAt < quietDays * 86400000)) return []
   const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
-  const next = nextStep(p, { questions: waiting as any, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, followup: current(followups.results, p), request: current(requests.results, p),
+  const next = nextStep(p, { questions: waiting as any, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, copyRefusedAt, ways: signed ? null : withoutMail(env, p, Boolean(p.publicSigningCompany)), followup: current(followups.results, p), request: current(requests.results, p),
    optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, zone, date)
   return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
-   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, ...(money.overpaidCents ? { overpaidCents: money.overpaidCents } : {}), review: money.review } } : {}),
+   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, ...(money.dueCents ? { dueCents: money.dueCents } : {}), lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, ...(money.overpaidCents ? { overpaidCents: money.overpaidCents } : {}), review: money.review } } : {}),
+   ...(copyRefusedAt === null ? {} : { signedCopy: { sent: false, how: copyByHand } }),
    sentOn: p.expiry.sentAt === null ? null : date(p.expiry.sentAt), closesOn: signed || p.expiry.deadlineAt === null ? null : date(p.expiry.deadlineAt) }]
  })
  const value = (row: typeof work[number]) => row.offer?.toCents ?? 0
@@ -178,7 +204,9 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  const end = offset + limit, listedNow = work.slice(offset, end), limits = await offerLimits(db, actor, listedNow.map(row => row.id))
  const open = listedNow.map(row => limits.has(row.id) ? { ...row, limits: limits.get(row.id) } : row)
  const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
- const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open, ...(limits.size ? { limitsGuide } : {}), openCount: work.length, nextOffset: end < work.length ? end : null }
+ // The amounts stay private. That this list leaves them out does not.
+ const blind = !actor.scopes?.includes('settlements.read') && proposals.some(p => p.acceptance)
+ const result = { ...(blind ? { signedMoneyHidden: 'Money due on signed agreements is not listed here. Seeing it needs the settlements.read permission.' } : {}), ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open, ...(limits.size ? { limitsGuide } : {}), openCount: work.length, nextOffset: end < work.length ? end : null }
  if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
 
  const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before

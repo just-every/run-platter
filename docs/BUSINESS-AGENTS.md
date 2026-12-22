@@ -68,6 +68,55 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    means the mail provider took the message. Only a delivery event shows it arrived, and only the
    client's response shows an answer.
 
+When `platter.deliveries.inspect` refuses, its `code` says why and its next step says what works.
+`approval_needed` waits for a person's approval. `mail_off` means email is off: go on with
+[Sell without email](#sell-without-email). Only `record_changed` means reading the record again helps.
+
+### Monthly and other repeating prices
+
+A package's `price` is one amount. Put a price that repeats on a line in `pricingTables`, or on an optional
+item, with `recurrence`. `interval` is `weekly`, `monthly`, `quarterly` or `annual`, `term` is the number of
+payments (1 to 120), and `startsOn` is the date of the first one. `unitPrice` is what one payment costs. This
+offers two choices for three months with a 25 percent deposit:
+
+```json
+{"clientId":"CLIENT","title":"Garden care","scope":"One visit a month.","depositPercent":25,
+ "packages":[{"id":"basic","label":"Basic care"},{"id":"full","label":"Full care"}],
+ "pricingTables":[
+  {"optionId":"basic","name":"Monthly care","lines":[{"name":"Visit","quantity":"1","unit":"month","unitPrice":"200.00","recurrence":{"interval":"monthly","term":3,"startsOn":"2097-02-01"}}]},
+  {"optionId":"full","name":"Monthly care","lines":[{"name":"Visit","quantity":"1","unit":"month","unitPrice":"350.00","recurrence":{"interval":"monthly","term":3,"startsOn":"2097-02-01"}}]}]}
+```
+
+The packages total 600.00 and 1,050.00. The deposit is a share of that total, due at acceptance and taken off
+the earliest payments. Platter bills and collects nothing by itself.
+
+## Sell without email
+
+A company can sell before its email is connected. Platter then emails nothing, and a client cannot accept by
+link, because the code that proves who signs goes by email. The agent prepares the offer as usual. A person
+does the rest:
+
+1. **Send.** Once the offer is approved, a person opens the proposal and chooses **Send this invitation**. This
+   freezes the offer and shows the client link. They pass the link on themselves. The client can read the offer
+   there, and the page says how to accept.
+2. **Accept**, in one of these ways, all on the proposal page:
+   - **In-person signing.** The person hands over their device. The client chooses, signs, sees what they
+     accepted and can take the signed PDF. The workspace stays locked until the person signs in again.
+   - **Record acceptance signed outside Platter.** The client signs a copy on paper or in their own system,
+     and the owner uploads it.
+   - **SMS Settings**, where text messages are set up. The person records the client's consent to
+     verification texts, then chooses **Require a text code to accept by link**.
+3. **Hand over the copy.** The signed agreement is not emailed either. Unless the client took it when signing,
+   a person downloads it from the proposal and gives it to them.
+
+The agent finds its place in this from the tools. `accept` in `platter.buyers.options` lists the ways open for
+one offer, before and after it is sent. `platter.proposals.overview` says which step is next: `send_offer`,
+`hand_over_link`, then `due_payment` for the deposit and `hand_over_copy`. Do not tell a client that they can
+accept by the link alone or that anything was emailed.
+
+A person whose own Gmail or Microsoft mailbox is connected can still send the invitation from it. The code
+cannot go that way, so the ways to accept stay the same.
+
 ## Negotiate a sent offer
 
 1. `platter.offers.suggest` saves a reply to an open question, or a new price. A reply also needs

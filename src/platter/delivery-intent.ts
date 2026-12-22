@@ -1,5 +1,4 @@
 import type { Bindings } from '../auth.server'
-import { mailOff } from '../mail.server.mjs'
 import { approvalPlan } from './approvals'
 import { deliveryScopes, revisionScopes } from './agent-registry'
 import { actorById, grantDetails } from './credentials'
@@ -7,9 +6,10 @@ import { discountDeadline } from './discounts'
 import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
-import { agentAuthority, email, hash, isUnpriced, need, snapshot, type Actor } from './model'
+import { agentAuthority, email, hash, isUnpriced, need, needKnown, snapshot, type Actor } from './model'
 import { openElsewhere } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
+import { fromPublicForm, noMailNext,noMailReason, withoutMail } from './no-mail'
 import { permitted, scope } from './permissions'
 import { stopped } from './stops'
 
@@ -64,11 +64,17 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  need(!revised || revisionScopes.every(s=>actor.scopes?.includes(s)),
   `Revision ${row.revision} replaces an offer the buyer already has, and this key sends first invitations only. Ask a person to send it, or the owner for a key with revisions.deliver.`,403)
  need(row.sales_owner_id===actor.id, 'Ask the sales owner to send this offer',403)
- need(queued ? row.status==='sent' : ['draft','approved'].includes(row.status), 'Only a first invitation is delegated. Check the original receipt or ask staff.',409)
+ const ways = withoutMail(env,row,await fromPublicForm(db,row.id))
+ const again = revised ? 'A person prepares the next revision on the proposal page.' : 'Prepare it with revise_proposal, then use request_send and inspect again.'
+ needKnown(queued ? row.status==='sent' : ['draft','approved'].includes(row.status), 'Only a first invitation is delegated. Check the original receipt or ask staff.',
+  {code:'not_waiting_to_send',next:'Read platter.buyers.options with this id for what can still go to this buyer, and who does it.'})
  need(!isUnpriced(row) && !JSON.parse(row.recipient_plan).length, 'Ask the owner to send signing documents or configured recipient invitations',403)
- need(!plan.rejected, 'This revision was rejected. Have staff revise and review the replacement.',409)
- need(plan.complete, 'Wait for all current approval steps, then read the new version and inspect delivery again.',409)
- need(!mailOff(env) && env.RER_DEMO!=='1', 'Mail is suppressed. Ask the owner to check mail settings.',409)
+ needKnown(!plan.rejected, 'This revision was rejected. Have staff revise and review the replacement.',{code:'revision_rejected',next:'Ask the approver what to change. '+again})
+ const approvalNext = (revised ? 'A person approves this price in Platter.' : 'If nobody has been asked, use request_send. A person approves it in Platter.')
+  + (ways ? ' Email is off for this company, so after that a person sends it, not an agent: platter.buyers.options says how this client can accept.' : ' After that, read the proposal again for its new version and inspect it.')
+ needKnown(plan.complete, 'Wait for all current approval steps, then read the new version and inspect delivery again.',{code:'approval_needed',next:approvalNext})
+ needKnown(!ways, noMailReason,{code:'mail_off',next:ways?noMailNext(ways):''})
+ needKnown(env.RER_DEMO!=='1','This is a demo. It sends no mail.',{code:'demo_sends_nothing',next:'Stop here. Say that nothing was sent.'})
 
  const owner = await actorById(db, actor.id)
  need(owner?.role==='owner','The issuing owner is no longer active',403)
@@ -76,24 +82,24 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
   .bind(row.id,row.revision).first<string>('snapshot')
  // The native locale setting is versioned separately from revision content.
  const terms = (value:any) => JSON.stringify(snapshot({...value,client_locale:null}))
- need(saved && terms(JSON.parse(saved))===terms(row),'Offer differs from its saved revision. Ask the owner to review it.',409)
+ needKnown(saved && terms(JSON.parse(saved))===terms(row),'Offer differs from its saved revision. Ask the owner to review it.',{code:'saved_revision_differs',next:'Do not call again unchanged. Saving the offer once more as a new revision settles it. '+again})
  const query = factsQuery(actor,owner,row,plan.policyVersion,revised)
  const raw = await db.prepare(query.sql).bind(...query.values).first<string>('facts')
  need(raw,'Check the current grant, owner and folder. Change orders and withdrawn offers require staff.',403)
  const facts = JSON.parse(raw)
- need(facts.broken===null,'Ask the owner to repair the sending mailbox before delivery.',409)
- need(!facts.dismissed,'The owner dismissed review of this revision. Ask staff to resolve it.',409)
- need(!await stopped(db,facts.recipient),'This person asked not to be emailed. Do not send by another route. The owner can lift it on Clients if the person asked for email again.',409)
- need(!facts.suppressed,'Invitation suppressed: earlier mail to this person bounced, or they stopped reminders on this offer. Ask the owner to review delivery history and recipient consent.',409)
- need(email(facts.recipient)===facts.recipient && !/[,;<>\r\n]/.test(facts.recipient),'Ask staff to correct the client mailbox.',409)
+ needKnown(facts.broken===null,'Ask the owner to repair the sending mailbox before delivery.',{code:'mailbox_broken',next:'Do not call again before the owner has reconnected their mailbox under Settings. The offer itself needs no change.'})
+ needKnown(!facts.dismissed,'The owner dismissed review of this revision. Ask staff to resolve it.',{code:'review_dismissed',next:'Ask the owner what to change. '+again})
+ needKnown(!await stopped(db,facts.recipient),'This person asked not to be emailed. Do not send by another route. The owner can lift it on Clients if the person asked for email again.',{code:'client_stopped_email',next:'Stop here and tell the person you work for.'})
+ needKnown(!facts.suppressed,'Invitation suppressed: earlier mail to this person bounced, or they stopped reminders on this offer. Ask the owner to review delivery history and recipient consent.',{code:'recipient_suppressed',next:'Do not call again before a person has reviewed the address and the delivery history on the proposal.'})
+ needKnown(email(facts.recipient)===facts.recipient && !/[,;<>\r\n]/.test(facts.recipient),'Ask staff to correct the client mailbox.',{code:'client_email_invalid',next:'A person corrects the address on Clients. Then inspect again.'})
  // The buyer already holds an offer. Only a person's approval replaces it, whatever the workspace policy.
- need(plan.required || revised ? row.approved_by && row.approved_at!=null && (queued || row.status==='approved') : facts.policy,
-  'This grant requires a current human approval. Ask the owner to review the offer and workspace rules.',409)
+ needKnown(plan.required || revised ? row.approved_by && row.approved_at!=null && (queued || row.status==='approved') : facts.policy,
+  'This grant requires a current human approval. Ask the owner to review the offer and workspace rules.',{code:'approval_needed',next:approvalNext})
  const expiry = facts.date ? startOfDate(facts.date,facts.zone) : Number.MAX_SAFE_INTEGER
  const at = await currentTime(db)
- need(at<expiry && at<=discountDeadline(snapshot(row).options),'The offer or discount expired. Ask staff to revise it.',409)
+ needKnown(at<expiry && at<=discountDeadline(snapshot(row).options),'The offer or discount expired. Ask staff to revise it.',{code:'offer_expired',next:'Ask the person you work for which new date holds. '+again})
  const [subject,body] = proposalMail(row.title,'',clientLocale(row))
- need(!/[\r\n]/.test(subject),'Have staff correct the invitation title.',409)
+ needKnown(!/[\r\n]/.test(subject),'Have staff correct the invitation title.',{code:'title_not_one_line',next:'The title must be one line. '+again})
  const preview = {
   id:row.id, revision:row.revision, version:row.version-(queued?1:0),
   sender:facts.fromAddress??env.MAIL_FROM, ownerId:facts.ownerId, folderId:facts.folderId, clientId:facts.clientId, recipient:facts.recipient,

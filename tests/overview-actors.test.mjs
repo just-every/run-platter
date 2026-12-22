@@ -84,7 +84,11 @@ test('FOLLOW-002 / PAY-008 late and returned money joins the day once and a paym
  for (const offer of [signed, other]) assert.equal(await buyer(offer, 'accept', { optionId: 'one', name: 'Sam Baker', consent: true }), 200)
  const recorder = await studio.grant([...money, 'payments.record']), finance = await studio.grant(money), sales = await studio.grant(['proposals.read'])
  studio.use(finance)
- assert.equal((await agent('platter.proposals.overview')).openCount, 0)
+ // The deposits are due on the day they are signed. The daily look names both at once, not only when they are late.
+ const { open: due } = await agent('platter.proposals.overview')
+ assert.deepEqual(due.map(entry => [entry.next.step, entry.next.by, entry.money.dueCents]).sort(), due.map(entry => ['due_payment', 'person', entry.money.dueCents]).sort())
+ assert.deepEqual(due.map(entry => entry.id).sort(), [signed.id, other.id].sort())
+ assert.equal(due.find(entry => entry.id === signed.id).money.dueCents, 180000)
 
  await at(week.tuesday, '09:00')
  const row = await next(studio, signed)

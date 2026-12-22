@@ -1,5 +1,4 @@
 import type { Bindings } from '../auth.server'
-import { mailOff } from '../mail.server.mjs'
 import { answerScopes, deliveryScopes, inputScopes, offerAnswerScopes, revisionScopes } from './agent-registry'
 import { approvalPlan } from './approvals'
 import { inspectDelivery } from './delivery-intent'
@@ -8,9 +7,11 @@ import { askStanding, buyerPage } from './inputs/ask'
 import { remindedToday, reminderStanding } from './inputs/notices'
 import { need, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
+import { fromPublicForm, noMailReason,waysWithoutMail, withoutMail } from './no-mail'
 import { permitted } from './permissions'
 import { waitingThreadSql } from './questions'
 import { installationZone } from './reports/report-state'
+import { signerMethod } from './signer-methods'
 import { stopped } from './stops'
 
 type Option = {
@@ -36,8 +37,9 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
  const db = env.DB, offer = await permitted(db, actor, input.id), row = negotiatedView(offer, await pendingNegotiation(db, offer.id))
  const has = (scopes: readonly string[]) => scopes.every(scope => actor.scopes?.includes(scope)), mine = offer.sales_owner_id === actor.id
  const client = (await db.prepare('SELECT name,email FROM p_clients WHERE id=?').bind(offer.client_id).first<{ name: string; email: string }>())!
- const emailStopped = await stopped(db, client.email), off = mailOff(env)
- const noMail = off ? 'Mail is off for this workspace. The owner checks mail settings.' : emailStopped ? stoppedReason : undefined
+ const emailStopped = await stopped(db, client.email), ways = withoutMail(env, row, await fromPublicForm(db, offer.id))
+ // Without email a person still makes the client link, and passes it on themselves.
+ const byHand = 'Email is off, so no email goes. A person makes the client link on the proposal page and passes it on themselves. The client can read the offer there, and accept only as accept says.'
  const no = (act: Option['act'], reason: string, note?: string): Option => ({ act, can: false, reason, note })
 
  const send = async (): Promise<Option> => {
@@ -46,7 +48,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   if (offer.status === 'withdrawn') return no(act, 'This offer was declined or withdrawn. A person decides whether to offer again.')
   if (offer.status === 'sent' && !row.negotiating) return no(act, 'There is no revised offer. The buyer has revision ' + offer.revision + ' and nothing else is waiting to go out.',
    'A person prepares one, or approves a price from platter.offers.suggest. Until that is approved, do not say one is coming.')
-  if (mine && has(row.negotiating ? revisionScopes : deliveryScopes)) {
+  if (!ways && mine && has(row.negotiating ? revisionScopes : deliveryScopes)) {
    const ready = await standing(() => inspectDelivery(env, actor, { id: row.id, revision: row.revision, version: row.version }))
    if (ready.refused === undefined) return { act, can: true, by: 'agent', tools: ['inspect_delivery', 'platter.proposals.send'], note: 'Company policy may still ask a person. Say it is sent only once the send says so.' }
    if (ready.status !== 403) return no(act, ready.refused)
@@ -54,11 +56,11 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   const plan = await approvalPlan(db, row, actor)
   if (plan.rejected) return no(act, `An approver rejected revision ${row.revision}. It needs changes first.`)
   if (!plan.complete || row.negotiating && !row.approved_by) return no(act, `Revision ${row.revision} is not approved yet.`)
-  return noMail ? no(act, noMail) : { act, can: true, by: 'person', note: 'A person sends it from the proposal page. It has not been sent.' }
+  return emailStopped ? no(act, stoppedReason) : { act, can: true, by: 'person', note: ways ? byHand : 'A person sends it from the proposal page. It has not been sent.' }
  }
 
  const link = (): Option => offer.status !== 'sent' ? no('send_link_again', offer.status === 'accepted' ? 'This agreement is signed.' : 'The buyer holds no open offer.')
-  : noMail ? no('send_link_again', noMail) : { act: 'send_link_again', can: true, by: 'person', note: 'A person sends a fresh link from the proposal page. The earlier link stops working.' }
+  : emailStopped ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
 
  const at = await currentTime(db), zone = await installationZone(db), today = localDate(at, zone), signed = offer.status === 'accepted'
  const answer = async (): Promise<Option> => {
@@ -67,7 +69,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
    db.prepare('SELECT 1 FROM p_followups WHERE proposal_id=? AND revision=? AND (closed_at IS NOT NULL OR due_date>?)').bind(offer.id, row.revision, today),
   ])
   if (!question.results.length) return no('answer_question', 'The buyer has no unanswered question here.', 'Agents cannot start a message to a buyer. A person contacts them.')
-  const note = signed ? 'The buyer reads it on their agreement page. No email goes out.' : 'The buyer reads it on their proposal page and is emailed about it.' + (off ? ' Mail is off for this workspace now, so no email would go.' : '')
+  const note = signed ? 'The buyer reads it on their agreement page. No email goes out.' : 'The buyer reads it on their proposal page and is emailed about it.' + (ways ? ' Email is off, so no email goes and the buyer cannot verify to read it there: a person tells them directly.' : '')
   const agent = mine && has(signed ? answerScopes : offerAnswerScopes) && (signed || !parked.results.length)
   return { act: 'answer_question', can: true, by: agent ? 'agent' : 'person', tools: agent ? [signed ? 'platter.questions.answer' : 'platter.offers.answer'] : undefined, note }
  }
@@ -76,19 +78,23 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   const open = await standing(() => askStanding(db, offer))
   if (open.refused !== undefined) return no('ask_for_items', open.refused)
   const agent = has(inputScopes)
-  return { act: 'ask_for_items', can: true, by: agent ? 'agent' : 'person', tools: agent ? ['platter.inputs.request'] : undefined, note: (await buyerPage(db, offer.id)).note.replace('No message was sent.', 'Asking sends no message.') }
+  return { act: 'ask_for_items', can: true, by: agent ? 'agent' : 'person', tools: agent ? ['platter.inputs.request'] : undefined, note: (await buyerPage(db, offer.id)).note.replace('No message was sent.', 'Asking sends no message.') + (ways ? ' Email is off, so the buyer cannot verify now: a person asks them directly.' : '') }
  }
 
  const remind = async (): Promise<Option> => {
   if (offer.status === 'withdrawn') return no('remind_about_items', 'This offer was declined or withdrawn.')
   const ready = await standing(() => reminderStanding(db, offer))
   if (ready.refused !== undefined) return no('remind_about_items', ready.refused)
-  if (off) return no('remind_about_items', noMail!)
+  if (ways) return no('remind_about_items', 'Mail is off for this workspace. The owner checks mail settings.')
   if (await remindedToday(db, offer, ready.value.share.recipient, at, zone)) return no('remind_about_items', 'A reminder already went out today, and only one can go each day.', 'One can be drafted now for a person to send tomorrow.')
   return { act: 'remind_about_items', can: true, by: 'person', tools: has(inputScopes) ? ['platter.inputs.remind'] : undefined, note: 'An agent drafts it and a person decides whether to send it. Do not tell the buyer that one is coming.' }
  }
 
- return { id: offer.id, revision: row.revision, version: offer.version, status: row.negotiating ? 'negotiating' : offer.status, buyer: { name: client.name, emailStopped },
+ const undecided = !['accepted', 'withdrawn'].includes(offer.status)
+ const accept = ways && undecided ? await signerMethod(db, offer.id, offer.revision) === 'SMS code'
+  ? { byLink: true, why: 'Email is off, and this offer asks for a text code instead of an emailed one.' }
+  : { byLink: false, why: noMailReason, ways: waysWithoutMail(ways) } : undefined
+ return { id: offer.id, revision: row.revision, version: offer.version, status: row.negotiating ? 'negotiating' : offer.status, buyer: { name: client.name, emailStopped }, ...(accept ? { accept } : {}),
   options: [await send(), link(), await answer(), await ask(), await remind()],
   guide: 'Tell the buyer about something only when it is listed here with can true, and as done only once its own tool or status says so. What is not listed, such as an invoice, a payment link or a file, no agent can send from Platter.' }
 }

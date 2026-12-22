@@ -51,7 +51,7 @@ export function signedCopyFacts(origin:string,row:{party:string|null;body:string
   reason:never?refusalReason('mail_not_supported'):refusalReason(row.held_reason),
   next:status==='rejected'?row.party==='firm'
     ?'Not sent. The owner downloads the signed agreement from the proposal.'
-    :'Not sent.'+(refusedForGood(row.held_reason)?' Do not write to this person by email again.':'')+' A person downloads the signed agreement from the proposal and gets it to the buyer another way. Platter does not send it again. The buyer’s invitation also offers it once they verify their mailbox.'
+    :'Not sent.'+(refusedForGood(row.held_reason)?' Do not write to this person by email again.':'')+' A person downloads the signed agreement from the proposal and gets it to the buyer another way. Platter does not send it again.'+(row.held_reason==='mail_off'?'':' The buyer’s invitation also offers it once they verify their mailbox.')
    :['uncertain','bounced','failed','complained'].includes(status)?'Do not assume the signed copy arrived. A person checks with the recipient, who can also download it from their invitation.':null}
 }
 

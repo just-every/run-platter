@@ -7,7 +7,7 @@ import { deliveryOperation, type Delivery } from './delivery-receipt'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { documentOf } from './documents/blocks'
 import { expirySendStatements } from './expiry'
-import { invitationMail, smsOnlyDelivery } from './invitation-mail'
+import { invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
 import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
@@ -80,5 +80,6 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  })
  if (delivery) return
  await dispatchMail(env,row.id)
- return {shareUrl:invitations?.links[0]?.shareUrl??shareUrl,...(invitations?{recipients:invitations.links}:{})}
+ const link=invitations?.links[0]?.shareUrl??shareUrl
+ return {shareUrl:link,...await linkNotMailed(env,row.id,link),...(invitations?{recipients:invitations.links}:{})}
 }

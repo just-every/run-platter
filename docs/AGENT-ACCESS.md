@@ -404,13 +404,18 @@ staff must, and `buyer` when nothing is needed today. The order is:
 5. An expired offer, then returned money, then seven days with no recorded contact
 6. `wait`
 
+Money due now on a signed agreement (`due_payment`) comes right after late money.
+While email is off, `hand_over_link` follows a planned follow-up: a person passes the client link on.
+`hand_over_copy` stays for seven days when the emailed signed agreement did not
+go out. See [sell without email](BUSINESS-AGENTS.md#sell-without-email).
+
 A buyer's question before signing names `agent` only for a key with
 [`offers.answer`](#answer-a-question-before-signing) on its owner's own offer.
 For every other key a person answers. A person also answers while the offer's
 follow-up is closed or saved for later, because agents read and answer
 questions only through the due list.
 
-With `settlements.read` as well, a signed agreement with late or returned money
+With `settlements.read` as well, a signed agreement with money due, late or returned
 is listed with `money` in cents, using the same rules as
 [`platter.billing.read`](#bill-a-signed-agreement). It follows money recorded
 in Platter, so check the billing tool or bank before anyone contacts the buyer.
@@ -710,8 +715,9 @@ about prices named by phone or in other mail.
 `platter.buyers.options` takes a proposal `id` and lists the first or revised
 offer, a fresh link, an answer, items and a reminder. Each has `can`. When true,
 `by` says whether this key or a person does it, and `tools` names the calls. When
-false, `reason` says what stands in the way. It runs the checks of the acts
-themselves and sends nothing. Things can change after the read, so say that
+false, `reason` says what stands in the way. While email is off, `accept` says
+how this client can accept [without email](BUSINESS-AGENTS.md#sell-without-email).
+It runs the checks of the acts themselves and sends nothing. Things can change after the read, so say that
 something was sent only once its own tool or status says so.
 
 ### Hand outcomes to another tool

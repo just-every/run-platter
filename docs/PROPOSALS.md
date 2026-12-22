@@ -49,6 +49,8 @@ Choose **Send approved proposal** or **Send proposal** when no approval is requi
 
 On a configured deployment, the client receives mail through your configured sender. **Accepted by provider** means the sender accepted the message; it does not prove delivery to the recipient. An uncertain sending attempt is retained without an automatic retry.
 
+While email is off for your company, sending still freezes the offer and makes the client link, but nothing is emailed. Pass the link on yourself. The proposal page says this before you send. The client can read the offer at the link, but cannot accept it there. See [Accept without email](#accept-without-email).
+
 Locally, no external mail is sent. Open **Open client proposal**, preferably in a separate browser session, to try the client flow yourself.
 
 ## Publish a reusable signing form
@@ -73,6 +75,18 @@ For a local trial, use **Local development mail** on each newly created proposal
 The acceptance retains the chosen option, total, deposit, name, email and time. The accepted agreement is permanent and cannot be revised through Platter.
 
 Codes expire after ten minutes, allow five attempts and have a one-minute resend interval. A sent proposal's invitation remains valid until it is replaced or accepted. Keep the invitation private.
+
+### Accept without email
+
+The code above goes by email. These ways need none. Open the sent proposal and use one of them:
+
+- **In-person signing.** Enter the name of the person signing, choose **Start in-person signing** and hand over your device. The client chooses an option and signs there. They then see what they accepted and can open the signed PDF. Your workspace stays locked until you sign in again.
+- **Record acceptance signed outside Platter.** The client signs a copy on paper or in their own system. The owner uploads it with the signer's name and date. Platter keeps the file and does not check the signature.
+- **SMS Settings**, where text messages are set up. Record the client's consent to verification texts, then choose **Require a text code to accept by link**. The client gets the code by text and accepts at the link.
+
+A proposal with its own recipient list offers only the first way. A firm countersigner still needs an emailed code, so that agreement completes once email is on. A client who came from a public signing form also needs an emailed code; use a paper copy.
+
+While email is off the signed agreement is not emailed either. **Client acceptance** on the proposal says so and has the PDF to pass on.
 
 ## Replace a client link
 

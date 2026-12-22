@@ -37,7 +37,8 @@ export function clientExpiryPanel(view: any, publicForm: (name: string, body: st
  if (!expiry.expired) return panel(ui('Offer expiry'), `<p>${expiryLabel(expiry)}</p>`)
  const pending = (expiry.reopenRequests ?? []).some((r: any) => !r.resolvedAt && r.revision === view.revision && r.deadlineAt === expiry.deadlineAt)
  return panel(ui('This proposal has expired'), ui`<p>${expiryLabel(expiry)} Acceptance is closed.</p>`
-  + (!view.verified ? ui('<p>Verify your ')+(view.verificationMethod==='SMS code'?'identity':ui('email'))+ui(' below to ask the firm to reopen this offer.</p>')
+  + (view.noCode ? `<p>${ui('To ask for more time, contact the person who gave you this link.')}</p>`
+    : !view.verified ? ui('<p>Verify your ')+(view.verificationMethod==='SMS code'?'identity':ui('email'))+ui(' below to ask the firm to reopen this offer.</p>')
     : pending ? ui('<p role="status">Your request to reopen this proposal has been saved. The firm can extend this offer or send you a revised one.</p>')
       : ui('<p>Ask the firm to reopen this offer so you can accept it.</p>') + publicForm('expiry.reopen', ui('<button>Request reopening</button>'))))
 }

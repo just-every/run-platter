@@ -4,7 +4,7 @@ import type { Bindings } from '../auth.server'
 import { commit, email, exact, need, secret, text, type Actor } from './model'
 import { permitted, senders } from './permissions'
 import { currentTime } from './expiry-time'
-import { invitationMail } from './invitation-mail'
+import { invitationMail, linkNotMailed } from './invitation-mail'
 import { dispatchMail } from './mail'
 import { signerMethod } from './signer-methods'
 import { mayEmail } from './stops'
@@ -45,5 +45,5 @@ export async function replaceSigner(env:Bindings,a:Actor,input:Record<string,unk
  ]
  await commit(db,a,writes,false,{sql:"EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.version=? AND p.revision=? AND p.status='sent' AND s.token=? AND s.revision=p.revision AND s.signing_position=?) AND (?=1 OR COALESCE((SELECT method FROM p_signer_methods WHERE proposal_id=? AND revision=?),'mailbox code')=?) AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=?) AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?) AND NOT EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=?)",values:[row.id,row.version,row.revision,share.token,share.signing_position,plan.length?1:0,row.id,row.revision,method,row.id,row.id,row.revision,row.id]})
  await dispatchMail(env,row.id)
- return {id:row.id,shareUrl}
+ return {id:row.id,shareUrl,...await linkNotMailed(env,row.id,shareUrl)}
 }

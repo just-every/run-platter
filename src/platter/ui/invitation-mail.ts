@@ -1,6 +1,7 @@
 import { clientLocale } from '../locales'
 import { proposalMail } from '../mail'
 import { recipientPlan } from '../recipients'
+import { ownMailbox, sendingWithoutMail } from './no-mail'
 import { action, date, escape, field, hidden, panel, proposalPath, type Feedback } from './shared'
 
 export function invitationComposer(state: any, p: any, feedback?: Feedback) {
@@ -9,7 +10,10 @@ export function invitationComposer(state: any, p: any, feedback?: Feedback) {
  const localizedDefaults=recipientPlan(p).length&&(p.recipientLocales??[]).some((r:any)=>r.locale!=='en')?'<p>Use the standard invitation in each recipient’s selected language instead of the personal text above.</p><button class="secondary" name="localizedDefaults" value="yes">Send recipient-language defaults</button>':''
  const retry = feedback?.command === 'proposal.send' && feedback.input?.id === p.id ? feedback.input : undefined
  const elsewhere = (p.openElsewhere ?? []).length ? '<p><strong>This buyer still has an offer open in the product you moved from.</strong> If this one is for the same work, finish the old one there or have it voided there first.</p><ul>' + p.openElsewhere.map((o: any) => '<li>' + escape(o.title) + ' · ' + escape(o.status) + '</li>').join('') + '</ul>' : ''
- return panel('Review invitation email', elsewhere + `<form id="invitation-${escape(p.id)}" method="post" action="${action('proposal.send', proposalPath(p.id))}">${hidden('id', p.id)}${hidden('version', p.version)}<p>The personal message goes with a new client link. Sending freezes this revision’s content.</p>` +
+ const noMail = sendingWithoutMail(state, p)
+ // Nobody would read a subject or message, so it asks for none.
+ if (noMail && !ownMailbox(state) && !state.smsTransportAvailable) return panel('Send without email', elsewhere + noMail + `<form id="invitation-${escape(p.id)}" method="post" action="${action('proposal.send', proposalPath(p.id))}">${hidden('id', p.id)}${hidden('version', p.version)}<button>Send this invitation</button></form>`)
+ return panel('Review invitation email', elsewhere + noMail + `<form id="invitation-${escape(p.id)}" method="post" action="${action('proposal.send', proposalPath(p.id))}">${hidden('id', p.id)}${hidden('version', p.version)}<p>The personal message goes with a new client link. Sending freezes this revision’s content.</p>` +
   (p.changeOrderRecipient&&!recipientPlan(p).length?`<p>Recipient <strong>${escape(p.changeOrderRecipient)}</strong></p>`:'')+
   (state.smsTransportAvailable&&!recipientPlan(p).length?'<label for="invitation-delivery-'+escape(p.id)+'">Invitation delivery</label><select id="invitation-delivery-'+escape(p.id)+'" name="delivery"><option value="email">Email invitation</option><option value="sms"'+(retry?.delivery==='sms'?' selected':'')+'>Prepare text-only invitation</option></select><p>Text-only preparation sends no email. After preparing the link, record recipient assent and explicitly send the text in SMS Settings.</p>':'')+
   hidden('defaultInvitation', 'yes') + field('Invitation subject', 'mailSubject', retry?.mailSubject ?? defaults[0].slice(0, 200), 'required maxlength="200"') +

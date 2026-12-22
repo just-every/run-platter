@@ -42,7 +42,8 @@ import { proposalAttachments } from './attachments'
 import { suggestionsPanel } from './suggestions'
 import { inputsToCheck, staffInputs } from './inputs'
 import { historyPanel } from './history'
-import { acceptanceMethod, paperAcceptanceForm } from './paper'
+import { acceptanceMethod, paperAcceptanceForm, signedCopyLinks } from './paper'
+import { inPersonWithoutMail, ownerWithoutMail } from './no-mail'
 import { pipelinePanel } from './pipeline'
 import { proposalReferenceLabel } from '../customization'
 import { reportSchedulesPanel } from './report-schedules'
@@ -154,13 +155,14 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   dossier[p.inputs?.items?.length ? 'unshift' : 'push'](staffInputs(p))
   if(!unpriced)dossier.unshift(changeOrderPanel(state, p, feedback))
   if (['sent', 'expired', 'withdrawn'].includes(p.status) && person) dossier.push(`<section class="panel wide"><h2>Negotiate a new revision</h2><p>The sent offer stays frozen. Prepare changed terms for a new approval before replacing the client invitation.</p>${composerForm(state, p, 'negotiate', `negotiate-${p.id}`, 'Prepare negotiated revision')}</section>`)
+  const inPerson=inPersonWithoutMail(ownerWithoutMail(state,p))
   if(p.canSend&&p.status==='sent'&&!p.negotiating)dossier.unshift(panel('In-person signing',
     '<p>Pass this device to each signer in order. You’ll need to sign in again before opening the workspace.</p>'
-    +`<form method="post" action="${hostedPath}/start">`+hidden('id',p.id)+hidden('version',p.version)
+    +inPerson.note+(!inPerson.open?'':`<form method="post" action="${hostedPath}/start">`+hidden('id',p.id)+hidden('version',p.version)
     +(recipientPlan(p).length?'':field('Name of the person signing','signerName',p.clientName,'required maxlength="200" autocomplete="off"'))
-    +'<label class="choice"><input type="checkbox" name="requireMailbox" value="yes"><span>Require a code for each signer. Codes go by email unless text verification is already required.</span></label><button>Start in-person signing</button></form>'))
+    +(inPerson.codes?'<label class="choice"><input type="checkbox" name="requireMailbox" value="yes"><span>Require a code for each signer. Codes go by email unless text verification is already required.</span></label>':'')+'<button>Start in-person signing</button></form>')))
   dossier.push(paperAcceptanceForm(state, p, selection))
-  if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd>${unpriced?'<dt>Agreed amount</dt><dd>No amount agreed</dd>':`<dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd><dt>${p.collection?.enabled?'Agreed deposit':'Deposit due'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd>`}<dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>`))
+  if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd>${unpriced?'<dt>Agreed amount</dt><dd>No amount agreed</dd>':`<dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd><dt>${p.collection?.enabled?'Agreed deposit':'Deposit due'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd>`}<dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>${signedCopyLinks(p)}`))
   if(p.acceptance?.paymentSchedule)dossier.push(schedulePanel(p.acceptance.paymentSchedule,p.currency))
   if (p.acceptance?.selection) dossier.push(selectedSummary(p.acceptance.selection, p.currency))
   if (owner && p.acceptance && !unpriced) dossier.push(panel('Invoice export', form('invoice.export', path, hidden('id', p.id) + '<button>Export invoice CSV</button>') + (p.invoice ? `<p>Invoice ${escape(p.invoice.number)} · Exported ${date(p.invoice.exported_at)}</p><a href="/api/platter/invoices/${encodeURIComponent(p.invoice.id)}.csv">Download deposit invoice CSV</a>` : '')))

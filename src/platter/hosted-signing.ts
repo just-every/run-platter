@@ -10,9 +10,16 @@ import { commit, exact, hash, need, secret, snapshot, text, type Actor } from '.
 import { permitted, senders } from './permissions'
 import { nextHostedRecipient, recipientContent, recipientPlan } from './recipients'
 import { signerMethod } from './signer-methods'
-import { clientCommand, clientContext, hostedClientView } from './signing'
+import { acceptanceView, clientCommand, clientContext, hostedClientView } from './signing'
+import { mailOff } from '../mail.server.mjs'
+import { collectionView } from './collection'
+import { agreementArtifact } from './documents/agreement'
+import { clientLocale } from './locales'
+import { refusedSql } from './mail-outcome'
+import { installationZone } from './reports/report-state'
 import { renderClient } from './ui/client'
 import { document } from './ui/shell'
+import { signedHere } from './ui/signed-here'
 import { escape, panel, type Feedback } from './ui/shared'
 
 const audit=(db:D1Database,actor:Actor,action:string,id:string,at:number)=>db.prepare(
@@ -22,10 +29,22 @@ const audit=(db:D1Database,actor:Actor,action:string,id:string,at:number)=>db.pr
 const signIn='/signin?returnTo='+encodeURIComponent(hostedPath)
 const handoffForm=(action:string,label:string)=>`<form method="post" action="${hostedPath}/${action}"><button>${escape(label)}</button></form>`
 
-function handBackPage(contents:string,feedback?:Feedback){
- return document('Hand the device back',panel('Workspace locked',contents),{client:true,handoff:true,feedback,status:feedback?.status})
+function handBackPage(contents:string,feedback?:Feedback,signed=''){
+ return document('Hand the device back',signed+panel('Workspace locked',contents),{client:true,handoff:true,feedback,status:feedback?.status})
 }
 const signInLink= '<p><a class="button-link secondary" href="'+signIn+'">Sign in to return to the workspace</a></p>'
+
+/** What was just accepted, for the person still holding the device. */
+async function signedOffer(env:Bindings,row:any){
+ const db=env.DB
+ const a=await db.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id AND f.revision=a.revision WHERE a.proposal_id=?').bind(row.id).first<any>()
+ need(a,'This proposal has no recorded acceptance',409)
+ const frozen=JSON.parse(a.snapshot),accepted=acceptanceView(a,frozen)
+ const refused=await db.prepare(`SELECT 1 FROM p_completion_mail c JOIN p_mail m ON m.id=c.mail_id WHERE c.proposal_id=? AND c.party<>'firm' AND ${refusedSql()} LIMIT 1`).bind(row.id).first()
+ return signedHere({locale:clientLocale(row),currency:accepted.currency,timeZone:await installationZone(db),accepted,
+  optionLabel:frozen.options?.find((option:any)=>option.id===a.option_id)?.label,
+  waitingForPayment:!(await collectionView(db,row.id,a)).complete,files:Boolean(a.verification_method),copyNotSent:Boolean(refused)})
+}
 
 async function start(env:Bindings,request:Request,input:Record<string,unknown>){
  const db=env.DB,host=await principal(request,env)
@@ -39,6 +58,10 @@ async function start(env:Bindings,request:Request,input:Record<string,unknown>){
   ?text(input.signerName,'the name of the person signing',200)
   :await db.prepare('SELECT name FROM p_clients WHERE id=?').bind(row.client_id).first<string>('name'))
  const requireMailbox=Boolean(publicName)||input.requireMailbox==='yes'||input.requireMailbox===true
+ // Refuse before the workspace locks: a code that cannot be sent would strand the signer on this device.
+ need(!mailOff(env)||!requireMailbox||!publicName&&!recipientPlan(row).length&&await signerMethod(db,row.id,row.revision)==='SMS code',
+  publicName?'This client came from a public form, so they need an emailed code to sign here, and email is off. Record a signed paper copy, or turn on email.'
+   :'Email is off, so signers cannot get an emailed code. Start in-person signing without requiring one, or turn on email.',409)
  const device=secret(),at=Date.now(),logical=await currentTime(db)
  await commit(db,host,[
   db.prepare('DELETE FROM p_hosted_signing WHERE started_at<=?').bind(at-86400000),
@@ -100,7 +123,8 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
   }
   return handoffRedirect('/signin?returnTo=%2Fapp')
  }
- if(![hostedPath,hostedPath+'/start',hostedPath+'/next',hostedPath+'/action',hostedPath+'/finish'].includes(path)&&!/^\/hosted-signing\/(media|attachments)\/[\w-]+$/.test(path))
+ const signedFile=path===hostedPath+'/agreement.pdf'||path===hostedPath+'/certificate.pdf'
+ if(!signedFile&&![hostedPath,hostedPath+'/start',hostedPath+'/next',hostedPath+'/action',hostedPath+'/finish'].includes(path)&&!/^\/hosted-signing\/(media|attachments)\/[\w-]+$/.test(path))
   return handBackPage(signInLink,{error:'Signing page not found',status:404})
  let context:Awaited<ReturnType<typeof clientContext>>|undefined
  try{
@@ -111,8 +135,10 @@ export async function hostedSigningResponse(env:Bindings,request:Request,readBod
   const {host,row}=await openHostedOffer(env,session)
   if(row.status==='accepted'){
    need(!post,'The agreement is already signed',409)
-   return handBackPage('<p>All required signatures are retained.</p>'+signInLink)
+   if(signedFile)return await agreementArtifact(env,row.id,path.split('/').at(-1)!,{actor:host})
+   return handBackPage('<p>All required signatures are retained.</p>'+signInLink,undefined,await signedOffer(env,row))
   }
+  need(!signedFile,'The signed agreement is ready once every required signature is retained',409)
   if(!session.step){
    const next=await nextHostedRecipient(env.DB,row,host)
    if(post){

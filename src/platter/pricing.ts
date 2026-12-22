@@ -87,6 +87,7 @@ export function packageInputs(input: unknown, tables: any[]) {
  const ids = new Set<string>()
  return packages.map((item: any) => {
   need(object(item), 'Invalid package')
+  need(item.recurrence === undefined, 'A package has one price for the whole package. Put recurrence on its pricingTables lines or optional items')
   const id = text(item.id, 'a package id', 80)
   need(/^[a-zA-Z0-9_-]+$/.test(id) && !ids.has(id), 'Package ids must be unique letters, numbers, hyphens or underscores')
   ids.add(id)

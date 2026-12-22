@@ -1,4 +1,5 @@
 import { ToolRefusal } from '../../modules/agent-door/index'
+import type { Refusal } from '../model'
 
 /** The name each key-based tool goes by at the shared door. Both run the same native action. */
 export const doorNames: Record<string, string> = {
@@ -34,7 +35,6 @@ const kinds: Record<number, [string, string]> = {
 export function refusal(error: unknown): unknown {
  const status = Number((error as { status?: number })?.status)
  if (error instanceof ToolRefusal || !(status >= 400 && status < 500)) return error
- const [code, next] = kinds[status] ?? kinds[400], message = doorWords((error as Error).message)
- return new ToolRefusal(code, message, { next: status === 409 && /\bapproval\b/i.test(message)
-  ? 'If nobody has been asked, use platter.proposals.request_review. After a person approves it in Platter, read the proposal again for its new version.' : next })
+ const known = (error as { refusal?: Refusal }).refusal, [code, next] = kinds[status] ?? kinds[400]
+ return new ToolRefusal(known?.code ?? code, doorWords((error as Error).message), { next: known ? doorWords(known.next) : next })
 }

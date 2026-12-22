@@ -15,6 +15,9 @@ export function smsPanel(p:any){
  if(!recipientPlan(p).length&&(sms.assents.length||sms.consent))html+=form('sms.revoke',path,identity+'<button class="secondary">Revoke SMS authorization</button>')
  if(p.status==='sent'&&!p.negotiating&&!recipientPlan(p).length&&(!sms.suppression||reenabling)){
   html+=assentForm(path,identity,p.clientEmail,reenabling?sms.consent.phone:'',sms.disclosure,reenabling)
+  if(sms.textCode)html+='<p>The client confirms who they are with a text code to accept by link.</p>'
+  else if(current&&JSON.parse(current.purposes).includes('identity'))html+='<h3>Accept by text code</h3><p>The client then gets the code that confirms who signs by text, not by email. Choose this before they ask for a code.</p>'
+   +form('signer.method',path,identity+hidden('method','SMS code')+'<button>Require a text code to accept by link</button>')
  }
  if(p.status==='sent'&&!p.negotiating){
   for(const slot of recipientPlan(p).filter(r=>requiredRecipient(r)&&r.email)){

@@ -70,8 +70,9 @@ test('Built Worker delivery — Stop and key deadlines also block pending mail p
 test('Built Worker delivery — mail disabled refuses the freeze',async t=>{
  const l=await lab(t,{provider:'none'})
  const offer=await l.approved()
- await l.call(inspect,offer,l.key,/suppressed.*409/)
- await l.call(deliver,{...offer,digest:'a'.repeat(64),operationKey:crypto.randomUUID()},l.key,/suppressed.*409/)
+ const refused=/Email is off.*\(409\) Code: mail_off\. Next: .*In-person signing.*signed outside Platter/
+ await l.call(inspect,offer,l.key,refused)
+ await l.call(deliver,{...offer,digest:'a'.repeat(64),operationKey:crypto.randomUUID()},l.key,refused)
  assert.equal(await l.count('p_proposals',"status='approved'"),1)
  assert.equal(await l.count('p_mail'),0)
  assert.equal(l.mail.length,0)

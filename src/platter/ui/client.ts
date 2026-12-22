@@ -21,6 +21,7 @@ import { attachmentList } from './attachments'
 import { clientSuggestions } from './suggestions'
 import { changes } from './history'
 import { acceptanceMethod } from './paper'
+import { clientWithoutMail, closedWithoutMail } from './no-mail'
 import { date, escape, field, hidden, inCurrency, inZone, money, optionPair, panel, type Feedback } from './shared'
 import { firstRelease, pricesSentence } from '../currency'
 import { document } from './shell'
@@ -81,6 +82,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   const pricing = firstRelease(currency, view.workspaceCurrency) ? ui('All prices are GST-free in AUD.') : ui(pricesSentence(currency, options.some((o:any)=>o.tax), true))
   let html = view.preview ? previewBanner(view) : view.hosted?hostedIntro(view):''
   if (branding.clientIntro && view.status !== 'accepted') html += '<p>' + escape(branding.clientIntro) + '</p>'
+  html+=clientWithoutMail(view)
   if(!view.hosted)html+=panel(ui('View privacy'),view.tracking?.enabled?ui('<p>Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ')+escape(view.tracking.retention_days)+ui(' days, unless held, and the firm can erase it.</p>'):ui('<p>View measurement is off for this proposal. No third-party trackers are used.</p>'))
   html += documentBlocks(view,view.preview?'/app/preview/client/media/':base+'/media/',view.preview?'?'+view.preview.query:(view.selectedOptionId?'?optionId='+encodeURIComponent(view.selectedOptionId)+(items.length?'&items='+encodeURIComponent(JSON.stringify(items)):''):''))
   if(view.measured)html+=`<div data-engagement-view="${escape(view.measured.id)}" data-engagement-endpoint="/p/${encodeURIComponent(token)}/engagement" data-engagement-option="${escape(selectedId)}" data-engagement-items="${escape(JSON.stringify(items))}"></div>`
@@ -95,7 +97,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(view.status!=='accepted'&&!view.hosted)html+=clientInputsPanel(view,publicForm)
   if(!view.hosted)html += clientExpiryPanel(view,publicForm)
   if(!view.hosted&&view.verified&&!view.preview&&view.status==='sent')html+=panel(ui('Email reminders'),view.reminderOptedOut?ui('<p>Email reminders are stopped for this revision. Your proposal decision is unchanged.</p>'):ui('<p>You can stop reminder email for this revision without accepting or declining the proposal.</p>')+publicForm('reminder.opt-out',ui('<button class="secondary">Stop email reminders</button>')))
-  if(!view.hosted){
+  if(!view.hosted&&!view.noCode){
     html += clientQuestions(view,publicForm)
     if(!view.expiry?.expired) html += clientSuggestions(view,publicForm)
   }
@@ -103,7 +105,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(conditional&&!view.preview)html+=selectedSummary(view.selection,currency,options.find((o:any)=>o.id===selectedId)?.label)
   if(view.preview&&!unpriced)html+=previewSelection(view)
   else if(conditional&&view.status!=='accepted'&&!view.recipientProgress?.choice)html+=panel(ui('Choose your package'),ui`<form method="get" action="${base}#selection-review">${hidden('itemsOptionId',selectedId)}<label>Review sections for<select name="optionId">${options.map((o:any)=>`<option value="${escape(o.id)}"${o.id===selectedId?' selected':''}>${escape(o.label)}</option>`).join('')}</select></label>${itemChoices(options.find((o:any)=>o.id===selectedId),view.selection)}<button>Review package</button></form><p>Scope and terms above match this selection. Review them before accepting.</p>`)
-  if(view.measured&&!view.verified)html+=panel(ui('Received a forwarded link?'),ui`<p>Identify yourself using your own mailbox. Your verified name and email will be shared with the proposal owner. This grants no signing authority.</p><form method="post" action="/p/${encodeURIComponent(token)}/stakeholder">${field(ui('Your stakeholder name'),'name','','required maxlength="200"')}${field(ui('Your stakeholder email'),'email','','required type="email"')}<label class="choice"><input type="checkbox" name="consent" value="yes" required><span>Send me a verification code and share my verified identity with the owner.</span></label><button>Identify stakeholder</button></form>`)
+  if(view.measured&&!view.verified&&!view.noCode)html+=panel(ui('Received a forwarded link?'),ui`<p>Identify yourself using your own mailbox. Your verified name and email will be shared with the proposal owner. This grants no signing authority.</p><form method="post" action="/p/${encodeURIComponent(token)}/stakeholder">${field(ui('Your stakeholder name'),'name','','required maxlength="200"')}${field(ui('Your stakeholder email'),'email','','required type="email"')}<label class="choice"><input type="checkbox" name="consent" value="yes" required><span>Send me a verification code and share my verified identity with the owner.</span></label><button>Identify stakeholder</button></form>`)
   if(!view.hosted)html+=recipientClientPanel(view,publicForm)
   html+=electronicRecordsPanel(view,publicForm)
   if(view.hosted&&view.recipientProgress?.recipient.role==='approver')html+=recipientClientPanel(view,publicForm)
@@ -120,7 +122,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   }
   // Reuse the original verification flow when a buyer returns after their
   // session ends. The sign-in prompt is independent of question presence.
-  if (!view.verified&&(view.status!=='accepted'||depositVerification||((!unpriced||view.inputs)&&!view.hosted&&!view.preview))) {
+  if (!view.verified&&!view.noCode&&(view.status!=='accepted'||depositVerification||((!unpriced||view.inputs)&&!view.hosted&&!view.preview))) {
     const fragment=depositVerification?'#deposit-payment':''
     const instructions=view.verificationMethod==='SMS code'?ui('<p>A verification code will be sent to the mobile number recorded with your consent. Texts respect your quiet hours. Reply STOP to stop or HELP for help.</p>'):ui`<p>A verification code will be sent to ${escape(view.clientEmail)}. ${ui(depositVerification?'Verify your email to review the deposit.':view.status==='accepted'?'Verify your email to review the agreement.':unpriced?'Verify your email to sign the document.':'Verify your email to accept this offer.')}</p>`
     const verification=panel(view.verificationMethod==='SMS code'?ui('Verify by text'):ui('Verify your email'),instructions+
@@ -153,6 +155,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
 }
 
 function recipientVerification(view:any,token:string,feedback?:Feedback){
+ if(view.noCode)return document(ui('Personal invitation'),panel(ui('Personal invitation'),closedWithoutMail()),{client:true,feedback})
  const endpoint='/p/'+encodeURIComponent(token)+'/action?'+(view.embedded?'embed=1&amp;':'')+'name='
  const body=ui('<p>Verify the mailbox assigned to this personal invitation before viewing the proposal: ')+escape(view.clientEmail)+'.</p>'+
   '<form method="post" action="'+endpoint+ui('code.request"><button>Send verification code</button></form>')+
@@ -167,6 +170,7 @@ function hostedIntro(view:any){
 }
 
 function hostedVerification(view:any,feedback?:Feedback){
+ if(view.noCode)return document(ui('Signer verification'),hostedIntro(view)+panel(ui('Signer verification'),'<p>'+ui('The firm’s email is off, so no code can be sent. This signing step waits until email is on.')+'</p>'),{client:true,handoff:true,feedback,status:feedback?.status})
  const sms=view.verificationMethod==='SMS code',step=hidden('step',view.hosted.step)
  const endpoint=hostedPath+'/action?name='
  const controls=ui('<p>Send a code to the contact details on file for this signer.</p>')+

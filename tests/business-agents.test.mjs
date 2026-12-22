@@ -32,7 +32,7 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  const { id: clientId } = await seller.call('platter.clients.create', { name: 'Avery Buyer', email: 'avery@buyer.example', ...once() })
  const draft = await seller.call('platter.drafts.prepare', { clientId, title: 'Site refresh', scope: 'New site', depositPercent: 25, packages: package_, ...once() })
  assert.deepEqual((await seller.call('platter.proposals.overview', {})).open.map(row => [row.id, row.next.by]), [[draft.id, 'person']])
- await seller.refused('record_changed', 'platter.deliveries.inspect', draft)
+ await seller.refused('approval_needed', 'platter.deliveries.inspect', draft)
  await seller.call('platter.proposals.request_review', { id: draft.id, revision: 1, ...once() })
  await h.cmd('proposal.approve', draft)
 
@@ -165,7 +165,7 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  assert.deepEqual((await narrow.call('platter.offers.suggestions', { id })).suggestions.map(x => x.kind), ['price'])
  // A suggested price is no offer. The buyer sees the same page, and neither send accepts it.
  assert.ok(original.includes('1,200.00') && !(await page()).includes('1,100.00') && !(await page()).includes('without reminders'))
- await s.refused('record_changed', 'platter.revisions.inspect', await exact(id))
+ await s.refused('approval_needed', 'platter.revisions.inspect', await exact(id))
  await approve(id)
  const next = await exact(id), step = (await s.call('platter.proposals.overview', {})).open.find(row => row.id === id).next
  // The buyer's open question comes first, and is what the overview names.

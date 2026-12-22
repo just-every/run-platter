@@ -60,7 +60,7 @@ Never put credentials, private invitations or verification codes in logs.
 
    Check for both tools below and `authority.machineSending`. This flag
    reports grant eligibility only. The first inspection must return a tool
-   error asking for approval (409). No invitation exists.
+   error asking for approval (409, `approval_needed`). No invitation exists.
 
 4. The named person checks the current revision, price, deposit and legal
    terms. For this single owner step use the native command below. If the
@@ -127,7 +127,9 @@ key. This call never creates an invitation or submits pending mail.
 | `deliveryEvent: delivered` | Provider-reported delivery. Reading remains unknown. A bounce, rejection or complaint stops further delegated invitations to that mailbox. |
 | `clientResponse` | An acceptance or decline refers to this revision. Neither transport evidence nor an agreement establishes revenue. Use separately authorized financial records. |
 
-For 409, reload the exact offer and reconcile any staff action. Never
+A 409 names its cause in `Code` and what to do in `Next`. Reload the exact offer
+and reconcile any staff action only for `record_changed` or when no code is given. For `mail_off`, email is
+off: a person [sends the offer and passes the link on](BUSINESS-AGENTS.md#sell-without-email). Never
 substitute a new key to force a send. A 404 lookup can mean missing,
 in-flight or inaccessible. Check with the owner before retrying the exact
 stored submission. Access ends on expiry, revocation, Stop or an owner
@@ -149,7 +151,8 @@ or `signer` with its id when several people sign. It holds no address.
 | `status: uncertain` | The answer was lost. Never report it as sent. A person checks with the recipient. |
 
 A refused copy is not sent again, also when the cause is fixed later. A person can download the agreement from the
-proposal and pass it on. Agents never receive the link or the files.
+proposal and pass it on. Agents never receive the link or the files. The overview marks the sale with
+`signedCopy: {sent: false}` and keeps it listed for at least seven days. After in-person signing the client can also open the PDFs on the shared device.
 
 ## When the mail service refuses
 

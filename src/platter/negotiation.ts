@@ -8,7 +8,7 @@ import { approvalPlan } from './approvals'
 import { deliveryIntent, matchInspection } from './delivery-intent'
 import type { Delivery } from './delivery-receipt'
 import { fulfilRequests } from './send-requests'
-import { invitationMail, smsOnlyDelivery } from './invitation-mail'
+import { invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
 import { expirySendStatements, currentTime } from './expiry'
 import type { Bindings } from '../auth.server'
 import { commit, dollars, exact, hash, need, secret, snapshot, text, type Actor } from './model'
@@ -141,5 +141,6 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  ], true, guard)
  if(delivery)return
  await dispatchMail(env, offer.id)
- return { shareUrl:invitations?.links[0]?.shareUrl??shareUrl,...(invitations?{recipients:invitations.links}:{}) }
+ const link=invitations?.links[0]?.shareUrl??shareUrl
+ return { shareUrl:link,...await linkNotMailed(env,offer.id,link),...(invitations?{recipients:invitations.links}:{}) }
 }

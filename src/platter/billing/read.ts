@@ -181,15 +181,22 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  const party = new Map((parties.results as Party[]).map(p => [p.id, p])), byId = new Map((terms.results as Terms[]).map(t => [t.id, t]))
  const view = (a: Agreement) => obligations(a, byId.get(a.id)!, completions.results as Completion[],
   (records.results as Allocation[]).filter(x => x.proposal_id === a.id), bills.results as Bill[], zone, today)
+ type Row = Awaited<ReturnType<typeof view>>['rows'][number]
+ // Once a change moves the deposit, Platter can no longer collect it online, so it is billed like any other amount.
+ const depositHere = (a: Agreement, rows: Row[]) => {
+  const moved = rows.some(r => r.kind === 'deposit' && ('signedAmountCents' in r ? r.signedAmountCents : r.amountCents) !== r.amountCents)
+  return (collected.results as Collected[]).find(c => c.proposal_id === a.id && !(moved && c.how === 'online collection is on'))
+ }
+ const dueNow = (a: Agreement, rows: Row[]): SignedMoney['due'] => rows.filter(row => row.status === 'due').map(row => ({
+  cents: row.remainingCents - row.returnedCents - (row.processingCents ?? 0), on: row.dueOn!,
+  asked: 'billed' in row && (row.billed as { status: string }).status !== 'rejected' || row.kind === 'deposit' && Boolean(depositHere(a, rows)) }))
  /** The bill for each agreed amount that is ready, or why there is none to send. */
  const toBill = (a: Agreement, { frozen, rows, summary }: Awaited<ReturnType<typeof view>>) => {
   const { title, clientId, name, email } = party.get(a.id)!, tax = frozen?.selection?.tax ?? null
   const signed = { id: a.id, revision: a.revision, currency: a.currency, title: frozen?.title ?? title, signedOn: summary.acceptedOn, tax,
    changes: (changes.results as Change[]).find(c => c.id === a.id)?.changes, customer: { id: clientId, name: frozen?.clientName ?? name, email: frozen?.clientEmail ?? email } }
   const parts = tax && splitTax(rows.map(r => r.amountCents), tax, Boolean(a.change))
-  // Once a change moves the deposit, Platter can no longer collect it online, so it is billed like any other amount.
-  const moved = rows.some(r => r.kind === 'deposit' && ('signedAmountCents' in r ? r.signedAmountCents : r.amountCents) !== r.amountCents)
-  const here = (collected.results as Collected[]).find(c => c.proposal_id === a.id && !(moved && c.how === 'online collection is on'))
+  const here = depositHere(a, rows)
   return rows.map((row, index) => {
    const billed = 'billed' in row ? row.billed as { status: string; by?: string; number: string | null; differs?: string } : null
    if (billed && billed.status !== 'rejected') return billed.differs ? { bill: null, whyNoBill: billed.differs } : {}
@@ -248,17 +255,18 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    continue
   }
   last = agreement.id
-  if (show === 'attention' ? !summary.lateCents && !summary.returnedOpenCents && !summary.overpaidCents && !summary.oldPaymentRequestOpen : show === 'late' ? !summary.lateCents
+  if (show === 'attention' ? !summary.dueCents && !summary.lateCents && !summary.returnedOpenCents && !summary.overpaidCents && !summary.oldPaymentRequestOpen : show === 'late' ? !summary.lateCents
    : show === 'open' && !summary.remainingCents && !summary.overpaidCents && !summary.processingCents && !summary.billsNotFitting && !summary.review) continue
   const { title, clientId, name } = party.get(agreement.id)!
-  rows.push({ title, customer: { id: clientId, name }, ...summary })
+  rows.push({ title, customer: { id: clientId, name }, ...summary, ...(show === 'attention' ? { due: dueNow(agreement, viewed.rows) } : {}) })
  }
  return { today, timeZone: zone, agreements: rows, nextAfter: null, syncedUpTo }
 }
 
-export type SignedMoney = { currency: string; lateCents: number; lateSince: string | null; returnedOpenCents: number; overpaidCents: number; oldPaymentRequestOpen?: true; review: boolean }
+/** `asked` means a bill was made, or Platter collects the amount itself. Otherwise nothing here shows the buyer was asked. */
+export type SignedMoney = { currency: string; dueCents: number; due: { cents: number; on: string; asked: boolean }[]; lateCents: number; lateSince: string | null; returnedOpenCents: number; overpaidCents: number; oldPaymentRequestOpen?: true; review: boolean }
 
-/** Late, returned and overpaid amounts for the day's overview, by agreement, exactly as the billing read reports them. */
+/** Due, late, returned and overpaid amounts for the day's overview, by agreement, exactly as the billing read reports them. */
 export async function signedMoney(db: D1Database, actor: Actor) {
  const found = new Map<string, SignedMoney>()
  let after: string | undefined

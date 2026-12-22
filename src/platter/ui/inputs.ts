@@ -3,6 +3,7 @@ import { renderingLocale, ui } from '../locales'
 import { ownStatement, permissionStatement, rightsStatement } from '../inputs/answer'
 import { refused, type InputAnswer, type InputItem, type InputStatus, type InputSummary } from '../inputs/model'
 import { acceptedFiles } from '../inputs/upload'
+import { closedWithoutMail } from './no-mail'
 import { area, date, escape, field, form, hidden, panel, proposalPath } from './shared'
 
 const day = (value: string) => escape(new Date(value + 'T00:00:00Z').toLocaleDateString(
@@ -130,7 +131,8 @@ export function clientInputsPanel(view: any, publicForm: PublicForm) {
  const inputs = view.inputs as { items: BuyerItem[]; stopped: boolean } | undefined
  if (!inputs) return ''
  const title = ui('What the firm needs from you')
- if (!view.verified) return panel(title, `<p>${ui('The firm has asked you for something. Verify below to see it and answer.')}</p>`)
+ if (view.noCode) return panel(title, closedWithoutMail())
+ if (!view.verified) return panel(title,`<p>${ui('The firm has asked you for something. Verify below to see it and answer.')}</p>`)
  const waiting = inputs.items.some(item => isOpen(item) && item.stillNeeds[0]?.from === 'buyer')
  // A sent proposal already offers this choice. A signed one has no other place for it.
  const stop = view.status !== 'accepted' || !waiting && !inputs.stopped ? '' : inputs.stopped ? `<p class="muted">${ui('Email reminders are stopped.')}</p>`

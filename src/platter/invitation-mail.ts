@@ -2,6 +2,7 @@ import { clientLocale, clientText } from './locales'
 import { resendReplyAvailable } from './question-reply-mail'
 import type { Bindings } from '../auth.server'
 import { proposalMail, queueMail } from './mail'
+import { isRefused, refusalNext, refusalReason } from './mail-outcome'
 import { need, text, type Actor } from './model'
 import {smsTransportConfigured} from './sms'
 import { recipientPlan } from './recipients'
@@ -13,6 +14,15 @@ export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:
  need(smsTransportConfigured(env),'Configure Twilio before preparing a text-only invitation',409)
  need(!input.mailRepliesConsent||input.mailRepliesConsent==='no','Email reply consent requires an email invitation',400)
  return true
+}
+
+/** Said with a new client link when its email certainly did not leave, so nobody waits for the client to get it. */
+export async function linkNotMailed(env:Bindings,id:string,shareUrl:string){
+ const held=await env.DB.prepare('SELECT held_reason FROM p_mail WHERE proposal_id=? AND instr(body,?)>0 ORDER BY rowid DESC LIMIT 1').bind(id,shareUrl).first<string>('held_reason')
+ if(!isRefused(held))return {}
+ return {notMailed:held==='mail_off'
+  ?'No email was sent, because email is off for this company. Pass this link on to the client yourself. They can read the offer there, but not accept it by the link alone. In-person signing on this proposal page needs no email.'
+  :'No email was sent. '+refusalReason(held)+' '+(refusalNext(held)??'Check the recipient and the mail settings before sending again.')}
 }
 
 /** Queue transport and retain link-free invitation text in the caller's atomic send. */

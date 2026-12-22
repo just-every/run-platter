@@ -8,7 +8,7 @@ A deposit paid by bank debit is now recorded when it clears, days later, without
 
 Beside a sent offer an agent now sees the lowest price staff set, or that none is set, and the lowest price this buyer was last told, with its date, place, who said it and what became of the mail. An answer that calls a price final records it with limitPrice. platter.buyers.options lists what can be sent to the buyer or asked of them now. A reminder or request that cannot work is refused before a person is asked and before a message leaves. The lowest price is for the firm only. It is on no client page, email, PDF, download or bill, and it blocks no answer.
 
-A lower price or cancelled job recorded with platter.agreements.change changes what is ready to bill and what is still to come. A bill already handed over is not made again. It is listed as not fitting until it is credited or changed in the billing tool, and a credit for the same cut counts once.
+A lower price or cancelled job recorded with platter.agreements.change changes what is ready to bill and what is still to come. A bill already handed over is not made again. It is listed as not fitting until it is credited or changed in the billing tool, and a credit for the same cut counts once. A deposit that the change moved can no longer be paid online, so it is offered for billing once the old online request is closed.
 
 Money is asked about before it is counted twice. A billing tool's payment waits for a person's word when a hand entry of the same amount is dated within two weeks of it, and so does a hand entry after the billing tool's payment. A deposit paid online is recorded by Platter itself, not from the billing tool or by hand.
 

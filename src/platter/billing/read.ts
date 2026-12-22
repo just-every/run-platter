@@ -167,7 +167,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   db.prepare(`SELECT p.id,p.title,a.option_id AS optionId,c.id AS clientId,c.name,c.email FROM p_proposals p JOIN p_clients c ON c.id=p.client_id JOIN p_acceptances a ON a.proposal_id=p.id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT e.proposal_id,e.revision,e.row_index,e.completed_on FROM p_payment_milestone_events e JOIN p_proposals p ON p.id=e.proposal_id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT i.proposal_id,i.revision,i.row_index,i.realm_id,i.document_number,i.total_cents,i.invoice_json FROM p_offline_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE ${where}`).bind(...values),
-  db.prepare(`SELECT x.proposal_id,x.how FROM (SELECT proposal_id,'card collection is on' AS how FROM p_collection_policy UNION ALL SELECT proposal_id,'its Xero invoice was requested here' FROM p_xero_jobs
+  db.prepare(`SELECT x.proposal_id,x.how FROM (SELECT proposal_id,'online collection is on' AS how FROM p_collection_policy UNION ALL SELECT proposal_id,'its Xero invoice was requested here' FROM p_xero_jobs
    UNION ALL SELECT proposal_id,'its deposit invoice was exported here' FROM p_invoices) x JOIN p_proposals p ON p.id=x.proposal_id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT p.id,o.agreement_id AS changes,p.title,p.status FROM p_change_orders o JOIN p_proposals p ON p.id=o.proposal_id WHERE (${visible.sql})${id ? ' AND (p.id=? OR o.agreement_id=?)' : ''} ORDER BY p.id`).bind(...visible.values, ...(id ? [id, id] : [])),
   ...(recorder ? [
@@ -186,7 +186,10 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   const { title, clientId, name, email } = party.get(a.id)!, tax = frozen?.selection?.tax ?? null
   const signed = { id: a.id, revision: a.revision, currency: a.currency, title: frozen?.title ?? title, signedOn: summary.acceptedOn, tax,
    changes: (changes.results as Change[]).find(c => c.id === a.id)?.changes, customer: { id: clientId, name: frozen?.clientName ?? name, email: frozen?.clientEmail ?? email } }
-  const parts = tax && splitTax(rows.map(r => r.amountCents), tax, Boolean(a.change)), here = (collected.results as Collected[]).find(c => c.proposal_id === a.id)
+  const parts = tax && splitTax(rows.map(r => r.amountCents), tax, Boolean(a.change))
+  // Once a change moves the deposit, Platter can no longer collect it online, so it is billed like any other amount.
+  const moved = rows.some(r => r.kind === 'deposit' && ('signedAmountCents' in r ? r.signedAmountCents : r.amountCents) !== r.amountCents)
+  const here = (collected.results as Collected[]).find(c => c.proposal_id === a.id && !(moved && c.how === 'online collection is on'))
   return rows.map((row, index) => {
    const billed = 'billed' in row ? row.billed as { status: string; by?: string; number: string | null; differs?: string } : null
    if (billed && billed.status !== 'rejected') return billed.differs ? { bill: null, whyNoBill: billed.differs } : {}

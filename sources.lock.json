@@ -98,7 +98,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "3cc73d8d8422185f705e817f15bf4df8f7c4328a384eab31de53ef61b5a0def0",
+      "sha256": "8d652fd50aeb3d6bd35b4d7635f762c068c36c2790bdf2c909bfba7690a58f3a",
       "executable": false
     },
     "composition.lock.json": {
@@ -126,7 +126,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "217965441a798ee7f07025dd8925982746f6c456963c82958388052c9720be73",
+      "sha256": "39731269afe8ccf8407ccf98a468818b59431591bfff6293448cc7d116a41201",
       "executable": false
     },
     "docs/AGREEMENT-BALANCE.md": {
@@ -1566,7 +1566,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "56e8f0ba2b307be11eb9bf22d1616aa4fce8199f7eff72b78908f13c9d04f947",
+      "sha256": "6b2c9def5fe34d5721c035991260ca86b2834166b879485e3ae9a40142b3a64d",
       "executable": false
     },
     "rer-project.json": {
@@ -3418,7 +3418,7 @@
       "executable": false
     },
     "src/platter/billing/read.ts": {
-      "sha256": "bfaf5c381d590adda97a8a4b21b12c9d98ea4503d82263a81e94a0b73d7e4c97",
+      "sha256": "556ef24beea73937c4c06452ba07b3c70af9ba684db5a5c0062edab2174de6b0",
       "executable": false
     },
     "src/platter/billing/record.ts": {
@@ -5038,7 +5038,7 @@
       "executable": false
     },
     "tests/joined-money.test.mjs": {
-      "sha256": "170c9986e619e2446ee9045e985d8ce1a0224bb68cfadfba1ece5a7067e1f48f",
+      "sha256": "008ffdcf6629d11d2047e83c689b3ea7bfe27f52cfc6fcc16af2bd9b3cac0754",
       "executable": false
     },
     "tests/late-deposits.test.mjs": {

@@ -11,6 +11,45 @@ const day = 86400000, scopes = ['proposals.read', 'settlements.read', 'payments.
 const date = at => new Date(at).toISOString().slice(0, 10)
 const floorText = /1873[.,]21|1,873\.21|187321|limit:floor|Lowest price|lastTold/
 
+/** A buyer signs and sends an online bank deposit, which the simulated bank then works on. */
+async function sentDeposit(h, edge) {
+ const p = await signedDeposit(h, 'required', ['ach'])
+ assert.equal((await h.send(p.path + '/payment.json', { method: 'ach', consent: true }, p.cookie)).status, 200)
+ assert.equal((await h.send(p.path + '/payment-consent.json', { consent: true, cents: 60000 }, p.cookie)).status, 200)
+ const { provider_intent } = await h.db.prepare('SELECT provider_intent FROM p_collection_intents WHERE proposal_id=?').bind(p.id).first()
+ const intent = edge.intents.get(provider_intent)
+ intent.status = 'processing'
+ intent.latest_charge = { id: 'charge-' + p.id, payment_intent: intent.id, amount: 60000, currency: 'usd', status: 'pending', paid: false, created: Math.floor(Date.now() / 1000) }
+ assert.equal((await h.send(p.path + '/payment-status.json', {}, p.cookie)).status, 200)
+ return { ...p, intent }
+}
+
+test('PAY-004 / PAY-007 a deposit that a lower price moved is billed in the billing tool once the old online request fails and is closed', { timeout: 180000 }, async t => {
+ const edge = depositEdge()
+ const h = await harness({ entry: 'tests/business-clock-worker.mjs', assetsDirectory: 'dist/client', cf: false, outboundService: edge.outboundService })
+ t.after(() => h.close())
+ await h.cmd('provider.connect', { provider: 'stripe', version: 0, token: 'synthetic-key', publishableKey: 'synthetic-publishable', consent: true })
+ const key = await h.cmd('agent.create', { label: 'Bookkeeper', scopes })
+ const run = async (name, args) => {
+  const { value } = await h.send(endpoint, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'platter.' + name, arguments: args } }, '',
+   { authorization: 'Bearer ' + key.token, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' })
+  assert.ok(value.result && !value.result.isError, name + ': ' + (value.error?.message ?? value.result.content[0].text))
+  return JSON.parse(value.result.content[0].text)
+ }
+ const p = await sentDeposit(h, edge)
+ const lower = { id: p.id, revision: 1, currency: 'USD', changeId: 'less', kind: 'reduced', currentTotalCents: 240000, newTotalCents: 40000, agreedOn: date(Date.now()), agreedBy: 'Both sides', reason: 'Less work' }
+ // The money is already with the bank, so the change cannot close the request.
+ assert.equal((await run('agreements.change', lower)).paymentRequest.closed, false)
+ p.intent.status = 'requires_payment_method'
+ Object.assign(p.intent.latest_charge, { status: 'failed', failure_code: 'insufficient_funds' })
+ assert.equal((await h.send(p.path + '/payment-status.json', {}, p.cookie)).status, 200)
+ assert.equal((await run('agreements.change', lower)).paymentRequest.closed, true)
+ const [asking] = (await run('billing.read', { show: 'to_bill' })).agreements
+ assert.deepEqual([asking.bills.map(b => b.total), asking.notBilled], [['400.00'], undefined], 'Platter cannot collect this any more, so somebody has to be able to bill it')
+ const synced = await run('billing.sync', { billed: [bill(asking.bills[0].reference, 40000, { balance_cents: 0, payments: [paidBy('moved', 40000, date(Date.now()))] })] })
+ assert.deepEqual([synced.unresolved, synced.agreements[0].receivedCents, synced.agreements[0].remainingCents], [[], 40000, 0])
+})
+
 /** What a billing tool answers about one of its bills: the whole current state of it. */
 const bill = (reference, total, changes) => ({ reference, status: 'issued', currency: reference.split('/')[2], total_cents: total, tax_cents: 0, balance_cents: total, as_of: 1,
  invoice: { id: 'inv-' + reference.replaceAll('/', '-'), number: 'N-' + reference.split('/').at(-1), issue_date: null, due_date: null }, payments: [], refunds: [], credits: [], ...changes })

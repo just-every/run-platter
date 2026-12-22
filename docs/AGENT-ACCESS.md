@@ -1650,7 +1650,11 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
-### PandaDoc move-in and one stop list in 0.1.29
+### Agreed changes, PandaDoc move-in and one stop list in 0.1.30
+
+An agent can now [record a lower price or a cancelled job](#record-a-lower-price-or-a-cancelled-job) agreed after signing, with `platter.agreements.change`. The signed document does not change. Money already paid beyond the new total shows as owed back, and a person returns it. Booked values and the amount sent to a CRM stay at the signed price. A lower price or cancelled job for an offer still open in PandaDoc is recorded there.
+
+The email and text that carry a sign-in or signing code now name the company, not Platter, in the client's language.
 
 An agent can now move a company in from PandaDoc through the Business connection at /mcp. It uploads the exported contacts, price list, templates, documents report and PDFs, shows what they hold, imports exactly what was reviewed and proves that the counts and amounts match. Undo takes back one move-in until later work depends on it. platter.movein.status lists the steps and says when the old product stops.
 
@@ -1668,11 +1672,15 @@ An agent can send a whole 5 MiB file in one call. A call that waits for a person
 
 A new installation starts in the company time zone given at setup. Before, it started in UTC, and the sample studio in Chicago time. An existing installation keeps its zone.
 
-Back up, install the frozen dependencies with rer 0.2.273, then run the new Worker and assets on the same database and bindings. No migration is needed from 0.1.28. List the tools again: eight are new at /mcp. platter.movein.status, preview, records and file need movein.read. platter.movein.upload, apply and undo need movein.manage. platter.clients.stop needs clients.write. movein.read and movein.manage are new permissions, and no agent gains them by itself. People the mail service refused for good under 0.1.28 join the stop list at the first scheduled run. To move a company in, follow docs/MOVE-IN.md and start with platter.movein.status. The managed relay must know the kind field that rer 0.2.273 sends.
+Back up, install the frozen dependencies with rer 0.2.273, apply `0136_agreement_changes.sql` after 0135, then run the new Worker and assets on the same database and bindings. It is the only new migration since 0.1.28 and it only adds. List the tools again: nine are new at /mcp. platter.agreements.change needs agreements.change with proposals.read and settlements.read. platter.movein.status, preview, records and file need movein.read. platter.movein.upload, apply and undo need movein.manage. platter.clients.stop needs clients.write. agreements.change, movein.read and movein.manage are new permissions, and no agent gains them by itself. People the mail service refused for good under an earlier version join the stop list at the first scheduled run. To move a company in, follow docs/MOVE-IN.md and start with platter.movein.status. The managed relay must know the kind field that rer 0.2.273 sends.
 
 Before the relay ever goes back to an older version, release this tool without kind first.
 
-To undo, stop agent access, decide or dismiss every waiting agent call and pause mail dispatch. Then run signed v0.1.28 with its own frozen dependencies and assets on the same database and bindings. No migration has to be reversed. Everything a move-in brought stays. v0.1.28 has no agent tools for it, and does not warn about offers still open in PandaDoc. It keeps people on the stop list as ordinary contacts and does not hold their email: a person or an agent can send them an offer. Only agents are still stopped, and only for an address the mail service itself refused for good. Keep your own copy of the list and do not write to them. After an update back to this release the list holds again, and a move-in can still be undone.
+To undo, take a backup first, because v0.1.29 cannot export this store. Stop agent access, decide or dismiss every waiting agent call and pause mail dispatch. If a lowered or cancelled job had an online deposit, cancel in Stripe any request that is not confirmed closed, then disconnect Stripe. This also stops the deposits that are still owed. Switch off reminders and remove expiry warnings on open offers to people on the stop list. Then run signed v0.1.29 with its own frozen dependencies and assets on the same database and bindings, and keep migration 0136.
+
+The recorded changes stay, but v0.1.29 does not read them. Its screens, client pages and daily lists show the signed price as due and then late, also for a cancelled job. With Stripe connected, a client can pay a deposit on a cancelled job there. It exports a deposit invoice for one too. Keep your own list of the changed agreements and their agreed sums, bill nothing from v0.1.29 for them and tell those clients what they owe. v0.1.29 has no move-in tools, does not warn about offers still open in PandaDoc and has no stop list: it sends reminders and expiry warnings to people on it, and a person or an agent can send them an offer. Only agents are still stopped, and only for an address the mail service itself refused for good. Keep your own copy of the list.
+
+Everything a move-in brought stays. After an update back to this release the changes and the list hold again, money taken meanwhile shows as owed back, and a move-in can still be undone.
 
 ### Negotiation, Business agents and signed copies in 0.1.28
 

@@ -1,0 +1,1350 @@
+{
+ "schema": "rer-agent-surface/1",
+ "seed": "platter",
+ "specialist": "sales",
+ "description": "Prepare, review, send and follow up proposals, answer buyers, ask for what a job needs, and record money already received or returned.",
+ "capabilities": [
+  "tools",
+  "policy",
+  "pause",
+  "audit",
+  "idempotency"
+ ],
+ "tools": [
+  {
+   "name": "platter.proposals.overview",
+   "scope": "proposals.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-002",
+    "FOLLOW-005"
+   ]
+  },
+  {
+   "name": "platter.proposals.search",
+   "scope": "proposals.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "EDIT-016"
+   ]
+  },
+  {
+   "name": "platter.proposals.read",
+   "scope": "proposals.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "AI-003",
+    "HTTP-001"
+   ]
+  },
+  {
+   "name": "platter.proposals.engagement",
+   "scope": "proposals.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "AI-003",
+    "HTTP-001"
+   ]
+  },
+  {
+   "name": "platter.templates.search",
+   "scope": "templates.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "EDIT-002"
+   ]
+  },
+  {
+   "name": "platter.catalog.read",
+   "scope": "catalog.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "CAT-001"
+   ]
+  },
+  {
+   "name": "platter.clients.create",
+   "scope": "clients.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "ACCESS-001"
+   ]
+  },
+  {
+   "name": "platter.drafts.prepare",
+   "scope": "proposals.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "AI-001"
+   ]
+  },
+  {
+   "name": "platter.drafts.prepare_from_template",
+   "scope": "proposals.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "EDIT-002"
+   ]
+  },
+  {
+   "name": "platter.drafts.revise",
+   "scope": "proposals.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "AI-001"
+   ]
+  },
+  {
+   "name": "platter.drafts.prepare_from_notes",
+   "scope": "discovery.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "AI-001"
+   ]
+  },
+  {
+   "name": "platter.drafts.recover",
+   "scope": "discovery.write",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "AI-001"
+   ]
+  },
+  {
+   "name": "platter.proposals.request_review",
+   "scope": "requests.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "PROP-002"
+   ]
+  },
+  {
+   "name": "platter.deliveries.inspect",
+   "scope": "proposals.deliver",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "PROP-002"
+   ]
+  },
+  {
+   "name": "platter.deliveries.lookup",
+   "scope": "proposals.deliver",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "PROP-002"
+   ]
+  },
+  {
+   "name": "platter.proposals.send",
+   "scope": "proposals.deliver",
+   "readOnly": false,
+   "classes": [
+    "external",
+    "commitment"
+   ],
+   "clauses": [
+    "PROP-002"
+   ]
+  },
+  {
+   "name": "platter.followups.list",
+   "scope": "proposals.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-002"
+   ]
+  },
+  {
+   "name": "platter.followups.inspect",
+   "scope": "followups.private.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-004"
+   ]
+  },
+  {
+   "name": "platter.questions.closed",
+   "scope": "followups.private.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-004"
+   ]
+  },
+  {
+   "name": "platter.offers.answer",
+   "scope": "offers.answer",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-004"
+   ]
+  },
+  {
+   "name": "platter.questions.answer",
+   "scope": "questions.answer",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-004"
+   ]
+  },
+  {
+   "name": "platter.inputs.read",
+   "scope": "inputs.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.inputs.file",
+   "scope": "inputs.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.inputs.request",
+   "scope": "inputs.manage",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.inputs.replace",
+   "scope": "inputs.manage",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.inputs.withdraw",
+   "scope": "inputs.manage",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.inputs.check",
+   "scope": "inputs.manage",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.inputs.remind",
+   "scope": "inputs.manage",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
+   "name": "platter.billing.read",
+   "scope": "billing.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "PAY-008"
+   ]
+  },
+  {
+   "name": "platter.payments.record",
+   "scope": "payments.record",
+   "readOnly": false,
+   "classes": [
+    "money"
+   ],
+   "clauses": [
+    "PAY-007"
+   ]
+  },
+  {
+   "name": "platter.payments.return",
+   "scope": "payments.return",
+   "readOnly": false,
+   "classes": [
+    "money"
+   ],
+   "clauses": [
+    "PAY-007"
+   ]
+  },
+  {
+   "name": "platter.settlements.read",
+   "scope": "settlements.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "REPORT-004"
+   ]
+  },
+  {
+   "name": "platter.deposits.gaps",
+   "scope": "settlements.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-002",
+    "REPORT-004"
+   ]
+  },
+  {
+   "name": "platter.reports.renewals",
+   "scope": "reports.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "RENEW-002"
+   ]
+  },
+  {
+   "name": "platter.reports.first_sends",
+   "scope": "reports.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "REPORT-001"
+   ]
+  },
+  {
+   "name": "platter.reports.funded",
+   "scope": "settlements.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "REPORT-001",
+    "REPORT-004"
+   ]
+  }
+ ],
+ "notTools": [
+  {
+   "clauses": [
+    "PROP-001",
+    "APPROVE-001",
+    "APPROVE-002",
+    "APPROVE-003",
+    "APPROVE-004",
+    "SIGN-001",
+    "SIGN-003",
+    "SIGN-004",
+    "SIGN-006",
+    "PAY-006",
+    "SEND-008",
+    "SEND-010",
+    "SEND-015",
+    "FOLLOW-001",
+    "FOLLOW-008",
+    "EDIT-001",
+    "TEAM-001"
+   ],
+   "reason": "screen"
+  },
+  {
+   "clauses": [
+    "PAY-001",
+    "PAY-009",
+    "ACCT-001",
+    "ACCT-002",
+    "ACCT-003",
+    "CRM-001",
+    "CRM-002",
+    "CRM-003",
+    "CRM-004",
+    "HAND-001",
+    "HAND-002"
+   ],
+   "reason": "connector"
+  },
+  {
+   "clauses": [
+    "IMPORT-001",
+    "MIG-001",
+    "MIG-002",
+    "MIG-003",
+    "MIG-004",
+    "MIG-005",
+    "MIG-006",
+    "MIG-007"
+   ],
+   "reason": "import-door"
+  },
+  {
+   "clauses": [
+    "HTTP-001",
+    "PORT-001",
+    "ERASE-001",
+    "PRIV-001",
+    "SEC-001",
+    "TEAM-002",
+    "SITE-001"
+   ],
+   "reason": "installation"
+  },
+  {
+   "clauses": [
+    "SIGN-010",
+    "MOB-001",
+    "MOB-002"
+   ],
+   "reason": "device"
+  }
+ ],
+ "resources": [],
+ "witness": {
+  "tool": "platter.proposals.search",
+  "args": {}
+ },
+ "verification": {
+  "owner": {
+   "bindings": {
+    "AUTH_ORIGIN": "appOrigin",
+    "SESSION_SECRET": "sessionSecret",
+    "MAIL_PROVIDER": {
+     "module": "tests/agent-door-mail.mjs"
+    },
+    "MAIL_API_KEY": "token",
+    "MAIL_FROM": "email"
+   }
+  },
+  "fixtures": {
+   "module": "tests/agent-door-fixtures.mjs"
+  }
+ },
+ "journey": [
+  {
+   "id": "overview",
+   "tool": "platter.proposals.overview",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "search",
+   "tool": "platter.proposals.search",
+   "args": {
+    "query": "Delivery van"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "read",
+   "tool": "platter.proposals.read",
+   "args": {
+    "id": {
+     "$fixture": "send",
+     "pointer": "/id"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "engagement",
+   "tool": "platter.proposals.engagement",
+   "args": {
+    "id": {
+     "$fixture": "agreement",
+     "pointer": "/id"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "templates",
+   "tool": "platter.templates.search",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "catalog",
+   "tool": "platter.catalog.read",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "client",
+   "tool": "platter.clients.create",
+   "args": {
+    "name": "Avery Client",
+    "email": {
+     "$fixture": "client",
+     "pointer": "/next"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "draft",
+   "tool": "platter.drafts.prepare",
+   "args": {
+    "clientId": {
+     "$fixture": "client",
+     "pointer": "/id"
+    },
+    "title": "Spring campaign",
+    "scope": "Posters and social posts.",
+    "terms": "Payment within 14 days.",
+    "depositPercent": 25,
+    "packages": [
+     {
+      "id": "one",
+      "label": "Campaign",
+      "price": "1200.00"
+     }
+    ]
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "template-draft",
+   "tool": "platter.drafts.prepare_from_template",
+   "args": {
+    "clientId": {
+     "$fixture": "client",
+     "pointer": "/id"
+    },
+    "templateId": "starter:agency",
+    "templateVersion": 1
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "revise",
+   "tool": "platter.drafts.revise",
+   "args": {
+    "clientId": {
+     "$fixture": "client",
+     "pointer": "/id"
+    },
+    "title": "Spring campaign",
+    "scope": "Posters, social posts and a banner.",
+    "terms": "Payment within 14 days.",
+    "depositPercent": 25,
+    "packages": [
+     {
+      "id": "one",
+      "label": "Campaign",
+      "price": "1200.00"
+     }
+    ],
+    "id": {
+     "$fixture": "draft",
+     "pointer": "/id"
+    },
+    "version": {
+     "$fixture": "draft",
+     "pointer": "/version"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "notes",
+   "tool": "platter.drafts.prepare_from_notes",
+   "args": {
+    "discoveryClientId": {
+     "$fixture": "client",
+     "pointer": "/id"
+    },
+    "discoveryTitle": "From a call",
+    "discoveryDeposit": 25,
+    "discoveryNotes": {
+     "$fixture": "client",
+     "pointer": "/notes"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "recover",
+   "tool": "platter.drafts.recover",
+   "args": {
+    "originalKey": "not-used-before"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "review",
+   "tool": "platter.proposals.request_review",
+   "args": {
+    "id": {
+     "$from": "revise",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$from": "revise",
+     "pointer": "/revision"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "inspect",
+   "tool": "platter.deliveries.inspect",
+   "args": {
+    "id": {
+     "$fixture": "send",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$fixture": "send",
+     "pointer": "/revision"
+    },
+    "version": {
+     "$fixture": "send",
+     "pointer": "/version"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "send",
+   "tool": "platter.proposals.send",
+   "args": {
+    "id": {
+     "$fixture": "send",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$fixture": "send",
+     "pointer": "/revision"
+    },
+    "version": {
+     "$fixture": "send",
+     "pointer": "/version"
+    },
+    "digest": {
+     "$from": "inspect",
+     "pointer": "/digest"
+    }
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    },
+    {
+     "class": "commitment",
+     "facts": {
+      "measure": 240000,
+      "currency": "USD",
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lookup",
+   "tool": "platter.deliveries.lookup",
+   "args": {
+    "originalKey": "not-used-before"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "followups",
+   "tool": "platter.followups.list",
+   "args": {
+    "period": "due"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "due-question",
+   "tool": "platter.followups.inspect",
+   "args": {
+    "id": {
+     "$from": "followups",
+     "pointer": "/rows/0/id"
+    },
+    "revision": {
+     "$from": "followups",
+     "pointer": "/rows/0/revision"
+    },
+    "version": {
+     "$from": "followups",
+     "pointer": "/rows/0/version"
+    },
+    "followupStamp": {
+     "$from": "followups",
+     "pointer": "/rows/0/followupStamp"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "closed",
+   "tool": "platter.questions.closed",
+   "args": {
+    "id": {
+     "$fixture": "agreement",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$fixture": "agreement",
+     "pointer": "/revision"
+    },
+    "version": {
+     "$fixture": "agreement",
+     "pointer": "/version"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "offer-answer",
+   "tool": "platter.offers.answer",
+   "args": {
+    "id": {
+     "$from": "followups",
+     "pointer": "/rows/0/id"
+    },
+    "revision": {
+     "$from": "followups",
+     "pointer": "/rows/0/revision"
+    },
+    "version": {
+     "$from": "followups",
+     "pointer": "/rows/0/version"
+    },
+    "followupStamp": {
+     "$from": "followups",
+     "pointer": "/rows/0/followupStamp"
+    },
+    "questionId": {
+     "$from": "due-question",
+     "pointer": "/questions/0/id"
+    },
+    "text": "Yes, this is part of the price."
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "due-agreement",
+   "tool": "platter.followups.inspect",
+   "args": {
+    "id": {
+     "$from": "followups",
+     "pointer": "/rows/1/id"
+    },
+    "revision": {
+     "$from": "followups",
+     "pointer": "/rows/1/revision"
+    },
+    "version": {
+     "$from": "followups",
+     "pointer": "/rows/1/version"
+    },
+    "followupStamp": {
+     "$from": "followups",
+     "pointer": "/rows/1/followupStamp"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "agreement-answer",
+   "tool": "platter.questions.answer",
+   "args": {
+    "id": {
+     "$from": "followups",
+     "pointer": "/rows/1/id"
+    },
+    "revision": {
+     "$from": "followups",
+     "pointer": "/rows/1/revision"
+    },
+    "version": {
+     "$from": "followups",
+     "pointer": "/rows/1/version"
+    },
+    "followupStamp": {
+     "$from": "followups",
+     "pointer": "/rows/1/followupStamp"
+    },
+    "acceptedAt": {
+     "$from": "followups",
+     "pointer": "/rows/1/acceptedAt"
+    },
+    "questionId": {
+     "$from": "due-agreement",
+     "pointer": "/questions/0/id"
+    },
+    "text": "Yes, it can wait until fitting."
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "inputs",
+   "tool": "platter.inputs.read",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-file",
+   "tool": "platter.inputs.file",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    },
+    "answerId": {
+     "$fixture": "asked",
+     "pointer": "/answer"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-request",
+   "tool": "platter.inputs.request",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    },
+    "dueOn": {
+     "$fixture": "due",
+     "pointer": ""
+    },
+    "items": [
+     {
+      "name": "Opening hours",
+      "kind": "fact",
+      "required": true
+     }
+    ]
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-replace",
+   "tool": "platter.inputs.replace",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    },
+    "itemId": {
+     "$fixture": "asked",
+     "pointer": "/brochure"
+    },
+    "dueOn": {
+     "$fixture": "later",
+     "pointer": ""
+    }
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-withdraw",
+   "tool": "platter.inputs.withdraw",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    },
+    "itemId": {
+     "$fixture": "asked",
+     "pointer": "/slogan"
+    }
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-check",
+   "tool": "platter.inputs.check",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    },
+    "itemId": {
+     "$fixture": "asked",
+     "pointer": "/logo"
+    },
+    "answerId": {
+     "$fixture": "asked",
+     "pointer": "/answer"
+    },
+    "fits": true
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "input-remind",
+   "tool": "platter.inputs.remind",
+   "args": {
+    "id": {
+     "$fixture": "asked",
+     "pointer": "/id"
+    },
+    "message": "We still need a few items to start."
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "billing",
+   "tool": "platter.billing.read",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "payment",
+   "tool": "platter.payments.record",
+   "args": {
+    "id": {
+     "$fixture": "paid",
+     "pointer": "/id"
+    },
+    "revision": 1,
+    "currency": "USD",
+    "paymentId": {
+     "$fixture": "payment",
+     "pointer": "/id"
+    },
+    "amountCents": 60000,
+    "method": "wire",
+    "reference": "WIRE-1",
+    "receivedOn": {
+     "$fixture": "yesterday",
+     "pointer": ""
+    }
+   },
+   "expect": [
+    {
+     "class": "money",
+     "facts": {
+      "measure": 60000,
+      "currency": "USD",
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "payment-return",
+   "tool": "platter.payments.return",
+   "args": {
+    "id": {
+     "$fixture": "paid",
+     "pointer": "/id"
+    },
+    "revision": 1,
+    "currency": "USD",
+    "returnId": {
+     "$fixture": "payment",
+     "pointer": "/returned"
+    },
+    "paymentId": {
+     "$fixture": "payment",
+     "pointer": "/id"
+    },
+    "amountCents": 60000,
+    "reason": "Paid twice",
+    "returnedOn": {
+     "$fixture": "yesterday",
+     "pointer": ""
+    }
+   },
+   "expect": [
+    {
+     "class": "money",
+     "facts": {
+      "measure": 60000,
+      "currency": "USD",
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "settlements",
+   "tool": "platter.settlements.read",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "deposit-gaps",
+   "tool": "platter.deposits.gaps",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "renewals",
+   "tool": "platter.reports.renewals",
+   "args": {
+    "renewalFrom": "2026-01-01",
+    "renewalTo": "2026-12-31"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "first-sends",
+   "tool": "platter.reports.first_sends",
+   "args": {
+    "firstSentFrom": "2026-01-01",
+    "firstSentTo": "2026-01-31"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "funded",
+   "tool": "platter.reports.funded",
+   "args": {
+    "firstSentFrom": "2026-01-01",
+    "firstSentTo": "2026-01-31",
+    "cutoff": "2026-02-01"
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  }
+ ]
+}

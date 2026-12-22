@@ -104,7 +104,9 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
     : `<label>Client<select name="clientId" required>${clients}</select><span class="field-note" data-client-email>${escape(chosen?.email ?? '')}</span></label>`
   const details = `<div class="details-row">${clientField}`
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
-    + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '', 'inputmode="decimal" placeholder="25"')
+    + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '',
+      // A fixed deposit replaces the percentage; platter.js follows a change on the page.
+      (proposal && paymentTerms(proposal)?.depositFixedCents != null ? '' : 'required ') + 'inputmode="decimal" placeholder="25"')
     + (proposalReferenceLabel && mode !== 'negotiate' && !proposal?.negotiating
       ? field(proposalReferenceLabel, 'proposalReference', proposal?.proposal_reference, `maxlength="${proposalReferenceLimit}"`) : '') + '</div>'
   const body = (proposal ? identity : hidden('currency', currency)) + tiers + `<h2 class="shelf-title">Details</h2>` + details + (currency==='USD'&&state.actor?.role==='owner'?taxEditor(options):'') + (['owner','admin','manager'].includes(state.actor?.role)?scheduleEditor(proposal):'<fieldset disabled><legend>Payment schedule (owner, admin or team manager)</legend>'+scheduleEditor(proposal)+'</fieldset>') + (packages ? `<div class="itemised">${pricingEditor(options)}</div>` : '') + (inlineButton ? `<div class="composer-actions"><button>${inlineButton}</button></div>` : '')

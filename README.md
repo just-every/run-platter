@@ -99,7 +99,7 @@ To adapt this seed for a business, see [Adapt Platter](docs/ADAPT.md) and the
 The checkout uses its own pinned `@runeditrun/rer` package and Node 22.20.0. After stopping dev:
 
 ```sh
-rer verify
+NODE_OPTIONS="--import=$PWD/tests/agent-door-runner.mjs" rer verify
 ```
 
-Full verification builds the Worker and run site, typechecks, and runs browser, Worker/D1 business-flow and archive suites. It can take well over ten minutes. For a shorter local loop, run `rer check` for the command contract, then `PLATTER_VERIFY_SHARD=core rer verify` for generated contract docs, builds and types. Run the tests for the behavior you changed as well. See [the verification workflow](VERIFY-WORKFLOW.md) and [source reuse](docs/SOURCE.md).
+Full verification builds the Worker and run site, typechecks, and runs browser, Worker/D1 business-flow and archive suites. It can take well over ten minutes. For a shorter local loop, run `rer check` for the command contract, then `PLATTER_VERIFY_SHARD=core rer verify` with the same option for generated contract docs, builds and types. Run the tests for the behavior you changed as well. See [the verification workflow](VERIFY-WORKFLOW.md) and [source reuse](docs/SOURCE.md).

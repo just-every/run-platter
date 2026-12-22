@@ -30,13 +30,13 @@ export async function principal(request:Request,env:Bindings,agent=false,rest=fa
 }
 // p_rest_keys stores immutable scope arrays. Namespace agent rights so even an
 // older Worker refuses these keys at both its legacy and REST entry points.
-const agentScopes = ['proposals.read','followups.private.read','questions.answer','offers.answer','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver','inputs.manage','payments.record','revisions.deliver','offers.suggest','changes.read'] as const
+export const agentScopes = ['proposals.read','followups.private.read','questions.answer','offers.answer','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver','inputs.manage','payments.record','revisions.deliver','offers.suggest','changes.read'] as const
 const preparation = ['proposals.read','proposals.write','requests.write']
 const legacy = [...preparation,'settlements.read']
-const policyScope = 'review:policy'
+export const policyScope = 'review:policy'
 // The original NOT NULL timestamp column remains intact. This value lies
 // outside the representable Date range. Zero and all old deadlines stay final.
-const noDeadline = Number.MAX_SAFE_INTEGER
+export const noDeadline = Number.MAX_SAFE_INTEGER
 export const maxDeadline = 8640000000000000
 
 export function grantDetails(raw:string|null) {
@@ -83,10 +83,10 @@ export async function agentKeys(db:D1Database,a:Actor){
  if(a.role!=='owner')return []
  const now=await currentTime(db)
  const {results}=await db.prepare(`SELECT k.id,k.label,k.created_at AS createdAt,NULLIF(k.expires_at,?) AS expiresAt,
-  k.revoked_at AS revokedAt,r.scopes,k.owner_version<>o.version AS inactive
+  k.revoked_at AS revokedAt,k.token_hash LIKE 'door:%' AS business,r.scopes,k.owner_version<>o.version AS inactive
   FROM p_agent_keys k JOIN oa_operators o ON o.id=k.owner_id LEFT JOIN p_rest_keys r ON r.key_id=k.id
   WHERE k.owner_id=? ORDER BY k.created_at DESC`).bind(noDeadline,a.id).all<any>()
- return results.map(k=>({...k,...grantDetails(k.scopes),expired:k.expiresAt!==null&&k.expiresAt<=now}))
+ return results.map(k=>({...k,business:Boolean(k.business),...grantDetails(k.scopes),expired:k.expiresAt!==null&&k.expiresAt<=now}))
 }
 
 export async function credentialCommand(db:D1Database,a:Actor,name:string,p:Record<string,unknown>){

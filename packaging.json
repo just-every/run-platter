@@ -56,7 +56,11 @@
         "MICROSOFT_MAIL_CLIENT_ID",
         "QUESTION_REPLY_DOMAIN",
         "SMS_PROVIDER",
-        "TWILIO_FROM"
+        "TWILIO_FROM",
+        "RER_OWNER_CLAIM_ISSUER",
+        "RER_OWNER_CLAIM_INSTALLATION_ID",
+        "RER_OWNER_CLAIM_APP_ORIGIN",
+        "RER_OWNER_CLAIM_PUBLIC_KEYS"
       ],
       "secretNames": [
         "SESSION_SECRET",

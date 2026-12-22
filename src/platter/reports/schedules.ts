@@ -37,6 +37,8 @@ export async function reportCommand(env: Bindings, a: Actor, name: string, p: Re
   need(validZone(zone), 'Enter an IANA time zone such as America/New_York')
   const at = Date.now(), schedules = (await db.prepare('SELECT * FROM p_report_schedules').all<any>()).results
   await commit(db, a, [db.prepare('INSERT INTO p_installation_settings(singleton,time_zone) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET time_zone=excluded.time_zone').bind(zone),
+   // This choice now outranks the zone the Business sends.
+   db.prepare("INSERT INTO bs_overrides(field,value,actor,changed_at) VALUES('timezone',?,?,?) ON CONFLICT(field) DO UPDATE SET value=excluded.value,actor=excluded.actor,changed_at=excluded.changed_at").bind(JSON.stringify(zone), a.id, new Date(at).toISOString()),
    ...schedules.map(s => db.prepare('UPDATE p_report_schedules SET next_run_at=? WHERE id=?').bind(nextRun(s.cadence, s.weekday, s.hour, at, zone), s.id))], true)
   return { timeZone: zone }
  }

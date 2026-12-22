@@ -58,13 +58,16 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  return evaluateApproval(db,row,a,settings,first,origin)
 }
 
+/** The most any one package can commit to before discounts, in cents. Approval rules and company policy both use it. */
+export const highestTotal=(options:any[]):bigint=>(options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)) as bigint[]).reduce((a,b)=>a>b?a:b,0n)
+
 async function evaluateApproval(db:D1Database,row:any,a:Actor|undefined,{policy,rules}:Awaited<ReturnType<typeof approvalSettings>>,
  first:any,origin:any,page?:{history:any[];mayApprove:boolean}){
  const options=typeof row.options==='string'?JSON.parse(row.options):row.options
  const unpriced=isUnpriced(row)
  const recurring=options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))
  const changedStandardTerms=(condition:any)=>condition.standardTerms!==null&&String(row.terms??'')!==condition.standardTerms
- const totals=options.map((o:any)=>BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)),total=totals.reduce((a:bigint,b:bigint)=>a>b?a:b,0n)
+ const total=highestTotal(options)
  let costing:any
  const holds=async(r:any)=>{
   if(r.templates.length&&!r.templates.includes(origin?.template_id))return false

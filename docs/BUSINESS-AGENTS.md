@@ -1,0 +1,77 @@
+# Business agents
+
+Connect this Platter to your company's Business and its agents can sell with it. They follow the
+company's own policy, approvals, Pause and Stop. Nobody copies a key.
+
+Keys you issue under [Agent access](AGENT-ACCESS.md) are separate. They keep working at
+`/api/platter/agent/mcp` with the permissions you gave them, and they are not accepted at `/mcp`.
+
+## Connect
+
+Pair Platter from Business. Business then:
+
+- finds the agent address, `/mcp`, from `/.well-known/oauth-protected-resource`;
+- sends the company name and time zone. A time zone you choose yourself in **Reports** stays yours, and
+  a later change in Business does not replace it. Report schedules keep the next run they already have;
+- sends the company's agent policy. Until it arrives, every call is refused.
+
+Business grants each agent named permissions. The person it works for must be the owner of this
+Platter. Open **Agent access**, then **Business agents** to see connected agents, waiting approvals,
+reviews and the record of every call.
+
+## What an agent can do
+
+| Permission | Tools | Class |
+| --- | --- | --- |
+| `proposals.read` | `platter.proposals.overview`, `.search`, `.read`, `.engagement`, `platter.followups.list` | standard |
+| `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
+| `clients.write` | `platter.clients.create` | standard |
+| `proposals.write` | `platter.drafts.prepare`, `.prepare_from_template`, `.revise` | standard |
+| `discovery.write` | `platter.drafts.prepare_from_notes`, `.recover` | standard |
+| `requests.write` | `platter.proposals.request_review` | standard |
+| `proposals.deliver` | `platter.deliveries.inspect`, `platter.deliveries.lookup` | standard |
+| `proposals.deliver` | `platter.proposals.send` | external and commitment |
+| `followups.private.read` | `platter.followups.inspect`, `platter.questions.closed` | standard |
+| `offers.answer`, `questions.answer` | `platter.offers.answer`, `platter.questions.answer` | external |
+| `inputs.read` | `platter.inputs.read`, `platter.inputs.file` | standard |
+| `inputs.manage` | `platter.inputs.request`, `.replace`, `.withdraw`, `.check` | external |
+| `inputs.manage` | `platter.inputs.remind`, which drafts a message for a person to send | standard |
+| `billing.read`, `settlements.read`, `reports.read` | `platter.billing.read`, `platter.settlements.read`, `platter.deposits.gaps`, `platter.reports.*` | standard |
+| `payments.record`, `payments.return` | `platter.payments.record`, `platter.payments.return` | money |
+
+`tools/list` shows all of them. A tool the agent lacks permission for answers `insufficient_scope`.
+Commitment is the offer's highest-priced package, in the offer's own currency.
+Recording a payment moves no money: it writes down what a bank or billing tool already shows.
+
+## Send an offer
+
+1. `platter.clients.create`, then `platter.drafts.prepare`. Both return the ids the next step needs.
+2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps
+   still apply, and a person completes them in Platter.
+3. `platter.proposals.read` for the new version, then `platter.deliveries.inspect` with that exact id,
+   revision and version. It returns the recipient, terms and a digest.
+4. `platter.proposals.send` with those values, the digest and a new `idempotency_key`.
+   Company policy may hold it. Give the person the approval link and stop.
+5. Once approved, repeat the same call with the same key, or use `platter.deliveries.lookup` with that
+   key. A repeat never sends twice. `submission: accepted` means the mail provider took the message.
+   Only a delivery event shows it arrived, and only the client's response shows an answer.
+
+An approval must be given while the agent's sign-in lasts, at most 15 minutes. After that the held call
+expires and the agent asks again. If the offer changed in the meantime, nothing is sent.
+
+## What stays with a person
+
+Approving an offer inside Platter, approving a call the policy holds, signing, withdrawing or changing a
+sent offer, sending a reminder, refunds and card collection, team access and settings.
+
+## Stop
+
+- **Pause** on **Business agents**, or in Business, refuses every call until someone resumes it.
+- Removing an agent or its permission in Business ends it here. Work already sent stays sent.
+- In your account settings, under **Business**, choose **Confirm identity**, open the emailed link, then
+  **Stop taking settings from Business**. This ends the whole connection for good.
+- **Stop agent access** under **Agent access** ends every connected agent as well as your own keys. An agent
+  works here again only when Business gives it a new permission.
+
+An agent that comes back under a new permission is a new identity. It cannot look up sends made under
+the old one; read the proposal instead.

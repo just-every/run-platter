@@ -6,6 +6,7 @@ import { runSms } from './platter/sms'
 import { runNotifications } from './platter/notifications/scheduled'
 import { withDemo } from './modules/demo/index.mjs'
 import { platterResponse } from './platter/http'
+import { agentDoorResponse } from './platter/door/index'
 import { runReminders } from './platter/reminders'
 import { runExpiry } from './platter/expiry'
 import { runDueReports } from './platter/reports/schedules'
@@ -37,6 +38,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const door = await agentDoorResponse(request, env)
+    if (door) return door
     const auth = await authResponse(request, env)
     if (auth) return auth
     const platter = await platterResponse(request, env)

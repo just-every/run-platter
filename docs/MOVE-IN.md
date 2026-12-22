@@ -23,6 +23,11 @@ until later work depends on it. After that the same file can be uploaded and imp
 document, and which deposits are due. `platter.clients.stop` records the first. `notes` on a documents preview
 keep the rest with the document, through later reports, until its status moves on.
 
+**A lower price or a cancelled job there.** A moved document is a read-only record, so `platter.agreements.change`
+cannot act on it. Record the change in PandaDoc. Then upload the report to a new move-in and preview it with a note on
+that document. The new note replaces the old one, so say in it anything still to be paid. Lists of open offers and
+payments due show PandaDoc's last status and total, not what the buyer owes now.
+
 **Do not email.** People on this list get no offer, revised offer, reminder, request for items, payment notice,
 withdrawal notice or signed copy by email, from an agent or a person. A signed copy that is held shows the reason, and
 a person downloads it and passes it on. Codes that a person asks for, and answers to their own questions, still go.

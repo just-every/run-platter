@@ -3,6 +3,7 @@ import test from 'node:test'
 import { depositEdge, signedDeposit } from './collection-journey.mjs'
 import { endpoint, lab, today } from './followup-agent-lab.mjs'
 import { harness } from './harness.mjs'
+import { connectOfflineAccounting, invoiceLinkInput, offlineAccountingFake } from './offline-accounting-fixture.mjs'
 import { allocationAgreement } from './payment-allocation-fixture.mjs'
 
 const grants = ['proposals.read', 'settlements.read', 'payments.record', 'agreements.change']
@@ -29,7 +30,7 @@ test('PAY-007 / PAY-008 a lower price or cancelled job sets what is owed everywh
  // A return alone leads to the step that settles it.
  const back = await run('payments.return', { id: returned.id, revision: 1, currency: 'USD', returnId: 'rf-1', paymentId: returned.id + 0, amountCents: 45000, reason: 'Half back', returnedOn: today })
  assert.equal(back.remainingCents, 135000)
- assert.match(back.next, /platter\.agreements\.change/)
+ assert.match(back.next, /platter\.agreements\.change if this grant lists it, or a person does under Payments and refunds/)
 
  await refused(change(credited.id, 288000, 300000, 'reduced'), /change order/)
  await refused(change(credited.id, 280000, 270000, 'reduced'), /owes USD 2880\.00 in all today/)
@@ -117,5 +118,31 @@ test('PAY-001 / PAY-007 an open deposit request cannot take an amount that is no
   assert.match((await run('agreements.change', cancel(paid))).paymentRequest.why, /already paid/)
   assert.equal((await h.send(paid.path + '/payment-status.json', {}, paid.cookie)).status, 200)
   assert.equal((await run('billing.read', { id: paid.id })).overpaidCents, 60000)
+ } finally { await h.close() }
+})
+
+test('PAY-007 open bills and the REST agreement list do not ask for more than is still agreed', async () => {
+ const fake = offlineAccountingFake(), h = await harness({ entry: 'dist/server/index.js', assetsDirectory: 'dist/client', cf: false, outboundService: request => fake.receive(request) })
+ try {
+  await connectOfflineAccounting(h)
+  const key = await h.cmd('agent.create', { label: 'Synthetic bookkeeper', scopes: grants }), date = new Date().toISOString().slice(0, 10)
+  const run = async (name, args) => JSON.parse((await h.send(endpoint, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'platter.' + name, arguments: args } }, '',
+   { authorization: 'Bearer ' + key.token, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' })).value.result.content[0].text)
+  // Deposit 300 paid and the 700 installment billed. The change takes off the paid deposit, not the billed row.
+  const job = await allocationAgreement(h)
+  fake.invoice()
+  const { id: invoiceId } = await h.cmd('payment.invoice-link', await invoiceLinkInput(h, job.id))
+  await h.cmd('payment.invoice-share', { id: job.id, invoiceId, enabled: 'yes', consent: true })
+  await run('payments.record', { id: job.id, revision: 1, currency: 'USD', paymentId: 'paid-deposit', amountCents: 30000, method: 'wire', reference: 'W1', receivedOn: date })
+  const bill = async () => (await h.send(job.path + '/invoices.json', undefined, job.cookie)).value.invoices[0].status
+  assert.equal(await bill(), 'overdue')
+  const changed = await run('agreements.change', { id: job.id, ...agreed, changeId: 'cn-bill', kind: 'reduced', currentTotalCents: 100000, newTotalCents: 70000, agreedOn: date, reason: 'Synthetic', obligationRef: job.id + '/1/USD/0' })
+  assert.equal(changed.remainingCents, 40000)
+  assert.equal(await bill(), 'price changed')
+  assert.match((await h.send(job.path, undefined, job.cookie)).text, /Do not pay it as it stands/)
+
+  const rest = await h.send('/api/platter/v1/keys', { label: 'Synthetic books', scopes: ['agreements.read'] }, h.owner)
+  const listed = (await h.send('/api/platter/v1/agreements', undefined, '', { authorization: 'Bearer ' + rest.value.token })).value
+  assert.deepEqual([listed[0].totalCents, listed[0].currentTotalCents], [100000, 70000])
  } finally { await h.close() }
 })

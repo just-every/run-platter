@@ -62,7 +62,8 @@ export async function pandadocDocuments(files: UploadedDocument[], given: Record
    const issue = (code: string, message: string) => issues.push({ line: row.line, title, code, message })
    const documentId = /([A-Za-z0-9_-]+)\/?(?:\?.*)?$/.exec(cell(columns.url))?.[1] || 'row-' + sha256(title + cell(dateColumn('created'))).slice(0, 22)
    // A note stays with its document until the document moves on.
-   const last = here.last.get(documentId), waits = (text: string) => /^waiting/i.test(text), note = notes[documentId] ?? (last && last.state === state && waits(last.status) === waits(status) ? last.note : undefined)
+   const last = here.last.get(documentId), waits = (text: string) => /^waiting/i.test(text), paid = (text: string) => /^paid$/i.test(text)
+   const note = notes[documentId] ?? (last && last.state === state && waits(last.status) === waits(status) && paid(last.status) === paid(status) ? last.note : undefined)
    const offer: RetainedOffer = { documentId, rowId: sha256(canonicalJson({ pandadoc: documentId, fields, ...(note ? { note } : {}) })), state, status, title, cents: total ? readCents(total) : null,
     currency: cell(columns.currency).toUpperCase(), recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)), certificate: false,
     ...(note ? { note } : {}), ...(last ? { later: 1 + Math.max(...oldestFirst.map(offer => offer.documentId === documentId ? offer.later ?? 0 : 0)) } : {}) }

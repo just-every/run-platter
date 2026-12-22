@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
 import { signedMoney, type SignedMoney } from '../billing/read'
+import { agreementChanges } from '../agreement-position'
 import { addDays, localDate, startOfDate } from '../expiry-time'
 import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
 import { refusalNext, refusalReason, refusedSql } from '../mail-outcome'
@@ -150,6 +151,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  // Late and returned money needs the same grant as the billing read. Other keys never learn of it.
  const moneyFor = actor.scopes?.includes('settlements.read') ? await signedMoney(db, actor) : new Map<string, SignedMoney>()
  const itemsFor = await inputItems(db, proposals.map(p => p.id)), questionsFor = groupRows(questions.results, 'proposal_id')
+ const changesFor = await agreementChanges(db, proposals.map(p => p.id))
  const current = (rows: any[], p: any, revision = p.revision) => rows.findLast(row => row.proposal_id === p.id && row.revision === revision)
  const about = (p: any) => ({ id: p.id, title: p.title, clientName: p.clientName })
 
@@ -158,7 +160,9 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const signed = Boolean(p.acceptance), items = itemsFor(p.id)
   // Agreement questions belong to the private read. A plain proposal grant never learns of them.
   const waiting = signed && !canReadPrivateFollowups(actor) ? [] : questionsFor(p.id)
-  const inputs = inputSummary(items), money = signed ? moneyFor.get(p.id) : undefined
+  // A cancelled job asks nothing more of its buyer, whatever was requested for it.
+  const summary = inputSummary(items), inputs = changesFor(p.id).at(-1)?.kind === 'cancelled' ? { ...summary, owedByBuyer: [] } : summary
+  const money = signed ? moneyFor.get(p.id) : undefined
   if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length) return []
   const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
   const next = nextStep(p, { questions: waiting as any, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, followup: current(followups.results, p), request: current(requests.results, p),
@@ -172,7 +176,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   || (a.next.since ?? '9999').localeCompare(b.next.since ?? '9999') || value(b) - value(a) || a.id.localeCompare(b.id))
  const end = offset + limit
  const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
- const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from. Follow them up there and do not send them again from Platter. Import that product’s report again to bring over what changed.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
+ const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
  if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
 
  const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before
@@ -200,6 +204,6 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   need(Number.isSafeInteger(total.totalCents), 'Signed value exceeds the exact reporting limit', 409)
   totals.set(row.currency, total)
  }
- return { ...result, decided: { from: input.decidedFrom, to: input.decidedTo, signed, signedTotals: [...totals.values()], lost, withdrawn, recordedWon,
-  note: 'Signed totals are agreed prices, not money received. An expired offer is still open and listed above. recordedWon has no signature.' } }
+ return { ...result, decided: { from: input.decidedFrom, to: input.decidedTo, signed: signed.map(row => { const change = changesFor(row.id).at(-1); return change ? { ...row, currentTotalCents: change.totalCents } : row }), signedTotals: [...totals.values()], lost, withdrawn, recordedWon,
+  note: 'Signed totals are the prices as signed, not money received. A row with currentTotalCents was changed by agreement since, and that is its whole price now. An expired offer is still open and listed above. recordedWon has no signature.' } }
 }

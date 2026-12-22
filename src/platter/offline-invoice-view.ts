@@ -1,5 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { changeOf, latestChange } from './agreement-change-model'
+import { agreementPosition } from './agreement-position'
 import { currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
 import { commit, need, text, type Actor } from './model'
@@ -18,7 +19,11 @@ export async function clientOfflineInvoices(env: Bindings, context: any) {
  need(context.verified, 'Verify your mailbox before reading invoices', 401)
  const at = await currentTime(env.DB), today = localDate(at, await installationZone(env.DB))
  const invoices = (await env.DB.prepare(`SELECT i.row_index,i.document_number,i.currency,i.total_cents,i.balance_cents,i.due_on,i.remittance,i.invoice_json,${latestChange('a')} AS change FROM p_offline_invoices i JOIN p_offline_invoice_visibility v ON v.invoice_id=i.id JOIN p_proposals p ON p.id=i.proposal_id JOIN p_acceptances a ON a.proposal_id=p.id JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.status='accepted' AND p.revision=i.revision AND a.revision=i.revision AND s.token=? AND s.revision=i.revision AND s.session_hash=? AND s.session_expires>? AND COALESCE(p.recipient_plan,'[]')='[]' ORDER BY i.due_on,i.id`).bind(context.row.id, context.token, context.share.session_hash, at).all<any>()).results
+ // An open bill for more than is owed on this amount now must not ask for the old sum. Nor may the
+ // open bills together ask for more than is still to pay once money recorded here is counted.
+ const changed = (i: any) => i.total_cents > (changeOf(i.change)?.amounts[i.row_index] ?? i.total_cents)
+ const asked = invoices.reduce((sum, i) => sum + (changed(i) ? 0 : i.balance_cents), 0)
+ const tooMuch = invoices.some(i => i.change) && asked > (await agreementPosition(env.DB, context.row.id))!.remainingCents
  return invoices.map(i => ({ number: i.document_number, currency: i.currency, totalCents: i.total_cents, balanceCents: i.balance_cents, issuedOn: JSON.parse(i.invoice_json).TxnDate ?? null, dueOn: i.due_on, remittance: i.remittance,
-  // An open bill for more than is owed on this amount now must not ask for the old sum.
-  status: i.balance_cents === 0 ? 'paid' : i.total_cents > (changeOf(i.change)?.amounts[i.row_index] ?? i.total_cents) ? 'price changed' : i.due_on < today ? 'overdue' : 'due' }))
+  status: i.balance_cents === 0 ? 'paid' : changed(i) || tooMuch ? 'price changed' : i.due_on < today ? 'overdue' : 'due' }))
 }

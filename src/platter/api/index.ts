@@ -1,3 +1,4 @@
+import { changeOf, latestChange } from '../agreement-change-model'
 import { agentCatalog } from '../catalog'
 import { starterTemplates } from '../starter-templates'
 import { bookingIdentifier, opaqueId, proposalOrigin, saveOrigin } from '../proposal-origin'
@@ -44,8 +45,10 @@ async function evidence({env,actor}:Context,payments:boolean){
  const visible=scope(actor,'view')
  const query=payments
   ? 'SELECT r.id,r.proposal_id AS proposalId,r.cents AS amountCents,r.currency,r.method,r.received_on AS receivedOn FROM p_payment_records r'
-  : 'SELECT r.proposal_id AS id,r.revision,r.total_cents AS totalCents,r.currency,r.accepted_at AS acceptedAt FROM p_acceptances r'
- return (await env.DB.prepare(query+' JOIN p_proposals p ON p.id=r.proposal_id WHERE '+visible.sql+' ORDER BY '+(payments?'r.id':'r.accepted_at,r.proposal_id')).bind(...visible.values).all()).results
+  : 'SELECT r.proposal_id AS id,r.revision,r.total_cents AS totalCents,r.currency,r.accepted_at AS acceptedAt,'+latestChange('r')+' AS change FROM p_acceptances r'
+ const rows=(await env.DB.prepare(query+' JOIN p_proposals p ON p.id=r.proposal_id WHERE '+visible.sql+' ORDER BY '+(payments?'r.id':'r.accepted_at,r.proposal_id')).bind(...visible.values).all<any>()).results
+ // totalCents stays as signed. A reader that bills from it needs what is agreed now.
+ return payments?rows:rows.map(({change,...row})=>change?{...row,currentTotalCents:changeOf(change)!.totalCents}:row)
 }
 export const routes:Route[]=[
  {method:'GET',path:'/openapi.json',scope:'public',summary:'OpenAPI description',handle:async()=>description()},
@@ -79,7 +82,7 @@ export const routes:Route[]=[
  {method:'GET',path:'/proposals',scope:'proposals.read',summary:'Read proposal status',handle:c=>proposals(c)},
  {method:'GET',path:'/analytics',scope:'analytics.read',summary:'Read counts by proposal status',handle:c=>proposals(c,true)},
  {method:'GET',path:'/payments',scope:'payments.read',summary:'Read recorded payment status',handle:c=>evidence(c,true)},
- {method:'GET',path:'/agreements',scope:'agreements.read',summary:'List retained agreements',handle:c=>evidence(c,false)},
+ {method:'GET',path:'/agreements',scope:'agreements.read',summary:'List retained agreements. totalCents is as signed; currentTotalCents appears after an agreed lower price or cancellation',handle:c=>evidence(c,false)},
  {method:'POST',path:'/webhooks',scope:'session:owner',summary:'Authorize a destination and receive its signing secret once',handle:async c=>webhookCreate(c.env,c.actor,c.p)},
  {method:'GET',path:'/webhooks',scope:'session:owner',summary:'List webhook connection state',handle:async c=>webhookState(c.env)},
  {method:'POST',path:'/webhooks/{id}/revoke',scope:'session:owner',summary:'Revoke webhook delivery',handle:async c=>webhookRevoke(c.env,c.actor,c.id)},

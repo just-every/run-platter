@@ -136,9 +136,14 @@ const sending = (needs: readonly string[], check?: typeof revisedOffer): Extra =
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }) })
+/** Refused here, with nothing run: there is no record to describe to a person or to act on. */
+async function onRecord(args: Args, env: Bindings) {
+ need(await details(env, args.id), 'No Platter proposal has this id, so nothing was recorded. A document moved in from another product (platter.movein.records) is read-only here and cannot be billed or repriced: record money or a changed price in that product, and keep a change of price here with notes on a new platter.movein.preview of its report.', 404)
+}
 const payment: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
  classes: ['money'],
- async classify(args) {
+ async classify(args, { env }) {
+  await onRecord(args, env)
   need((currencies as readonly string[]).includes(args.currency), 'currency must be the agreement’s own code, one of ' + currencies.join(', '))
   return [{ class: 'money', facts: { measure: args.amountCents, currency: args.currency, counterparty: 'known' } }]
  },
@@ -151,7 +156,8 @@ const payment: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
 /** What the company gives up by it. Policy and the person approving see that amount and the new total. */
 const lowerPrice: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
  classes: ['commitment'],
- async classify(args) {
+ async classify(args, { env }) {
+  await onRecord(args, env)
   need((currencies as readonly string[]).includes(args.currency), 'currency must be the agreement’s own code, one of ' + currencies.join(', '))
   need(args.newTotalCents <= args.currentTotalCents, 'This would raise the price. More work needs a change order the client signs.', 409)
   return [{ class: 'commitment', facts: { measure: args.currentTotalCents - args.newTotalCents, currency: args.currency, counterparty: 'known' } }]
@@ -209,7 +215,7 @@ const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
  units: { type: 'object', additionalProperties: { type: 'string', enum: ['hour', 'day', 'month', 'project', 'each'] }, description: 'catalog: unit by SKU. Others are priced each' },
  leaveUnpriced: { type: 'array', maxItems: 1000, items: string, description: 'catalog: SKUs to keep as records only, such as retired prices' },
  choices: { type: 'object', additionalProperties: string, description: 'documents: PDF id, or unmapped, by the rowId in chooseFor' },
- notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by PandaDoc document id. For example who signed a half-signed document, or a deposit and its due date' },
+ notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by PandaDoc document id. For example who signed a half-signed document, a deposit and its due date, or a lower price or cancellation agreed since. A new note replaces the old one' },
 }).filter(([name]) => names.includes(name)))
 const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'choices', 'notes']
 const movein: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.manage'], clauses: ['IMPORT-001', 'MIG-006', 'MIG-007'] }
@@ -341,7 +347,7 @@ const definitions = [
  write('Draft a reminder for a person to send', 'platter.inputs.remind', 'inputs.manage', { from: 'platter.inputs.remind' }),
 
  read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({}),
-  description: 'Start here to move a company in from PandaDoc. Returns the steps, what each upload held beside what is here now, offers still open with buyers in PandaDoc, and the cutover rule. Changes nothing.',
+  description: 'Start here to move a company in from PandaDoc. Returns the steps, what each upload held beside what is here now, offers still open with buyers in PandaDoc, and the cutover rule. openElsewhere and paymentDueThere follow PandaDoc’s status and total as last reported, not what the buyer owes now: read each note before acting. A lower price or cancellation agreed since is recorded in PandaDoc, and here with notes on a new preview of the report. Changes nothing.',
   run: (_args, { env, actor }) => moveinStatus(env.DB, actor) }),
  write('Upload an exported file', 'platter.movein.upload', 'movein.manage', { ...movein, output: { id: string, received: { type: 'integer' }, complete: { type: 'boolean' } },
   description: 'Send one PandaDoc export file as base64. One call takes a whole file of up to 5 MiB (5,242,880 bytes before base64). If a person must approve uploads, send parts of up to 1,300,000 bytes, each its own call. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the bulk PDF ZIPs. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',

@@ -162,7 +162,7 @@ export const tools = [
  {
   name: 'read_proposal_cohort',
   description: 'List distinct visible proposals first sent between two inclusive UTC dates (YYYY-MM-DD). The first proposal.sent transition sets membership. ' +
-   'At observedAt, check open, expired, withdrawn and accepted offers, including later acceptances. Accepted totals use agreed cents by currency. ' +
+   'At observedAt, check open, expired, withdrawn and accepted offers, including later acceptances. Accepted totals are the cents agreed at signing, by currency. A lower price or cancellation recorded since is not taken off them: read_settlements has that. ' +
    'Times are epoch milliseconds. Undated history is separate. Queued invitations and send events prove neither delivery nor reading. Acceptance does not prove payment.',
   inputSchema: schema({ firstSentFrom: receiptDate, firstSentTo: receiptDate }, ['firstSentFrom', 'firstSentTo']),
   annotations: { readOnlyHint: true },

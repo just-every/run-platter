@@ -133,5 +133,5 @@ export async function recordReturn(env: Bindings, actor: Actor, input: Record<st
   input.separate ? undefined : { sql: `NOT EXISTS(SELECT 1 ${twin})`, values: twinValues })
  const { remainingCents } = (await agreementPosition(db, accepted.proposal_id))!
  return { id: accepted.proposal_id, returnId, paymentId: receipt.request_id ?? receipt.id, receiptId: receipt.id, recorded: true, alreadyRecorded: Boolean(known), remainingCents,
-  ...(remainingCents ? { next: `${accepted.currency} ${amount(remainingCents)} still reads as owed. If the job was cancelled or a lower price was agreed, record that with platter.agreements.change. Otherwise a person decides whether this money is owed again.` } : {}) }
+  ...(remainingCents ? { next: `${accepted.currency} ${amount(remainingCents)} still reads as owed. If the job was cancelled or a lower price was agreed, record that with platter.agreements.change if this grant lists it, or a person does under Payments and refunds. Otherwise a person decides whether this money is owed again.` } : {}) }
 }

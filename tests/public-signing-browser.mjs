@@ -85,7 +85,7 @@ export async function publicSigningBrowser() {
    assert.equal(await signerPage.getByRole('heading',{name:offer.title,exact:true}).count(),0)
    assert.equal((await context.request.get(at(invitation.path+'/download.pdf'))).status(),401)
    await signerPage.getByRole('button',{name:'Send verification code'}).click()
-   const message=await outbox(to,'Your Platter verification code',invitation.id)
+   const message=await outbox(to,'Your verification code',invitation.id)
    await signerPage.getByLabel('Email verification code').fill(message.body.match(/\b\d{6}\b/)[0])
    await signerPage.getByRole('button',{name:'Verify email',exact:true}).click()
    await signerPage.getByRole('heading',{name:offer.title,exact:true}).waitFor()

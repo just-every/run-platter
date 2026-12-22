@@ -5,7 +5,8 @@
 // Fixed ids and ON CONFLICT DO NOTHING keep it idempotent; it never fetches.
 import type { Bindings } from '../../auth.server'
 import { proposalFields } from '../commands'
-import { acceptanceTerms, codeMail, sixDigitCode } from '../signing'
+import { codeMail } from '../code-mail'
+import { acceptanceTerms, sixDigitCode } from '../signing'
 import { invoiceFile } from '../invoices'
 import { proposalMail } from '../mail'
 import { hash, secret, snapshot } from '../model'

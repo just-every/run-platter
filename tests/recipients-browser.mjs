@@ -101,7 +101,7 @@ export async function recipientsBrowser(width=1440){
     clientPage.getByRole('button',{name:'Send verification code',exact:true}).click(),
    ])
    assert.equal(codeResponse.status(),200)
-   const code=(await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your Platter verification code' ORDER BY rowid DESC LIMIT 1").bind(proposalId,r.email).first()).body.match(/\b\d{6}\b/)[0]
+   const code=(await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your verification code' ORDER BY rowid DESC LIMIT 1").bind(proposalId,r.email).first()).body.match(/\b\d{6}\b/)[0]
    await clientPage.getByLabel('Email verification code',{exact:true}).fill(code)
    await clientPage.getByRole('button',{name:'Verify email',exact:true}).click()
    await clientPage.waitForLoadState('domcontentloaded')
@@ -205,7 +205,7 @@ export async function recipientsBrowser(width=1440){
    embedded.getByRole('button',{name:'Send verification code',exact:true}).click(),
   ])
   assert.equal(embedCodeResponse.status(),200)
-  const embedMail=(await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your Platter verification code' ORDER BY rowid DESC LIMIT 1").bind(second.id,address(1009)).first()).body.match(/\b\d{6}\b/)[0]
+  const embedMail=(await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your verification code' ORDER BY rowid DESC LIMIT 1").bind(second.id,address(1009)).first()).body.match(/\b\d{6}\b/)[0]
   await embedded.getByLabel('Email verification code',{exact:true}).fill(embedMail);await embedded.getByRole('button',{name:'Verify email',exact:true}).click()
   await embedded.getByRole('heading',{name:'Revocable viewing agreement',exact:true}).waitFor()
   const viewerFrame=await (await embedded.owner().elementHandle()).contentFrame()

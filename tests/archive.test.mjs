@@ -1017,7 +1017,7 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
   const replacements=(await h.state()).proposals.find(row=>row.id===real.id).signerReplacements
   assert.equal(replacements.length,1);assert.equal(replacements[0].signing_position,1)
   assert.equal((await h.send(replacementPath+'/action?name=code.request',{})).status,200)
-  const code=(await h.state()).outbox.find(m=>m.proposal_id===real.id&&m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
+  const code=(await h.state()).outbox.find(m=>m.proposal_id===real.id&&m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
   const verified=await h.send(replacementPath+'/action?name=code.verify',{code});assert.equal(verified.status,200)
   for(const kind of ['withdraw','paper','resume'])assert.equal((await h.send(replacementPath+'/action?name=records.request',{kind},verified.cookie)).status,200)
   const electronicRequests=(await h.db.prepare('SELECT * FROM p_electronic_requests ORDER BY sequence').all()).results;assert.equal(electronicRequests.length,3)
@@ -1222,7 +1222,7 @@ describe('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles,
   const paid=await h.cmd('proposal.prepare',{clientId:client.id,title:'Synthetic paid proposal',scope:'Synthetic scope',optionOne:'First',priceOne:'2400',optionTwo:'Second',priceTwo:'4200',depositPercent:'25'})
   const catalog=await h.cmd('catalog.save',{name:'Archived service',sku:'synthetic-platter-3300',description:'Reviewed service',unit:'hour',unitPrice:'100',unitCost:'25',defaultRecurrence:'one-off',taxable:'no',taxCode:'archive-tax',incomeAccount:'archive-income'});await h.cmd('catalog.insert',{id:paid.id,version:1,catalogId:catalog.id,catalogVersion:1,optionId:'one',quantity:'2'})
   const paidPath=new URL((await h.cmd('proposal.send',{id:paid.id,version:2})).shareUrl).pathname
-  await h.send(paidPath+'/action?name=code.request',{});const code=(await h.db.prepare("SELECT body FROM p_mail WHERE subject='Your Platter verification code' ORDER BY created_at DESC").first()).body.match(/\b\d{6}\b/)[0],verified=(await h.send(paidPath+'/action?name=code.verify',{code})).cookie;assert.equal((await h.send(paidPath+'/action?name=accept',{name:'Synthetic client',optionId:'one',consent:true},verified)).status,200)
+  await h.send(paidPath+'/action?name=code.request',{});const code=(await h.db.prepare("SELECT body FROM p_mail WHERE subject='Your verification code' ORDER BY created_at DESC").first()).body.match(/\b\d{6}\b/)[0],verified=(await h.send(paidPath+'/action?name=code.verify',{code})).cookie;assert.equal((await h.send(paidPath+'/action?name=accept',{name:'Synthetic client',optionId:'one',consent:true},verified)).status,200)
   await h.cmd('provider.connect',{provider:'stripe',version:0,token:'synthetic-platter-2803',webhookSecret:'synthetic-platter-2804',consent:true});const payment=await h.cmd('payment.bind',{id:paid.id,chargeId:'synthetic-platter-2801',consent:true}),refund={paymentId:payment.id,amount:'100',reason:'Synthetic partial refund',requestId:'synthetic-platter-2805',consent:true};await h.cmd('payment.refund',refund)
   await h.cmd('payment.record',{requestId:crypto.randomUUID(),id:paid.id,amount:'50',method:'check',reference:'synthetic-platter-2806',receivedOn:'2026-10-21',consent:true})
   const {allocationAgreement,receiptInput,allocationInput}=await import('./payment-allocation-fixture.mjs')
@@ -1429,7 +1429,7 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   const signed=await h.cmd('proposal.prepare',{clientId:client.id,title:'Archived signed agreement',scope:'Exact signed scope',optionOne:'First',priceOne:'100',optionTwo:'Second',priceTwo:'200',depositPercent:'25'})
   await h.cmd('proposal.approve',{id:signed.id,version:1,revision:1});const signedShare=await h.cmd('proposal.send',{id:signed.id,version:2}),signedPath=new URL(signedShare.shareUrl).pathname
   await h.send(signedPath+'/action?name=code.request',{})
-  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(signed.id).first()).body.match(/\b\d{6}\b/)[0]
+  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(signed.id).first()).body.match(/\b\d{6}\b/)[0]
   const verified=await h.send(signedPath+'/action?name=code.verify',{code});assert.equal(verified.status,200)
   assert.equal((await h.send(signedPath+'/action?name=accept',{name:'Synthetic signer',optionId:'one',consent:true},verified.cookie)).status,200)
   const certificate=await h.send(signedPath+'/certificate.json',undefined,verified.cookie);assert.equal(certificate.status,200,certificate.text);assert.equal(certificate.value.signers[0].method,'mailbox code')
@@ -1479,7 +1479,7 @@ test('APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification busine
   const completedShare=await h.cmd('proposal.send',{id:completedSms.id,version:2}),completedPath=new URL(completedShare.shareUrl).pathname
   await h.cmd('sms.configure',{id:completedSms.id,version:3,consent:true,recipient:(await h.state()).clients.find(c=>c.id===client.id).email,firm:'Synthetic Platter firm',purposes:['completion'],disclosure:'Completion texts from Synthetic Platter firm. Reply STOP to stop all texts.',assentedAt:'2026-01-01T10:00:00Z',method:'Recipient signed instruction',phone:'+12025550147',timeZone:'Etc/UTC',evidence:'synthetic-platter-7116'})
   assert.equal((await h.send(completedPath+'/action?name=code.request',{})).status,200)
-  const completedCode=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(completedSms.id).first()).body.match(/\b\d{6}\b/)[0]
+  const completedCode=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(completedSms.id).first()).body.match(/\b\d{6}\b/)[0]
   const completedVerification=await h.send(completedPath+'/action?name=code.verify',{code:completedCode});assert.equal(completedVerification.status,200)
   assert.equal((await h.send(completedPath+'/action?name=accept',{name:'Synthetic signer',optionId:'one',consent:true},completedVerification.cookie)).status,200)
   assert.equal(sourceTexts.length,3);assert.ok(sourceTexts.at(-1).Body.includes(completedShare.shareUrl))

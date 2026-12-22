@@ -43,7 +43,7 @@ test('EDIT-017 Spanish invitation and mailbox code retain authored mail and cons
   assert.equal(sent[0].subject,'Su propuesta: '+offer.title)
   assert.equal(sent[0].text,'Revise su propuesta y verifique su correo electrónico antes de aceptarla:\n'+invitation.shareUrl)
   assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
-  assert.equal(sent[1].subject,'Su código de verificación de Platter')
+  assert.equal(sent[1].subject,'Su código de verificación')
   const code=sent[1].text.match(/\b\d{6}\b/)[0]
   assert.equal(sent[1].text,'Su código de verificación es '+code+'. Caduca en 10 minutos.\nPropuesta: '+offer.title)
   const verification=await h.send(path+'/action?name=code.verify',{code});assert.equal(verification.status,200,verification.text)
@@ -63,7 +63,7 @@ test('EDIT-017 Spanish invitation and mailbox code retain authored mail and cons
   const oldPage=await h.send(path,undefined,oldCookie);assert.equal(oldPage.status,410);assert.match(oldPage.text,/<html lang="es">/);assert.ok(!oldPage.text.includes(offer.scope))
   assert.equal((await h.send(replacementPath+'/action?name=accept',{optionId:'one',name:'Synthetic signer',consent:true},oldCookie)).status,401)
   assert.equal((await h.send(replacementPath+'/action?name=code.request',{})).status,200)
-  assert.equal(sent.at(-1).subject,'Votre code de vérification Platter')
+  assert.equal(sent.at(-1).subject,'Votre code de vérification')
   const replacementCode=sent.at(-1).text.match(/\b\d{6}\b/)[0]
   const newVerified=await h.send(replacementPath+'/action?name=code.verify',{code:replacementCode});assert.equal(newVerified.status,200)
   await h.cmd('proposal.withdraw',{id,version:(await h.state()).proposals.find(p=>p.id===id).version,reason:'Scope of work — authored reason stays exact.'})
@@ -282,7 +282,7 @@ test('FOLLOW-004 verified client questions, native answers and one-use authentic
 test('client questions are limited per invitation, and a refused question stores nothing and mails no one', {timeout:60000}, async()=>{
  const h=await harness()
  try{
-  const invite=async()=>{const id=await approved(h),path=new URL((await h.cmd('proposal.send',{id,version:2})).shareUrl).pathname;assert.equal((await h.send(path+'/action?name=code.request',{})).status,200);const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(id).first()).body.match(/\b\d{6}\b/)[0],r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);return {id,path,cookie:r.cookie}}
+  const invite=async()=>{const id=await approved(h),path=new URL((await h.cmd('proposal.send',{id,version:2})).shareUrl).pathname;assert.equal((await h.send(path+'/action?name=code.request',{})).status,200);const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(id).first()).body.match(/\b\d{6}\b/)[0],r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);return {id,path,cookie:r.cookie}}
   const ask=(c,section,text)=>h.send(c.path+'/action?name=question.create',{revision:1,section,text},c.cookie)
   const recorded=async id=>({questions:(await h.db.prepare('SELECT COUNT(*) AS n FROM p_questions WHERE proposal_id=?').bind(id).first()).n,notices:(await h.db.prepare("SELECT COUNT(*) AS n FROM p_mail WHERE proposal_id=? AND recipient=? AND subject LIKE 'Client question:%'").bind(id,h.auth.OWNER_EMAIL).first()).n})
   const first=await invite();let accepted=0,refused
@@ -841,7 +841,7 @@ test('SEND-001 / FOLLOW-001 signed-mailbox scheduled reminders honor recipient q
   const first=(await h.state()).proposals.find(p=>p.id===proposals.cap.id).reminderRuns[0];assert.equal(first.queued_at,Date.parse('2030-03-10T15:00:00Z'));assert.equal(first.time_zone,'America/Los_Angeles');assert.equal(first.transport_status,'accepted');assert.doesNotMatch(first.message,/\/p\/[a-f0-9]{64}/)
   assert.deepEqual((await h.state()).proposals.find(p=>p.id===proposals.cap.id).deliveryPreview.reminders.map(r=>r.slot),['after:5'],'only the remaining unclaimed capped date is previewed')
   await tick('2030-03-10T15:15:00Z');assert.equal(reminders().length,8,'a claimed slot and an uncertain send are never resent')
-  const verified=async name=>{const path=proposals[name].path;assert.equal((await h.send(path+'/action?name=code.request',{})).status,200);const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC").bind(proposals[name].id).first()).body.match(/\b\d{6}\b/)[0];const r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);return r.cookie}
+  const verified=async name=>{const path=proposals[name].path;assert.equal((await h.send(path+'/action?name=code.request',{})).status,200);const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code' ORDER BY created_at DESC").bind(proposals[name].id).first()).body.match(/\b\d{6}\b/)[0];const r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text);return r.cookie}
   const acceptedCookie=await verified('accepted');assert.equal((await h.send(proposals.accepted.path+'/action?name=accept',{optionId:'one',name:'Synthetic client',consent:true},acceptedCookie)).status,200)
   assert.equal((await h.send(proposals.optout.path+'/action?name=reminder.opt-out',{})).status,401)
   const optoutCookie=await verified('optout');assert.equal((await h.send(proposals.optout.path+'/action?name=reminder.opt-out',{},optoutCookie)).status,200)
@@ -939,7 +939,7 @@ test('SEND-001 / TEAM-001 reminder sending rechecks opt-out, acceptance, withdra
   for(const action of ['optout','accepted','withdrawn','rotated','role']){
    const p=await h.cmd('proposal.prepare',{...offer,title:'Race '+action,clientId:client.id},cookie);await h.cmd('reminder.configure',{id:p.id,version:1,enabled:false,timeZone:'America/Los_Angeles'},cookie)
    const link=await h.cmd('proposal.send',{id:p.id,version:2},cookie),path=new URL(link.shareUrl).pathname
-   await h.send(path+'/action?name=code.request',{});const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC").bind(p.id).first()).body.match(/\b\d{6}\b/)[0],verified=(await h.send(path+'/action?name=code.verify',{code})).cookie
+   await h.send(path+'/action?name=code.request',{});const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code' ORDER BY created_at DESC").bind(p.id).first()).body.match(/\b\d{6}\b/)[0],verified=(await h.send(path+'/action?name=code.verify',{code})).cookie
    if(action==='optout'){
     assert.equal((await h.send(path+'/action?name=question.create',{revision:1,section:'scope',text:'When can we start?'},verified)).status,200)
     const question=(await h.state(cookie)).proposals.find(r=>r.id===p.id).questions[0];await h.cmd('question.answer',{id:p.id,questionId:question.id,text:'Next Monday.'},cookie);assert.ok(sent.includes('Answer to your question: Race optout'),'a native answer sends through the connected Gmail mailbox')
@@ -1180,7 +1180,7 @@ test('AUTO-003 signed events reach Slack channels and approval requests reach ve
   await h.cmd('notification.decide',{requestId:request.requests[0],version:1,decision:'approved',note:'Approved in Teams'})
   const sent=await h.cmd('proposal.send',{id:p.id,version:2}),path=new URL(sent.shareUrl).pathname
   await h.send(path+'/action?name=code.request',{})
-  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
+  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
   const verified=await h.send(path+'/action?name=code.verify',{code});assert.equal(verified.status,200)
   assert.equal((await h.send(path+'/action?name=accept',{optionId:'one',name:'Synthetic client',consent:true},verified.cookie)).status,200)
   await Promise.all([h.tick(Date.now()),h.tick(Date.now())])
@@ -1242,11 +1242,11 @@ test('FOLLOW-003 sender expiry notices create dated follow-ups independently of 
   const disabled=await create('Disabled')
   await h.cmd('expiry.set',{id:extended.id,version:5,mode:'date',date:'2030-03-22',warningDays:1})
   await h.send(accepted.path+'/action?name=code.request',{})
-  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(accepted.id).first()).body.match(/\b\d{6}\b/)[0],verified=await h.send(accepted.path+'/action?name=code.verify',{code})
+  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(accepted.id).first()).body.match(/\b\d{6}\b/)[0],verified=await h.send(accepted.path+'/action?name=code.verify',{code})
   assert.equal((await h.send(accepted.path+'/action?name=accept',{optionId:'one',name:'Synthetic client',consent:true},verified.cookie)).status,200)
   await h.cmd('proposal.withdraw',{id:withdrawn.id,version:5,reason:'Closed',notice:false})
   await h.send(declined.path+'/action?name=code.request',{})
-  const declineCode=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(declined.id).first()).body.match(/\b\d{6}\b/)[0]
+  const declineCode=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(declined.id).first()).body.match(/\b\d{6}\b/)[0]
   const declineSession=await h.send(declined.path+'/action?name=code.verify',{code:declineCode})
   assert.equal((await h.send(declined.path+'/action?name=decline',{revision:1,reason:'Not proceeding'},declineSession.cookie)).status,410)
   const notices=()=>h.messages.filter(m=>m.subject==='Proposal expiry approaching')
@@ -1639,7 +1639,7 @@ test('SEND-005 personal Slack and email preferences deliver client open, comment
   assert.equal((await h.send(path)).status,200);await tick()
   assert.equal(notices().length,1);assert.equal(chats.length,1)
   assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
-  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
+  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code' ORDER BY created_at DESC").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
   const verification=await h.send(path+'/action?name=code.verify',{code}),cookie=verification.cookie;assert.equal(verification.status,200,verification.text)
   assert.equal((await h.send(path+'/action?name=question.create',{revision:1,section:'scope',text:'Synthetic private question'},cookie)).status,200);await tick()
   assert.equal((await h.send(path+'/action?name=accept',{optionId:'one',name:'Avery Chen',consent:true},cookie)).status,200);await tick()
@@ -1767,7 +1767,7 @@ test('SIGN-006 SMS verification limits wrong codes and SIGN-005 certificates ret
 
   const mailbox=await approved(h),mailShare=await h.cmd('proposal.send',{id:mailbox,version:2}),mailPath=new URL(mailShare.shareUrl).pathname
   await h.send(mailPath+'/action?name=code.request',{});assert.equal(texts.length,10,'default proposals still request a mailbox code')
-  const mailboxCode=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(mailbox).first()).body.match(/\b\d{6}\b/)[0]
+  const mailboxCode=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(mailbox).first()).body.match(/\b\d{6}\b/)[0]
   const mailVerification=await h.send(mailPath+'/action?name=code.verify',{code:mailboxCode});assert.equal(mailVerification.status,200)
   await h.send(mailPath+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},mailVerification.cookie)
   const mailCertificate=await h.send(mailPath+'/certificate.json',undefined,mailVerification.cookie);assert.equal(mailCertificate.status,200,mailCertificate.text);assert.equal(mailCertificate.value.signers[0].method,'mailbox code')
@@ -1868,7 +1868,7 @@ test('COLLAB-002 scoped colleagues comment, receive consented generic email and 
   await h.cmd('proposal.approve',{id:p.id,version:current.version,revision:current.revision})
   const sent=await h.cmd('proposal.send',{id:p.id,version:current.version+1}),path=new URL(sent.shareUrl).pathname
   await h.send(path+'/action?name=code.request',{})
-  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
+  const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
   const verified=await h.send(path+'/action?name=code.verify',{code})
   const client=await h.send(path,undefined,verified.cookie),data=await h.send(path+'/data.json',undefined,verified.cookie)
   for(const response of [client,data]){assert.equal(response.status,200,response.text);assert.doesNotMatch(response.text,/synthetic-platter-private-comment|synthetic-platter-rich-private|p_internal_threads|recipient_id/)}
@@ -1932,7 +1932,7 @@ test('SIGN-005 completion mail attaches the retained PDFs to both parties once, 
    const before=sent.length
    assert.equal((await h.send(path+'/action?name=accept',accept)).status,401);assert.equal(sent.length,before)
    await h.send(path+'/action?name=code.request',{})
-   const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(id).first()).body.match(/\b\d{6}\b/)[0]
+   const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(id).first()).body.match(/\b\d{6}\b/)[0]
    const verified=await h.send(path+'/action?name=code.verify',{code});assert.equal(verified.status,200,verified.text)
    const cron=async()=>await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'*/15 * * * *'})
    stall=provider==='resend'
@@ -1974,7 +1974,7 @@ test('SIGN-005 completion mail attaches the retained PDFs to both parties once, 
    }
    if(provider==='gmail'){
     const revoked=await approved(h),share=await h.cmd('proposal.send',{id:revoked,version:2}),revokedPath=new URL(share.shareUrl).pathname
-    await h.send(revokedPath+'/action?name=code.request',{});const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(revoked).first()).body.match(/\b\d{6}\b/)[0],v=await h.send(revokedPath+'/action?name=code.verify',{code})
+    await h.send(revokedPath+'/action?name=code.request',{});const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(revoked).first()).body.match(/\b\d{6}\b/)[0],v=await h.send(revokedPath+'/action?name=code.verify',{code})
     const before=sent.length;revokeDuringRefresh=true
     assert.equal((await h.send(revokedPath+'/action?name=accept',accept,v.cookie)).status,200)
     await cron();assert.equal(sent.length,before,'owner credential revocation during refresh withholds both attachments without a provider send')

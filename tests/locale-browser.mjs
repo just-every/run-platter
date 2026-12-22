@@ -79,7 +79,7 @@ export async function localeBrowser(width=1440) {
   await cmd('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:90,quietMinutes:30,consent:'yes'})
   await page.reload();assert.match(await page.locator('main').innerText(),/No se almacena la dirección IP completa/);await spanishScreen();await capture('tracking-disclosure')
   await page.getByRole('button',{name:'Enviar código de verificación',exact:true}).click();await spanishScreen();await capture('code-requested')
-  const outbox=(await (await request.get(app.origin+'/api/platter/state')).json()).outbox,mail=outbox.find(m=>m.subject==='Su código de verificación de Platter'),code=mail.body.match(/\b\d{6}\b/)[0]
+  const outbox=(await (await request.get(app.origin+'/api/platter/state')).json()).outbox,mail=outbox.find(m=>m.subject==='Su código de verificación'),code=mail.body.match(/\b\d{6}\b/)[0]
   const wrong=code==='000000'?'000001':'000000'
   await page.getByLabel('Código de verificación por correo electrónico').fill(wrong);await page.getByRole('button',{name:'Verificar correo electrónico',exact:true}).click()
   assert.match(await page.getByRole('alert').innerText(),/Código de verificación incorrecto/);await spanishScreen();await capture('wrong-code')
@@ -126,7 +126,7 @@ export async function localeBrowser(width=1440) {
    await capture(kind+'-summary')
    await page.getByRole('button',{name:'Enviar código de verificación',exact:true}).click()
    const messages=(await (await request.get(app.origin+'/api/platter/state')).json()).outbox
-   const code=messages.find(m=>m.proposal_id===next.id&&m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
+   const code=messages.find(m=>m.proposal_id===next.id&&m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
    await page.getByLabel('Código de verificación por correo electrónico').fill(code);await page.getByRole('button',{name:'Verificar correo electrónico',exact:true}).click()
    await page.getByLabel('Su nombre completo',{exact:true}).fill('Avery Chen')
    const checkbox=page.getByRole('checkbox',{name:/Acepto el alcance del trabajo/})
@@ -139,10 +139,10 @@ export async function localeBrowser(width=1440) {
   }
 
   for(const [locale,language,heading,requestLabel,codeLabel,verifyLabel,nameLabel,acceptLabel,acceptedHeading,subject] of [
-   ['fr','fr','Vérifiez votre adresse e-mail','Envoyer le code de vérification','Code de vérification par e-mail','Vérifier l’adresse e-mail','Votre nom complet','Accepter la proposition','Proposition acceptée','Votre code de vérification Platter'],
-   ['de','de','Bestätigen Sie Ihre E-Mail-Adresse','Bestätigungscode senden','E-Mail-Bestätigungscode','E-Mail-Adresse bestätigen','Ihr vollständiger Name','Angebot annehmen','Angebot angenommen','Ihr Platter-Bestätigungscode'],
-   ['pt','pt','Verifique seu e-mail','Enviar código de verificação','Código de verificação por e-mail','Verificar e-mail','Seu nome completo','Aceitar proposta','Proposta aceita','Seu código de verificação do Platter'],
-   ['auto','fr','Vérifiez votre adresse e-mail','Envoyer le code de vérification','Code de vérification par e-mail','Vérifier l’adresse e-mail','Votre nom complet','Accepter la proposition','Proposition acceptée','Votre code de vérification Platter'],
+   ['fr','fr','Vérifiez votre adresse e-mail','Envoyer le code de vérification','Code de vérification par e-mail','Vérifier l’adresse e-mail','Votre nom complet','Accepter la proposition','Proposition acceptée','Votre code de vérification'],
+   ['de','de','Bestätigen Sie Ihre E-Mail-Adresse','Bestätigungscode senden','E-Mail-Bestätigungscode','E-Mail-Adresse bestätigen','Ihr vollständiger Name','Angebot annehmen','Angebot angenommen','Ihr Bestätigungscode'],
+   ['pt','pt','Verifique seu e-mail','Enviar código de verificação','Código de verificação por e-mail','Verificar e-mail','Seu nome completo','Aceitar proposta','Proposta aceita','Seu código de verificação'],
+   ['auto','fr','Vérifiez votre adresse e-mail','Envoyer le code de vérification','Code de vérification par e-mail','Vérifier l’adresse e-mail','Votre nom complet','Accepter la proposition','Proposition acceptée','Votre code de vérification'],
   ]){
    const next=await cmd('proposal.prepare',{...authored,clientId:client.id,priceOne:'2400',priceTwo:'4200',depositPercent:'25'})
    await cmd('proposal.locale',{id:next.id,version:1,locale})
@@ -286,7 +286,7 @@ export async function localeBrowser(width=1440) {
   assert.equal((await request.get(original.shareUrl)).status(),410)
   await page.goto(freshLink);assert.equal(await page.locator('html').getAttribute('lang'),'fr')
   await page.getByRole('button',{name:'Envoyer le code de vérification',exact:true}).click()
-  const replacementMail=(await (await request.get(app.origin+'/api/platter/state')).json()).outbox.find(m=>m.proposal_id===correction.id&&m.subject==='Votre code de vérification Platter')
+  const replacementMail=(await (await request.get(app.origin+'/api/platter/state')).json()).outbox.find(m=>m.proposal_id===correction.id&&m.subject==='Votre code de vérification')
   await page.getByLabel('Code de vérification par e-mail').fill(replacementMail.body.match(/\b\d{6}\b/)[0]);await page.getByRole('button',{name:'Vérifier l’adresse e-mail',exact:true}).click()
   await page.getByRole('radio',{name:/Studio essentials/}).check();await page.getByLabel('Votre nom complet',{exact:true}).fill('Synthetic replacement')
   await page.locator('form#platter-acceptance input[name="consent"]').check();await page.getByRole('button',{name:'Accepter la proposition',exact:true}).click()

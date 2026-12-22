@@ -80,7 +80,7 @@ export async function signatureMarksBrowser() {
    assert.equal(await page.getByLabel('Signature method').count(),0)
    assert.equal((await context.request.post(url+'/action?name=accept',{headers,data:{name:recipient.name,optionId:'one',consent:true,signatureMethod:'drawn'}})).status(),401)
    await page.getByRole('button',{name:'Send verification code',exact:true}).click()
-   const mail = await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your Platter verification code' ORDER BY rowid DESC LIMIT 1").bind(prepared.id,recipient.email).first()
+   const mail = await app.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your verification code' ORDER BY rowid DESC LIMIT 1").bind(prepared.id,recipient.email).first()
    await page.getByLabel('Email verification code').fill(mail.body.match(/\b\d{6}\b/)[0])
    await page.getByRole('button',{name:'Verify email',exact:true}).click()
    await page.getByLabel('Signature method').waitFor()

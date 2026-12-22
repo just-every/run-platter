@@ -1,4 +1,5 @@
-import { clientText, type ClientLocale } from './locales'
+import { codeText } from './code-mail'
+import type { ClientLocale } from './locales'
 import { recipientPlan, requiredRecipient } from './recipients'
 import { demoEffect } from '../modules/demo/index.mjs'
 import type { Bindings } from '../auth.server'
@@ -342,7 +343,7 @@ export async function deliverSmsCode(env:Bindings,id:string,token:string,code:st
   const ready=await smsCodeContext(env,id,true,hosted)
   need(ready.c.assent_id===ctx.c.assent_id&&ready.c.phone===ctx.c.phone&&ready.share.token===token,'SMS authorization changed before transport',409)
   if(handoff)need(await db.prepare('SELECT 1 WHERE '+handoff.sql).bind(...handoff.values).first(),'Signing step changed before transport',409)
-  const body=new URLSearchParams({To:ctx.c.phone,From:env.TWILIO_FROM!,Body:clientText('Your Platter verification code is ',locale)+code+clientText('. It expires in 10 minutes. Reply STOP to stop. HELP for help.',locale),StatusCallback:env.AUTH_ORIGIN+'/api/platter/sms/status'})
+  const body=new URLSearchParams({To:ctx.c.phone,From:env.TWILIO_FROM!,Body:codeText(code,locale),StatusCallback:env.AUTH_ORIGIN+'/api/platter/sms/status'})
   const response=await demoEffect(()=>fetch('https://api.twilio.com/2010-04-01/Accounts/'+encodeURIComponent(env.TWILIO_ACCOUNT_SID!)+'/Messages.json',{method:'POST',headers:{authorization:'Basic '+btoa(env.TWILIO_ACCOUNT_SID+':'+env.TWILIO_AUTH_TOKEN),'content-type':'application/x-www-form-urlencoded'},body,redirect:'manual',signal:AbortSignal.timeout(15000)}),()=>Response.json({sid:'synthetic-platter-demo'}))
   const receipt=await response.json() as any
   if(Number(receipt.code)===21610){await suppress(env,ctx.c.phone,'provider');await db.prepare("UPDATE p_sms_code_runs SET status='failed' WHERE id=?").bind(runId).run()}

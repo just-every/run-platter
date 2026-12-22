@@ -16,7 +16,7 @@ export async function senderNoticeJourney(fixture){
    await h.cmd('proposal.approve',{id:p.id,version:2,revision:1})
    const sent=await h.cmd('proposal.send',{id:p.id,version:3},person),path=new URL(sent.shareUrl).pathname
    await h.send(path+'/action?name=code.request',{})
-   const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
+   const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(p.id).first()).body.match(/\b\d{6}\b/)[0]
    const verified=await h.send(path+'/action?name=code.verify',{code});assert.equal(verified.status,200)
    assert.equal((await h.send(path+'/action?name=accept',{optionId:'one',name:'Synthetic client',consent:true},verified.cookie)).status,200)
    return p

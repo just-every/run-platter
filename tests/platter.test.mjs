@@ -220,13 +220,13 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  await h.cmd('tracking.settings',{enabled:'yes',alerts:'no',retentionDays:90,quietMinutes:30,consent:'yes'})
  r=await h.send(path);assert.match(r.text,/Se miden las visitas a esta página/);assert.match(r.text,/No se almacena la dirección IP completa/);assert.match(r.text,/¿Ha recibido un enlace reenviado\?/)
  r=await h.send(path+'/action?name=code.request',{});assert.equal(r.status,200)
- const code=(await h.state()).outbox.find(m=>m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0],wrong=code==='000000'?'000001':'000000'
+ const code=(await h.state()).outbox.find(m=>m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0],wrong=code==='000000'?'000001':'000000'
  assert.equal((await h.send(path+'/action?name=code.request',{})).status,429)
  for(let i=0;i<5;i++){r=await h.send(path+'/action?name=code.verify',{code:wrong});assert.equal(r.status,401);assert.match(r.text,/Código de verificación incorrecto/)}
  r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,401);assert.match(r.text,/límite de intentos/)
  await tick(at+60000)
  assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
- const next=(await h.state()).outbox.find(m=>m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
+ const next=(await h.state()).outbox.find(m=>m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
  r=await h.send(path+'/action?name=code.verify',{code:next});assert.equal(r.status,200,r.text);const cookie=r.cookie
  assert.equal((await h.send(path+'/action?name=code.verify',{code:next})).status,401)
  assert.equal((await h.send(path+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:false},cookie)).status,400)
@@ -275,7 +275,7 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  await h.cmd('proposal.approve',{id:limited.id,version:4,revision:1})
  const limitedPath=new URL((await h.cmd('proposal.send',{id:limited.id,version:5})).shareUrl).pathname
  assert.equal((await h.send(limitedPath+'/action?name=code.request',{})).status,200)
- const expired=(await h.state()).outbox.find(m=>m.proposal_id===limited.id&&m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
+ const expired=(await h.state()).outbox.find(m=>m.proposal_id===limited.id&&m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
  let now=at+660000;await tick(now)
  assert.equal((await h.send(limitedPath+'/action?name=code.verify',{code:expired})).status,401,'a ten-minute-old code cannot verify a Spanish invitation')
  for(let generation=2;generation<=10;generation++){await tick(now+=60000);assert.equal((await h.send(limitedPath+'/action?name=code.request',{})).status,200)}
@@ -287,17 +287,17 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  assert.equal((await h.send(limitedPath+'/action?name=code.verify',{code:expired})).status,404)
  assert.equal((await h.send(limitedPath)).status,404)
  const freshRequest=await h.send(fresh+'/action?name=code.request',{});assert.equal(freshRequest.status,200)
- const freshCode=(await h.state()).outbox.find(m=>m.proposal_id===limited.id&&m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
+ const freshCode=(await h.state()).outbox.find(m=>m.proposal_id===limited.id&&m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
  const freshVerification=await h.send(fresh+'/action?name=code.verify',{code:freshCode});assert.equal(freshVerification.status,200)
  r=await h.send(fresh+'/action?name=decline',{revision:1,reason:'No se necesita',consent:true},freshVerification.cookie);assert.equal(r.status,410);assert.match(r.text,/Propuesta retirada/);assert.ok(!r.text.includes(offer.scope))
  r=await h.send(fresh,undefined,freshVerification.cookie);assert.equal(r.status,410);assert.match(r.text,/<html lang="es">/);assert.ok(!r.text.includes(offer.scope))
 
  for(const [locale,expected,heading] of [
-  ['en','Your Platter verification code','Verify your email'],
-  ['fr','Votre code de vérification Platter','Vérifiez votre adresse e-mail'],
-  ['de','Ihr Platter-Bestätigungscode','Bestätigen Sie Ihre E-Mail-Adresse'],
-  ['pt','Seu código de verificação do Platter','Verifique seu e-mail'],
-  ['auto','Ihr Platter-Bestätigungscode','Bestätigen Sie Ihre E-Mail-Adresse'],
+  ['en','Your verification code','Verify your email'],
+  ['fr','Votre code de vérification','Vérifiez votre adresse e-mail'],
+  ['de','Ihr Bestätigungscode','Bestätigen Sie Ihre E-Mail-Adresse'],
+  ['pt','Seu código de verificação','Verifique seu e-mail'],
+  ['auto','Ihr Bestätigungscode','Bestätigen Sie Ihre E-Mail-Adresse'],
  ]){
   const created=await h.cmd('proposal.prepare',{...offer,clientId:client.id})
   await h.cmd('proposal.locale',{id:created.id,version:1,locale})
@@ -324,7 +324,7 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  await h.cmd('proposal.locale',{id:multi.id,version:3,recipientId:'second',locale:'fr'})
  await h.cmd('proposal.approve',{id:multi.id,version:4,revision:2})
  const invited=await h.cmd('proposal.send',{id:multi.id,version:5}),paths=Object.fromEntries(invited.recipients.map(r=>[r.id,new URL(r.shareUrl).pathname])),cookies={}
- for(const [id,language,subject] of [['first','es','Su código de verificación de Platter'],['second','fr','Votre code de vérification Platter']]){
+ for(const [id,language,subject] of [['first','es','Su código de verificación'],['second','fr','Votre code de vérification']]){
   const unverified=await h.send(paths[id]);assert.match(unverified.text,new RegExp('<html lang="'+language+'">'));assert.ok(!unverified.text.includes(offer.scope))
   assert.equal((await h.send(paths[id]+'/action?name=code.request',{})).status,200)
   const message=await h.db.prepare('SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject=?').bind(multi.id,people.find(p=>p.id===id).email,subject).first()
@@ -356,7 +356,7 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  for(const authored of ['Terms — authored title','Scope of work — authored revision'])assert.ok(revisionPage.text.includes(authored))
  await h.cmd('expiry.set',{id:changed.id,version:(await h.state()).proposals.find(p=>p.id===changed.id).version,mode:'date',date:'2020-01-01'})
  assert.equal((await h.send(revisedPath+'/action?name=code.request',{})).status,200)
- const reopenCode=(await h.state()).outbox.find(m=>m.proposal_id===changed.id&&m.subject==='Su código de verificación de Platter').body.match(/\b\d{6}\b/)[0]
+ const reopenCode=(await h.state()).outbox.find(m=>m.proposal_id===changed.id&&m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
  const reopenVerification=await h.send(revisedPath+'/action?name=code.verify',{code:reopenCode});assert.equal(reopenVerification.status,200)
  const reopen=await h.send(revisedPath+'/action?name=expiry.reopen',{},reopenVerification.cookie);assert.equal(reopen.status,200,reopen.text)
  assert.match(reopen.text,/Se ha guardado su solicitud/);assert.ok(!reopen.text.includes('Your request to reopen'))
@@ -607,7 +607,7 @@ test('SIGN-001 complete verified-mailbox acceptance journey',async()=>{
   const business=async()=>{const{clients,proposals,revisions}=await h.state();return{clients,proposals,revisions}}
   const current=async id=>(await h.state()).proposals.find(p=>p.id===id)
   const rotate=async id=>new URL((await h.cmd('proposal.send',{id,version:(await current(id)).version})).shareUrl).pathname
-  const codeMail=async id=>{const{title}=await current(id);return delivered.filter(m=>m.subject==='Your Platter verification code'&&m.text.endsWith('Proposal: '+title))}
+  const codeMail=async id=>{const{title}=await current(id);return delivered.filter(m=>m.subject==='Your verification code'&&m.text.endsWith('Proposal: '+title))}
   const mailRows=async()=>(await h.db.prepare('SELECT * FROM p_mail ORDER BY id').all()).results
   const requestCode=async(id,path)=>{
    const before=(await codeMail(id)).length
@@ -1569,7 +1569,7 @@ test('SIGN-008 / TEAM-004 owner records a client-signed copy as accepted by uplo
  assert.equal((await h.state()).proposals.find(x=>x.id===p.id).acceptance.name,'Morgan Lee')
  const invoice=await h.cmd('invoice.export',{id:p.id});r=await h.send('/api/platter/invoices/'+invoice.id+'.csv',undefined,h.owner);assert.equal(r.status,200);assert.match(r.text,/1050\.00/);assert.match(r.text,/Deposit: Northstar brand photography/)
  const other=await h.cmd('proposal.prepare',{...offer,clientId:(await h.state()).clients[0].id,title:'E-signed shoot'});await h.cmd('proposal.approve',{id:other.id,version:1,revision:1});const share=await h.cmd('proposal.send',{id:other.id,version:2}),otherPath=new URL(share.shareUrl).pathname
- await h.db.prepare("DELETE FROM p_mail WHERE subject='Your Platter verification code'").run()
+ await h.db.prepare("DELETE FROM p_mail WHERE subject='Your verification code'").run()
  assert.equal((await h.send(otherPath+'/action?name=accept',{name:'Avery Chen',optionId:'one',consent:true},await verified(h,otherPath))).status,200)
  assert.equal((await h.state()).proposals.find(x=>x.id===other.id).acceptance.method,'platter')
  await h.cmd('proposal.share',{id:p.id,operatorId:(await h.state(member)).actor.id})

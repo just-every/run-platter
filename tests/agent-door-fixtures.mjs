@@ -42,7 +42,7 @@ export default async function prepare({ request, origin, cookie, database }) {
  const buyer = async offer => {
   const { shareUrl } = await command('proposal.send', { id: offer.id, version: offer.version }), path = new URL(shareUrl).pathname
   await post(path + '/action?name=code.request', {}, '')
-  const mail = await (await database('DB')).prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC LIMIT 1").bind(offer.id).first('body')
+  const mail = await (await database('DB')).prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code' ORDER BY created_at DESC LIMIT 1").bind(offer.id).first('body')
   const { cookie: session } = await post(path + '/action?name=code.verify', { code: mail.match(/\b\d{6}\b/)[0] }, '')
   const act = (name, input) => post(path + '/action?name=' + name, input, session)
   return { act, async sign() {

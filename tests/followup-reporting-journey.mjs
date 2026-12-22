@@ -51,7 +51,7 @@ export async function followupReportingJourney(h,{inspect=async()=>{}}={}) {
  await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(at),cron:'*/15 * * * *'})
  const verified=async(h,path)=>{
   assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
-  const code=(await h.db.prepare("SELECT m.body FROM p_mail m JOIN p_shares s ON s.proposal_id=m.proposal_id WHERE s.token=? AND m.subject='Your Platter verification code' ORDER BY m.rowid DESC LIMIT 1").bind(path.split('/').at(-1)).first()).body.match(/\b\d{6}\b/)[0]
+  const code=(await h.db.prepare("SELECT m.body FROM p_mail m JOIN p_shares s ON s.proposal_id=m.proposal_id WHERE s.token=? AND m.subject='Your verification code' ORDER BY m.rowid DESC LIMIT 1").bind(path.split('/').at(-1)).first()).body.match(/\b\d{6}\b/)[0]
   const response=await h.send(path+'/action?name=code.verify',{code});assert.equal(response.status,200,response.text);return response.cookie
  }
  const {fixture,people}=await thirtyProposalFixture(h,{verified,legacyCurrencies:true,legacyUnrecorded:true})

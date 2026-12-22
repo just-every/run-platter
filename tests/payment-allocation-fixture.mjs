@@ -8,7 +8,7 @@ export async function allocationAgreement(h, extra={}) {
  if(!row.approval.complete){await h.cmd('proposal.approve',{id:p.id,version:row.version,revision:row.revision});row=(await h.state()).proposals.find(x=>x.id===p.id)}
  const path=new URL((await h.cmd('proposal.send',{id:p.id,version:row.version})).shareUrl).pathname
  assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
- const mail=await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC LIMIT 1").bind(p.id).first()
+ const mail=await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code' ORDER BY created_at DESC LIMIT 1").bind(p.id).first()
  const verified=await h.send(path+'/action?name=code.verify',{code:mail.body.match(/\b\d{6}\b/)[0]})
  assert.equal(verified.status,200,verified.text)
  const accepted=await h.send(path+'/action?name=accept',{name:'Synthetic client',optionId:'main',consent:true},verified.cookie)

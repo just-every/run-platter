@@ -13,7 +13,7 @@ export async function learningFixture(h,{size=200,shared=false}={}){
   const path=new URL((await h.cmd('proposal.send',{id:p.id,version:row.version+1})).shareUrl).pathname
   if(signature){
    assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
-   const mail=await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC LIMIT 1").bind(p.id).first()
+   const mail=await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code' ORDER BY created_at DESC LIMIT 1").bind(p.id).first()
    const verified=await h.send(path+'/action?name=code.verify',{code:mail.body.match(/\b\d{6}\b/)[0]});assert.equal(verified.status,200,verified.text)
    const accepted=await h.send(path+'/action?name=accept',{name:'Synthetic signer',optionId:'two',consent:true},verified.cookie);assert.equal(accepted.status,200,accepted.text);signed.push(p.id)
   }else{await h.cmd(win?'proposal.win':'proposal.lose',{id:p.id,version:row.version+2,reason:'Synthetic recorded decision',notice:false});if(win)overrides.push(p.id)}

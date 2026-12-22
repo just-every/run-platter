@@ -18,7 +18,7 @@ export async function recipientFixture(h,title,recipients){
 export async function verifyRecipient(h,path){
  assert.equal((await h.send(path+'/action?name=code.request',{})).status,200)
  const share=await h.db.prepare('SELECT proposal_id,recipient FROM p_shares WHERE token=?').bind(path.split('/').at(-1)).first()
- const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your Platter verification code' ORDER BY rowid DESC LIMIT 1").bind(share.proposal_id,share.recipient).first()).body.match(/\b\d{6}\b/)[0]
+ const code=(await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject='Your verification code' ORDER BY rowid DESC LIMIT 1").bind(share.proposal_id,share.recipient).first()).body.match(/\b\d{6}\b/)[0]
  const r=await h.send(path+'/action?name=code.verify',{code});assert.equal(r.status,200,r.text)
  assert.equal((await h.send(path+'/action?name=code.verify',{code})).status,401,'a consumed mailbox code cannot create another session')
  return r.cookie

@@ -120,7 +120,7 @@ export async function localeProviderBrowser(width=1440){
    checkCopy(await smsPage.locator('body').innerText(),locale,catalog)
    await smsPage.locator('form[action*="name=code.request"] button').click()
    const text=texts.at(-1).Body
-   assert.ok(text.includes('STOP')&&text.includes('HELP'));if(locale!=='en')assert.ok(!text.includes('Your Platter verification code'))
+   assert.ok(text.includes('STOP')&&text.includes('HELP'));if(locale!=='en')assert.ok(!text.includes('Your verification code'))
    await screenshot(smsPage,directory,'sms-code-'+locale,width)
    await smsPage.locator('input[name="code"]').fill(text.match(/\b\d{6}\b/)[0]);await smsPage.locator('form[action*="name=code.verify"] button').click()
    await acceptPage(smsPage)

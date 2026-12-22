@@ -836,11 +836,17 @@ const paymentTranslations:Record<string,string[]> = {
   "Kartengebühr",
   "Taxa do cartão"
  ],
- "Stripe is processing this deposit. Refresh the status to confirm its outcome.": [
-  "Stripe está procesando este anticipo. Actualice el estado para confirmar el resultado.",
-  "Stripe traite cet acompte. Actualisez l’état pour confirmer le résultat.",
-  "Stripe verarbeitet diese Anzahlung. Aktualisieren Sie den Status, um das Ergebnis zu bestätigen.",
-  "A Stripe está processando este sinal. Atualize o status para confirmar o resultado."
+ " on its way.": [
+  " en camino.",
+  " en cours de paiement.",
+  " unterwegs.",
+  " a caminho."
+ ],
+ "Your payment is still being processed, which can take several days for a bank debit. You do not need to do anything. This page shows the deposit as paid once it clears.": [
+  "Su pago aún se está procesando, lo que puede tardar varios días en un adeudo bancario. No tiene que hacer nada. Esta página mostrará el anticipo como pagado cuando se confirme.",
+  "Votre paiement est encore en cours de traitement, ce qui peut prendre plusieurs jours pour un prélèvement bancaire. Vous n’avez rien à faire. Cette page affichera l’acompte comme payé une fois le paiement confirmé.",
+  "Ihre Zahlung wird noch verarbeitet. Bei einer Banklastschrift kann das mehrere Tage dauern. Sie müssen nichts tun. Diese Seite zeigt die Anzahlung als bezahlt an, sobald die Zahlung bestätigt ist.",
+  "Seu pagamento ainda está sendo processado, o que pode levar vários dias em um débito bancário. Você não precisa fazer nada. Esta página mostrará o sinal como pago quando o pagamento for confirmado."
  ],
  "Contact the firm before attempting another payment.": [
   "Contacte con la empresa antes de intentar otro pago.",

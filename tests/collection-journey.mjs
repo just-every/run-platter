@@ -121,7 +121,7 @@ export function depositEdge(){
   }
   if(url.pathname==='/v1/account')return Response.json({id:edge.account,default_currency:'usd'})
   if(url.pathname==='/v1/payment_intents'&&request.method==='POST'){
-   const form=new URLSearchParams(await request.text()),id='synthetic-platter-intent-'+(intents.size+1),intent={id,amount:Number(form.get('amount')),currency:form.get('currency'),status:'requires_payment_method',client_secret:'synthetic-platter-client',payment_method_types:['card'],metadata:{platter_proposal_id:form.get('metadata[platter_proposal_id]'),platter_revision:form.get('metadata[platter_revision]')}}
+   const form=new URLSearchParams(await request.text()),id='synthetic-platter-intent-'+(intents.size+1),intent={id,amount:Number(form.get('amount')),currency:form.get('currency'),status:'requires_payment_method',client_secret:'synthetic-platter-client',payment_method_types:[form.get('excluded_payment_method_types[]')==='card'?'us_bank_account':'card'],metadata:{platter_proposal_id:form.get('metadata[platter_proposal_id]'),platter_revision:form.get('metadata[platter_revision]')}}
    intents.set(id,intent);return Response.json(intent)
   }
   assert.equal(url.hostname,'api.stripe.com')

@@ -74,7 +74,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  // Nothing here knows about a price cut or a cancellation until someone records it.
  const less = ' If the client agreed to pay less or the job was cancelled, ' + (has('agreements.change') ? 'record that first with platter.agreements.change.' : 'a person records that first under Payments and refunds.')
  if (money?.oldPaymentRequestOpen) return { step: 'close_payment_request', since: null, why: 'The price changed, but the online request for the old deposit may still take money.',
-  by: 'person', how: 'A person cancels that payment in Stripe, or refreshes the deposit status if the client already paid.' + (has('agreements.change') ? ' Repeating platter.agreements.change with the same details tries to close it again.' : '') }
+  by: 'person', how: 'A person cancels that payment in Stripe. If the client already paid, it is recorded here by itself once it clears.' + (has('agreements.change') ? ' Repeating platter.agreements.change with the same details tries to close it again.' : '') }
  if (money?.lateCents) return { step: 'late_payment', since: startOfDate(money.lateSince!, zone), why: `${price(money.lateCents)} agreed is past its date, by the money recorded here.`,
   by: 'person', how: 'Read platter.billing.read with this id. ' + (has('payments.record')
    ? 'If the billing tool or bank already shows the money, record it with platter.payments.record. Otherwise a person contacts the buyer.'

@@ -21,7 +21,7 @@ function automaticReply(email:any):boolean {
 
 
 /** Bound bytes while reading, including chunked bodies without Content-Length. */
-async function boundedBytes(message:Request|Response):Promise<Uint8Array> {
+export async function boundedBytes(message:Request|Response):Promise<Uint8Array> {
  const declared=message.headers.get('content-length')
  if(declared!==null&&/^\d+$/.test(declared))need(Number(declared)<=MAX_BYTES,'Message is too large',413)
  need(message.body,'A message body is required')

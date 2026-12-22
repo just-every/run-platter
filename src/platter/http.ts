@@ -49,6 +49,7 @@ import { questionReplyResponse } from './question-replies'
 import { clientPdf } from './documents/client-pdf'
 import { businessOriginal, clientOriginal, businessRecords } from './business-records'
 import { deliveryWebhook } from './delivery'
+import { stripeNotice } from './collection-watch'
 import { attachmentUpload } from './attachment-commands'
 import { paperAcceptance } from './paper-acceptance'
 import { paperFile,paperRow } from './paper-record'
@@ -108,6 +109,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if(path==='/api/platter/client-mail-replies')return await clientMailReplyResponse(request,env)
   if(path==='/api/platter/question-replies')return await questionReplyResponse(request,env)
   if(path==='/api/platter/mail/events')return await deliveryWebhook(request,env)
+  if(path==='/api/platter/stripe/events')return await stripeNotice(request,env)
   if(request.method==='POST'&&!isAgent)need(request.headers.get('origin')===env.AUTH_ORIGIN&&request.headers.get('sec-fetch-site')!=='cross-site','Cross-site request refused',403)
   if(isHosted)return await hostedSigningResponse(env,request,()=>body(request))
   if(isSigningForm){

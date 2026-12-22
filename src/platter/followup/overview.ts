@@ -3,12 +3,14 @@ import { signedMoney, type SignedMoney } from '../billing/read'
 import { addDays, localDate, startOfDate } from '../expiry-time'
 import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
 import { need, type Actor } from '../model'
+import { awaitingPayment, currentOffers, offerLine } from '../movein/elsewhere'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
 import { utcMidnight } from '../reports/proposal-cohort'
 import { installationZone } from '../reports/report-state'
 import { offerSelection } from '../selection'
 import { salesReport } from '../state'
+import { stoppedSql } from '../stops'
 import { canReadPrivateFollowups } from './agent'
 
 type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offset?: number }
@@ -121,7 +123,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   read(`SELECT proposal_id,MIN(created_at) AS at FROM p_bounce_notices WHERE closed_at IS NULL AND proposal_id ${listed} GROUP BY proposal_id`),
   read(`SELECT proposal_id,revision,due_date,closed_at FROM p_followups WHERE proposal_id ${listed}`),
   read(`SELECT proposal_id,revision,status FROM p_send_requests WHERE proposal_id ${listed} ORDER BY requested_at`),
-  read(`SELECT proposal_id,revision FROM p_reminder_optouts WHERE proposal_id ${listed}`),
+  db.prepare(`SELECT proposal_id,revision FROM p_reminder_optouts WHERE proposal_id ${listed} UNION SELECT p.id,p.revision FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id ${listed} AND ${stoppedSql('c.email')}`).bind(ids, ids),
   // When the buyer last did something on record. Page views are private tracking and never count.
   db.prepare(`SELECT proposal_id,MAX(at) AS at FROM (SELECT proposal_id,created_at AS at FROM p_questions
    UNION ALL SELECT q.proposal_id,a.acknowledged_at FROM p_question_answers a JOIN p_questions q ON q.id=a.question_id
@@ -155,7 +157,8 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  work.sort((a, b) => steps.indexOf(a.next.step) - steps.indexOf(b.next.step)
   || (a.next.since ?? '9999').localeCompare(b.next.since ?? '9999') || value(b) - value(a) || a.id.localeCompare(b.id))
  const end = offset + limit
- const result = { observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
+ const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
+ const result = { ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from. Follow them up there and do not send them again from Platter. Import that product’s report again to bring over what changed.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open: work.slice(offset, end), openCount: work.length, nextOffset: end < work.length ? end : null }
  if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
 
  const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before

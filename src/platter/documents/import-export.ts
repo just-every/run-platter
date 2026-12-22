@@ -16,9 +16,10 @@ import { offerPdf } from './offer-pdf'
 import { blockSignatureMark, signatureImages } from './signature-marks'
 import { pdfFonts } from './pdf-fonts'
 import { readWord, writeWord } from './word'
+import { readAmount, signFits } from '../movein/amounts'
 
 /** Shared Word conversion keeps direct uploads and reviewed move-in on the same parser and pricing rules. */
-export async function wordContent(bytes:Uint8Array,catalog:any[],optionId:string,tables:any[],retain:(filename:string,type:string,bytes:Uint8Array)=>Promise<string>,makeId:()=>string=()=>crypto.randomUUID()){
+export async function wordContent(bytes:Uint8Array,catalog:any[],optionId:string,tables:any[],retain:(filename:string,type:string,bytes:Uint8Array)=>Promise<string>,currency:string,makeId:()=>string=()=>crypto.randomUUID()){
  const imported=readWord(bytes),report={unknown:imported.unknown,unmatched:[] as string[],missing:[...imported.missing]}
  const parts:any[]=[]
   for(const part of imported.parts){
@@ -35,7 +36,7 @@ export async function wordContent(bytes:Uint8Array,catalog:any[],optionId:string
      const lines=rows.slice(1).filter(r=>r.some(c=>c.trim())).map((r,index)=>{const sourceSku=sku>=0?r[sku]?.trim():'';const candidates=catalog.filter(c=>sourceSku?String(c.sku??'').trim().toLowerCase()===sourceSku.toLowerCase():name>=0&&String(c.name??'').trim().toLowerCase()===r[name]?.trim().toLowerCase())
       // A promoted priced item and its imported source represent one catalog candidate.
       const distinct=new Map(candidates.map(c=>[c.id,c]));for(const candidate of candidates)if(candidate.source_id)distinct.delete(candidate.source_id)
-      const match=distinct.size===1?[...distinct.values()][0]:undefined,label=r[name]||match?.name||r[sku]||'Imported line '+(index+1);if(!match)report.unmatched.push(label);return {name:label,description:'',unit:'each',quantity:quantity>=0?r[quantity]:'1',unitPrice:r[price].replace(/[$,]/g,''),...(match?{catalogId:match.id}:{})}})
+      const match=distinct.size===1?[...distinct.values()][0]:undefined,label=r[name]||match?.name||r[sku]||'Imported line '+(index+1);if(!match)report.unmatched.push(label);const written=(r[price]??'').trim(),read=readAmount(written);need(read,`The price “${written}” for ${label} can be read in more than one way. Write it like 1200.00 in the Word file.`);need(signFits(read!.sign,currency),`The price “${written}” for ${label} is not in ${currency}, the currency of this workspace. Nothing was converted.`);return {name:label,description:'',unit:'each',quantity:quantity>=0?r[quantity]:'1',unitPrice:read!.amount,...(match?{catalogId:match.id}:{})}})
      const index=tables.filter((t:any)=>t.optionId===optionId).length;tables.push({optionId,name:'Imported quote',lines});parts.push({id,type:'pricing',title:'',text:'',optionId,tableIndex:index});report.missing.push('Quote table images absent from the Word download cannot be recovered.');continue
     }
    }
@@ -64,7 +65,7 @@ export async function importDocument(env:Bindings,a:Actor,data:FormData){
   need(/\.docx$/i.test(file.name),'Upload a .docx or .pdf file')
   const catalog=[...(await db.prepare('SELECT id,sku,name,source_id FROM p_priced_catalog').all<any>()).results,...(await db.prepare('SELECT id,data_json FROM p_catalog_items').all<any>()).results.map(r=>({id:r.id,...JSON.parse(r.data_json)}))]
   const tables=fields.pricingTables,optionId=String(data.get('optionId')??fields.packages[0].id),option=fields.packages.find((o:any)=>o.id===optionId);need(option,'Choose an offered package')
-  const converted=await wordContent(bytes,catalog,optionId,tables,retain),parts=converted.parts;Object.assign(report,converted.report)
+  const converted=await wordContent(bytes,catalog,optionId,tables,retain,row.currency),parts=converted.parts;Object.assign(report,converted.report)
   if(data.get('mode')==='library'){
    need(['owner','admin','manager','content_editor'].includes(a.role),'A library editor imports sections',403)
    const sections:{title:string;blocks:any[]}[]=[];for(const part of parts){if(part.type==='heading'&&part.headingLevel===1)sections.push({title:part.title,blocks:[]});if(sections.length)sections.at(-1)!.blocks.push(part)}

@@ -324,6 +324,100 @@
    ]
   },
   {
+   "name": "platter.movein.status",
+   "scope": "movein.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "MIG-006"
+   ]
+  },
+  {
+   "name": "platter.movein.upload",
+   "scope": "movein.manage",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "IMPORT-001",
+    "MIG-006",
+    "MIG-007"
+   ]
+  },
+  {
+   "name": "platter.movein.preview",
+   "scope": "movein.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "MIG-006"
+   ]
+  },
+  {
+   "name": "platter.movein.apply",
+   "scope": "movein.manage",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "IMPORT-001",
+    "MIG-006",
+    "MIG-007"
+   ]
+  },
+  {
+   "name": "platter.movein.undo",
+   "scope": "movein.manage",
+   "readOnly": false,
+   "classes": [
+    "destructive"
+   ],
+   "clauses": [
+    "IMPORT-001",
+    "MIG-006",
+    "MIG-007"
+   ]
+  },
+  {
+   "name": "platter.movein.records",
+   "scope": "movein.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "MIG-001"
+   ]
+  },
+  {
+   "name": "platter.movein.file",
+   "scope": "movein.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "MIG-001"
+   ]
+  },
+  {
+   "name": "platter.clients.stop",
+   "scope": "clients.write",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "FOLLOW-012"
+   ]
+  },
+  {
    "name": "platter.billing.read",
    "scope": "billing.read",
    "readOnly": true,
@@ -455,14 +549,10 @@
   },
   {
    "clauses": [
-    "IMPORT-001",
-    "MIG-001",
     "MIG-002",
     "MIG-003",
     "MIG-004",
-    "MIG-005",
-    "MIG-006",
-    "MIG-007"
+    "MIG-005"
    ],
    "reason": "import-door"
   },
@@ -1179,6 +1269,162 @@
      "pointer": "/id"
     },
     "message": "We still need a few items to start."
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-status",
+   "tool": "platter.movein.status",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-upload",
+   "tool": "platter.movein.upload",
+   "args": {
+    "kind": "contacts",
+    "filename": "more.csv",
+    "size": {
+     "$fixture": "movein",
+     "pointer": "/upload/size"
+    },
+    "sha256": {
+     "$fixture": "movein",
+     "pointer": "/upload/sha256"
+    },
+    "position": 0,
+    "base64": {
+     "$fixture": "movein",
+     "pointer": "/upload/base64"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-preview",
+   "tool": "platter.movein.preview",
+   "args": {
+    "id": {
+     "$fixture": "movein",
+     "pointer": "/reviewed"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-apply",
+   "tool": "platter.movein.apply",
+   "args": {
+    "id": {
+     "$fixture": "movein",
+     "pointer": "/reviewed"
+    },
+    "fingerprint": {
+     "$fixture": "movein",
+     "pointer": "/fingerprint"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-undo",
+   "tool": "platter.movein.undo",
+   "args": {
+    "id": {
+     "$fixture": "movein",
+     "pointer": "/applied"
+    }
+   },
+   "expect": [
+    {
+     "class": "destructive",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-records",
+   "tool": "platter.movein.records",
+   "args": {
+    "query": {
+     "$fixture": "movein",
+     "pointer": "/title"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-file",
+   "tool": "platter.movein.file",
+   "args": {
+    "fileId": {
+     "$fixture": "movein",
+     "pointer": "/file"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "client-stop",
+   "tool": "platter.clients.stop",
+   "args": {
+    "emails": [
+     {
+      "$fixture": "movein",
+      "pointer": "/stop"
+     }
+    ]
    },
    "expect": [
     {

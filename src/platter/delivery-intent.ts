@@ -8,7 +8,9 @@ import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
 import { agentAuthority, email, hash, isUnpriced, need, snapshot, type Actor } from './model'
+import { openElsewhere } from './movein/elsewhere'
 import { permitted, scope } from './permissions'
+import { stopped } from './stops'
 
 // Keep the issuer's sender permission AND the key's narrower folder visibility.
 // Reuse the same query in the send transaction. Filing, audience, recipient,
@@ -69,6 +71,7 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  const facts = JSON.parse(raw)
  need(facts.broken===null,'Ask the owner to repair the sending mailbox before delivery.',409)
  need(!facts.dismissed,'The owner dismissed review of this revision. Ask staff to resolve it.',409)
+ need(!await stopped(db,facts.recipient),'This person asked not to be emailed. Do not send by another route. The owner can lift it on Clients if the person asked for email again.',409)
  need(!facts.suppressed,'Invitation suppressed. Ask the owner to review delivery history and recipient consent.',409)
  need(email(facts.recipient)===facts.recipient && !/[,;<>\r\n]/.test(facts.recipient),'Ask staff to correct the client mailbox.',409)
  need(plan.required ? row.approved_by && row.approved_at!=null && (queued || row.status==='approved') : facts.policy,
@@ -96,7 +99,11 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
 export async function inspectDelivery(env: Bindings, actor: Actor, input: Record<string,unknown>) {
  const row = await permitted(env.DB,actor,input.id)
  need(row.id===input.id && row.revision===input.revision && row.version===input.version,'Read the exact current revision and version first.',409)
- return (await deliveryIntent(env,actor,row,await approvalPlan(env.DB,row,actor))).preview
+ const {preview} = await deliveryIntent(env,actor,row,await approvalPlan(env.DB,row,actor))
+ const client = await env.DB.prepare('SELECT name,email,variable_fields FROM p_clients WHERE id=?').bind(row.client_id).first<{name:string;email:string;variable_fields:string|null}>()
+ // An offer the last product still has open with this buyer is a fact for whoever decides, not a refusal: it can be about other work.
+ const elsewhere = await openElsewhere(env.DB,client!)
+ return elsewhere.length ? {...preview,openElsewhere:elsewhere,openElsewhereNote:'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'} : preview
 }
 
 // A pending native invitation can be picked up later by another native action.

@@ -1,3 +1,4 @@
+import { sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import { fail } from './errors.ts'
 import type { BusinessMapping } from './business-model.ts'
 
@@ -29,6 +30,9 @@ function strings(value: unknown, name: string): Record<string, string> {
   return Object.fromEntries(entries) as Record<string, string>
 }
 
+/** One company per exact name, whichever file or day it comes from. */
+export const companyKey = (name: string) => 'company_' + sha256(name.normalize('NFC').replace(/\s+/g, ' ')).slice(0, 32)
+
 export function businessPreset(input: Record<string, unknown>) {
   const kind = input.kind
   if (kind !== 'contacts' && kind !== 'catalog') fail('invalid_import_kind', 400, 'Choose contacts or catalog')
@@ -38,7 +42,7 @@ export function businessPreset(input: Record<string, unknown>) {
     try { supplied = JSON.parse(supplied) } catch { fail('invalid_mapping', 400, 'mapping must be valid JSON') }
   }
   const custom = object(supplied, 'mapping')
-  if (Object.keys(custom).some(key => !['delimiter', 'columns', 'companyIds'].includes(key))) fail('invalid_mapping', 400, 'mapping accepts delimiter, columns and companyIds')
+  if (Object.keys(custom).some(key => !['delimiter', 'columns', 'companyIds', 'leaveOut', 'companiesByName'].includes(key))) fail('invalid_mapping', 400, 'mapping accepts delimiter, columns, companyIds, companiesByName and leaveOut')
   const preset = presets[format]
   if (format !== 'mapping' && (!preset || !preset[kind])) fail('mapping_required', 400, 'This export needs a reviewed column mapping; select mapping and name its delimiter and columns')
   if (format === 'mapping' && (custom.delimiter === undefined || custom.columns === undefined)) fail('mapping_required', 400, 'A reviewed mapping needs delimiter and columns')
@@ -48,7 +52,10 @@ export function businessPreset(input: Record<string, unknown>) {
   const allowed = new Set(kind === 'contacts' ? [...contactFields, ...addressFields] : catalogFields)
   for (const field of Object.keys(columns)) if (!allowed.has(field)) fail('invalid_mapping', 400, `Unknown normalized field ${field}`)
   const companyIds = custom.companyIds === undefined ? {} : strings(custom.companyIds, 'companyIds')
-  const mapping: BusinessMapping = { delimiter, columns, companyIds }
+  const { leaveOut, companiesByName } = custom
+  if (leaveOut !== undefined && (!Array.isArray(leaveOut) || leaveOut.some(line => !Number.isSafeInteger(line) || line < 2) || new Set(leaveOut).size !== leaveOut.length)) fail('invalid_mapping', 400, 'leaveOut lists distinct line numbers of the file, from 2')
+  if (companiesByName !== undefined && companiesByName !== true) fail('invalid_mapping', 400, 'companiesByName is true or absent')
+  const mapping: BusinessMapping = { delimiter, columns, companyIds, ...(leaveOut === undefined ? {} : { leaveOut: [...leaveOut as number[]].sort((a, b) => a - b) }), ...(companiesByName ? { companiesByName } : {}) }
   return { kind, format, mapping } as const
 }
 

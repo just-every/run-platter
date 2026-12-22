@@ -1,4 +1,5 @@
 export { documentImportCommand, documentMoveinState, importedOriginal } from './document-import'
+import { attemptKey } from './attempt'
 import {
   planD1Import, createD1ImportJob, applyD1ImportBatches, undoD1Import,
   readD1ImportJob, readD1ImportOriginals,
@@ -14,10 +15,10 @@ async function owner(db: D1Database, who: Actor) {
   if (who.role !== 'owner') fail('owner_required', 403, 'Only an owner can move clients in')
   if (!await db.prepare(`SELECT 1 WHERE ${ownerSql}`).bind(who.id).first()) fail('owner_required', 403)
 }
-function context(db: D1Database, who: Actor): D1ImportContext {
+function context(db: D1Database, who: Actor, maxBatches: number): D1ImportContext {
   return {
     destination, namespace, mappingVersion, storage: { database: db, targets: clientTargets },
-    batchSize: 10, maxBatches: 1,
+    batchSize: 10, maxBatches,
     authorization: { principalId: who.id, predicate: () => ({ sql: ownerSql, params: [who.id] }) },
   }
 }
@@ -40,9 +41,9 @@ async function conflicts(db: D1Database, plan: ImportPlan) {
 
 /** Adapted from Run Glove / Run Lanyard. Caller supplies a native authenticated actor.
  * Every kit read and mutation also checks current owner authority in SQL. */
-export async function importCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>) {
+export async function importCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, maxBatches = 1) {
   await owner(db, who)
-  const kit = context(db, who)
+  const kit = context(db, who, maxBatches)
   try {
     if (name === 'import.preview' || name === 'import.apply') {
       const plan = await planD1Import(clientSource(input.csv), mapping, kit)
@@ -56,14 +57,15 @@ export async function importCommand(db: D1Database, who: Actor, name: string, in
       }
       const reviewedFingerprint = requiredText(input.fingerprint, 'fingerprint')
       if (reviewedFingerprint !== plan.fingerprint) fail('review_fingerprint_mismatch', 409, 'Preview this exact CSV again before applying')
+      const operationKey = await attemptKey(db, destination, who.id, plan.fingerprint)
       // Same reviewed CSV resumes the same journal; new imports reject native duplicates.
       const prior = await db.prepare('SELECT id FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
-        .bind(destination, who.id, plan.fingerprint).first()
+        .bind(destination, who.id, operationKey).first()
       if (!prior) {
         const existing = await conflicts(db, plan)
         if (existing.length) fail('existing_client', 409, 'Client IDs and emails must be new', existing)
       }
-      const job = await createD1ImportJob(plan, { ...kit, reviewedFingerprint })
+      const job = await createD1ImportJob(plan, { ...kit, reviewedFingerprint, operationKey })
       return { job: await applyD1ImportBatches(job.id, kit), fingerprint: plan.fingerprint }
     }
     if (name !== 'import.undo' && name !== 'import.journal') fail('unknown_import_command', 400)

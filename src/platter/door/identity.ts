@@ -44,14 +44,16 @@ export async function doorActor(ctx: ToolContext, scopes: readonly string[], wri
  // approval, is checked inside that same transaction, so nothing lands after access ends.
  return { ...actor, async batch(statements) {
   const effect = prepareBearerWrite(ctx, 'INSERT INTO p_guard(ok) SELECT 1 WHERE')
-  if (ctx.approvalBatch && !committed) await ctx.approvalBatch(effect, statements)
+  let results: D1Result[]
+  if (ctx.approvalBatch && !committed) results = (await ctx.approvalBatch(effect, statements)).slice(1)
   else try {
-   await ctx.db.batch([effect, ctx.db.prepare(`SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('[]','$[${ended}') END`), ...statements])
+   results = (await ctx.db.batch([effect, ctx.db.prepare(`SELECT CASE WHEN changes()=1 THEN 1 ELSE json_extract('[]','$[${ended}') END`), ...statements])).slice(2)
   } catch (error) {
    if (String(error).includes(ended)) throw new ToolRefusal('access_ended', 'This agent’s Business access ended before the change was saved. Nothing was changed by this step.',
     { next: 'Read the record before you try again with new access.' })
    throw error
   }
   committed = true
+  return results
  } }
 }

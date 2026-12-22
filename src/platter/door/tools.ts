@@ -11,11 +11,14 @@ import { downloadInput } from '../inputs'
 import { callTool, fundingSchema, tools as native, withInputs } from '../mcp'
 import { hash, isUnpriced, need, type Actor } from '../model'
 import { compatibilityTools } from '../agent-registry'
+import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload } from '../movein/agent'
+import { openElsewhere } from '../movein/elsewhere'
 import { bookingIdentifier } from '../proposal-origin'
 import { renewalPeriod } from '../reports/agreement-renewals'
 import { fundingPeriod } from '../reports/funded-cohort'
 import { firstSendPeriod, utcMidnight } from '../reports/proposal-cohort'
 import { revenuePeriods } from '../reports/recorded-revenue'
+import { stopCommand } from '../stops'
 import { doorActor } from './identity'
 import { doorNames, doorWords, refusal } from './words'
 
@@ -71,8 +74,8 @@ const lookedUp = async (work: Promise<unknown>, none: string) => {
  }
 }
 
-const details = (env: Bindings, id: string) => env.DB.prepare(`SELECT p.title,c.name,c.email FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id=?`)
- .bind(id).first<{ title: string; name: string; email: string }>()
+const details = (env: Bindings, id: string) => env.DB.prepare(`SELECT p.title,c.name,c.email,c.variable_fields FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id=?`)
+ .bind(id).first<{ title: string; name: string; email: string; variable_fields: string | null }>()
 async function aboutProposal(args: Args, env: Bindings): Promise<ApprovalSummary> {
  const row = typeof args.id === 'string' ? await details(env, args.id) : null
  return row ? { target: { id: args.id, name: row.title, email: row.email } } : { target: { name: String(args.title ?? args.discoveryTitle ?? '').slice(0, 200) } }
@@ -122,7 +125,8 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
    return completed ? [...completed] : (extra.classify ?? standard)(args, { env, actor, ctx })
   }),
   ...(readOnly ? {} : { summary: (args: Args) => (extra.summary ?? aboutProposal)(args, env) }),
-  target: args => typeof args.id === 'string' ? { kind: 'proposal', id: args.id } : null,
+  // A move-in's id is no proposal.
+  target: args => typeof args.id === 'string' && !name.startsWith('platter.movein.') ? { kind: 'proposal', id: args.id } : null,
   run: (args, ctx) => guard(async () => {
    const actor = await doorActor(ctx, readOnly ? granted(ctx, ...needs) : needs, !readOnly)
    const checked = extra.prepare?.(args) ?? args
@@ -135,6 +139,19 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
   }),
  })
 }
+
+const moveinId = { ...string, description: 'The id platter.movein.upload returned' }
+const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
+ leaveOut: { type: 'array', maxItems: 1000, items: { type: 'integer', minimum: 2 }, description: 'contacts, catalog: line numbers of the file that are not records to keep' },
+ units: { type: 'object', additionalProperties: { type: 'string', enum: ['hour', 'day', 'month', 'project', 'each'] }, description: 'catalog: unit by SKU. Others are priced each' },
+ leaveUnpriced: { type: 'array', maxItems: 1000, items: string, description: 'catalog: SKUs to keep as records only, such as retired prices' },
+ choices: { type: 'object', additionalProperties: string, description: 'documents: PDF id, or unmapped, by the rowId in chooseFor' },
+ notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by PandaDoc document id. For example who signed a half-signed document, or a deposit and its due date' },
+}).filter(([name]) => names.includes(name)))
+const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'choices', 'notes']
+const movein: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.manage'], clauses: ['IMPORT-001', 'MIG-006', 'MIG-007'] }
+const moveinReads: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.read'], clauses: ['MIG-006'] }
+const files = (env: Bindings, args: Args) => env.DB.prepare('SELECT kind,(SELECT group_concat(filename,\', \') FROM p_document_uploads WHERE movein_id=m.id) AS files FROM p_document_moveins m WHERE id=?').bind(args.id ?? '').first<{ kind: string; files: string }>()
 
 const definitions = [
  read('See what to do next', 'platter.proposals.overview', 'proposals.read', { from: 'platter.proposals.overview',
@@ -163,7 +180,10 @@ const definitions = [
 
  write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
- write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft }),
+ write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft,
+  more: 'A template imported from another product holds no deposit or scope, so give depositPercent and scope for one of those, and price when it has none.',
+  input: { ...nativeTool('prepare_from_template').inputSchema, properties: { ...nativeTool('prepare_from_template').inputSchema.properties,
+   depositPercent: { type: 'number', minimum: 0.01, maximum: 100 }, scope: { type: 'string', minLength: 1, maxLength: 10000 }, price: { type: 'string', pattern: '^[0-9]{1,8}(\\.[0-9]{1,2})?$' } } } }),
  write('Revise a draft', doorNames.revise_proposal, 'proposals.write', { from: 'revise_proposal', output: draft }),
  write('Prepare a draft from call notes', doorNames.prepare_from_notes, 'discovery.write', { from: 'prepare_from_notes', output: { id: string },
   description: 'Prepare catalog packages from timestamped notes such as [04:12] Requirement: SKU. Repeating the call with the same idempotency_key returns the same draft. After a lost response, platter.drafts.recover finds it without creating another.',
@@ -205,9 +225,9 @@ const definitions = [
    return [{ class: 'external', facts: { measure: 1, counterparty } }, { class: 'commitment', facts: { measure: offer.cents, currency: offer.currency, counterparty } }]
   },
   async summary(args, env) {
-   const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)])
+   const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)]), elsewhere = row ? await openElsewhere(env.DB, row) : []
    return { target: { id: args.id, name: row?.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
-    items: offer.options.map((option: any) => String(option.label).slice(0, 200)) }
+    items: [...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
   },
   run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
   present: value => ({ ...value, next: doorWords(value.next) }) }),
@@ -252,6 +272,38 @@ const definitions = [
  write('Stop asking for an item', 'platter.inputs.withdraw', 'inputs.manage', { from: 'platter.inputs.withdraw', ...toBuyer }),
  write('Record whether an item fits', 'platter.inputs.check', 'inputs.manage', { from: 'platter.inputs.check', ...toBuyer }),
  write('Draft a reminder for a person to send', 'platter.inputs.remind', 'inputs.manage', { from: 'platter.inputs.remind' }),
+
+ read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({}),
+  description: 'Start here to move a company in from PandaDoc. Returns the steps, what each upload held beside what is here now, offers still open with buyers in PandaDoc, and the cutover rule. Changes nothing.',
+  run: (_args, { env, actor }) => moveinStatus(env.DB, actor) }),
+ write('Upload an exported file', 'platter.movein.upload', 'movein.manage', { ...movein, output: { id: string, received: { type: 'integer' }, complete: { type: 'boolean' } },
+  description: 'Send one PandaDoc export file, whole or in parts of up to 480,000 bytes as base64. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the bulk PDF ZIPs. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',
+  input: schema({ id: moveinId, kind: { type: 'string', enum: ['contacts', 'catalog', 'templates', 'documents'] }, filename: string, size: integer, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'SHA-256 of the whole file' },
+   position: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Byte offset of this part. 0 for the first' }, base64: { type: 'string', minLength: 4, maxLength: 640_000 } }, ['filename', 'size', 'sha256', 'position', 'base64']),
+  summary: async args => ({ target: { name: args.filename } }), run: (args, { env, actor }) => moveinUpload(env.DB, actor, args as Parameters<typeof moveinUpload>[2]) }),
+ read('Look before importing', 'platter.movein.preview', 'movein.read', { ...moveinReads, output: { id: string, canApply: { type: 'boolean' } },
+  description: 'Read the uploaded files as they would be imported: counts, money by currency, problems with their lines, and choices to make. Returns the fingerprint platter.movein.apply needs. Preview again after any change. Changes nothing.',
+  input: schema({ id: moveinId, ...reviewed(reviewNames) }, ['id']), run: ({ id, ...review }, { env, actor }) => moveinPreview(env.DB, actor, id, review) }),
+ write('Import what was reviewed', 'platter.movein.apply', 'movein.manage', { ...movein, output: { id: string, done: { type: 'boolean' } },
+  description: 'Import exactly what the preview showed. Pass its fingerprint and the same choices. contacts makes contacts, companies and clients. catalog makes records and the price list. templates makes the owner’s templates. documents keeps every report row and PDF read-only, never as something to send. When done is false, call again with a new idempotency_key. proof compares the files with what is here. Emails nobody.',
+  input: schema({ id: moveinId, fingerprint: string, ...reviewed(reviewNames) }, ['id', 'fingerprint']),
+  async summary(args, env) { const found = await files(env, args); return { target: { id: args.id, name: found?.kind.replace('pandadoc-', 'PandaDoc ') }, items: [String(found?.files ?? '').slice(0, 500), 'Reviewed preview ' + args.fingerprint.slice(0, 12)] } },
+  run: ({ id, fingerprint, ...review }, { env, actor }) => moveinApply(env.DB, actor, id, fingerprint, review) }),
+ write('Take an import back', 'platter.movein.undo', 'movein.manage', { ...movein, output: { id: string, done: { type: 'boolean' } }, classes: ['destructive'], classify: async () => [{ class: 'destructive', facts: { measure: 1 } }],
+  description: 'Remove the records one move-in added. Refused when later work depends on them or changed them. The uploaded originals and the journal stay.',
+  input: schema({ id: moveinId }), async summary(args, env) { const found = await files(env, args); return { target: { id: args.id, name: found?.kind.replace('pandadoc-', 'PandaDoc ') }, items: [String(found?.files ?? '').slice(0, 500)] } },
+  run: ({ id }, { env, actor }) => moveinUndo(env.DB, actor, id) }),
+ read('Find a document from the old product', 'platter.movein.records', 'movein.read', { ...moveinReads, clauses: ['MIG-001'],
+  description: 'Search agreements, offers and drafts brought over from another product, by title, person, email or document id. Accents do not matter. state is open (still with the buyer there), signed, draft, closed or unknown. Dates are UTC with the workspace’s own day beside them. Read a PDF with platter.movein.file.',
+  input: schema({ query: string, state: { type: 'string', enum: ['open', 'signed', 'draft', 'closed', 'unknown'] }, limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }, []),
+  run: (args, { env, actor }) => moveinRecords(env.DB, actor, args) }),
+ read('Read a retained PDF', 'platter.movein.file', 'movein.read', { ...moveinReads, clauses: ['MIG-001'],
+  description: 'Read one original PDF by the fileId from platter.movein.records, with its signature certificate pages if it has them. Returns base64 in parts. Pass nextOffset as offset until null, then check sha256.',
+  input: schema({ fileId: string, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }, ['fileId']), run: (args, { env, actor }) => moveinFile(env.DB, actor, args as { fileId: string; offset?: number }) }),
+ write('Record who asked for no email', 'platter.clients.stop', 'clients.write', { needs: ['clients.write'], clauses: ['FOLLOW-012'],
+  description: 'Record people who asked not to be emailed, whether or not they are clients here. No first invitation, reminder or request for items goes to them after this, from an agent or a person. Only the owner can lift it, on Clients.',
+  input: schema({ emails: { type: 'array', minItems: 1, maxItems: 100, items: string }, reason: { type: 'string', minLength: 1, maxLength: 300 } }, ['emails']),
+  summary: async args => ({ target: { name: 'No email' }, items: args.emails.slice(0, 20).map(String) }), run: (args, { env, actor }) => stopCommand(env.DB, actor, 'client.stop', args) }),
 
  read('See what to bill', 'platter.billing.read', 'billing.read', { from: 'platter.billing.read' }),
  write('Record money received', 'platter.payments.record', 'payments.record', { from: 'platter.payments.record', ...payment }),

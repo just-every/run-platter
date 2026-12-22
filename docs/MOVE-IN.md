@@ -3,6 +3,45 @@
 Bring an existing client list into Platter with a reviewed CSV import. Open
 **Import** in your installed app as the owner.
 
+## Move in with an agent
+
+An agent with `movein.read`, `movein.manage` and `clients.write` can move a company from PandaDoc's own export
+files. It calls `platter.movein.status` first and follows the steps there.
+
+| Upload as | PandaDoc file | What arrives |
+| --- | --- | --- |
+| `contacts` | The contacts CSV its support team sends | Contacts, companies and one client for each person with an email |
+| `catalog` | Catalog CSV | Every row as a record, and the price list in the workspace currency |
+| `templates` | One Word file for each template | Your personal templates, with prices linked to the price list |
+| `documents` | The full documents report CSV with the bulk PDF ZIPs | Every report row and PDF, read-only |
+
+For each one the agent uploads the file, previews it, looks, and applies that exact preview.
+`proof.equal` then says whether the counts and money here equal the files. Undo takes one move-in back
+until later work depends on it. After that the same file can be uploaded and imported again.
+
+**What the exports leave out.** Ask the company who asked not to be emailed, who already signed a half-signed
+document, and which deposits are due. `platter.clients.stop` records the first. `notes` on a documents preview
+keep the rest with the document, through later reports, until its status moves on.
+
+**Do not email.** People on this list get no first invitation, reminder or request for items, from an agent or a
+person. The owner sees it on **Clients** and only the owner can lift it. Verification codes that a person asks for,
+and answers to their own questions, still reach them.
+
+**When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
+signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
+brought over. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report
+again when something changes there: only changed rows come in. Close the account when nothing is open, no payment
+is due there and every PDF is here.
+
+**What a person does.** The owner chooses the workspace currency before the first price or template, because it
+cannot change later. Someone with the PandaDoc login downloads the files, cancels scheduled documents there and
+agrees the day it stops.
+
+**Limits.** 5 MiB for each file, 20 MiB and 32 files for each move-in, and 1,000 rows for each contacts or catalog
+file. Use several move-ins for more. Catalog images, comments, attachments, collected files, reminder settings and
+reading history do not come over. The report's columns and statuses follow PandaDoc's documentation. Dates and the
+recipient column are read in the forms its exports are known to use, and anything unreadable is listed, not guessed.
+
 ## Reviewed PandaDoc move-in (`MIG-001`)
 
 Choose **PandaDoc Word or fixed PDF templates** or **PandaDoc Word library sections**

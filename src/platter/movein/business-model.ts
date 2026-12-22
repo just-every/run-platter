@@ -9,6 +9,10 @@ export type BusinessMapping = {
   delimiter: string
   columns: Record<string, string>
   companyIds: Record<string, string>
+  /** Reviewed line numbers of the file that are not records. The original keeps them. */
+  leaveOut?: number[]
+  /** Contacts with the same company name share one company. */
+  companiesByName?: true
 }
 /** Only the server's acquisition helper supplies these bytes. URLs never claim custody. */
 export type BusinessImage = {

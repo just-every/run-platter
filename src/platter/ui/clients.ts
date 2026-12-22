@@ -28,9 +28,16 @@ function card(state: any, client: any): string {
   return panel(client.name, `<p class="client-email">${escape(client.email)}</p>` + facts + list + erase, 'client-card')
 }
 
+function stopList(state: any): string {
+  const stops = state.stops ?? []
+  const add = form('client.stop', '/app/clients', field('Email address', 'email', '', 'type="email" required autocomplete="off"') + field('Reason (optional)', 'reason', '', 'maxlength="300"') + '<button>Do not email this person</button>')
+  const list = stops.map((stop: any) => `<li><strong class="wrap">${escape(stop.email)}</strong><p>${escape(stop.reason)} · ${date(stop.recordedAt)}</p><details class="quiet-disclosure"><summary>They want email again</summary>${form('client.unstop', '/app/clients', hidden('email', stop.email) + '<label><input type="checkbox" name="confirm" value="yes" required> This person asked for email again</label><button>Allow email again</button>')}</details></li>`).join('')
+  return panel('Do not email', '<p>Nobody here gets a first invitation, a reminder or a request for items from Platter, whoever tries to send it.</p>' + (stops.length ? `<ul class="records">${list}</ul>` : '') + add)
+}
+
 export function clientsPage(state: any): string {
   if (state.actor?.role !== 'owner') return ownerOnly()
   const clients = state.clients ?? []
   const add = panel('Add a client', form('client.save', '/app/clients', field('Client name', 'name', '', 'required autocomplete="organization"') + field('Client email', 'email', '', 'type="email" required autocomplete="email"') + field('Contact name (optional)','contactName','')+field('Contact title (optional)','title','')+field('Postal address (optional)','address','')+ '<button>Add client</button>', 'client-new'), 'slim-form')
-  return add + (clients.length ? `<div class="client-grid">${clients.map((client: any) => card(state, client)).join('')}</div>` : empty('No clients have been added.'))
+  return add + stopList(state) + (clients.length ? `<div class="client-grid">${clients.map((client: any) => card(state, client)).join('')}</div>` : empty('No clients have been added.'))
 }

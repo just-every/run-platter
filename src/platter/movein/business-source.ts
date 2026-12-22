@@ -3,7 +3,7 @@ import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import type { Diagnostic, Json, SourceArtifact, SourceBundle, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { fail } from './errors.ts'
 import { parseBusinessCsv } from './business-csv.ts'
-import { businessPreset, bindBusinessHeaders } from './business-presets.ts'
+import { businessPreset, bindBusinessHeaders, companyKey } from './business-presets.ts'
 import { businessNamespace, type BusinessImageInput, type BusinessKind, type BusinessRecord } from './business-model.ts'
 import { normalizeBusinessRecord, splitImageUrls, validateBusinessBundles } from './business-normalize.ts'
 
@@ -11,7 +11,10 @@ function prepared(input: Record<string, unknown>) {
   const selected = businessPreset(input)
   const parsed = parseBusinessCsv(input.csv, selected.mapping.delimiter)
   bindBusinessHeaders(selected.kind, selected.format, selected.mapping, parsed.headers)
-  return { ...selected, ...parsed }
+  const leaveOut = new Set(selected.mapping.leaveOut), kept = parsed.rows.map((row, i) => ({ ...row, ordinal: i + 1 })).filter(row => !leaveOut.delete(row.line))
+  if (leaveOut.size) fail('invalid_mapping', 400, `leaveOut names lines that are not rows of this file: ${[...leaveOut].join(', ')}`)
+  if (!kept.length) fail('invalid_record_count', 400, 'Every row is left out')
+  return { ...selected, ...parsed, rows: kept, sourceRows: parsed.rows.length }
 }
 
 /** The acquisition helper discovers URLs through exactly the reviewed mapper. */
@@ -28,7 +31,7 @@ function identity(id: string, field: string) {
 }
 
 export function businessSource(input: Record<string, unknown>, imageInput: BusinessImageInput = {}) {
-  const { kind, format, mapping, bytes, headers, rows } = prepared(input)
+  const { kind, format, mapping, bytes, headers, rows, sourceRows } = prepared(input)
   const artifactHash = sha256(bytes), csvName = `${kind}.csv`
   const mappingValue = { kind, format, ...mapping, omitUnfetchedImages: Boolean(imageInput.allowUnfetched) }, mappingText = canonicalJson(mappingValue), mappingHash = sha256(mappingText)
   const mappingBytes = Buffer.from(mappingText, 'utf8')
@@ -61,19 +64,19 @@ export function businessSource(input: Record<string, unknown>, imageInput: Busin
     records.push({ namespace: businessNamespace, kind: targetKind, sourceId: value.id, payload: payload as Json,
       payloadHash: sha256(canonicalJson(payload)), artifactHash, location: { artifact: csvName, row: line } })
   }
-  for (const [ordinal, row] of rows.entries()) {
+  for (const row of rows) {
     const raw = Object.fromEntries(headers.map((header, i) => [header, row.cells[i]]))
     const fields = Object.fromEntries(Object.entries(mapping.columns).map(([field, header]) => [field, raw[header]]))
-    const diagnostic = (severity: Diagnostic['severity'], code: string, message: string, field?: string) => diagnostics.push({ severity, code, message, field, location: { artifact: csvName, row: row.line } })
+    const diagnostic = (severity: Diagnostic['severity'], code: string, message: string, field?: string) => diagnostics.push({ severity, code, message, ...(field === undefined ? {} : { field }), location: { artifact: csvName, row: row.line } })
     const idField = kind === 'contacts' ? 'contact_id' : 'id'
     const explicit = (fields[idField] || '').trim()
     if (format === 'platter' && !explicit) diagnostic('error', 'source_id_required', `Platter ${idField} must be explicit`, idField)
-    const id = identity(explicit || `csv:${artifactHash}:${ordinal + 1}`, idField)
+    const id = identity(explicit || `csv:${artifactHash}:${row.ordinal}`, idField)
     if (ids.has(id)) diagnostic('error', 'duplicate_source_id', `Duplicate ${idField} ${id}`, idField)
     ids.add(id)
     if (kind === 'contacts') {
       const companyLabel = fields.company_name?.trim() || ''
-      const direct = fields.company_id?.trim() || '', selected = Object.hasOwn(mapping.companyIds, companyLabel) ? mapping.companyIds[companyLabel] : ''
+      const direct = fields.company_id?.trim() || '', selected = Object.hasOwn(mapping.companyIds, companyLabel) ? mapping.companyIds[companyLabel] : mapping.companiesByName && companyLabel && !direct ? companyKey(companyLabel) : ''
       if (direct && selected && direct !== selected) diagnostic('error', 'company_mapping_conflict', 'Mapped company ID disagrees with the CSV company ID', 'company_id')
       fields.company_id = direct || selected
       if (companyLabel && !fields.company_id) diagnostic('error', 'company_id_required', `Company ${companyLabel} needs an explicit company ID in the CSV or reviewed companyIds mapping`, 'company_id')
@@ -86,7 +89,7 @@ export function businessSource(input: Record<string, unknown>, imageInput: Busin
         if (!previous) companies.set(company.id, { value: company, line: row.line })
         else {
           for (const field of ['name', 'billing_address', 'service_address', 'tax_exempt']) {
-            if (canonicalJson(previous.value[field]) !== canonicalJson(company[field])) diagnostic('error', 'inconsistent_company', `Company ID ${company.id} has conflicting ${field}; review the mapping or source rows`, field)
+            if (canonicalJson(previous.value[field]) !== canonicalJson(company[field])) diagnostic(mapping.companiesByName ? 'warning' : 'error', 'inconsistent_company', `Company ID ${company.id} has conflicting ${field}; review the mapping or source rows`, field)
           }
           ;(previous.value.source_rows as Json[]).push(raw)
         }
@@ -106,7 +109,7 @@ export function businessSource(input: Record<string, unknown>, imageInput: Busin
     }
   }
   const emails=new Set<string>()
-  for(const contact of contacts){const email=String(contact.email??'');if(email&&emails.has(email))diagnostics.push({severity:'error',code:'duplicate_contact_email',message:'Two source contacts have the same exact email; review their explicit IDs',sourceId:contact.id});if(email)emails.add(email)}
+  for(const [index,contact] of contacts.entries()){const email=String(contact.email??'').toLowerCase();if(email&&emails.has(email))diagnostics.push({severity:'error',code:'duplicate_contact_email',message:'Two source contacts have the same email; keep one row or review their explicit IDs',sourceId:contact.id,location:{artifact:csvName,row:rows[index].line}});if(email)emails.add(email)}
   if (kind === 'catalog') validateBusinessBundles(catalog, diagnostics)
   // Companies precede contacts, so bounded apply and reverse-order undo retain
   // referential integrity, even when one CSV spans several requests.
@@ -114,7 +117,7 @@ export function businessSource(input: Record<string, unknown>, imageInput: Busin
   for (const [index, value] of (kind === 'contacts' ? contacts : catalog).entries()) add(kind, value, rows[index].line)
   const source: SourceBundle = { records, diagnostics, artifacts }
   return { source, mapping: mappingValue, companies: [...companies.values()].map(row => row.value), contacts, catalog,
-    report: { sourceRows: rows.length, companies: companies.size, contacts: contacts.length, catalog: catalog.length, unmappedColumns: unknown,
+    report: { sourceRows, ...(mapping.leaveOut ? { leftOut: mapping.leaveOut } : {}), companies: companies.size, contacts: contacts.length, catalog: catalog.length, unmappedColumns: unknown,
       notes: ['All original CSV bytes and columns are retained.', 'IDs are explicit or local to the exact source file; names and emails never merge records.', 'Decimal, percentage, range, recurring, optional and custom metadata is retained without converting it into current cents pricing.'],
       imageUrls: [...expectedUrls], retainedImages: images.size } }
 }

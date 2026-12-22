@@ -25,7 +25,10 @@ reviews and the record of every call.
 | --- | --- | --- |
 | `proposals.read` | `platter.proposals.overview`, `.search`, `.read`, `.engagement`, `platter.followups.list` | standard |
 | `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
-| `clients.write` | `platter.clients.create` | standard |
+| `clients.write` | `platter.clients.create`, `platter.clients.stop` | standard |
+| `movein.read` | `platter.movein.status`, `.preview`, `.records`, `.file` | standard |
+| `movein.manage` | `platter.movein.upload`, `.apply` | standard |
+| `movein.manage` | `platter.movein.undo` | destructive |
 | `proposals.write` | `platter.drafts.prepare`, `.prepare_from_template`, `.revise` | standard |
 | `discovery.write` | `platter.drafts.prepare_from_notes`, `.recover` | standard |
 | `requests.write` | `platter.proposals.request_review` | standard |
@@ -59,7 +62,15 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 An approval must be given while the agent's sign-in lasts, at most 15 minutes. After that the held call
 expires and the agent asks again. If the offer changed in the meantime, nothing is sent.
 
+## Move a company in from PandaDoc
+
+Start with `platter.movein.status`. It lists the steps, compares each upload with what is here, and says when
+the old product stops. [Move in with an agent](MOVE-IN.md#move-in-with-an-agent) has the whole path.
+
 ## What stays with a person
+
+Choosing the workspace currency, downloading the exports from the old product, agreeing the day it stops,
+and allowing email again to someone who asked for none.
 
 Approving an offer inside Platter, approving a call the policy holds, signing, withdrawing or changing a
 sent offer, sending a reminder, refunds and card collection, team access and settings.

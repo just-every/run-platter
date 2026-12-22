@@ -12,6 +12,7 @@ import { actorById } from './credentials'
 import { providerCredential, providerJson, sealCredential, openCredential, credentialRefused, rejectCredential, ProviderCredentialRejected, providerFetch, connectedJson, type ProviderCredential } from './connections'
 import { agentAuthority, commit, email, hash, need, secret, text, type Actor } from './model'
 import { permitted, senders } from './permissions'
+import { stopped } from './stops'
 
 const roles=[...senders,'billing']
 const sendScope=(provider:string)=>provider==='gmail'?'https://www.googleapis.com/auth/gmail.send':'Mail.Send'
@@ -105,6 +106,7 @@ export async function sendingActor(env:Bindings,row:any,verifyDeposit=false){
   const at=await currentTime(env.DB)
   need(proposal.status==='sent'&&proposal.revision===reminder.revision&&current&&await hash(current.token)===reminder.share_hash&&current.recipient===reminder.recipient&&(current.deadline_at===null||current.deadline_at>at),'This reminder invitation is no longer open',403)
   need(!await env.DB.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(proposal.id,proposal.revision,reminder.recipient).first(),'The recipient opted out of reminders',403)
+  need(!await stopped(env.DB,reminder.recipient),'This person asked not to be emailed',403)
   if(reminder.kind==='scheduled')need(!reminderQuiet(at,reminder.time_zone,await reminderPolicy(env.DB)),'Scheduled reminders wait for quiet hours to end',403)
   if(reminder.kind==='scheduled')need(await env.DB.prepare('SELECT 1 FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version WHERE s.proposal_id=? AND s.revision=? AND s.version=? AND s.enabled=1 AND s.sender_id=?').bind(proposal.id,proposal.revision,reminder.settings_version,a.id).first(),'Scheduled reminder consent changed',403)
  }

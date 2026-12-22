@@ -1,4 +1,5 @@
 import { documentOf } from '../documents/blocks'
+import { unreachedSql } from '../mail-outcome'
 import { need } from '../model'
 import { currentOffers } from '../movein/elsewhere'
 import { groupRows } from '../proposal-rows'
@@ -7,7 +8,7 @@ import { packageTotal } from '../taxes'
 import { minimumSample } from './template-learning'
 
 type Sent = { id: string; revision: number; status: 'open' | 'accepted' | 'withdrawn' | 'expired' | 'unknown'; firstSend: { revision: number | null }; recordedOutcome: 'declined' | 'lost' | 'won' | null }
-type Facts = { id: string; first: string; last: string; accepted: string | null; option_id: string | null; total_cents: number | null; reason: string | null; currency: string; sent: number }
+type Facts = { id: string; first: string; last: string; accepted: string | null; option_id: string | null; total_cents: number | null; reason: string | null; currency: string }
 const results = ['acceptedAtFirstPrice', 'acceptedAfterCut', 'acceptedAfterRise', 'acceptedAfterOtherChange', 'lostOverPrice', 'lostOtherReason', 'lostNoReason',
  'withdrawnByFirm', 'wonWithoutSignature', 'expired', 'open', 'unknown'] as const
 type Result = typeof results[number]
@@ -48,22 +49,31 @@ function range(options: any[]) {
  * advises nothing. The first price is the first revision that went out, whatever the drafts before it said.
  */
 export async function firstPrices(db: D1Database, sent: Sent[], undated: string[]) {
- const facts = groupRows((await db.prepare(`SELECT j.value->>'id' AS id,f.snapshot AS first,l.snapshot AS last,a.snapshot AS accepted,a.option_id,a.total_cents,p.currency,COALESCE(o.reason,legacy.reason) AS reason,
-   (SELECT COUNT(DISTINCT e.revision) FROM p_webhook_events e WHERE e.proposal_id=p.id AND e.type='proposal.sent') AS sent
+ // The revisions of each offer whose link can have reached the buyer, oldest first.
+ const reached = groupRows((await db.prepare(`SELECT e.proposal_id,e.revision,MIN(e.occurred_at) AS at FROM p_webhook_events e
+   WHERE e.type='proposal.sent' AND e.proposal_id IN (SELECT value FROM json_each(?)) AND NOT ${unreachedSql('e.proposal_id', 'e.revision')}
+   GROUP BY e.proposal_id,e.revision ORDER BY at,e.revision`).bind(JSON.stringify(sent.map(row => row.id))).all<{ proposal_id: string; revision: number }>()).results, 'proposal_id')
+ const went = new Map(sent.map(row => [row.id, (reached(row.id) as { revision: number }[]).map(send => send.revision).filter(revision => revision <= row.revision)]))
+ const notDelivered = sent.filter(row => !went.get(row.id)!.length).map(row => row.id)
+ const compared = sent.filter(row => went.get(row.id)!.length).map(row => {
+  const revisions = went.get(row.id)!
+  return { ...row, first: revisions.includes(row.firstSend.revision!) ? row.firstSend.revision! : revisions[0]!, last: row.status === 'accepted' ? row.revision : revisions.at(-1)!, sends: revisions.length }
+ })
+ const facts = groupRows((await db.prepare(`SELECT j.value->>'id' AS id,f.snapshot AS first,l.snapshot AS last,a.snapshot AS accepted,a.option_id,a.total_cents,p.currency,COALESCE(o.reason,legacy.reason) AS reason
   FROM json_each(?) j JOIN p_proposals p ON p.id=j.value->>'id'
-  JOIN p_revisions f ON f.proposal_id=p.id AND f.revision=j.value->>'first' JOIN p_revisions l ON l.proposal_id=p.id AND l.revision=j.value->>'revision'
+  JOIN p_revisions f ON f.proposal_id=p.id AND f.revision=j.value->>'first' JOIN p_revisions l ON l.proposal_id=p.id AND l.revision=j.value->>'last'
   LEFT JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=j.value->>'revision'
   LEFT JOIN p_outcome_records o ON o.proposal_id=p.id AND o.revision=j.value->>'revision'
   LEFT JOIN p_outcomes legacy ON legacy.proposal_id=p.id AND legacy.revision=j.value->>'revision'`)
-  .bind(JSON.stringify(sent.map(row => ({ id: row.id, revision: row.revision, first: row.firstSend.revision })))).all<Facts>()).results, 'id')
+  .bind(JSON.stringify(compared.map(row => ({ id: row.id, revision: row.revision, first: row.first, last: row.last })))).all<Facts>()).results, 'id')
  const offers: Offer[] = [], noPrice: string[] = [], unknownFirst = [...undated]
- for (const row of sent) {
+ for (const row of compared) {
   const [fact] = facts(row.id) as Facts[]
   if (!fact) { unknownFirst.push(row.id); continue }
   const first = JSON.parse(fact.first), last = JSON.parse(fact.last)
   if (!first.options?.length || !last.options?.length) { noPrice.push(row.id); continue }
   const [firstFromCents, firstToCents] = range(first.options), [lastFromCents, lastToCents] = range(last.options)
-  const offer = { id: row.id, currency: fact.currency, revisionsSent: fact.sent, firstFromCents, firstToCents, lastFromCents, lastToCents }
+  const offer = { id: row.id, currency: fact.currency, revisionsSent: row.sends, firstFromCents, firstToCents, lastFromCents, lastToCents }
   if (row.status !== 'accepted') {
    const loss = row.status === 'withdrawn' && (row.recordedOutcome === 'lost' || row.recordedOutcome === 'declined')
    offers.push({ ...offer, result: loss ? lossResult(fact.reason) : row.status === 'withdrawn' ? row.recordedOutcome === 'won' ? 'wonWithoutSignature' : 'withdrawnByFirm' : row.status })
@@ -71,7 +81,7 @@ export async function firstPrices(db: D1Database, sent: Sent[], undated: string[
   }
   const optionId = fact.option_id!, items = JSON.parse(fact.accepted!).selection?.items ?? [], agreedCents = fact.total_cents!
   const before = asked(first, optionId, items), now = asked(last, optionId, items)
-  const same = row.revision === row.firstSend.revision
+  const same = row.revision === row.first
   const steps = before && now ? [Math.sign(now.cents - before.cents), Math.sign(now.year - before.year)] : []
   const result: Result = same ? 'acceptedAtFirstPrice'
    : !before || !now || content(first, optionId) !== content(last, optionId) || steps.includes(1) && steps.includes(-1) ? 'acceptedAfterOtherChange'
@@ -97,8 +107,8 @@ export async function firstPrices(db: D1Database, sent: Sent[], undated: string[
  // Offers brought in from another product have the price of its last report, and nothing says it was the first.
  const imported = (await currentOffers(db)).filter(entry => entry.offer.state !== 'draft').map(entry => entry.offer.documentId)
  return { currencies, offers, noPrice: { count: noPrice.length, ids: noPrice }, unknownFirstPrice: { count: unknownFirst.length, ids: unknownFirst },
-  imported: { count: imported.length, documentIds: imported },
-  guide: 'Counts, not advice. The first price is the first revision sent to the buyer, not a draft. Signed offers compare the package and quantities the buyer signed. acceptedAfterOtherChange means the scope, terms or package changed too, so its amounts do not compare. ' +
+  notDelivered: { count: notDelivered.length, ids: notDelivered }, imported: { count: imported.length, documentIds: imported },
+  guide: 'Counts, not advice. The first price is the first revision sent to the buyer, not a draft, and not one whose email was refused or held. notDelivered holds offers where no email with the link went out and nothing shows the buyer had it: no count includes them. Signed offers compare the package and quantities the buyer signed.acceptedAfterOtherChange means the scope, terms or package changed too, so its amounts do not compare. ' +
    'Offers with several packages have a from and a to amount until one is signed. lostOverPrice means the recorded reason names price, cost or budget. Read that reason in platter.proposals.overview, with decidedFrom and decidedTo, before you rely on it. withdrawnByFirm has no recorded loss. ' +
    'unknownFirstPrice holds visible offers here with no reliable first send, and imported holds offers brought in from another product, both whatever their date. No first price is guessed for them, and no count above includes them.' }
 }

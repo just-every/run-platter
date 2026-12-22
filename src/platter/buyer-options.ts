@@ -50,7 +50,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
    'A person prepares one, or approves a price from platter.offers.suggest. Until that is approved, do not say one is coming.')
   if (!ways && mine && has(row.negotiating ? revisionScopes : deliveryScopes)) {
    const ready = await standing(() => inspectDelivery(env, actor, { id: row.id, revision: row.revision, version: row.version }))
-   if (ready.refused === undefined) return { act, can: true, by: 'agent', tools: ['inspect_delivery', 'platter.proposals.send'], note: 'Company policy may still ask a person. Say it is sent only once the send says so.' }
+   if (ready.refused === undefined) return { act, can: true, by: 'agent', tools: ['inspect_delivery', 'platter.proposals.send'], note: 'Company policy, or the owner’s yes where tools/list says one is needed, may still hold it. Say it is sent only once the send says so.' }
    if (ready.status !== 403) return no(act, ready.refused)
   }
   const plan = await approvalPlan(db, row, actor)

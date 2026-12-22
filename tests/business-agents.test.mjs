@@ -209,7 +209,7 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  await s.call('platter.offers.suggest', { ...await exact(other), optionId: 'one', price: '900.00', ...once() })
  await approve(other)
  const ready = await exact(other), go = (await s.call('platter.proposals.overview', {})).open.find(row => row.id === other).next
- assert.deepEqual([go.step, go.by, go.how], ['send_revision', 'agent', 'Use platter.revisions.inspect, then platter.revisions.send.'])
+ assert.deepEqual([go.step, go.by, go.how], ['send_revision', 'agent', 'Use platter.revisions.inspect, then platter.revisions.send. Where tools/list says the owner’s yes is needed, the send waits for it.'])
  const waiting = await s.answer('platter.revisions.send', { ...ready, digest: (await s.call('platter.revisions.inspect', ready)).digest, ...once() }), before = mail.length
  assert.ok(waiting.pending)
  await h.cmd('agent.stop', { confirm: 'yes' })

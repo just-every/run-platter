@@ -171,7 +171,7 @@ export const tools = [
  },
  {
   name: 'platter.buyers.progress', annotations: { readOnlyHint: true },
-  description: 'See how far each buyer got and what stopped them, for every offer that is out and every signed one with an unpaid deposit, or for one proposal by id. reached is sent, opened, signing, signed or payment. stopped has the step, the reason in the words Platter gave the buyer, the time and whether it was the buyer or an unverified visitor. Those come first. ' +
+  description: 'See how far each buyer got and what stopped them, for every offer that is out and every signed one with an unpaid deposit, or for one proposal by id. reached is not_sent, sent, opened, signing, signed or payment. not_sent means the email with the link was refused or held, so the buyer is not known to have the offer. stopped has the step, the reason in the words Platter gave the buyer, the time and whether it was the buyer or an unverified visitor. Those come first. ' +
    'stopped null means Platter refused nothing, so its cause is not known here. Openings and refused steps are kept only while the owner measures views: tracking says so. Read cannotKnow before you tell anyone that a buyer did or did not open an offer. Times are UTC. Pass nextOffset as offset until null.',
   inputSchema: schema({ id: string, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }),
  },

@@ -3486,11 +3486,11 @@
       "executable": false
     },
     "src/platter/buyer-options.ts": {
-      "sha256": "319e60e57061717f19a8e2519986c724407159367e3bffc79ddafa4131e7df5f",
+      "sha256": "9309e1ccd0abc75ac25a2ce7b2c14aff4c27ce80296badf291ec18db0d7a576a",
       "executable": false
     },
     "src/platter/buyer-progress.ts": {
-      "sha256": "b84f2b28b5911345216f34fb6009584e32fcd4a88a0d877437094453a926489b",
+      "sha256": "f726e78e67fd2e14956c98f120f57be7e53fec40172384a939c1a11b6b0f3888",
       "executable": false
     },
     "src/platter/catalog-import.ts": {
@@ -3738,7 +3738,7 @@
       "executable": false
     },
     "src/platter/door/tools.ts": {
-      "sha256": "8dbc3597946670477175c7ef60bbca91dfb272b6928b193e0bf0538e01a7fe3e",
+      "sha256": "5c62303cd16a890a2ee689da9a5d76d24093c74bbb31fbc888a20d862fc7ed0c",
       "executable": false
     },
     "src/platter/door/words.ts": {
@@ -3790,7 +3790,7 @@
       "executable": false
     },
     "src/platter/followup/overview.ts": {
-      "sha256": "06360ddbea0713eadcbcce9fbde38d9ab422c76188f18b3a3d7f2f1cdcd7ae1f",
+      "sha256": "42c21b2bccbc063c0e55b8681d0440ff91e37427660f0d45180b8fc7ada079b7",
       "executable": false
     },
     "src/platter/followup/queue.ts": {
@@ -3914,7 +3914,7 @@
       "executable": false
     },
     "src/platter/mail-outcome.ts": {
-      "sha256": "57c31c4bb876a7e2d46b7279a2538240e9a8a62925c63134a34b58f8bb3ca1c4",
+      "sha256": "2634cac0baf5098e048786a6de8b2e90b177692585ad9f3df6f3a8e6eb965d40",
       "executable": false
     },
     "src/platter/mail-purpose.ts": {
@@ -3934,7 +3934,7 @@
       "executable": false
     },
     "src/platter/mcp.ts": {
-      "sha256": "54989752617294ccf67ca5ef8271beb7a40a82a55139c0a2809a99ebfc50da20",
+      "sha256": "8925f6f0d9c843dbf13a28168fac0da702c747412ebe3d7a9d2be94db7a8a0ca",
       "executable": false
     },
     "src/platter/member-invitations.ts": {
@@ -4250,7 +4250,7 @@
       "executable": false
     },
     "src/platter/reports/first-price.ts": {
-      "sha256": "764e4a02588b266565b6113fd87768909dae8327d493868e34ef34c77d999fab",
+      "sha256": "57fcba2d8b7da0b03d2aebbd581dbef8522347dbd9866ffb7f5c4e906a4a6c29",
       "executable": false
     },
     "src/platter/reports/funded-cohort.ts": {
@@ -4890,7 +4890,7 @@
       "executable": false
     },
     "tests/business-agents.test.mjs": {
-      "sha256": "ba5d5dff3334b89f4511af5060b699f0e1386db6c044d4f04daac2aab87d468a",
+      "sha256": "ae6cb947ffead08e94878ec768b99f60df262bde3d1d3870f1bed13c8c15f682",
       "executable": false
     },
     "tests/business-clock-worker.mjs": {

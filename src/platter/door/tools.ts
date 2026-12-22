@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { mailOff } from '../../mail.server.mjs'
 import type { ApprovalSummary, ClassAndFacts, ToolContext, ToolDefinition } from '../../modules/agent-door/index'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words'
 import { highestTotal } from '../approvals'
@@ -233,7 +234,9 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
  }
  return (env: Bindings): ToolDefinition => ({
   name, title, scope, readOnly, clauses: extra.clauses ?? [...contract!.coreClauses], classes: extra.classes ?? ['standard'],
-  description: (extra.description ?? doorWords(nativeTool(from!).description)) + (extra.more ? ' ' + extra.more : ''),
+  // The door's note on the first yes follows this text and does not know the email switch.
+  description: (extra.description ?? doorWords(nativeTool(from!).description)) + (extra.more ? ' ' + extra.more : '')
+   + (extra.standing && mailOff(env) ? ' The company’s email is off now: an email that cannot go out is not sent and asks nobody for a yes, whatever the note on the yes says.' : ''),
   inputSchema: input as ToolDefinition['inputSchema'],
   outputSchema: { type: 'object', properties: extra.output ?? {}, required: Object.keys(extra.output ?? {}) },
   ...(extra.untrusted === false ? {} : { untrusted: true }),

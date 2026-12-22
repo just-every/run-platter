@@ -36,6 +36,17 @@ export const refusedForGoodSql=(mail='m')=>`(${stopped.map(code=>`${mail}.held_r
 export const refusedSql=(mail='m')=>`(${mail}.held_reason IN (${Object.keys(refusals).map(r=>`'${r}'`).join(',')}) OR ${mail}.held_reason GLOB '${prefix}*')`
 /** The recorded status of a p_mail row, with a refusal never shown as a possible send. */
 export const mailStatusSql=(mail='m')=>`CASE WHEN ${refusedSql(mail)} THEN 'rejected' ELSE ${mail}.status END`
+/** A message that certainly did not leave: refused by the mail service, or held back before it was asked. */
+export const notSentSql=(mail='m')=>`(${mail}.status<>'accepted' AND COALESCE(${refusedSql(mail)} OR ${mail}.held_reason IN ('sender_not_authorized','recipient_replaced','recipient_removed'),0))`
+/**
+ * A revision counts as sent, but no email with its link left and no record shows that the buyer had it anyway.
+ * A revision that queued no such email, as for a text message, is not one of these.
+ */
+export const unreachedSql=(proposal:string,revision:string)=>{
+ const links=`FROM p_mail l WHERE l.proposal_id=${proposal} AND l.proposal_revision=${revision} AND instr(l.body,'/p/')>0`
+ return `(EXISTS(SELECT 1 ${links} AND ${notSentSql('l')}) AND NOT EXISTS(SELECT 1 ${links} AND NOT ${notSentSql('l')})
+  ${['p_acceptances','p_recipient_signatures','p_questions','p_outcome_records'].map(table=>`AND NOT EXISTS(SELECT 1 FROM ${table} x WHERE x.proposal_id=${proposal} AND x.revision=${revision})`).join(' ')})`
+}
 
 /** Validation in the mail module happens before any provider contact, so the message certainly did not leave. */
 export const notSupported=(error:unknown)=>(error as any)?.name==='MailValidationError'

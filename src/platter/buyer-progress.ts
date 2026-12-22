@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { progressScopes } from './agent-registry'
 import { depositStandsSql } from './agreement-change-model'
 import { documentOf } from './documents/blocks'
-import { mailStatusSql, refusalReason } from './mail-outcome'
+import { mailStatusSql, notSentSql, refusalReason, unreachedSql } from './mail-outcome'
 import { need, type Actor } from './model'
 import { failureReason } from './payment-failure-notices'
 import { groupRows } from './proposal-rows'
@@ -59,11 +59,11 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
  // What is past its retention was deleted by the report above. Turned off means not read either, whatever is still waiting for its retention to end.
  const tracking = await trackingSettings(db), measured = tracking.enabled ? '1' : '0'
  const [sends, shares, signatures, mails, payments, views, refusals, began] = await db.batch<any>([
-  db.prepare(`SELECT proposal_id,revision,MIN(occurred_at) AS at FROM p_webhook_events WHERE type='proposal.sent' AND ${listed} GROUP BY proposal_id,revision ORDER BY at`).bind(ids),
+  db.prepare(`SELECT proposal_id,revision,MIN(occurred_at) AS at,${unreachedSql('e.proposal_id', 'e.revision')} AS unreached FROM p_webhook_events e WHERE type='proposal.sent' AND ${listed} GROUP BY proposal_id,revision ORDER BY at`).bind(ids),
   db.prepare(`SELECT proposal_id,revision,MIN(code_sent_at) AS asked,MAX(session_verified_at) AS proved FROM p_shares WHERE ${listed} GROUP BY proposal_id,revision`).bind(ids),
   db.prepare(`SELECT proposal_id,revision,COUNT(*) AS signed FROM p_recipient_signatures WHERE ${listed} GROUP BY proposal_id,revision`).bind(ids),
   // The newest mail that carries the link the buyer has now.
-  db.prepare(`SELECT m.proposal_id,m.created_at AS at,m.held_reason,${mailStatusSql()} AS status,(SELECT MIN(created_at) FROM p_bounce_notices b WHERE b.proposal_id=m.proposal_id AND b.closed_at IS NULL) AS bounced
+  db.prepare(`SELECT m.proposal_id,m.created_at AS at,m.held_reason,${mailStatusSql()} AS status,${notSentSql()} AS unsent,(SELECT MIN(created_at) FROM p_bounce_notices b WHERE b.proposal_id=m.proposal_id AND b.closed_at IS NULL) AS bounced
    FROM p_mail m WHERE m.${listed} AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=m.proposal_id AND instr(m.body,s.token)) ORDER BY m.created_at,m.rowid`).bind(ids),
   db.prepare(`SELECT a.proposal_id,a.deposit_cents,a.currency,a.snapshot,a.accepted_at,${depositStandsSql('a')} AS stands,i.status,i.created_at AS started_at,i.authorized_at,
     (SELECT SUM(r.cents) FROM p_payment_records r WHERE r.proposal_id=a.proposal_id AND r.revision=a.revision) AS received,
@@ -80,13 +80,16 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
  const measuredSince = tracking.enabled ? Math.max(began.results[0]?.at ?? 0, now - tracking.retention_days * 86400000) : null
 
  const offers = proposals.flatMap(p => {
-  const revision = p.negotiating ? p.sentRevision : p.revision, sent = of.sends(p.id), last = sent.findLast(row => row.revision === revision)
+  const revision = p.negotiating ? p.sentRevision : p.revision
   const signed = Boolean(p.acceptance), out = signed || p.status === 'expired' || p.negotiating && !p.activeWithdrawal || p.status === 'sent'
   if (!out) return []
   const here = (rows: any[]) => rows.filter(row => row.revision === revision)
   const [share] = here(of.shares(p.id)), partly = here(of.signatures(p.id))[0]?.signed ?? 0, mail = of.mails(p.id).at(-1)
   const seen = here(of.views(p.id)), proven = seen.find(row => row.verified), anybody = seen.find(row => !row.verified)
   const proved = share?.proved ?? null, refused: Refused[] = of.refusals(p.id)
+  // An email that was refused or held is no send, unless something shows that the buyer got the offer another way.
+  const sent = of.sends(p.id).filter(row => !row.unreached || row.revision === revision && (seen.length || proved !== null))
+  const last = sent.findLast(row => row.revision === revision), notSent = !last && of.sends(p.id).some(row => row.revision === revision)
 
   const opened = { ...(tracking.enabled ? { seen: seen.length > 0, buyerAt: time(proven?.first), buyerLastAt: time(proven?.last), unverifiedAt: time(anybody?.first) } : { seen: null }) }
   // What was refused before the buyer got past it no longer stops them.
@@ -98,17 +101,17 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
     codeAskedAt: time(share?.asked), mailboxProvedAt: time(proved), ...(partly ? { signatures: partly } : {}) }
 
   const [row] = of.payments(p.id) as Payment[], paid = signed && row ? payment(row, refused.filter(r => r.revision === p.acceptance.revision)) : null
-  const [latest, ...others] = blocking, undelivered = !signed && proved === null && !seen.length && mail && (mail.bounced !== null || mail.status === 'rejected')
+  const [latest, ...others] = blocking, undelivered = !signed && proved === null && !seen.length && mail && (mail.bounced !== null || of.mails(p.id).every(row => row.unsent))
   // While another version is being prepared, the row holds that version's fields and not the ones the buyer has.
   const fields = latest && /^field_/.test(latest.reason) && !p.negotiating ? requiredFields(p) : []
   const expired = !signed && p.expiry.expired
   const stopped: Stopped | null = signed ? paid?.stopped ?? null
    : expired ? { step: 'sign', reason: `The offer expired unsigned on ${time(p.expiry.deadlineAt)}. Nobody can sign it until a person reopens it or sends a revision.`, at: time(p.expiry.deadlineAt),
     ...(blocking.length ? { also: blocking.map(told) } : {}) }
-   : undelivered ? { step: 'delivery', reason: mail.bounced !== null ? 'The email with the link bounced.' : 'The email with the link did not go out. ' + refusalReason(mail.held_reason), at: time(mail.bounced ?? mail.at) }
+   : undelivered ? { step: 'delivery', reason: mail.bounced !== null ? 'The email with the link bounced.' : ['The email with the link did not go out.', refusalReason(mail.held_reason)].filter(Boolean).join(' '), at: time(mail.bounced ?? mail.at) }
    : latest ? { step: latest.step, reason: refusalWords(latest.reason) + (fields.length ? ` The offer requires: ${fields.join(', ')}.` : ''), at: time(latest.refused_at), by: visitor(latest),
     ...(others.length ? { also: others.map(told) } : {}) } : null
-  const reached = paid && paid.payment.state !== 'not_begun' ? 'payment' : signed ? 'signed' : signing.state !== 'not_begun' ? 'signing' : opened.seen ? 'opened' : 'sent'
+  const reached = paid && paid.payment.state !== 'not_begun' ? 'payment' : signed ? 'signed' : signing.state !== 'not_begun' ? 'signing' : opened.seen ? 'opened' : notSent ? 'not_sent' : 'sent'
   return [{ id: p.id, title: p.title, clientName: p.clientName, revision, reached, stopped,
    sent: { at: time(last?.at ?? null), firstAt: time(sent[0]?.at), revisionsSent: sent.length, email: mail?.status ?? null, closesAt: signed ? null : time(p.expiry.deadlineAt) },
    opened, signing, ...(signed ? { payment: paid?.payment ?? { state: 'hidden', reason: 'Seeing payments needs the settlements.read permission.' } } : {}) }]

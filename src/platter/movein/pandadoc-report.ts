@@ -18,6 +18,8 @@ const states: Record<string, OfferState> = { sent: 'open', viewed: 'open', 'exte
  draft: 'draft', 'waiting for approval': 'draft', 'waiting approval': 'draft', approved: 'draft', rejected: 'draft', scheduled: 'draft',
  expired: 'closed', voided: 'closed', declined: 'closed', removed: 'closed', deleted: 'closed' }
 export type RetainedOffer = { documentId: string; rowId: string; state: OfferState; status: string; title: string; cents: number | null; currency: string; recipients: { name: string; email: string }[]
+ /** Which import of this document it is, after the first. Rows with the same updated date are told apart by it, also after a restore. */
+ later?: number
  manual: boolean; certificate: boolean; note?: string } & Partial<Record<typeof dates[number], string>>
 type Issue = { line: number | null; title: string; code: string; message: string }
 
@@ -41,7 +43,8 @@ const named = (text: string) => text.normalize('NFC').replace(/[\\/:*?"<>|]/g, '
 
 export async function pandadocDocuments(files: UploadedDocument[], given: Record<string, string>, moveinId: string, folderOwner: string | undefined,
  earlier: { id: string; hasFile: number; offer: RetainedOffer | null }[]) {
- const here = { rows: new Set(earlier.map(row => row.offer?.rowId)), pdfs: new Set(earlier.map(row => row.id)), last: new Map(earlier.flatMap(row => row.offer ? [[row.offer.documentId, row.offer]] : [])),
+ const oldestFirst = earlier.flatMap(row => row.offer ?? []).sort((a, b) => (a.updated ?? '').localeCompare(b.updated ?? '') || (a.later ?? 0) - (b.later ?? 0))
+ const here = { rows: new Set(earlier.map(row => row.offer?.rowId)), pdfs: new Set(earlier.map(row => row.id)), last: new Map(oldestFirst.map(offer => [offer.documentId, offer])),
   files: new Set(earlier.flatMap(row => row.hasFile && row.offer ? [row.offer.documentId] : [])), certified: new Set(earlier.flatMap(row => row.offer?.certificate ? [row.offer.documentId] : [])) }
  const reports = files.filter(isPandadocReport), texts = new Map<string, string>()
  const prepared = await documentSource(files.filter(file => !reports.includes(file)), {}, moveinId, undefined, folderOwner, texts)
@@ -62,7 +65,7 @@ export async function pandadocDocuments(files: UploadedDocument[], given: Record
    const last = here.last.get(documentId), waits = (text: string) => /^waiting/i.test(text), note = notes[documentId] ?? (last && last.state === state && waits(last.status) === waits(status) ? last.note : undefined)
    const offer: RetainedOffer = { documentId, rowId: sha256(canonicalJson({ pandadoc: documentId, fields, ...(note ? { note } : {}) })), state, status, title, cents: total ? readCents(total) : null,
     currency: cell(columns.currency).toUpperCase(), recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)), certificate: false,
-    ...(note ? { note } : {}) }
+    ...(note ? { note } : {}), ...(last ? { later: 1 + Math.max(...oldestFirst.map(offer => offer.documentId === documentId ? offer.later ?? 0 : 0)) } : {}) }
    const before = offers.get(documentId)
    if (before) {
     if (before.fields[dateColumn('created')] !== fields[dateColumn('created')]) fail('invalid_pandadoc_report', 400, `Lines ${before.line} and ${row.line} of ${file.filename} are different documents with the same Document URL. Export the report again.`)

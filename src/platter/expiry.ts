@@ -6,6 +6,7 @@ import type { Bindings } from '../auth.server'
 import { commit, exact, fail, need, proposal, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
 import { installationZone } from './reports/report-state'
+import { stoppedSql } from './stops'
 import { addDays, calendarDate, currentTime, expiryDeadline, startOfDate } from './expiry-time'
 export { currentTime } from './expiry-time'
 
@@ -120,6 +121,7 @@ export async function runExpiry(env: Bindings, at: number) {
  FROM p_expiry e JOIN p_proposals p ON p.id=e.proposal_id JOIN p_clients c ON c.id=p.client_id
  JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision
  WHERE p.status='sent' AND e.warning_days IS NOT NULL AND e.warning_sent_at IS NULL AND e.deadline_at>?
+ AND NOT ${stoppedSql('COALESCE(s.recipient,c.email)')}
  AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)
  AND (p.recipient_plan='[]' OR EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE json_extract(r.value,'$.id')=s.slot_id AND json_extract(r.value,'$.role') IN ('signer','countersigner')))
  AND (NOT EXISTS(SELECT 1 FROM p_public_signing_submissions pub WHERE pub.proposal_id=p.id)

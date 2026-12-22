@@ -1,31 +1,14 @@
 import assert from 'node:assert/strict'
-import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
 import { businessLab } from './business-lab.mjs'
-
-const hash = bytes => createHash('sha256').update(bytes).digest('hex'), once = () => ({ idempotency_key: randomUUID() })
+import { hash, mover, moverScopes, once } from './pandadoc-mover.mjs'
 
 test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and runs its next week without a second offer', async t => {
  const s = await studio(), { h, settings, policy, agent, mail } = await businessLab(t)
  await settings({ display_name: s.company, timezone: s.timeZone })
  await policy([{ id: 'all', class: '*', do: 'autonomous' }])
- const { call, answer } = agent({ scopes: ['movein.read', 'movein.manage', 'clients.write', 'templates.read', 'proposals.read', 'proposals.write', 'proposals.deliver'] })
- const upload = async (kind, files) => {
-  let id
-  for (const [filename, body] of files) {
-   const bytes = Buffer.from(body)
-   for (let position = 0; position < bytes.length; position += 480_000) ({ id } = await call('platter.movein.upload', { ...(id ? { id } : { kind }), filename, size: bytes.length, sha256: hash(bytes), position, base64: bytes.subarray(position, position + 480_000).toString('base64'), ...once() }))
-  }
-  return id
- }
- const apply = async (id, fingerprint, review = {}) => {
-  for (let pass = 0; pass < 20; pass++) {
-   const result = await call('platter.movein.apply', { id, fingerprint, ...review, ...once() })
-   if (result.done) { assert.ok(result.proof.equal, JSON.stringify(result.proof)); return result.proof.here }
-  }
-  assert.fail('The import does not finish')
- }
+ const { call, answer } = agent({ scopes: moverScopes }), { upload, apply } = mover(call)
 
  // The currency is the owner's choice, made before the first price.
  await h.cmd('workspace.currency', { currency: s.currency })

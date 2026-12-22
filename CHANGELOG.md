@@ -1,5 +1,29 @@
 # Changes
 
+## 0.1.29 (22 Dec 2026)
+
+An agent can now move a company in from PandaDoc through the Business connection at /mcp. It uploads the exported contacts, price list, templates, documents report and PDFs, shows what they hold, imports exactly what was reviewed and proves that the counts and amounts match. Undo takes back one move-in until later work depends on it. platter.movein.status lists the steps and says when the old product stops.
+
+Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Platter keeps them read-only and never sends, chases or bills them. Looking before a send names any offer the same buyer still has open there. This informs and does not block.
+
+The owner chooses the workspace currency first, before the first price, template or proposal. It cannot change later. Not brought over: catalog images, comments, attachments, collected files, reading history and reminder settings. The exports do not say who asked not to be emailed, who signed a half-signed document, which deposits are due or when reminders go out, so ask the company. PandaDoc support sends the contacts file. The limits are 5 MiB a file, 20 MiB and 32 files a move-in, and 1,000 rows in a contacts or catalog file. Use several move-ins for more.
+
+The move was tested with one invented PandaDoc agency, not a real export. The date text, the recipient column and the PDF names in the ZIP are assumptions. What cannot be read is listed, not guessed.
+
+One list now holds the people who asked not to be emailed. The owner keeps it on Clients, an agent adds to it with platter.clients.stop, and anyone the mail service refuses for good joins it. No person or agent can email them an offer or a revised offer. Reminders, requests for items, payment and withdrawal notices and signed copies are held with the reason. Codes they ask for and answers to their own questions still reach them, unless the mail service has its own stop for them. Only the owner lifts a stop, and lifting it does not change the mail service’s own list.
+
+The managed mail relay is now told when a message is a code or sign-in link the person just asked for, or their own signed agreement. It may deliver those to someone who opted out of other mail. Offers, answers, reminders and notices say nothing, so they still respect that opt-out.
+
+An agent can send a whole 5 MiB file in one call. A call that waits for a person carries about 1.8 MB, so larger files go in parts there. What a waiting call carried is deleted once the call is settled. Erasing a client also closes waiting calls that name them.
+
+A new installation starts in the company time zone given at setup. Before, it started in UTC, and the sample studio in Chicago time. An existing installation keeps its zone.
+
+Back up, install the frozen dependencies with rer 0.2.273, then run the new Worker and assets on the same database and bindings. No migration is needed from 0.1.28. List the tools again: eight are new at /mcp. platter.movein.status, preview, records and file need movein.read. platter.movein.upload, apply and undo need movein.manage. platter.clients.stop needs clients.write. movein.read and movein.manage are new permissions, and no agent gains them by itself. People the mail service refused for good under 0.1.28 join the stop list at the first scheduled run. To move a company in, follow docs/MOVE-IN.md and start with platter.movein.status. The managed relay must know the kind field that rer 0.2.273 sends.
+
+Before the relay ever goes back to an older version, release this tool without kind first.
+
+To undo, stop agent access, decide or dismiss every waiting agent call and pause mail dispatch. Then run signed v0.1.28 with its own frozen dependencies and assets on the same database and bindings. No migration has to be reversed. Everything a move-in brought stays. v0.1.28 has no agent tools for it, and does not warn about offers still open in PandaDoc. It keeps people on the stop list as ordinary contacts and does not hold their email: a person or an agent can send them an offer. Only agents are still stopped, and only for an address the mail service itself refused for good. Keep your own copy of the list and do not write to them. After an update back to this release the list holds again, and a move-in can still be undone.
+
 ## 0.1.28 (22 Dec 2026)
 
 An agent can now negotiate. With offers.suggest it suggests a reply or a price on a sent offer. A price or reply an agent suggests waits for a person, and the buyer keeps the offer they have until then. With revisions.deliver it sends a revised offer after a person approves it, once, to the same buyer. platter.proposals.changes lists each recorded outcome once, for another tool to pick up.

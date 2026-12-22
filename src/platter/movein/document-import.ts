@@ -37,6 +37,9 @@ async function session(db:D1Database,actor:Actor,id:unknown) {
  if (!row) fail('import_job_not_found',404)
  return row
 }
+/** One saved piece is one row: 640,000 characters of base64, inside D1's 2,000,000 bytes. */
+export const chunkBytes=480_000
+export const maxFileBytes=5*1024*1024
 const assertion=(db:D1Database,actor:Actor,id:string)=>db.prepare("INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN "+ownerSql+" AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND owner_id=? AND fingerprint IS NULL) THEN 1 ELSE 0 END").bind(actor.id,id,actor.id)
 const otherActiveQwilr = "FROM p_document_moveins m LEFT JOIN ik_jobs j ON j.id=m.job_id WHERE m.owner_id=? AND m.id<>? AND m.provider='qwilr' AND m.fingerprint IS NOT NULL AND (j.state IS NULL OR j.state NOT IN ('completed','undone'))"
 export async function uploaded(db:D1Database,id:string):Promise<UploadedDocument[]> {
@@ -75,7 +78,7 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if (movein.fingerprint) fail('import_frozen',409,'This reviewed move-in is frozen. Start another move-in for additional files')
    if(movein.source_kind==='ignition'&&(!/\.csv$/i.test(String(input.filename))||Number(input.size)>2_000_000))fail('invalid_ignition_export',400,'Choose an Ignition Proposals CSV up to 2 MB.')
    const hash=String(input.sha256),size=Number(input.size),filename=String(input.filename)
-   if (!/^[a-f0-9]{64}$/.test(hash)||!Number.isSafeInteger(size)||size<1||size>5*1024*1024||filename.length>200||!/^([^/\\\x00-\x1f]+)\.(zip|pdf|csv|docx)$/i.test(filename)) fail('invalid_upload',400,'Choose a ZIP, PDF, Word document or report CSV up to 5 MiB')
+   if (!/^[a-f0-9]{64}$/.test(hash)||!Number.isSafeInteger(size)||size<1||size>maxFileBytes||filename.length>200||!/^([^/\\\x00-\x1f]+)\.(zip|pdf|csv|docx)$/i.test(filename)) fail('invalid_upload',400,'Choose a ZIP, PDF, Word document or report CSV up to 5 MiB')
    if(movein.provider==='qwilr'&&(!/\.csv$/i.test(filename)||size>2_000_000))fail('invalid_qwilr_export',400,'Choose a Qwilr Pages CSV up to 2 MB.')
    const prior=await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? AND sha256=?').bind(id,hash).first<any>()
    if (prior) { if(prior.size!==size)fail('upload_conflict',409);return {sha256:hash,received:prior.received,complete:Boolean(prior.complete)} }
@@ -97,12 +100,14 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
   if (name==='document-import.upload-chunk') {
    if (movein.fingerprint) fail('import_frozen',409)
    const hash=String(input.sha256),position=Number(input.position),base64=String(input.base64),bytes=Buffer.from(base64,'base64')
-   if(!Number.isSafeInteger(position)||position<0||!bytes.length||bytes.length>48000||bytes.toString('base64')!==base64)fail('invalid_chunk',400,'Upload an exact file chunk of up to 48,000 bytes')
+   if(!Number.isSafeInteger(position)||position<0||!bytes.length||bytes.length>chunkBytes||bytes.toString('base64')!==base64)fail('invalid_chunk',400,'Upload an exact file chunk of up to 480,000 bytes')
    const upload=await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? AND sha256=?').bind(id,hash).first<any>()
    if(!upload)fail('upload_not_found',404)
    if(position<upload.received){
-    const prior=await db.prepare('SELECT base64 FROM p_document_upload_chunks WHERE movein_id=? AND sha256=? AND position=?').bind(id,hash,position).first<any>()
-    if(prior?.base64!==base64)fail('upload_conflict',409,'The repeated chunk differs from the original bytes')
+    // The browser and an agent cut a file differently, so compare the bytes, not the saved pieces.
+    const {results}=await db.prepare('SELECT position,base64 FROM p_document_upload_chunks WHERE movein_id=? AND sha256=? AND position<? AND position+size>? ORDER BY position').bind(id,hash,position+bytes.length,position).all<{position:number;base64:string}>()
+    const from=position-(results[0]?.position??0),saved=Buffer.concat(results.map(c=>Buffer.from(c.base64,'base64'))).subarray(from,from+bytes.length)
+    if(!saved.equals(bytes))fail('upload_conflict',409,'The repeated chunk differs from the original bytes')
     return {received:upload.received,complete:Boolean(upload.complete)}
    }
    if(position!==upload.received||position+bytes.length>upload.size||upload.complete)fail('upload_conflict',409,'Resume at the recorded byte offset')

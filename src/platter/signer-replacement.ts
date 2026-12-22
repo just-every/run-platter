@@ -7,6 +7,7 @@ import { currentTime } from './expiry-time'
 import { invitationMail } from './invitation-mail'
 import { dispatchMail } from './mail'
 import { signerMethod } from './signer-methods'
+import { mayEmail } from './stops'
 
 /** Replace the current unsigned signing position without changing the frozen offer. */
 export async function replaceSigner(env:Bindings,a:Actor,input:Record<string,unknown>){
@@ -22,6 +23,7 @@ export async function replaceSigner(env:Bindings,a:Actor,input:Record<string,unk
  need(recipient!==share.email.toLowerCase(),'Choose a different signer')
  need(!plan.some(r=>r.id!==slotId&&r.email===recipient),'Each recipient needs their own mailbox')
  if(slot?.role==='countersigner')need(recipient===a.email.toLowerCase()&&a.role==='owner','Only the owner countersigns',403)
+ await mayEmail(db,recipient)
  const override=plan.length?await db.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?').bind(row.id,slotId).first<{locale:string}>():null
  const chosen=input.locale===undefined||input.locale==='inherit'?override?.locale??row.client_locale??'en':String(input.locale)
  if(input.locale!==undefined&&input.locale!=='inherit'){need(a.role==='owner','Only the owner chooses the client language',403);need(clientLocales.includes(chosen as any)||chosen==='auto','Choose a supported client language')}

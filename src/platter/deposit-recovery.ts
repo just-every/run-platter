@@ -7,6 +7,7 @@ import { mailStatusSql } from './mail-outcome'
 import { commit, hash, need, type Actor } from './model'
 import { confirmedPaymentFailure, failureReason } from './payment-failure-notices'
 import { permitted } from './permissions'
+import { mayEmail } from './stops'
 
 // A deposit can be retried at its original total only while no receipt has been recorded.
 const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.attempted_at,r.mail_id,r.review,r.delivery_status,
@@ -84,6 +85,7 @@ export async function sendDepositRecovery(env:Bindings,actor:Actor,input:Record<
  need(row,'This deposit recovery draft is no longer available. Reload the proposal.',409)
  const draft=await recoveryDraft(env,row)
  need(input.review===draft.review,'The deposit recovery draft changed. Review it again.',409)
+ await mayEmail(db,draft.recipient)
  need(await currentFailure(env,row),'Stripe no longer confirms this failed attempt as current. Refresh the deposit status before sending.',409)
  const mailId=crypto.randomUUID()
  await commit(db,actor,[

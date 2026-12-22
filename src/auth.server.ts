@@ -10,6 +10,7 @@ import { mailOff, operatorMail } from './mail.server.mjs'
 import branding from '#platter-branding'
 import { businessSettings } from './platter/door/business'
 import { deviceHandoff, lockedWorkspace } from './platter/hosted-session'
+import { withSetupZone } from './platter/setup-zone'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -87,7 +88,7 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
  }
  if (url.pathname.startsWith('/auth/')) return fontDocumentResponse(await memberAuthHandler(request,env,operatorAuth(env)))
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
-  const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
+  const setup = await withSetupZone(request, env.DB, () => firstRunResponse(request, env, operatorAuth(env), { theme }))
   if (setup) return setup
  }
  return null

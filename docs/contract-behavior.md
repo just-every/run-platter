@@ -423,6 +423,8 @@ Files use the existing attachment tables. PNG, JPEG, WebP, PDF, TXT and CSV up t
 
 Asking sends no message. An agent can draft a reminder. A person with sending rights edits, sends or discards it, and the item list and page link are added to it. Sending follows the installation's sender, outbox and opt-out rules, with one reminder per calendar day counted together with manual proposal reminders, whichever goes first. Without a mail sender, or with mail turned off, it stays held and the proposal page says so. A held reminder is checked again before it leaves: it is withheld if the buyer has since opted out, changed or lost the page.
 
+One list holds the people not to email. The owner adds to it on Clients, an agent with `platter.clients.stop`, and a mail service that refuses a person for good adds them too. Offers, revised offers, corrected addresses and replacement signers are refused before anything changes. Reminders, requests for items, payment and withdrawal notices and signed copies are held with the reason. Codes a person asks for and answers to their own questions still go. Only the owner lifts a stop, and an earlier refusal never puts it back.
+
 ## FOLLOW-005
 
 A client can decline with a reason. The firm marks a proposal won or lost with a reason from its own list, and can reopen a lost one as a new revision. A decline stops signing and payment on every recipient link, and marking a proposal lost withdraws it as `SEND-010` does, with the notice off by default. Outcomes sync to the CRM (`CRM-001` to `CRM-003`) and feed reporting (`REPORT-002`).
@@ -477,7 +479,7 @@ On completion, Platter produces the signed agreement PDF and a certificate of co
 
 The mail service decides the form. Files are attached wherever the service carries them. Where it does not, or the files are too large for it, Platter saves the link form before contacting the provider and sends that one mail instead. A buyer's link lasts 30 days and also stops when their invitation is removed or reassigned. Its page names no person, firm or agreement. The recipient proves their mailbox with the usual code, then downloads the retained PDF and certificate from their own invitation. The firm's copy links to the proposal behind sign-in.
 
-Each signed copy's delivery record states `attached` or `link`. A refusal is recorded as rejected with its reason and next step, never as sent, and Platter never repeats it. The managed relay's three named causes each have their own next step, and any other code is shown as it came. After a person asked for no more mail, or said they did not ask, agents cannot send an offer to that address.
+Each signed copy's delivery record states `attached` or `link`. A refusal is recorded as rejected with its reason and next step, never as sent, and Platter never repeats it. The managed relay's three named causes each have their own next step, and any other code is shown as it came. A person who asked for no more mail, or said they did not ask, joins the one list of people not to email (`FOLLOW-012`), and a later signed copy to them is held with that reason for a person to pass on.
 
 ## SIGN-006
 
@@ -760,7 +762,7 @@ Every report exports CSV with exactly its screen-filtered and sorted rows (title
 
 ## REPORT-006
 
-A schedule saves the screen’s filters and sort and runs daily, or weekly on a chosen weekday, at a whole hour in the installation’s IANA time zone (UTC until set). It follows daylight saving changes, taking the first occurrence of a repeated hour and the first instant after a skipped hour. Checks every 15 minutes run it at the first check at or after its time. The owner or admin names one to ten active installation people; this is an explicit share of the figures, and an inactive recipient is skipped with a visible run result. Overlapping checks claim one run; downtime recovery runs a missed occurrence once. The email repeats the screen’s count, per-currency totals and rows in its money format as of the run time, then the REPORT-005 CSV. Per-recipient outcomes are local capture, queued, provider acceptance or uncertainty without resend; provider acceptance is not delivery. Schedules travel with business records; report mail stays local.
+A schedule saves the screen’s filters and sort and runs daily, or weekly on a chosen weekday, at a whole hour in the installation’s IANA time zone. A new installation starts in the company time zone given at setup, or in UTC without one, and an update never changes it. It follows daylight saving changes, taking the first occurrence of a repeated hour and the first instant after a skipped hour. Checks every 15 minutes run it at the first check at or after its time. The owner or admin names one to ten active installation people; this is an explicit share of the figures, and an inactive recipient is skipped with a visible run result. Overlapping checks claim one run; downtime recovery runs a missed occurrence once. The email repeats the screen’s count, per-currency totals and rows in its money format as of the run time, then the REPORT-005 CSV. Per-recipient outcomes are local capture, queued, provider acceptance or uncertainty without resend; provider acceptance is not delivery. Schedules travel with business records; report mail stays local.
 
 ## TEAM-001
 

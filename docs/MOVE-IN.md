@@ -23,9 +23,12 @@ until later work depends on it. After that the same file can be uploaded and imp
 document, and which deposits are due. `platter.clients.stop` records the first. `notes` on a documents preview
 keep the rest with the document, through later reports, until its status moves on.
 
-**Do not email.** People on this list get no first invitation, reminder or request for items, from an agent or a
-person. The owner sees it on **Clients** and only the owner can lift it. Verification codes that a person asks for,
-and answers to their own questions, still reach them.
+**Do not email.** People on this list get no offer, revised offer, reminder, request for items, payment notice,
+withdrawal notice or signed copy by email, from an agent or a person. A signed copy that is held shows the reason, and
+a person downloads it and passes it on. Codes that a person asks for, and answers to their own questions, still go.
+Someone the mail service refuses for good joins the same list. The owner sees it on **Clients** and only the owner can
+lift it. Lifting it here does not change the mail service's own list. The list goes into an export and comes back
+with an import.
 
 **When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
@@ -38,7 +41,9 @@ cannot change later. Someone with the PandaDoc login downloads the files, cancel
 agrees the day it stops.
 
 **Limits.** 5 MiB for each file, 20 MiB and 32 files for each move-in, and 1,000 rows for each contacts or catalog
-file. Use several move-ins for more. Catalog images, comments, attachments, collected files, reminder settings and
+file. Use several move-ins for more. An agent sends a whole file in one call. If a person must approve uploads,
+it sends parts of up to 1,300,000 bytes, because a call that waits for a person can hold about 1.8 MB.
+Catalog images, comments, attachments, collected files, reminder settings and
 reading history do not come over. The report's columns and statuses follow PandaDoc's documentation. Dates and the
 recipient column are read in the forms its exports are known to use, and anything unreadable is listed, not guessed.
 

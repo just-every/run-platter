@@ -58,7 +58,8 @@ const documentPattern='^(EDIT|COLLAB|CAT)-'
 const teamPattern='^MOB-001 / TEAM-001 / APPROVE-003'
 const documentCommand=(filter,pattern=documentPattern)=>`PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 ${filter}='${pattern}' tests/site.test.mjs`
 const lifecycleBrowser='PLATTER_BROWSER_SHARD=lifecycle node --test --test-concurrency=1 tests/site.test.mjs'
-const businessAgents='node --test tests/business-agents.test.mjs'
+const businessAgents='node --test --test-concurrency=1 tests/business-agents.test.mjs tests/pandadoc-movein.test.mjs tests/stop-list.test.mjs tests/agent-upload-limits.test.mjs tests/agent-door-erasure.test.mjs tests/mail-kind.test.mjs tests/setup-zone.test.mjs'
+const movedArchive='node --test tests/pandadoc-movein-archive.test.mjs'
 const tasks={
  core:['node src/base/contract-docs.mjs check','pnpm build','pnpm exec rer build --site','pnpm typecheck'],
  runtime:[lifecycleBrowser,business.drive,business.tracking,businessAgents],
@@ -72,12 +73,12 @@ const tasks={
  archive:['pnpm test:archive'],
  archive_custody:[archive.custody,business.copies,archive.currency,business.learning,business.crm,business.lifecycle],
  archive_restore:[archive.restore,business.search],
- archive_operators:[archive.operators],
+ archive_operators:[archive.operators,movedArchive],
  archive_signing:[archive.signing],
  archive_media:[archive.media,business.comments,business.notifications]
 }
 if(shard&&!Object.hasOwn(tasks,shard))throw Error('Unknown verification shard')
-const commands=shard?tasks[shard]:[...tasks.core,lifecycleBrowser,...tasks.browser_documents_all,...tasks.business,businessAgents,...tasks.archive]
+const commands=shard?tasks[shard]:[...tasks.core,lifecycleBrowser,...tasks.browser_documents_all,...tasks.business,businessAgents,...tasks.archive,movedArchive]
 // Core/default builds have ordered inputs. A CI shard's commands instead own
 // fresh harnesses/CLI checkouts and only read the shared build. Overlap at most
 // two commands, with at most one browser command in any shard; each Node test
@@ -85,7 +86,7 @@ const commands=shard?tasks[shard]:[...tasks.core,lifecycleBrowser,...tasks.brows
 // only one archive command at once, bypassing it for eligible business work.
 // Wait for every child, retaining errors.
 const concurrency=shard&&!['core','business','archive','browser_documents_all'].includes(shard)?2:1
-const pending=commands.map(command=>({command,archive:command.endsWith(' tests/archive.test.mjs')}))
+const pending=commands.map(command=>({command,archive:/archive\.test\.mjs$/.test(command)}))
 let archiveBusy=false,exitCode=0
 const waiters=[]
 function wake(){for(const resolve of waiters.splice(0))resolve()}

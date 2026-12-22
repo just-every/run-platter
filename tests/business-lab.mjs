@@ -6,12 +6,12 @@ import { harness } from './harness.mjs'
 // The Business at the network edge: its signing key, the settings and policy it sends and the tokens it hands
 // its agents. Platter is the real built Worker, with only the public trust a paired deployment is given.
 const claims = 'com.runeditrun/'
-export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true } = {}) {
+export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true, store = {} } = {}) {
  const origin = 'https://studio.example', issuer = 'https://business.example', installation = randomUUID(), business = 'northstar'
  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), kid = 'business-1'
  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey), mail = []
- const h = await harness({ entry: worker, assetsDirectory: 'dist/client', cf: false, origin,
-  auth: { AUTH_LOCAL: 'false', MAIL_PROVIDER: 'resend', MAIL_API_KEY: randomUUID(), RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installation,
+ const h = await harness({ entry: worker, assetsDirectory: 'dist/client', cf: false, origin, ...store,
+  auth: { ...store.auth, AUTH_LOCAL: 'false', MAIL_PROVIDER: 'resend', MAIL_API_KEY: randomUUID(), RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installation,
    RER_OWNER_CLAIM_APP_ORIGIN: origin, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [kid]: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y } }) },
   outboundService: async request => {
    assert.equal(request.url, 'https://api.resend.com/emails')
@@ -19,7 +19,10 @@ export async function businessLab(t, { worker = 'dist/server/index.js', answered
    if (!answered(mail.at(-1))) throw Error('The answer was lost')
    return Response.json({ id: 'message-' + mail.length })
   } })
- t.after(() => h.close())
+ const shut = h.close
+ let closing
+ h.close = () => closing ??= shut()
+ t.after(h.close)
  const sign = (typ, payload) => signJws(pair.privateKey, kid, typ, payload), now = () => seconds()
  const context = { signer: { issuer, installationId: installation, kid, privateKey: pair.privateKey }, origin, business, seq: 0, revision: 0 }
  let settingsRevision = 0

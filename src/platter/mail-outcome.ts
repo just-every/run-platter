@@ -11,8 +11,11 @@ const named:Record<string,{reason:string;next:string;stop?:true}>={
   next:'Keep the message as a draft. Once the owner turns on mail to customers, a person can send it.'},
  business_mail_recipient_opted_out:{reason:'This person asked for no more mail, so nothing was sent.',next:'Never write to this person by email again.',stop:true},
  business_mail_recipient_did_not_ask:{reason:'This person said they did not ask for an earlier message, so nothing was sent.',next:'Do not write to this person by email again.',stop:true},
+ // Platter's own: the person is on the list of people who are not emailed, so the mail service was never asked.
+ recipient_stopped:{reason:'This person asked not to be emailed, so nothing was sent.',next:'Do not write to this person by email again unless the owner lifts that on Clients.',stop:true},
 }
 const prefix='refused:'
+export const recipientStopped=prefix+'recipient_stopped'
 const refusalCode=(reason:unknown)=>typeof reason==='string'&&reason.startsWith(prefix)?reason.slice(prefix.length):null
 const namedRefusal=(code:string|null)=>code===null?undefined:Object.hasOwn(named,code)?named[code]:Object.hasOwn(named,code.split(':')[0])?named[code.split(':')[0]]:undefined
 export const isRefused=(reason:unknown)=>refusalCode(reason)!==null||typeof reason==='string'&&Object.hasOwn(refusals,reason)

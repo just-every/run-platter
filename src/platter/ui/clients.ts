@@ -30,9 +30,9 @@ function card(state: any, client: any): string {
 
 function stopList(state: any): string {
   const stops = state.stops ?? []
-  const add = form('client.stop', '/app/clients', field('Email address', 'email', '', 'type="email" required autocomplete="off"') + field('Reason (optional)', 'reason', '', 'maxlength="300"') + '<button>Do not email this person</button>')
+  const add = form('client.stop', '/app/clients', field('Email address', 'emails', '', 'type="email" required autocomplete="off"') + field('Reason (optional)', 'reason', '', 'maxlength="300"') + '<button>Do not email this person</button>')
   const list = stops.map((stop: any) => `<li><strong class="wrap">${escape(stop.email)}</strong><p>${escape(stop.reason)} · ${date(stop.recordedAt)}</p><details class="quiet-disclosure"><summary>They want email again</summary>${form('client.unstop', '/app/clients', hidden('email', stop.email) + '<label><input type="checkbox" name="confirm" value="yes" required> This person asked for email again</label><button>Allow email again</button>')}</details></li>`).join('')
-  return panel('Do not email', '<p>Nobody here gets a first invitation, a reminder or a request for items from Platter, whoever tries to send it.</p>' + (stops.length ? `<ul class="records">${list}</ul>` : '') + add)
+  return panel('Do not email', '<p>Nobody here gets an offer, a reminder, a request for items, a payment notice or a signed copy by email from Platter, whoever tries to send it. Codes they ask for and answers to their own questions still reach them. People the mail service refuses for good are added here. Allowing email again here does not change the mail service’s own list.</p>' + (stops.length ? `<ul class="records">${list}</ul>` : '') + add)
 }
 
 export function clientsPage(state: any): string {

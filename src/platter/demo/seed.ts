@@ -12,6 +12,7 @@ import { hash, secret, snapshot } from '../model'
 import { businessImportCommand } from '../movein/business-import'
 import { reportBounces } from './bounces.mjs'
 import { businessClock } from './business-hours'
+import { setupZone } from '../setup-zone'
 import { catalogCsv, clients, keys, member, owner as persona, proposals, type Preparer, type SampleProposal } from './studio'
 
 const DAY = 86400000, MINUTE = 60000, MINUTES = 1 / 1440
@@ -27,7 +28,7 @@ export async function seedStudio(env: Bindings, ownerEmail: string, now: Date): 
   const writes: D1PreparedStatement[] = [
     db.prepare('INSERT INTO oa_first_run (singleton, completed_by, completed_at) VALUES (1, ?, ?) ON CONFLICT(singleton) DO NOTHING').bind(owner.id, ago(150)),
     db.prepare('UPDATE oa_operators SET display_name = ? WHERE id = ?').bind(persona.name, owner.id),
-    db.prepare('INSERT INTO p_installation_settings (singleton, time_zone) VALUES (1, ?) ON CONFLICT(singleton) DO NOTHING').bind(persona.timeZone),
+    db.prepare('INSERT INTO p_installation_settings (singleton, time_zone) VALUES (1, ?) ON CONFLICT(singleton) DO NOTHING').bind(setupZone ?? persona.timeZone),
     db.prepare("INSERT INTO oa_operators (id, email, display_name, role, status, version, created_at) VALUES (?, ?, ?, 'member', 'active', 1, ?) ON CONFLICT DO NOTHING").bind(memberId, member.email, member.name, ago(member.joined)),
   ]
   for (const key of keys) writes.push(db.prepare('INSERT INTO p_agent_keys (id, owner_id, owner_version, label, token_hash, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')

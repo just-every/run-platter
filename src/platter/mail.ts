@@ -2,7 +2,9 @@ import { failureDeliveryStatement, holdInterruptedFailureNotices } from './payme
 import { completionAttachments, queueReadyCompletionMail } from './completion-mail'
 import { clientText, type ClientLocale } from './locales'
 import { prepareClientReply } from './client-mail-replies'
-import { cannotCarryFiles, notSupported, resultReason } from './mail-outcome'
+import { cannotCarryFiles, notSupported, refusedForGood, resultReason } from './mail-outcome'
+import { recordRefusedStop } from './stops'
+import { mailPurpose } from './mail-purpose'
 import { graphFileBytes, signedCopyLinkBody } from './signed-copy'
 import { sendingActor, memberMailbox, sendMailbox, recordSender } from './mailboxes'
 import type { Bindings } from '../auth.server'
@@ -53,7 +55,8 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
     route='installation';address=env.MAIL_FROM??''
     await sendingActor(env,row,true)
     if(!sender){await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending' WHERE id=?").bind(row.id),failureDeliveryStatement(env,row.id,'pending'),env.DB.prepare('UPDATE p_deposit_recovery SET claimed_at=NULL WHERE mail_id=?').bind(row.id)]);continue}
-    const submit=()=>demoEffect(()=>sender.send({from:env.MAIL_FROM!,to:[row.recipient],deliveryId:row.id,subject:row.subject,text:row.body,html:row.body.replace(/[&<>]/g,(c:string)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!)),headers:{},...(attachments?{attachments}:{}),...(replyTo?{replyTo}:{})}),()=>({provider:'demo',status:'accepted' as const,providerMessageId:null}))
+    const purpose=await mailPurpose(env.DB,row)
+    const submit=()=>demoEffect(()=>sender.send({...purpose,from:env.MAIL_FROM!,to:[row.recipient],deliveryId:row.id,subject:row.subject,text:row.body,html:row.body.replace(/[&<>]/g,(c:string)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!)),headers:{},...(attachments?{attachments}:{}),...(replyTo?{replyTo}:{})}),()=>({provider:'demo',status:'accepted' as const,providerMessageId:null}))
     try{result=await submit()}
     catch(error){
      // The mail module refuses files a service cannot carry before any contact, so this is still the first send.
@@ -65,9 +68,10 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    const status=result?.status==='accepted'?'accepted':'uncertain',held=resultReason(result),shown=held?'rejected':status
    await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status=?,provider=?,provider_message_id=?,held_reason=COALESCE(?,held_reason) WHERE id=?").bind(status,route==='installation'?env.MAIL_PROVIDER??null:route,result?.providerMessageId??null,held,row.id),env.DB.prepare("UPDATE p_bounce_notices SET closed_at=? WHERE closed_at IS NULL AND id IN (SELECT notice_id FROM p_bounce_notice_transport WHERE correction_mail_id=?) AND ?='accepted'").bind(Date.now(),row.id,status),failureDeliveryStatement(env,row.id,shown)])
    await recordSender(env,row,route,address,shown,fallback)
+   if(refusedForGood(held))await recordRefusedStop(env.DB,row.recipient,held!)
   }catch(error){
-   const outcome=(error as any)?.status===403?'withheld':notSupported(error)?'rejected':'uncertain'
-   await env.DB.batch([env.DB.prepare('UPDATE p_mail SET status=?,provider=?,held_reason=? WHERE id=?').bind('uncertain',route==='installation'?env.MAIL_PROVIDER??null:route,outcome==='withheld'?'sender_not_authorized':outcome==='rejected'?'mail_not_supported':null,row.id),failureDeliveryStatement(env,row.id,outcome)])
+   const stop=(error as any)?.held as string|undefined,outcome=stop?'rejected':(error as any)?.status===403?'withheld':notSupported(error)?'rejected':'uncertain'
+   await env.DB.batch([env.DB.prepare('UPDATE p_mail SET status=?,provider=?,held_reason=? WHERE id=?').bind('uncertain',route==='installation'?env.MAIL_PROVIDER??null:route,stop??(outcome==='withheld'?'sender_not_authorized':outcome==='rejected'?'mail_not_supported':null),row.id),failureDeliveryStatement(env,row.id,outcome)])
    await recordSender(env,row,route,address,outcome,fallback)
    if(outcome==='withheld'&&!row.delegated&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=? UNION ALL SELECT 1 FROM p_deposit_recovery WHERE mail_id=? UNION ALL SELECT 1 FROM p_audit WHERE id=? AND actor_role=\'agent\' AND action=\'question.answer\'').bind(row.id,row.id,row.id,row.id).first())throw error
   }

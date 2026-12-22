@@ -6,6 +6,7 @@ import { deliveryIntake } from './delivery-intake.mjs'
 import { commit, email, need, proposal, secret, text, type Actor } from './model'
 import { mailStatusSql } from './mail-outcome'
 import { signedCopyFacts } from './signed-copy'
+import { mayEmail } from './stops'
 import { dispatchMail, proposalMail, queueMail } from './mail'
 
 export async function deliveryWebhook(request: Request, env: Bindings) {
@@ -65,6 +66,7 @@ export async function deliveryCommand(env: Bindings, actor: Actor, name: string,
  need(old.recipient_plan==='[]','Use signer replacement for a configured recipient',409)
  need(old.status==='sent','Only an unsigned sent offer can have its invitation corrected',409)
  const approval=await approvalPlan(db,old,actor);need(approval.complete,'Approve this revision under the current policy before correcting its invitation',409)
+ await mayEmail(db,recipient)
  const token=secret(), shareUrl=env.AUTH_ORIGIN+'/p/'+token
  const statement=queueMail(env,old.id,recipient,...proposalMail(old.title,shareUrl,clientLocale(old)),actor.id,null,crypto.randomUUID(),true)
  await commit(db,actor,[

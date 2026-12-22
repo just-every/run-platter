@@ -7,8 +7,10 @@ import { runNotifications } from './platter/notifications/scheduled'
 import { withDemo } from './modules/demo/index.mjs'
 import { platterResponse } from './platter/http'
 import { agentDoorResponse } from './platter/door/index'
+import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { runReminders } from './platter/reminders'
 import { runExpiry } from './platter/expiry'
+import { collectRefusedStops } from './platter/stops'
 import { runDueReports } from './platter/reports/schedules'
 import { seedDemo } from './demo'
 import { rejectedResponse } from './base/rejected-response'
@@ -54,7 +56,13 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   },
   // REPORT-006 scheduled report email, built as of the trigger's own time.
   async scheduled(controller, env) {
+    // A failed clean-up of the agent door fails this run, but only after every other job has had its turn.
+    const doorCleanup = await expireReplayCalls({ options: { db: env.DB }, now: () => controller.scheduledTime }).then(() => null, (error: unknown) => {
+      console.error('Agent door clean-up failed', error)
+      return { error }
+    })
     await purgeTracking(env.DB,controller.scheduledTime)
+    await collectRefusedStops(env.DB)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
     await runReminders(runtimeBindings(env), controller.scheduledTime)
     await runSms(runtimeBindings(env))
@@ -63,5 +71,6 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await runWebhooks(runtimeBindings(env),controller.scheduledTime)
     await runArchives(runtimeBindings(env))
     await runCompletionMail(runtimeBindings(env))
+    if (doorCleanup) throw doorCleanup.error
   },
 } satisfies ExportedHandler<Bindings>, { seed: seedDemo })

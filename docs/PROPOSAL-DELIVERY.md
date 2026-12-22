@@ -163,9 +163,22 @@ the overview show the matching reason and next step.
 | `business_mail_recipient_opted_out` | This person asked for no more mail. | Never write to them by email again. |
 | `business_mail_recipient_did_not_ask` | This person said they did not ask for a code or order mail. | Do not write to them by email again. |
 
-After either of the last two, agents can no longer inspect or send an offer to
-that address. Any other code is shown as it came. With no readable code, the
-mail service's own log has the cause.
+Either of the last two puts the address on the list of people not to email, the
+same list that **Clients** and `platter.clients.stop` keep. From then on no person
+and no agent can send an offer or a revised offer to it. Reminders, requests for
+items, payment and withdrawal notices and signed copies to it are held and show
+`This person asked not to be emailed`. Codes that a person asks for and answers to
+their own questions still go. If the mail service has its own stop for that
+person, it may still refuse them. Only the owner can lift the stop, on
+**Clients**. Lifting it does not change the mail service's own list.
+
+Any other code is shown as it came. With no readable code, the mail service's own
+log has the cause.
+
+Platter tells the managed relay what two kinds of message are for: a code the
+person just asked for (`auth`) and the person's own signed agreement
+(`transactional`). Offers, answers, reminders, requests and payment notices say
+nothing, so the relay's own opt-out applies to them.
 
 ## Retained-store undo
 

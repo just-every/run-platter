@@ -13,7 +13,7 @@ import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
 import { recipientInvitations, recipientPlan } from './recipients'
 import { fulfilRequests } from './send-requests'
-import { stopped } from './stops'
+import { mayEmail } from './stops'
 import { hasTaxable, optionTax } from './taxes'
 import { missingMerge } from './variables'
 
@@ -53,7 +53,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  const invitations = await recipientInvitations(env,actor,input,row,at)
  const writes = [db.prepare("UPDATE p_proposals SET status='sent',version=version+1 WHERE id=?").bind(row.id)]
  if (invitations) {
-  for (const person of recipientPlan(row)) need(!person.email || !await stopped(db,person.email),person.email+' asked not to be emailed. Lift that on Clients only if they asked for email again.',409)
+  for (const person of recipientPlan(row)) if (person.email) await mayEmail(db,person.email)
   writes.push(...invitations.writes)
  }
  else {
@@ -61,7 +61,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
    .bind(row.id,row.client_id).first<{email:string;recipient:string|null}>()
   need(client,'Client not found',404)
   const recipient = client.recipient ?? await changeOrderRecipient(db,row.id)
-  need(smsOnly || !await stopped(db,recipient??client.email),'This person asked not to be emailed. Lift that on Clients only if they asked for email again.',409)
+  if (!smsOnly) await mayEmail(db,recipient??client.email)
   if (intent) need(!recipient && client.email===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
   writes.push(
    db.prepare("INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?) ON CONFLICT(proposal_id,slot_id) DO UPDATE SET token=excluded.token,revision=excluded.revision,recipient=excluded.recipient,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL")

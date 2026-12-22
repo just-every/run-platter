@@ -168,8 +168,8 @@ export interface AnswerInput {
  id:unknown; questionId:unknown; text:unknown; source?:'app'|'email'; sourceId?:unknown
 }
 
-/** The buyer's notice of an answer. Staff and delegated answers send the same mail. */
-function answerNotice(env:Bindings,question:any,body:string,senderId:string,mailId?:ReturnType<typeof crypto.randomUUID>) {
+/** The buyer's notice of an answer. Staff and delegated answers send the same mail, under the answer's own id. */
+function answerNotice(env:Bindings,question:any,body:string,senderId:string,mailId:ReturnType<typeof crypto.randomUUID>) {
  const language=clientLocale({client_locale:question.language})
  return queueMail(env,question.proposal_id,question.client_email,clientText('Answer to your question: ',language)+question.title,clientText('The firm answered your ',language)+(language==='en'?question.section:clientText(({scope:'Scope',pricing:'Pricing',terms:'Terms'} as Record<string,string>)[question.section]??question.section,language))+clientText(' question on revision ',language)+question.revision+clientText('.\n\nYour question:\n',language)+question.text+clientText('\n\nAnswer:\n',language)+body,senderId,null,mailId)
 }
@@ -235,7 +235,7 @@ export async function recordAnswer(env:Bindings,a:Actor,input:AnswerInput,hook?:
   db.prepare(`INSERT INTO p_question_answers(id,question_id,text,owner_id,owner_email,source,source_key,created_at)
    VALUES(?,?,?,?,?,?,?,MAX(?,COALESCE((SELECT MAX(created_at)+1 FROM p_question_answers WHERE question_id=?),0)))`)
    .bind(answerId,questionId,body,a.id,a.email,source,sourceKey,at,questionId),
-  answerNotice(env,question,body,a.id),
+  answerNotice(env,question,body,a.id,answerId),
   audit(db,a.id,a.role,'question.answer',questionId,at)
  ],true,guard) }catch(error){
   // A concurrent delivery may have committed the same authenticated message first.

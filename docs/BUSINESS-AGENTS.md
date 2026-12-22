@@ -82,10 +82,18 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 A refused message was not sent. The answer gives a `reason` and a `next` step, the same at both agent
 addresses. See [what the mail service said](PROPOSAL-DELIVERY.md#when-the-mail-service-refuses).
 
+A person who asked not to be emailed is on one list, whoever learned it first: the owner, an agent through
+`platter.clients.stop`, or the mail service. Nothing you send reaches them except codes they ask for and answers
+to their own questions. Do not try another route.
+
 ## Limits
 
 An approval must be given while the agent's sign-in lasts, at most 15 minutes. After that the held call
 expires and the agent asks again. If the offer changed in the meantime, nothing is sent.
+
+One call can be up to 8 MiB, enough for a 5 MiB file. A call that waits for a person can carry about
+1.8 MB, so larger files go in parts there. A call that is too big is refused with the limit it passed.
+What a waiting call carried is deleted once the call is settled. The decision and its outcome stay.
 
 ## Move a company in from PandaDoc
 

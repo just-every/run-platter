@@ -1,6 +1,5 @@
 import type { Bindings } from '../../auth.server'
 import { need } from '../model'
-import { stopped } from '../stops'
 
 /** A reminder can wait in the outbox. Check at the transport that the buyer still has this page and still accepts reminders. */
 export async function inputNoticeAuthority(env: Bindings, mail: { id: string; proposal_id: string; recipient: string; body: string }) {
@@ -11,6 +10,4 @@ export async function inputNoticeAuthority(env: Bindings, mail: { id: string; pr
  const share = shares.find(row => mail.body.includes('/p/' + row.token))
  need(share, 'This reminder links to an invitation that is no longer open', 403)
  need(!await env.DB.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?')
-  .bind(mail.proposal_id, share.revision, mail.recipient).first(), 'The buyer stopped email reminders', 403)
- need(!await stopped(env.DB, mail.recipient), 'This person asked not to be emailed', 403)
-}
+  .bind(mail.proposal_id, share.revision, mail.recipient).first(), 'The buyer stopped email reminders', 403)}

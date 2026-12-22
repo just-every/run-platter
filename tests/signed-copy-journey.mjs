@@ -50,7 +50,8 @@ test('SIGN-005 a mail service without attachments carries a private link to the 
  await cron();await cron()
  const copies=mail.filter(signed)
  assert.deepEqual(copies.map(m=>m.to).sort(),[buyer,h.auth.OWNER_EMAIL].sort(),'one mail each')
- assert.ok(copies.every(m=>m.subject.length<=200&&!('attachments' in m)&&!('kind' in m)))
+ assert.ok(copies.every(m=>m.subject.length<=200&&!('attachments' in m)))
+ assert.deepEqual(mail.map(m=>[m.to===buyer?'buyer':'firm',m.kind]).sort(),[['buyer',undefined],['buyer','auth'],['buyer','transactional'],['firm','transactional']].sort(),'the offer names no purpose, the code and the agreement do')
  const copy=copies.find(m=>m.to===buyer),link=linkIn(copy)
  assert.doesNotMatch(copies.find(m=>m!==copy).text,/\/p\//,'the owner signs in instead')
  assert.ok(!copy.text.includes(path),'the invitation itself is not in the mail')
@@ -110,14 +111,18 @@ test('SIGN-005 / PROP-002 the relay\'s own refusal reaches an agent as a reason 
  const {h,mail,sign,engagement,cron}=await lab(t,{respond:m=>refuse(m)&&m.to===buyer?{status:403,body:answer}:202})
  const cases=[
   [nested('business_mail_recipient_forbidden','outside_mail_off'),/owner has not turned on mail to customers/,/^Not sent\. A person downloads .* Platter does not send it again/],
-  [flat('business_mail_recipient_opted_out'),/asked for no more mail/,/^Not sent\. Do not write to this person by email again\. A person downloads/],
   [nested('business_mail_recipient_did_not_ask'),/did not ask for an earlier message/,/Do not write to this person by email again/],
   [flat('business_mail_paused_for_audit','quarter_end'),/business_mail_paused_for_audit, reason quarter_end/,/^Not sent\. A person downloads/],
   // An answer without a usable code keeps the general words, and its text is never repeated.
   ['{"error":"Call '+buyer+'"}',/gave no reason Platter can read/,/^Not sent\. A person downloads/],
   ['x'.repeat(9000),/gave no reason Platter can read/,/^Not sent\. A person downloads/],
+  [flat('business_mail_recipient_opted_out'),/asked for no more mail/,/^Not sent\. Do not write to this person by email again\. A person downloads/],
  ]
+ const stops=async()=>(await h.state()).stops.map(stop=>[stop.email,stop.reason])
  for(const [body,reason,next] of cases){
+  // A refusal for good puts the person on the one list. The owner lifts it before the next offer can go out.
+  if((await stops()).length)await h.cmd('client.unstop',{email:buyer,confirm:'yes'})
+  assert.deepEqual(await stops(),[])
   answer=body;const {id}=await sign(),count=mail.length
   await cron();await cron();assert.equal(mail.length,count,'a refused signed copy is never sent again')
   const said=(await engagement(id)).buyer
@@ -132,9 +137,17 @@ test('SIGN-005 / PROP-002 the relay\'s own refusal reaches an agent as a reason 
  const clientId=(await h.state()).clients.find(c=>c.email===buyer).id
  const offer=async()=>{const {id}=await h.cmd('proposal.prepare',{clientId,title:'Next',scope:'One hour',depositPercent:25,packages:[{id:'one',label:'Consult',price:'100.00'}]});await h.cmd('proposal.approve',{id,revision:1,version:1});return {id,revision:1,version:2}}
  const later=await offer()
- // Signed copies to this person were refused for good above, so no agent may write to them at all.
- assert.match((await tool('inspect_delivery',later)).refused,/Invitation suppressed: earlier mail to this person bounced, or they asked for no more/)
- await h.db.prepare("UPDATE p_mail SET held_reason='provider_rejected' WHERE held_reason LIKE '%opted_out' OR held_reason LIKE '%did_not_ask'").run()
+ // The last signed copy to this person was refused for good, so nobody may write to them at all.
+ assert.deepEqual(await stops(),[[buyer,'This person asked for no more mail, so nothing was sent.']])
+ const refusedSend=async()=>(await h.send('/api/platter/command',{name:'proposal.send',input:{id:later.id,version:later.version}},h.owner))
+ assert.match((await tool('inspect_delivery',later)).refused,/asked not to be emailed/)
+ assert.equal((await refusedSend()).status,409)
+ // A refusal an earlier release recorded without the list joins it on the next scheduled run.
+ await h.db.prepare("DELETE FROM p_contacts WHERE id LIKE 'stop:%'").run();await cron()
+ assert.equal((await stops()).length,1);assert.equal((await refusedSend()).status,409)
+ // Lifting it is one decision for people and agents, and the old refusals do not bring it back.
+ await h.cmd('client.unstop',{email:buyer,confirm:'yes'});await cron()
+ assert.deepEqual(await stops(),[])
  for(const [code,reason,next] of [['business_mail_recipient_forbidden','outside_mail_off',/^Keep the message as a draft\. Once the owner turns on mail to customers, a person can send it\./],['business_mail_recipient_opted_out',undefined,/^Never write to this person by email again\./]]){
   answer=nested(code,reason);const at=await offer(),{digest}=await tool('inspect_delivery',at),input={...at,digest,operationKey:code},count=mail.length
   const receipt=await tool('platter.proposals.send',input)
@@ -143,7 +156,8 @@ test('SIGN-005 / PROP-002 the relay\'s own refusal reaches an agent as a reason 
   const row=(await tool('platter.proposals.overview',{limit:100})).open.find(p=>p.id===at.id)
   assert.deepEqual([row.next.step,row.next.by],['fix_delivery','person']);assert.match(row.next.how,next);assert.ok(row.next.why.includes(receipt.reason))
  }
- assert.match((await tool('inspect_delivery',await offer())).refused,/Invitation suppressed/)
+ assert.match((await tool('inspect_delivery',await offer())).refused,/asked not to be emailed/)
+ await h.cmd('client.unstop',{email:buyer,confirm:'yes'})
 
  // A reminder refused because customer mail is off stays a draft, and goes out once when it is on.
  answer=nested('business_mail_recipient_forbidden','outside_mail_off')

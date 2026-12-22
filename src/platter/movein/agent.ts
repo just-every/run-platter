@@ -9,7 +9,7 @@ import { canonicalJson, sha256, type D1ImportContext } from '../../modules/impor
 import { limitStatements, requestDatabase } from '../../modules/import-kit/src/d1/budget.ts'
 import { businessImportCommand } from './business-import'
 import { businessSource } from './business-source'
-import { documentImportCommand, importedOriginal, uploaded } from './document-import'
+import { chunkBytes, documentImportCommand, importedOriginal, maxFileBytes, uploaded } from './document-import'
 import { awaitingPayment, currentOffers, offerLine } from './elsewhere'
 import { importCommand } from './index'
 import type { pandadocDocuments } from './pandadoc-report'
@@ -56,7 +56,7 @@ function reviewOf(kind: string, given: Review): Review {
 
 export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: string; kind?: string; filename: string; size: number; sha256: string; position: number; base64: string }) {
  const guard = guarded(db, actor), owner = ownerOf(actor), bytes = Buffer.from(input.base64, 'base64')
- need(bytes.length > 0 && bytes.length <= 480_000 && bytes.toString('base64') === input.base64, 'Send 1 to 480,000 bytes of the file as base64')
+ need(bytes.length > 0 && bytes.length <= maxFileBytes && bytes.toString('base64') === input.base64, 'Send 1 to 5,242,880 bytes of the file as base64')
  need(input.id || input.position === 0, 'Start a file at position 0')
  let id = input.id, kind = input.kind
  if (id) kind = kindOf(await moveOf(db, actor, id))!
@@ -67,8 +67,12 @@ export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: s
  need(kind === 'documents' || kind === 'templates' || /\.csv$/i.test(input.filename), kind + ' is one CSV file')
  const file = { id, sha256: input.sha256 }, started = await documentImportCommand(guard, owner, 'document-import.upload-start', { ...file, filename: input.filename, size: input.size }) as { received: number; complete: boolean }
  let { received, complete } = started
- for (let offset = 0; offset < bytes.length && !complete; offset += 48_000)
-  ({ received } = await documentImportCommand(guard, owner, 'document-import.upload-chunk', { ...file, position: input.position + offset, base64: bytes.subarray(offset, offset + 48_000).toString('base64') }) as { received: number })
+ // A call that stopped partway left whole pieces. Sent again, it checks those bytes and goes on from where they end.
+ for (let position = input.position, end = position + bytes.length; position < end && !complete;) {
+  const next = Math.min(position + chunkBytes, end, position < received ? received : end)
+  ;({ received } = await documentImportCommand(guard, owner, 'document-import.upload-chunk', { ...file, position, base64: bytes.subarray(position - input.position, next - input.position).toString('base64') }) as { received: number })
+  position = next
+ }
  if (received === input.size && !complete) complete = Boolean((await documentImportCommand(guard, owner, 'document-import.upload-finish', file) as { complete: boolean }).complete)
  return { id, kind, filename: input.filename, received, size: input.size, complete, next: complete ? 'Add the other files of this move-in with its id, or preview it.' : 'Send the bytes from ' + received + ' on, with this id.' }
 }
@@ -308,7 +312,7 @@ const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').to
 export async function moveinRecords(db: D1Database, actor: Actor, input: { query?: string; state?: string; limit?: number; offset?: number }) {
  const zone = await installationZone(db), { offset = 0, limit = 50 } = input, words = plain(input.query ?? '').split(/\s+/).filter(Boolean)
  const files = (await db.prepare(`SELECT id,json_extract(data_json,'$.offer.documentId') AS documentId,json_extract(data_json,'$.title') AS title,json_extract(data_json,'$.client') AS client,json_extract(data_json,'$.filename') AS filename,json_array_length(json_extract(data_json,'$.signatureEvidence')) AS certificate,json_extract(data_json,'$.disposition') AS disposition
-  FROM p_imported_documents WHERE json_extract(data_json,'$.provider') IS NOT 'qwilr' AND json_extract(data_json,'$.sha256')<>'' ORDER BY rowid DESC`).all<any>()).results
+  FROM p_imported_documents WHERE json_extract(data_json,'$.provider') IS NOT 'qwilr' AND json_extract(data_json,'$.sha256')<>'' ORDER BY certificate>0 DESC,COALESCE(json_extract(data_json,'$.offer.later'),0) DESC,rowid DESC`).all<any>()).results
  const file = (row: any) => ({ fileId: row.id, filename: row.filename.split('/').at(-1), certificate: row.certificate > 0 })
  const day = (at?: string) => at ? { at, on: localDate(Date.parse(at), zone) } : null
  const rows = [...(await currentOffers(db)).map(({ title, offer }) => ({ documentId: offer.documentId as string | null, title, state: offer.state as string, status: offer.status, totalCents: offer.cents, currency: offer.currency, recipients: offer.recipients,

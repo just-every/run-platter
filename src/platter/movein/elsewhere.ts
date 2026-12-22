@@ -5,7 +5,7 @@ export type Retained = { id: string; moveinId: string; sha256: string; filename:
 export async function currentOffers(db: D1Database, state?: string): Promise<Retained[]> {
  return (await db.prepare(`SELECT id,movein_id AS moveinId,sha256,filename,title,disposition,offer FROM (SELECT d.id,json_extract(d.data_json,'$.moveinId') AS movein_id,json_extract(d.data_json,'$.sha256') AS sha256,
    json_extract(d.data_json,'$.filename') AS filename,json_extract(d.data_json,'$.title') AS title,json_extract(d.data_json,'$.disposition') AS disposition,json_extract(d.data_json,'$.offer') AS offer,
-   ROW_NUMBER() OVER (PARTITION BY json_extract(d.data_json,'$.offer.documentId') ORDER BY COALESCE(json_extract(d.data_json,'$.offer.updated'),'') DESC,d.rowid DESC) AS newest
+   ROW_NUMBER() OVER (PARTITION BY json_extract(d.data_json,'$.offer.documentId') ORDER BY COALESCE(json_extract(d.data_json,'$.offer.updated'),'') DESC,COALESCE(json_extract(d.data_json,'$.offer.later'),0) DESC,d.rowid DESC) AS newest
   FROM p_imported_documents d WHERE json_extract(d.data_json,'$.offer.documentId') IS NOT NULL) WHERE newest=1 AND (? IS NULL OR json_extract(offer,'$.state')=?) ORDER BY title,id`)
   .bind(state ?? null, state ?? null).all<Omit<Retained, 'offer'> & { offer: string }>()).results.map(row => ({ ...row, offer: JSON.parse(row.offer) }))
 }

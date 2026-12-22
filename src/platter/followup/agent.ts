@@ -82,7 +82,9 @@ async function currentQueue(db: D1Database, actor: Actor, filters: PageRequest, 
  ])
  need(access.results.length === 1, 'Agent access ended', 401)
  if (id !== undefined) need(proposals.results.length, 'Proposal not found', 404)
- const { now, defaultZone, personalZone } = access.results[0] as { now: number; defaultZone: string; personalZone: string | null }
+ const { now: live, defaultZone, personalZone } = access.results[0] as { now: number; defaultZone: string; personalZone: string | null }
+ // The stamp names its day. An answer that waited for a yes is matched on the day it was asked, against today's records.
+ const now = actor.askedAt ?? live
  const inputs = (proposals.results as Offer[]).map(p => ({
   ...p, options: JSON.parse(p.options), ownerTimeZone: p.ownerTimeZone ?? defaultZone,
   expiry: { sentAt: p.sentAt, deadlineAt: p.deadlineAt },

@@ -67,7 +67,9 @@ test('FOLLOW-001 / PAY-007 one month: reminders go only for the offer whose send
  assert.deepEqual(await run(), [], 'one reminder, however often the clock ticks')
 
  // Day 3: an offer already out, scheduled with its own yes. The day that passed is not made up for.
- const added = await s.call('platter.reminders.schedule', { id: late.id, revision: 1, ...reminders, ...once() })
+ const lateDays = { id: late.id, revision: 1, ...reminders, ...once() }, wait = await s.answer('platter.reminders.schedule', lateDays)
+ await decide(wait.pending.id, 'approve')
+ const added = await s.call('platter.reminders.schedule', lateDays)
  assert.equal(added.reminders.dates.length, 2)
  assert.deepEqual(await to(3), [])
 

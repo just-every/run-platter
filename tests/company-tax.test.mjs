@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { autonomous, businessLab, once, selling } from './business-lab.mjs'
+import { autonomous, businessLab, letsSendsGo, once, selling } from './business-lab.mjs'
 import { pdfPages } from './pdf-document.mjs'
 
 const abroad = 'Business client outside the UK: outside the scope of UK VAT'
@@ -11,7 +11,7 @@ const split = o => [o.kind, o.amountCents, o.netCents, o.taxCents]
 
 async function company(t, currency, tax) {
  const { h, settings, policy, agent } = await businessLab(t)
- await settings(); await policy([autonomous])
+ await settings(); await policy([letsSendsGo, autonomous])
  await h.cmd('workspace.currency', { currency })
  await h.cmd('tax.company', { version: 0, startsOn: '2020-01-01', ...tax })
  const a = agent({ scopes: [...selling, 'billing.read'] }), { id: clientId } = await a.call('platter.clients.create', { name: 'Harbour Cafe', email: 'cafe@example.test', ...once() })

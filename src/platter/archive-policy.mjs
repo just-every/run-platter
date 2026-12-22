@@ -5,6 +5,7 @@
 // SMS assent and suppression are business history; invitation and sender authority stay local.
 // Sender notice events are business history; their local execution grant is excluded.
 // Business settings, signed policy, agent decisions and Business agent identities belong to this installation.
+// agent_door_standing_approvals holds the owner's lasting yes to a kind of client email. It names no client, so erasing one keeps it, and a restored copy asks again.
 // Auth identities retain approval authors. Credentials, invitations and messages stay local.
 export default {
  product: 'proposals/platter',

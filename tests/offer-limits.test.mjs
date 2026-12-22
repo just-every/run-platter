@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { autonomous, businessLab, once } from './business-lab.mjs'
+import { autonomous, businessLab, letsSendsGo, once } from './business-lab.mjs'
 import { pdfPages } from './pdf-document.mjs'
 
 const day = 86400000
@@ -11,7 +11,7 @@ const item = { name: 'Logo', kind: 'file', required: true }
 /** One invented buyer with one offer of USD 1,200.00. The test plays the buyer and the owner, and the agent through /mcp. */
 async function negotiation(t) {
  const lab = await businessLab(t, { worker: 'tests/business-clock-worker.mjs' }), { h, mail, agent } = lab
- await lab.settings(); await lab.policy([autonomous])
+ await lab.settings(); await lab.policy([letsSendsGo, autonomous])
  let owner = h.owner, cookie, verified
  const s = agent({ scopes }), { id: clientId } = await s.call('platter.clients.create', { ...imani, ...once() })
  const prepare = async title => s.call('platter.drafts.prepare', { clientId, title, scope: 'Three signs', depositPercent: 25, packages: [{ id: 'one', label: 'Signs', price: '1200.00' }], ...once() })
@@ -161,7 +161,7 @@ test('FOLLOW-012 / PROP-002 an agent learns what cannot be sent or asked before 
  const fresh = { id, dueOn, items: [{ ...item, name: 'Opening hours', kind: 'fact' }], ...once() }, held = await s.answer('platter.inputs.request', fresh)
  assert.ok(held.pending, held.text)
  assert.deepEqual((await s.answer('platter.inputs.request', fresh)).pending, held.pending)
- await policy([autonomous])
+ await policy([letsSendsGo, autonomous])
 
  // The buyer asks for no email. Every act that would email them says so before it is tried.
  await s.call('platter.clients.stop', { emails: [imani.email], ...once() })

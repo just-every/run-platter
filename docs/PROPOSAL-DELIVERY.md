@@ -126,7 +126,10 @@ Add `reminders` to `send_delivery`, `platter.proposals.send` or
 `timeZone` is the client's. Never guess it. Leave out both day lists to use
 the offer's own days and limit. Add `clientFirstName` when the firm's reminder
 message uses a first name. The person who approves sees the days, and that yes
-covers only those. For an offer the client already has, call
+covers only those. An agent connected through Business needs the owner's yes to
+its [first email of each kind](BUSINESS-AGENTS.md#the-first-email-of-each-kind),
+and the page shows the reminder's words. While email is off it cannot schedule
+any. For an offer the client already has, call
 `platter.reminders.schedule` with `id`, `revision` and the same fields. Days
 that already passed are not made up.
 
@@ -141,7 +144,8 @@ and proposal answers says which of these is true:
 `earlier` lists reminders already tried and what the mail service said. Accepted
 is not read. Reminders use the firm's wording, limit and quiet hours. They stop
 when the client signs, declines or opts out, when the offer is withdrawn,
-revised or expires, and when the key is revoked or agent access is stopped.
+revised or expires, when the key is revoked or agent access is stopped, and
+when the owner takes back the lasting yes they were set on.
 While agent access is paused they wait, then go at most one a day. A person's
 own setting for the same revision, off included, is never replaced by an agent.
 An offer with several recipients gets no reminder email.

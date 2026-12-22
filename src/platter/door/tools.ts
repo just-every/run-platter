@@ -2,7 +2,7 @@ import type { Bindings } from '../../auth.server'
 import type { ApprovalSummary, ClassAndFacts, ToolContext, ToolDefinition } from '../../modules/agent-door/index'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words'
 import { highestTotal } from '../approvals'
-import { checkReminders, checkSendReminders, requestedSchedule, scheduleWords } from '../agent-reminders'
+import { checkReminders, checkSendReminders, reminderMail, requestedSchedule, scheduleWords } from '../agent-reminders'
 import { reminderScope } from '../reminder-outlook'
 import { recordAudit } from '../audit'
 import { newMoney } from '../billing/sync'
@@ -13,13 +13,18 @@ import { openAgreementQuestion, openOfferQuestion, readClosedQuestions } from '.
 import { downloadInput } from '../inputs'
 import { inputPlans } from '../inputs/ask'
 import { callTool, fundingSchema, sayTrue, tools as native, withInputs } from '../mcp'
-import { hash, isUnpriced, need, type Actor } from '../model'
+import { clientLocale } from '../locales'
+import { proposalMail } from '../mail'
+import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../model'
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
 import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload } from '../movein/agent'
 import { openElsewhere } from '../movein/elsewhere'
+import { negotiatedView, pendingNegotiation } from '../negotiation'
+import { mailLeaves } from '../no-mail'
 import { changeCursor } from '../offer-changes'
 import { offlineMethod } from '../payment-methods'
 import { bookingIdentifier } from '../proposal-origin'
+import { answerMail } from '../questions'
 import { renewalPeriod } from '../reports/agreement-renewals'
 import { fundingPeriod } from '../reports/funded-cohort'
 import { firstSendPeriod, utcMidnight } from '../reports/proposal-cohort'
@@ -48,6 +53,10 @@ type Extra = {
  present?(value: any): unknown
  classes?: ClassAndFacts['class'][]
  classify?(args: Args, call: Call): Promise<ClassAndFacts[]>
+ /** The kind of client email this sends. The owner says yes to the first of each kind. Null when no email goes out. */
+ standing?: { words: Record<string, string>; kind(args: Args, call: Call): Promise<string | null> }
+ /** The call names a day's work list, and a yes may come on a later day. */
+ stamped?: true
  summary?(args: Args, env: Bindings): Promise<ApprovalSummary>
  untrusted?: false
 }
@@ -76,17 +85,24 @@ const withoutKey = (from: string): Schema => {
 
 const draft = { id: string, revision: integer, version: integer }
 const standard = async (): Promise<ClassAndFacts[]> => [{ class: 'standard', facts: { measure: 1 } }]
-// The buyer has the offer or agreement already, so they are known. What this adds or removes is on their page.
-const toBuyer: Pick<Extra, 'classes' | 'classify'> = { classes: ['external'], classify: async () => [{ class: 'external', facts: { measure: 1, counterparty: 'known' } }] }
 // A repeat of a call the door already holds or answered comes from the door's own record, whatever has changed since.
 const repeated = async ({ env, ctx }: Call) => Boolean(ctx.idempotencyKey && !ctx.approvers.length
  && await env.DB.prepare('SELECT 1 FROM agent_door_calls WHERE agent=? AND key=? AND outcome IS NOT NULL').bind(ctx.agent.id, ctx.idempotencyKey).first())
-/** Runs the act's own checks first, so nobody is asked to approve something Platter would then refuse. */
-const checkedFirst = (check: (args: Args, call: Call) => Promise<unknown>, about: Pick<Extra, 'classes' | 'classify'> = toBuyer): Pick<Extra, 'classes' | 'classify'> => ({
- ...about, async classify(args, call) {
-  if (!await repeated(call)) await check(args, call)
-  return (about.classify ?? standard)(args, call)
- } })
+/** Null when Platter would refuse it. An unexpected failure stays one. */
+const unlessRefused = async <T>(work: () => Promise<T>): Promise<T | null> => {
+ try { return await work() } catch (error) {
+  const status = Number((error as { status?: number }).status)
+  if (status >= 400 && status < 500) return null
+  throw error
+ }
+}
+/** How many emails or changes a call can cause now. A new call that Platter would refuse is refused here, so nobody is asked to
+ * approve it. A repeat is not refused, but one that can cause nothing any more says so: a waiting request then reads as ended. */
+const measured = async (call: Call, count: () => Promise<number>) => await repeated(call) ? await unlessRefused(count) ?? 0 : count()
+/** The buyer has the offer or agreement already, so they are known. What this adds or removes is on their page. */
+const toBuyer = (count: (args: Args, call: Call) => Promise<number>): Pick<Extra, 'classes' | 'classify'> => ({
+ classes: ['external'], classify: async (args, call) => [{ class: 'external', facts: { measure: await measured(call, () => count(args, call)), counterparty: 'known' } }] })
+const checkedFirst = (check: (args: Args, call: Call) => Promise<unknown>) => toBuyer(async (args, call) => { await check(args, call); return 1 })
 const askable = (name: keyof typeof inputPlans) => checkedFirst((args, { env, actor }) => inputPlans[name](env.DB, actor, args))
 // Platter's own receipt for a send or a notes draft is keyed too. Both keys come from the one the agent chose.
 const operation = async (key: string) => 'door_' + await hash(key)
@@ -128,32 +144,38 @@ const checking = (needs: readonly string[], check?: typeof revisedOffer) => asyn
  const only = withReminders({ ...actor, scopes: needs }, ctx)
  return withInputs(env, only, 'inspect_delivery', args, await callTool(env, only, 'inspect_delivery', args))
 }
+/** An email as the person who says yes reads it. The client's own link does not exist before the send. */
+const privateLink = '[the client’s private link to this offer]'
+const written = ([subject, body]: [string, string]) => `Subject: ${subject}\n\n${body}`
+/** A send already recorded under this key only returns its receipt. */
+const alreadySent = async ({ env, actor, ctx }: Call) => Boolean(ctx.idempotencyKey && await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
+ .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first())
 /** Both sends run the same native action. Each reaches only its own kind of offer, under its own permission. */
-const sending = (needs: readonly string[], check?: typeof revisedOffer): Extra => ({ from: 'platter.proposals.send', needs, also: [reminderScope],
+const sending = (needs: readonly string[], [kind, allows]: [string, string], check?: typeof revisedOffer): Extra => ({ from: 'platter.proposals.send', needs, also: [reminderScope],
  input: without('platter.proposals.send', 'operationKey'), classes: ['external', 'commitment'],
- async classify(args, { env, actor, ctx }) {
-  const offer = await offerOf(env, args)
-  // A repeat of a send that already happened is answered from its receipt, and a repeat of a call the door holds
-  // from the door's record: a later sign-in is another native identity, so its inspection would never match.
+ // Approving an offer in Platter settles what it says and sends nothing. The yes to email it is this one.
+ standing: { words: { [kind]: allows }, kind: async (_args, call) => await alreadySent(call) ? null : kind },
+ async classify(args, call) {
+  const { env, actor, ctx } = call, offer = await offerOf(env, args)
   // A new call and a yes must be sendable now, so nobody is asked to approve an offer Platter would refuse.
-  const repeat = ctx.idempotencyKey && (await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
-   .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first() || await repeated({ env, actor, ctx }))
-  let emails = 1
-  if (!repeat) {
+  const emails = await alreadySent(call) ? 1 : await measured(call, async () => {
    await check?.(env, args)
    const current = await inspectDelivery(env, actor, { id: args.id, revision: args.revision, version: args.version })
    need(current.digest === args.digest, 'The offer, recipient or approval changed since you inspected it. Inspect it again.', 409)
    // The reminders go later without another yes, so the limit on outside messages counts them now.
-   if (args.reminders) emails += await checkSendReminders(env, withReminders(actor, ctx), args.id, args.reminders)
-  }
+   return 1 + (args.reminders ? await checkSendReminders(env, withReminders(actor, ctx), args.id, args.reminders) : 0)
+  })
   const known = await env.DB.prepare("SELECT 1 FROM p_proposals WHERE client_id=? AND id<>? AND status IN ('sent','accepted') LIMIT 1").bind(offer.client_id, args.id).first()
   const counterparty = known ? 'known' : 'new'
   return [{ class: 'external', facts: { measure: emails, counterparty } }, { class: 'commitment', facts: { measure: offer.cents, currency: offer.currency, counterparty } }]
  },
  async summary(args, env) {
   const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)]), elsewhere = row ? await openElsewhere(env.DB, row) : []
-  return { target: { id: args.id, name: row?.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
-   items: [args.reminders ? scheduleWords(await requestedSchedule(env.DB, args.id, args.reminders)) : 'No reminder emails with this send', ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
+  const current = negotiatedView(await savedOffer(env.DB, args.id), await pendingNegotiation(env.DB, args.id))
+  const later = args.reminders && await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, args.id, args.reminders)), mail: await reminderMail(env.DB, current, args.reminders, privateLink, true) }))
+  return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
+   text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : [])].join('\n\n\n'),
+   items: [later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }) })
@@ -203,6 +225,12 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
  if (!needs) throw new TypeError('Name the native rights for ' + name)
  const { dependentRequired: _paired, ...input } = extra.input ?? nativeTool(from!).inputSchema
  const guard = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work() } catch (error) { throw refusal(error) } }
+ // A followupStamp holds for one day. An answer that waited is judged as on the day it was asked, against what is saved now.
+ const acting = async (ctx: ToolContext, scopes: readonly string[], writes = false): Promise<Actor> => {
+  const actor = await doorActor(ctx, scopes, writes)
+  const askedAt = extra.stamped && await ctx.db.prepare('SELECT created_at FROM agent_door_calls WHERE agent=? AND key=?').bind(ctx.agent.id, ctx.idempotencyKey).first<number>('created_at')
+  return askedAt ? { ...actor, askedAt } : actor
+ }
  return (env: Bindings): ToolDefinition => ({
   name, title, scope, readOnly, clauses: extra.clauses ?? [...contract!.coreClauses], classes: extra.classes ?? ['standard'],
   description: (extra.description ?? doorWords(nativeTool(from!).description)) + (extra.more ? ' ' + extra.more : ''),
@@ -210,16 +238,17 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
   outputSchema: { type: 'object', properties: extra.output ?? {}, required: Object.keys(extra.output ?? {}) },
   ...(extra.untrusted === false ? {} : { untrusted: true }),
   classify: (args, ctx, completed) => guard(async () => {
-   const actor = await doorActor(ctx, needs)
+   const actor = await acting(ctx, needs)
    // Refuse arguments Platter would refuse before a person is asked to approve them.
    if (!completed) extra.prepare?.(args)
    return completed ? [...completed] : (extra.classify ?? standard)(args, { env, actor, ctx })
   }),
+  ...(extra.standing ? { standing: { words: extra.standing.words, kind: (args: Args, ctx: ToolContext) => guard(async () => extra.standing!.kind(args, { env, actor: await doorActor(ctx, needs), ctx })) } } : {}),
   ...(readOnly ? {} : { summary: (args: Args) => (extra.summary ?? aboutProposal)(args, env) }),
   // A move-in's id is no proposal.
   target: args => typeof args.id === 'string' && !name.startsWith('platter.movein.') ? { kind: 'proposal', id: args.id } : null,
   run: (args, ctx) => guard(async () => {
-   const actor = await doorActor(ctx, readOnly ? granted(ctx, ...needs) : [...needs, ...(extra.also ?? []).filter(scope => ctx.scopes.includes(scope))], !readOnly)
+   const actor = await acting(ctx, readOnly ? granted(ctx, ...needs) : [...needs, ...(extra.also ?? []).filter(scope => ctx.scopes.includes(scope))], !readOnly)
    const checked = extra.prepare?.(args) ?? args
    const value = extra.run ? await extra.run(checked, { env, actor, ctx })
     : await withInputs(env, { ...actor, scopes: [...needs, 'proposals.read'] }, from!, checked, await callTool(env, actor, from!, checked))
@@ -313,19 +342,19 @@ const definitions = [
   run: async (args, { env, actor }) => lookedUp(deliveryOperation(env, actor, { operationKey: await operation(args.originalKey) }),
    'No send with this key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
   present: value => ({ ...value, next: doorWords(value.next) }) }),
- write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { ...sending(deliveryScopes),
+ write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { ...sending(deliveryScopes, ['platter.offers.first',
+   'Agents may email a client the first version of an offer once Platter’s own approval steps for it are done, with any reminder emails named in the same request.']),
   description: 'Freeze one exact priced offer and email its client the first invitation. Pass id, revision, version and digest from platter.deliveries.inspect. ' + sendRules }),
- write('Send a revised offer', 'platter.revisions.send', 'revisions.deliver', { ...sending(revisionScopes, revisedOffer),
+ write('Send a revised offer', 'platter.revisions.send', 'revisions.deliver', { ...sending(revisionScopes, ['platter.offers.revised',
+   'Agents may email a client a revised offer that a person approved in Platter, in place of the one they have, with any reminder emails named in the same request.'], revisedOffer),
   description: 'Send one revised offer a person approved to the same buyer. It replaces the offer they have and closes the earlier link. Pass id, revision, version and digest from platter.revisions.inspect. ' + sendRules }),
 
- write('Schedule reminder emails', 'platter.reminders.schedule', reminderScope, { from: 'platter.reminders.schedule', classes: ['external'],
-  async classify(args, { env, actor, ctx }) {
-   const repeat = ctx.idempotencyKey && !ctx.approvers.length && await env.DB.prepare('SELECT 1 FROM agent_door_calls WHERE agent=? AND key=? AND outcome IS NOT NULL').bind(ctx.agent.id, ctx.idempotencyKey).first()
-   return [{ class: 'external', facts: { measure: repeat ? 1 : await checkReminders(env, actor, args), counterparty: 'known' } }]
-  },
+ write('Schedule reminder emails', 'platter.reminders.schedule', reminderScope, { from: 'platter.reminders.schedule', ...toBuyer((args, { env, actor }) => checkReminders(env, actor, args)),
+  // While no email can go out, Platter refuses the schedule before this is asked.
+  standing: { words: { 'platter.offers.reminders': 'Agents may set reminder emails, in your own wording and up to the limit on the offer, for an offer a client already has.' }, kind: async () => 'platter.offers.reminders' },
   async summary({ id, revision: _revision, ...asked }, env) {
-   const about = await aboutProposal({ id }, env)
-   return { ...about, recipients: about.target?.email ? [about.target.email] : [], items: [scheduleWords(await requestedSchedule(env.DB, id, asked))] }
+   const about = await aboutProposal({ id }, env), saved = await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, id, asked)), mail: await reminderMail(env.DB, await savedOffer(env.DB, id), asked, privateLink, false) }))
+   return { ...about, recipients: about.target?.email ? [about.target.email] : [], ...(saved ? { text: written(saved.mail), items: [saved.days] } : { items: ['These reminder emails can no longer be scheduled'] }) }
   } }),
  read('List follow-ups','platter.followups.list', 'proposals.read', { from: 'platter.followups.list',
   more: 'With the followups.private.read permission, rows on your owner’s work also carry waitingQuestion and a followupStamp for platter.followups.inspect. In the default queue, rows with acceptedAt are payment questions on signed agreements.' }),
@@ -340,11 +369,20 @@ const definitions = [
   ...checkedFirst((args, { env, actor }) => openOfferQuestion(env, actor, args as Parameters<typeof openOfferQuestion>[2])),
   description: 'Answer one open buyer question on a sent, unsigned offer. The buyer sees it on the proposal page and gets the usual email notice. Pass the identifiers and followupStamp from platter.followups.list and a question id from platter.followups.inspect. ' +
    'Answer only from the sent offer or facts the firm gave you. A different price, scope or term needs a revised offer: suggest it with platter.offers.suggest or leave the question to a person. ' + sayTrue.replace('the private read', 'platter.followups.inspect') + ' No links. notice.status is the recorded mail outcome, never proof that the buyer read it.',
-  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500), ...(args.limitPrice === undefined ? [] : [`Says ${String(args.limitPrice).slice(0, 40)} is the lowest price`])] }) }),
+  stamped: true,
+  standing: { words: { 'platter.offers.answers': 'Agents may email a client an answer to a question the client asked on an offer.' },
+   // With email off the answer only appears on the client's page.
+   kind: async (_args, { env, actor }) => await mailLeaves(env, actor.id) ? 'platter.offers.answers' : null },
+  async summary(args, env) {
+   const about = await aboutProposal(args, env), body = String(args.text).trim(), question = await env.DB.prepare('SELECT q.*,p.title,p.sales_owner_id FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?').bind(args.questionId, args.id).first<any>()
+   const emailed = question && await mailLeaves(env, question.sales_owner_id)
+   return { ...about, ...(emailed ? { recipients: [question.client_email] } : {}), text: emailed ? written(answerMail(question, body)) : body,
+    items: args.limitPrice === undefined ? [] : [`Says ${String(args.limitPrice).slice(0, 40)} is the lowest price`] }
+  } }),
  write('Answer a payment question', 'platter.questions.answer', 'questions.answer', { from: 'platter.questions.answer', also: ['offers.answer', 'offers.suggest'],
   ...checkedFirst((args, { env, actor }) => openAgreementQuestion(env.DB, actor, args as Parameters<typeof openAgreementQuestion>[2])),
   description: 'Post one plain-text answer to a buyer’s open question on their signed agreement while a balance remains. Pass the identifiers, acceptedAt and followupStamp from platter.followups.list and a question id from platter.followups.inspect. No links, payment instructions or revised terms. No email goes out.',
-  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500)] }) }),
+  stamped: true, summary: async (args, env) => ({ ...await aboutProposal(args, env), text: String(args.text).trim() }) }),
 
  write('Suggest a reply or a price', 'platter.offers.suggest', 'offers.suggest', { from: 'platter.offers.suggest', also: ['followups.private.read'],
   more: 'A suggestion that names a question also needs the followups.private.read permission.',

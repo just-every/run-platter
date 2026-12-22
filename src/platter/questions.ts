@@ -173,8 +173,12 @@ export interface AnswerInput {
 
 /** The buyer's notice of an answer. Staff and delegated answers send the same mail, under the answer's own id. */
 function answerNotice(env:Bindings,question:any,body:string,senderId:string,mailId:ReturnType<typeof crypto.randomUUID>) {
+ return queueMail(env,question.proposal_id,question.client_email,...answerMail(question,body),senderId,null,mailId)
+}
+/** Its subject and words. A person who approves an agent's answer reads exactly these. */
+export function answerMail(question:any,body:string):[string,string] {
  const language=clientLocale({client_locale:question.language})
- return queueMail(env,question.proposal_id,question.client_email,clientText('Answer to your question: ',language)+question.title,clientText('The firm answered your ',language)+(language==='en'?question.section:clientText(({scope:'Scope',pricing:'Pricing',terms:'Terms'} as Record<string,string>)[question.section]??question.section,language))+clientText(' question on revision ',language)+question.revision+clientText('.\n\nYour question:\n',language)+question.text+clientText('\n\nAnswer:\n',language)+body,senderId,null,mailId)
+ return [clientText('Answer to your question: ',language)+question.title,clientText('The firm answered your ',language)+(language==='en'?question.section:clientText(({scope:'Scope',pricing:'Pricing',terms:'Terms'} as Record<string,string>)[question.section]??question.section,language))+clientText(' question on revision ',language)+question.revision+clientText('.\n\nYour question:\n',language)+question.text+clientText('\n\nAnswer:\n',language)+body]
 }
 
 export type OfferReply = { id: string; revision: number; version: number; questionId: string; followupStamp: string; text: string; limitPrice?: string | number; limitOptionId?: string }

@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
-import { businessLab } from './business-lab.mjs'
+import { businessLab, letsSendsGo } from './business-lab.mjs'
 import { hash, mover, moverScopes, once } from './pandadoc-mover.mjs'
 
 test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and runs its next week without a second offer', async t => {
  const s = await studio(), { h, settings, policy, agent, mail } = await businessLab(t)
  await settings({ display_name: s.company, timezone: s.timeZone })
- await policy([{ id: 'all', class: '*', do: 'autonomous' }])
+ await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])
  const { call, answer } = agent({ scopes: moverScopes }), { upload, apply } = mover(call)
 
  // The currency is the owner's choice, made before the first price.
@@ -92,7 +92,7 @@ test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and r
 test('MIG-007 PAY-001 a moved document takes no money or price change, and its deposit note ends when PandaDoc marks it paid', async t => {
  const s = await studio(), { h, settings, policy, agent } = await businessLab(t)
  await settings({ display_name: s.company, timezone: s.timeZone })
- await policy([{ id: 'all', class: '*', do: 'autonomous' }])
+ await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])
  const { call, answer } = agent({ scopes: [...moverScopes, 'settlements.read', 'payments.record', 'payments.return', 'agreements.change'] }), { bring } = mover(call)
  const document = s.year[0], note = 'Deposit of EUR 360.00 still to be paid'
  const kept = async () => (await call('platter.movein.records', { query: document.title })).records.find(record => record.documentId === document.id)

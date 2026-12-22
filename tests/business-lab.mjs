@@ -10,6 +10,8 @@ const claims = 'com.runeditrun/'
 export const selling = ['proposals.read', 'clients.write', 'proposals.write', 'requests.write', 'proposals.deliver', 'payments.record']
 export const once = () => ({ idempotency_key: randomUUID() })
 export const autonomous = { id: 'all', class: '*', do: 'autonomous' }
+/** The company names client sends and lets them go, so no first email of a kind waits for the owner. */
+export const letsSendsGo = { id: 'sends', class: 'external', do: 'autonomous' }
 export const package_ = [{ id: 'one', label: 'Site', price: '1200.00' }]
 export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true, provider = 'resend', store = {} } = {}) {
  const origin = 'https://studio.example', issuer = 'https://business.example', installation = randomUUID(), business = 'northstar'

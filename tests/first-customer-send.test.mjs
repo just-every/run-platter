@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { autonomous, businessLab, letsSendsGo, once, package_, selling } from './business-lab.mjs'
+
+const day = 86400000, timeZone = 'America/Chicago'
+
+test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words of the first email of each kind, later ones go by themselves, and the owner takes that back', async t => {
+ const lab = await businessLab(t, { worker: 'tests/business-clock-worker.mjs' }), { h, mail, origin, agent } = lab
+ await lab.settings(); await lab.policy([autonomous])
+ const s = agent({ scopes: [...selling, 'offers.answer', 'followups.private.read', 'reminders.schedule'] })
+ let owner = h.owner, n = 0
+ const to = email => mail.filter(message => message.to.includes(email))
+ const offer = async title => {
+  const email = `buyer${++n}@buyer.example`, { id: clientId } = await s.call('platter.clients.create', { name: 'Buyer ' + n, email, ...once() })
+  const { id } = await s.call('platter.drafts.prepare', { clientId, title, scope: 'New site', depositPercent: 25, packages: package_, ...once() })
+  // A person's approval inside Platter settles the content. It is not the yes to email it.
+  await h.cmd('proposal.approve', { id, revision: 1, version: 1 })
+  const at = { id, revision: 1, version: 2 }, { digest } = await s.call('platter.deliveries.inspect', at)
+  return { id, email, input: { ...at, digest, ...once() } }
+ }
+ const send = input => s.answer('platter.proposals.send', input)
+ const approval = async id => (await h.send('/agents/api/approvals/' + id, undefined, owner)).value.approval
+ const answer = async ({ pending }, action, more = {}) => {
+  const { revision, summary_sha256 } = await approval(pending.id), response = await h.send(`/agents/api/approvals/${pending.id}/${action}`, { revision, summary_sha256, ...more }, owner)
+  assert.equal(response.status, 200, response.text)
+ }
+ const need = async name => (await s.rpc('tools/list')).value.result.tools.find(tool => tool.name === name)._meta['com.runeditrun/standing'].map(kind => kind.yes)
+ /** What the paired Business reads for the owner's Today. */
+ const today = async ({ text }) => {
+  const request = JSON.parse(text).result._meta['com.runeditrun/business-request'].arguments
+  const pull = await lab.sign('rer-native-approval-read+jwt', { v: 1, iss: 'https://business.example', aud: origin, sub: request.installation, business: request.business, manager: request.actor,
+   owner: request.owner, approval: request.id, decision: request.decision, jti: randomUUID(), iat: lab.now(), exp: lab.now() + 50 })
+  return (await h.send('/api/rer/native-approval-read', { pull }, '', { 'Rer-Native-Approval-Owner-Authority': 'v1', 'Rer-Native-Approval-Policy-Change': 'v1', 'Rer-Business-Today': 'v1' })).value
+ }
+
+ // The first offer waits under one open rule. A no sends nothing and gives the agent the reason.
+ assert.deepEqual(await need('platter.proposals.send'), ['needed'])
+ const first = await offer('Shop signs'), no = await send(first.input)
+ assert.ok(no.pending, no.text)
+ await answer(no, 'reject', { reason: 'Call them first.' })
+ const declined = await send(first.input)
+ assert.equal(declined.code, 'approval_rejected'); assert.match(declined.text, /Call them first\./)
+ assert.equal(to(first.email).length, 0)
+
+ // A lasting yes to the exact words, pressed twice, sends once. Today shows the owner the same words and address.
+ const again = { ...first.input, ...once() }, held = await send(again), shown = await today(held)
+ assert.partialDeepStrictEqual(shown, { state: 'pending', standing: true, ask: { title: 'Send an offer to its client', subject: 'Shop signs', to: [first.email] } })
+ const { revision, summary_sha256, summary } = await approval(held.pending.id), press = () => h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'standing' }, owner)
+ await Promise.all([press(), press()])
+ assert.equal((await s.call('platter.proposals.send', again)).submission, 'accepted')
+ const [sent, ...more] = to(first.email)
+ assert.deepEqual(more, [])
+ const words = `Subject: ${sent.subject}\n\n${sent.text}`.replace(/https:\/\/studio\.example\/p\/[a-f0-9]{64}/, '[the client’s private link to this offer]')
+ assert.equal(shown.ask.text, words); assert.equal(summary.text, words)
+ assert.equal((await today(held)).state, 'executed')
+
+ // The next one goes by itself. Reminders and answers are kinds of their own.
+ assert.deepEqual(await need('platter.proposals.send'), ['standing'])
+ const second = await offer('Van lettering')
+ await s.call('platter.proposals.send', second.input)
+ assert.equal(to(second.email).length, 1)
+ const plan = id => ({ id, revision: 1, timeZone, afterDays: [2, 5], ...once() }), asked = plan(first.id), reminders = await s.answer('platter.reminders.schedule', asked)
+ assert.match((await approval(reminders.pending.id)).summary.text, /^Subject: Reminder: Shop signs\n/)
+ await answer(reminders, 'approve', { yes: 'standing' })
+ assert.equal((await s.call('platter.reminders.schedule', asked)).reminders.willSend, true)
+ await s.call('platter.reminders.schedule', plan(second.id))
+
+ // An answer the owner reads a day later goes out as it was asked.
+ const link = to(second.email)[0].text.match(/\/p\/[a-f0-9]{64}/)[0]
+ await h.send(link + '/action?name=code.request', {})
+ const { cookie } = await h.send(link + '/action?name=code.verify', { code: mail.at(-1).text.match(/\b\d{6}\b/)[0] })
+ assert.equal((await h.send(link + '/action?name=question.create', { revision: 1, section: 'pricing', text: 'Does this cover both vans?' }, cookie)).status, 200)
+ const row = (await s.call('platter.followups.list', { period: 'due' })).rows.find(item => item.id === second.id), at = { id: row.id, revision: row.revision, version: row.version, followupStamp: row.followupStamp }
+ const { questions } = await s.call('platter.followups.inspect', at), reply = { ...at, questionId: questions[0].id, text: 'Yes, both vans.', ...once() }, before = to(second.email).length
+ const waiting = await s.answer('platter.offers.answer', reply)
+ assert.ok(waiting.pending, waiting.text); assert.equal(to(second.email).length, before)
+ await lab.later(day + 3600000); await lab.renew(); owner = await lab.signIn()
+ assert.match((await approval(waiting.pending.id)).summary.text, /Does this cover both vans\?[\s\S]*Yes, both vans\./)
+ await answer(waiting, 'approve', { yes: 'once' })
+ assert.equal((await s.call('platter.offers.answer', reply)).notice.status, 'accepted')
+ assert.equal(to(second.email).length, before + 1)
+
+ // Taken back: the next offer waits again, and so do reminders set on the lasting yes. Those the owner said yes to go on.
+ const { standing } = (await h.send('/agents/api/standing', undefined, owner)).value
+ assert.deepEqual(standing.map(item => item.surface).sort(), ['platter.offers.first', 'platter.offers.reminders'])
+ for (const { id } of standing) assert.equal((await h.send(`/agents/api/standing/${id}/take-back`, {}, owner)).status, 200)
+ const third = await offer('Menu boards')
+ assert.ok((await send(third.input)).pending); assert.equal(to(third.email).length, 0)
+ const outlook = async id => (await s.call('platter.proposals.read', { id })).reminders
+ assert.equal((await outlook(first.id)).willSend, true)
+ assert.match((await outlook(second.id)).missing, /took back the yes/)
+
+ // A company rule that names client sends is the yes already.
+ await lab.policy([letsSendsGo, autonomous])
+ await s.call('platter.proposals.send', (await offer('Window film')).input)
+ assert.deepEqual(await need('platter.proposals.send'), ['not_needed'])
+})

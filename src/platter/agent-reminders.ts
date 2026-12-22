@@ -3,14 +3,16 @@ import { actorById } from './credentials'
 import { deliveryChange } from './delivery-settings'
 import { currentTime, localDate } from './expiry-time'
 import { expiryFor } from './expiry'
-import { commit, need, proposal, text, type Actor } from './model'
+import { recipientMailLocale } from './locales'
+import { commit, need, needKnown, proposal, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
+import { mailLeaves } from './no-mail'
 import { permitted, scope } from './permissions'
 import { recipientPlan } from './recipients'
 import { reminderCopy } from './reminder-messages'
 import { reminderOutlook, reminderScope } from './reminder-outlook'
 import { reminderSlots } from './reminder-schedule'
-import { reminderBase, reminderDays, reminderPolicy } from './reminders'
+import { reminderBase, reminderBody, reminderDays, reminderPolicy } from './reminders'
 import { validZone } from './reports/zone'
 import { stopped } from './stops'
 
@@ -52,6 +54,15 @@ export function scheduleWords({ zone, afterDays, beforeDays, count, limit }: Sch
  return `Reminder emails to the client: ${[afterDays.length ? list(afterDays) + ' after sending' : '', beforeDays.length ? list(beforeDays) + ' before it closes' : ''].filter(Boolean).join(', and ')}. At most ${Math.min(count, limit)}, outside quiet hours in ${zone}`
 }
 
+/** Subject and words of each of those emails, with `link` where the client's own link goes. An offer that closes some days
+ * after sending has no closing date before it goes out, and its words must not change while a person decides. */
+export async function reminderMail(db: D1Database, row: any, asked: { clientFirstName?: unknown }, link: string, sending: boolean): Promise<[string, string]> {
+ const [owner, old, expiry] = await Promise.all([actorById(db, row.sales_owner_id), db.prepare('SELECT * FROM p_reminder_settings WHERE proposal_id=?').bind(row.id).first<any>(), expiryFor(db, row)])
+ need(owner, 'The issuing owner may no longer send this offer', 403)
+ const copy = await reminderCopy(db, owner, row, asked.clientFirstName === undefined ? {} : { clientFirstName: asked.clientFirstName }, old, sending && expiry.mode === 'days' ? `[closing date, ${expiry.days} days after sending]` : undefined)
+ return [copy.subject, reminderBody(copy.message, link, await recipientMailLocale(db, row.id, 'client'))]
+}
+
 /**
  * Checks everything a schedule needs before anyone is asked for a yes, and returns the writes that belong to it.
  * `row` is the offer as the client has it, or as this send makes it. `sentAt` is null for a send happening now.
@@ -80,7 +91,7 @@ export async function agentSchedule(env: Bindings, actor: Actor, row: any, input
  }
  const cap = Math.min(limit, sent + afterDays.length + beforeDays.length)
  const copy = await reminderCopy(db, owner!, row, asked.clientFirstName === undefined ? {} : { clientFirstName: asked.clientFirstName }, old)
- const settings = { afterDays, beforeDays, cap, ...(copy.messageTemplate ? { messageTemplate: copy.messageTemplate } : {}), agentKey: actor.keyId }
+ const settings = { afterDays, beforeDays, cap, ...(copy.messageTemplate ? { messageTemplate: copy.messageTemplate } : {}), agentKey: actor.keyId, ...(actor.standing ? { standing: actor.standing } : {}) }
  const version = old?.version ?? 0
  const same = Boolean(old && old.revision === row.revision && old.enabled && old.time_zone === zone && old.recipient === recipient && old.settings === JSON.stringify(settings))
  const writes = [
@@ -111,6 +122,8 @@ async function sentOffer(env: Bindings, actor: Actor, input: Record<string, unkn
  const recipient = await db.prepare("SELECT COALESCE(s.recipient,c.email) AS email FROM p_clients c LEFT JOIN p_shares s ON s.proposal_id=? AND s.slot_id='client' WHERE c.id=?").bind(row.id, row.client_id).first<string>('email')
  need(!await stopped(db, recipient!), 'This person asked not to be emailed. Do not remind them another way.', 409)
  need(!await db.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(row.id, row.revision, recipient).first(), 'The client stopped reminders for this offer. Do not remind them another way.', 409)
+ // Saved now, they would start by themselves on the day email is turned on, and nobody would have said yes to them.
+ needKnown(await mailLeaves(env, actor.id), 'Email is off for this company, so no reminder email can go. Nothing was scheduled.', { code: 'mail_off', next: 'Do not call again while email is off: a person writes to the client. Once the owner has turned email on, schedule the reminders then.' })
  const { id: _id, revision: _revision, ...asked } = input
  return { row, ...await agentSchedule(env, actor, row, asked, expiry.sentAt) }
 }

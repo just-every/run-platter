@@ -13,6 +13,9 @@ export function noMailFacts(row: { recipient_plan?: unknown }, texts: boolean, p
 }
 /** Null when email is on. Only then can a client get the emailed code that accepting by link needs. */
 export const withoutMail = (env: Bindings, row: { recipient_plan?: unknown }, publicForm: boolean) => mailOff(env) ? noMailFacts(row, smsTransportConfigured(env), publicForm) : null
+/** Whether an answer or reminder can leave by email: the company's email is on, or the sender's own connected mailbox carries it. */
+export const mailLeaves = async (env: Bindings, senderId: string) => !mailOff(env) || Boolean(await env.DB.prepare(
+ "SELECT 1 FROM p_connections WHERE operator_id=? AND provider IN ('gmail','microsoft') AND status='connected' AND broken_at IS NULL").bind(senderId).first())
 export const fromPublicForm = async (db: D1Database, id: string) => Boolean(await db.prepare('SELECT 1 FROM p_public_signing_submissions WHERE proposal_id=?').bind(id).first())
 
 const inPerson = 'In person: under In-person signing on the proposal page a person hands their own device to the client, who chooses and signs there.'

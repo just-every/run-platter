@@ -19,9 +19,13 @@ export type ReminderOutlook = { revision: number; earlier?: Earlier[] } & (
  { willSend: true; nextOn: string; dates: string[]; timeZone: string; basis?: string }
  | { willSend: false; missing: string; who: string })
 
+/** Reminders an agent set on the owner's lasting yes stop when it is taken back. Ones a person said yes to by themselves go on. */
+const yesStands = async (db: D1Database, settings: { standing?: string }) => !settings.standing
+ || Boolean(await db.prepare('SELECT 1 FROM agent_door_standing_approvals WHERE id=? AND revoked_at IS NULL').bind(settings.standing).first())
 /** A schedule an agent set runs only while that agent has access. Pause, Stop and revocation hold it. */
-export async function scheduleAccess(db: D1Database, senderId: string, settings: { agentKey?: string }) {
+export async function scheduleAccess(db: D1Database, senderId: string, settings: { agentKey?: string; standing?: string }) {
  if (!settings.agentKey) return true
+ if (!await yesStands(db, settings)) return false
  const live = agentAuthority({ id: senderId, email: '', role: 'agent', keyId: settings.agentKey })
  return Boolean(await db.prepare('SELECT 1 WHERE ' + live.sql).bind(...live.values).first())
 }
@@ -87,6 +91,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   if (row.saved_recipient !== row.recipient) return none('The buyer’s address changed after the schedule was authorized.', again)
   if (!mine.get(row.sender_id)?.has(id)) return none('The person whose yes the schedule runs on may no longer send this offer.', again)
   const settings = JSON.parse(row.settings)
+  if (!await yesStands(db, settings)) return none('The owner took back the yes these reminders ran on, so they are held.', authorize)
   if (settings.agentKey) {
    if (!access.has(settings.agentKey)) access.set(settings.agentKey, await scheduleAccess(db, row.sender_id, settings))
    if (!access.get(settings.agentKey)) return none('The agent that scheduled the reminders is paused or no longer has access, so they are held.', 'If it is paused, the owner resumes it. Otherwise ' + again[0]!.toLowerCase() + again.slice(1))

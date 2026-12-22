@@ -62,7 +62,8 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 3. `platter.proposals.read` for the new version, then `platter.deliveries.inspect` with that exact id,
    revision and version. It returns the recipient, terms and a digest.
 4. `platter.proposals.send` with those values, the digest and a new `idempotency_key`.
-   Company policy may hold it. Give the person the approval link and stop.
+   The first one waits for the owner (see [The first email of each kind](#the-first-email-of-each-kind)), and
+   company policy may hold any. Give the person the approval link and stop.
 5. Once approved, repeat the same call with the same key. It returns the same held request and then its
    receipt, also after the agent has signed in again, and never sends twice.
    `platter.deliveries.lookup` finds only sends made under the current sign-in. `submission: accepted`
@@ -78,6 +79,34 @@ the next date, or what is missing and who can supply it. See
 When `platter.deliveries.inspect` refuses, its `code` says why and its next step says what works.
 `approval_needed` waits for a person's approval. `mail_off` means email is off: go on with
 [Sell without email](#sell-without-email). Only `record_changed` means reading the record again helps.
+
+### The first email of each kind
+
+The first time an agent wants to email a client in the company's name, the call waits for the owner. The
+approval page shows the subject and words, the address and the amount. The client's private link does not
+exist yet, so its place is marked. Approving an offer inside Platter settles what it says and emails nobody,
+so it does not count as this yes.
+
+| Kind | Tools | What a lasting yes allows from then on |
+| --- | --- | --- |
+| `platter.offers.first` | `platter.proposals.send` | the first version of an offer, once Platter's own approval steps are done, with the reminders named in the same request |
+| `platter.offers.revised` | `platter.revisions.send` | a revised offer a person approved, in place of the one the client has, with the reminders named in the same request |
+| `platter.offers.reminders` | `platter.reminders.schedule` | reminder emails in the firm's own wording, up to the limit on the offer |
+| `platter.offers.answers` | `platter.offers.answer` | an answer to a question the client asked on an offer |
+
+The owner can say yes to this one only, yes to later ones too, or no. After a no nothing is sent and the
+agent gets the reason, if the owner gave one. A lasting yes is listed under **Business agents**, where the
+owner takes it back. The next email of that kind then waits again. Reminders that an agent set on that
+lasting yes are held too, and every answer about the offer says so. Reminders the owner said yes to by
+themselves keep going.
+
+`tools/list` says for each of these tools whether the yes is `needed`, `standing`, `not_needed`, or left to a
+stricter `policy`. A company rule that names the external class and lets it go is already the yes for every kind. A rule for
+every class (`*`) is not. A rule that asks each time keeps asking each time, and limits, quiet hours, opt-outs,
+Pause and Stop apply as before.
+
+With email off nothing goes out, so nothing is asked: sends and reminders answer `mail_off`, and an answer
+only shows on the client's page. An answer to a payment question never sends an email and does not wait here.
 
 ### Monthly and other repeating prices
 
@@ -182,6 +211,11 @@ No, **Stop agent access**, ending the Business connection, and withdrawing the a
 its sign-in end the request at once: a later yes runs nothing. A yes while agents are paused runs nothing
 either. A request ended this way can stay listed until someone answers it or it expires.
 
+A held call that only the owner of a connected Business can answer, for any reason, also carries
+`business_request`. Pass it on to the Business as its `next` says, and the owner finds the request on their
+Today. A send that was already waiting when Platter was updated never appears there. The owner finds it under **Business
+agents**, a yes to it sends nothing because the page now shows the exact words, and the agent asks again.
+
 A sign-in may last up to a day. One that lasts more than 15 minutes is refused once a newer company
 policy has arrived, and Business then issues another.
 
@@ -203,8 +237,8 @@ the old product stops. [Move in with an agent](MOVE-IN.md#move-in-with-an-agent)
 Choosing the workspace currency, setting up VAT or GST and the reasons for charging none, downloading the exports from the old product, agreeing the day it stops,
 and allowing email again to someone who asked for none.
 
-Approving an offer or a suggested price inside Platter, sending a suggested reply, approving a call the
-policy holds, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
+Approving an offer or a suggested price inside Platter, sending a suggested reply, the yes to the first email
+of each kind and taking a lasting yes back, approving a call the policy holds, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
 
 ## Stop
 

@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { currencyGuard, workspaceCurrency } from '../currency-setting'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/d1/index.ts'
 import { prepareAttachment } from '../attachments'
+import { startingOptions } from '../taxes'
 import { commit, dollars, need, snapshot, text, type Actor } from '../model'
 
 /** A new owner-reviewed draft has no imported approval, payment or recipient authority. */
@@ -26,7 +27,7 @@ export async function documentReissue(db:D1Database,actor:Actor,name:string,inpu
  const file=(await originals()).find(o=>o.name==='documents/'+document.sha256+'.pdf')
  need(file?.original.status==='retained','Original file unavailable',409)
  const bytes=Buffer.from(file.original.base64,'base64');need(sha256(bytes)===document.sha256,'Original integrity check failed',409)
- const retained=await prepareAttachment(db,{filename:'imported-original.pdf',mediaType:'application/pdf',bytes}),id=crypto.randomUUID(),at=Date.now(),options=[{id:'imported',label:'New reviewed price',cents}],content={version:1,blocks:[],fixedPdf:{fileId:retained.attachment.id,pages:document.pages}}
+ const retained=await prepareAttachment(db,{filename:'imported-original.pdf',mediaType:'application/pdf',bytes}),id=crypto.randomUUID(),at=Date.now(),options=await startingOptions(db,actor,[{id:'imported',label:'New reviewed price',cents}],at),content={version:1,blocks:[],fixedPdf:{fileId:retained.attachment.id,pages:document.pages}}
  const row={id,client_id:client.id,title:document.title,scope,terms:'',revision:1,deposit_bps:Math.round(deposit*100),options,currency:await workspaceCurrency(db),document:content}
  await commit(db,actor,[...retained.writes,
   db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?)").bind(id,client.id,row.title,scope,'',row.deposit_bps,JSON.stringify(options),actor.email,at,row.currency,actor.id,actor.email,JSON.stringify(content)),

@@ -14,6 +14,16 @@ For example, a Brand photography offer can have Essentials at $2,400.00 and Camp
 
 Browser members and [agents](AGENT-ACCESS.md) can prepare or revise drafts. The workspace policy and key settings determine review. Only authorized people can approve or export invoices. The owner can also [delegate first delivery](PROPOSAL-DELIVERY.md) of their own priced offers.
 
+## Charge VAT or GST
+
+For a company in the United Kingdom, Ireland, Australia or New Zealand. The owner opens **Settings**, then **VAT or GST**, and enters once the country, the name on the offer, the registration number, the standard rate, a reduced rate if there is one, the date it applies from, and whether the prices you enter already include it. Add the reasons you use for charging none, one per line.
+
+Every new offer then uses it. Each line and optional item is **Standard rate**, **Reduced rate**, **Zero rate** or **Exempt**, and standard unless you choose. For a client you do not charge, such as a business abroad, choose **Charge no VAT, for the reason below** on the offer. The reason is printed on it. You decide every rate. Platter never works one out from an address.
+
+The tax is worked out once for each rate on the whole selection and rounded to the nearest cent. The offer, its PDF, the signed agreement, the deposit and every scheduled payment show the same net, tax and total. Recurring lines and retainers work the same way: a £500.00 month at 20% is £600.00.
+
+A later rate gets its own start date. Offers already sent or signed keep what they say, and a draft saved before you set this up stays without tax until you choose to charge it. The deposit invoice CSV, the QuickBooks and Xero invoices and reusable signing forms do not carry VAT or GST: take the net and tax of each payment from `platter.billing.read` ([what is owed](AGENT-ACCESS.md)).
+
 ## Link a booking privately
 
 After saving, open **Private booking origin** on the proposal. Enter the booking

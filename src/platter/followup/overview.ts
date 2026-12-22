@@ -16,6 +16,7 @@ import { installationZone } from '../reports/report-state'
 import { offerSelection } from '../selection'
 import { salesReport } from '../state'
 import { stoppedSql } from '../stops'
+import { packageTotal } from '../taxes'
 import { canReadPrivateFollowups } from './agent'
 
 type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offset?: number }
@@ -140,7 +141,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
 /** Same package value as the follow-up queue: the first year of recurring fees, otherwise the price. */
 function offered(p: any) {
  if (!p.options.length) return null
- const cents = p.options.map((o: any) => offerSelection(p.options, p.deposit_bps, o.id, [], p).fees?.firstYearCents ?? o.cents)
+ const cents = p.options.map((o: any) => offerSelection(p.options, p.deposit_bps, o.id, [], p).fees?.firstYearCents ?? packageTotal(o))
  return { currency: p.currency, fromCents: Math.min(...cents), toCents: Math.max(...cents) }
 }
 

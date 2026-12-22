@@ -1,6 +1,9 @@
 import { recurrenceInput, catalogInterval } from './recurring'
 import { workspaceCurrency } from './currency-setting'
-import { taxFlags } from './taxes'
+import { companyTax, optionTax, taxFlags } from './taxes'
+import { isCompanyTax } from './company-tax'
+import { taxChoices } from './tax-summary'
+import { currentTime } from './expiry-time'
 import { costReaders, flatCostKey, tableCostKey, type CostPatch } from './internal-pricing'
 import { permitted } from './permissions'
 import { negotiatedView, pendingNegotiation } from './negotiation'
@@ -33,7 +36,8 @@ export async function agentCatalog(db:D1Database,a:Actor){
  need(a.role==='agent'&&a.scopes?.includes('catalog.read'),'Catalog read access required',403)
  const currency=await workspaceCurrency(db)
  const {results}=await db.prepare('SELECT sku,name,description,unit,unit_cents AS unitCents,default_recurrence AS recurrence,version FROM p_priced_catalog ORDER BY name,id').all()
- return {currency,items:results}
+ const {current}=await companyTax(db,await currentTime(db))
+ return {currency,items:results,...(current?{tax:taxChoices(current)}:{})}
 }
 export async function catalogState(db:D1Database,a:Actor){
  if(!catalogReaders.includes(a.role))return []
@@ -69,7 +73,8 @@ export async function catalogInsertion(db:D1Database,a:Actor,p:Record<string,unk
  const original=await permitted(db,a,p.id,'edit');exact(original,p)
  const row=negotiatedView(original,await pendingNegotiation(db,original.id));need(['draft','approved'].includes(row.status),'Add catalog items to an unsent draft',409);need(row.currency===await workspaceCurrency(db),'Catalog prices are in the workspace currency and do not convert historical agreements',409)
  const item=await db.prepare('SELECT * FROM p_priced_catalog WHERE id=?').bind(text(p.catalogId,'a catalog item')).first<any>();need(item,'Catalog item not found',404);need(item.version===Number(p.catalogVersion),'Catalog item changed. Reload before choosing its price.',409)
- const publicOffer=snapshot(row),options=publicOffer.options,tables=pricingInput(options)
+ const publicOffer=snapshot(row),options=publicOffer.options,tables=pricingInput(options),offerTax=optionTax(options)
+ if(isCompanyTax(offerTax)){const {current}=await companyTax(db,await currentTime(db));need(!current||current.pricesIncludeTax===offerTax.pricesIncludeTax,`Catalog prices ${current?.pricesIncludeTax?'include':'exclude'} ${offerTax.name}, and this offer’s prices do not match that. Add the line by hand with the right price.`,409)}
  const fields={id:row.id,version:original.version,clientId:row.client_id,title:row.title,scope:row.scope,terms:row.terms??'',sectionConditions:publicOffer.section_conditions??{},depositPercent:row.deposit_bps/100,packages:editablePackages(options),pricingTables:tables}
  const components=JSON.parse(item.bundle_components) as BundleComponent[]
  if(components.length){

@@ -1,4 +1,5 @@
 import { addDays, localDate } from '../expiry-time'
+import { isCompanyTax, type TaxPart, type TaxSplit } from '../company-tax'
 import { agentAuthority, need, type Actor } from '../model'
 import { requiresCompletion } from '../payment-allocations'
 import { add, obligationRef, type Allocation } from '../payment-application'
@@ -7,7 +8,7 @@ import { scope } from '../permissions'
 import { prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
-import { billFor, billingTool, creditBeyondChange, splitTax, stageIndex, sum, type BillRecord } from './bill'
+import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
 
 export const recordScope = 'payments.record'
 export const shows = ['open', 'late', 'all', 'to_bill'] as const
@@ -23,6 +24,15 @@ type Collected = { proposal_id: string; how: string }
 type Change = { id: string; changes: string; title: string; status: string }
 
 const decimal = (cents: number) => (cents / 100).toFixed(2)
+const rateLine = ({ treatment, bps, netCents, taxCents }: TaxPart) => ({ treatment, percent: decimal(bps), netCents, taxCents })
+/** What the invoice must say about VAT or GST, exactly as the buyer signed it. */
+const companyTaxFacts = (tax: any, changed: boolean) => ({
+ name: tax.name, country: tax.country, registrationNumber: tax.registration, charged: tax.charge === 'lines', ...(tax.reason ? { reason: tax.reason } : {}), pricesIncludeTax: tax.pricesIncludeTax,
+ netCents: tax.subtotalCents, includedCents: tax.taxCents, totalCents: tax.totalCents, rates: tax.components.map(rateLine),
+ lines: tax.lines.map((line: any) => ({ name: line.label, ...rateLine(line) })),
+ note: (tax.charge === 'none' ? `No ${tax.name} is charged, for the reason given. Print that reason on the invoice.` : `Every obligation amount already includes ${tax.name}. Bill its netCents and taxCents and do not add tax again.`) +
+  (changed ? ' The price changed after signing: amounts without netCents have no agreed split, so ask a person how much of them is ' + tax.name + '.' : ''),
+})
 const total = (values: number[]) => values.reduce(add, 0)
 const earlier = (a: string | null, b: string | null) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1
 
@@ -58,6 +68,9 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
  const issuedOf = (ref: string) => { const record = recordOf(ref); return record?.status === 'issued' ? record : null }
  const application = await settlementApplication(agreement, terms.snapshot, allocations)
  const acceptedOn = localDate(acceptedAt, zone)
+ // The company's own VAT or GST was split over every payment when the buyer signed. A price changed since has no agreed split.
+ const signedTax = frozen?.selection?.tax, own = isCompanyTax(signedTax) ? signedTax as any : undefined
+ const taxOf = (signed: number, now: number, split?: TaxSplit) => own && split && signed === now ? { netCents: split.netCents, taxCents: split.taxCents, taxRates: split.rates.map(rateLine) } : {}
  const rows = application.obligations.filter(o => (o.signedAmountCents ?? o.amountCents) > 0).map(o => {
   const agreed = o.rowIndex === null ? { kind: 'deposit', label: 'Deposit', event: 'Acceptance', netDays: 0 }
    : frozen.paymentSchedule.rows[o.rowIndex]
@@ -67,12 +80,13 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
   return { obligationRef: o.obligationRef, kind: o.kind, label: agreed.label as string, amountCents: o.amountCents,
    ...(o.signedAmountCents === undefined ? {} : { signedAmountCents: o.signedAmountCents }),
    ...(event ? { event: agreed.event as string, completedOn } : {}),
+   ...taxOf(o.signedAmountCents ?? o.amountCents, o.amountCents, o.rowIndex === null ? own?.deposit : agreed.tax),
    issueOn, netDays: agreed.netDays as number | null, dueOn: issueOn && addDays(issueOn, agreed.netDays), appliedCents: o.netCents, reversed: Boolean(o.reversedCents) }
  })
  // A deposit with no schedule leaves a balance the buyer agreed to with no date.
  const undated = application.limits.includes('no_frozen_schedule') ? totalCents - agreement.depositCents : 0
  if (undated > 0) rows.push({ obligationRef: obligationRef(id, revision, currency, null).replace(/deposit$/, 'balance'),
-  kind: 'balance', label: 'Balance', amountCents: change ? change.amounts[1] : undated, ...(change ? { signedAmountCents: undated } : {}), issueOn: null, netDays: null, dueOn: null, appliedCents: 0, reversed: false })
+  kind: 'balance', label: 'Balance', amountCents: change ? change.amounts[1] : undated, ...(change ? { signedAmountCents: undated } : {}), ...taxOf(undated, change ? change.amounts[1] : undated, own?.balance), issueOn: null, netDays: null, dueOn: null, appliedCents: 0, reversed: false })
 
  // Cash with no recorded destination still pays the agreement. Count it against
  // the earliest amounts so a paid job never reads as late. It is not an application.
@@ -194,9 +208,18 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  /** The bill for each agreed amount that is ready, or why there is none to send. */
  const toBill = (a: Agreement, { frozen, rows, summary }: Awaited<ReturnType<typeof view>>) => {
   const { title, clientId, name, email } = party.get(a.id)!, tax = frozen?.selection?.tax ?? null
-  const signed = { id: a.id, revision: a.revision, currency: a.currency, title: frozen?.title ?? title, signedOn: summary.acceptedOn, tax,
+  const signed = { id: a.id, revision: a.revision, currency: a.currency, title: frozen?.title ?? title, signedOn: summary.acceptedOn,
    changes: (changes.results as Change[]).find(c => c.id === a.id)?.changes, customer: { id: clientId, name: frozen?.clientName ?? name, email: frozen?.clientEmail ?? email } }
-  const parts = tax && splitTax(rows.map(r => r.amountCents), tax, Boolean(a.change))
+  const own = isCompanyTax(tax) ? tax : null, parts = tax && !own ? splitTax(rows.map(r => r.amountCents), tax, Boolean(a.change)) : null
+  /** The tax on one agreed amount as the billing tool takes it, or why no true split of it exists. */
+  const taxed = (row: Row, index: number): Parameters<typeof billFor>[2] | { why: string } => {
+   if (own) {
+    const split = companyBillTax(own, row.amountCents, (row as { taxRates?: Parameters<typeof companyBillTax>[2] }).taxRates)
+    return 'why' in split ? split : split.part
+   }
+   if (!tax) return null
+   return parts ? { ...parts[index], rate: signedRate(tax) } : { why: a.change ? 'The price changed after signing and only part of it was taxed. Ask finance which part the change came off before billing.' : 'The agreed amounts do not add up to the signed total with tax. Ask finance.' }
+  }
   const here = depositHere(a, rows)
   return rows.map((row, index) => {
    const billed = 'billed' in row ? row.billed as { status: string; by?: string; number: string | null; differs?: string } : null
@@ -205,9 +228,9 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    const why = summary.review ? 'Finance reviews this agreement first: see limits and disputed.'
     : here && row.kind === 'deposit' ? `Platter collects this deposit itself: ${here.how}. Do not bill it in another tool.`
     : row.processingCents ? 'A payment the bank has not confirmed yet counts toward this amount. Do not bill it until that clears or fails.'
-    : row.remainingCents !== row.amountCents ? 'Money recorded here already counts toward this amount, although no bill is known. Ask finance before billing it.'
-    : tax && !parts ? a.change ? 'The price changed after signing and only part of it was taxed. Ask finance which part the change came off before billing.' : 'The agreed amounts do not add up to the signed total with tax. Ask finance.' : null
-   return why ? { bill: null, whyNoBill: why } : { bill: billFor(signed, row, parts ? parts[index] : null, today) }
+    : row.remainingCents !== row.amountCents ? 'Money recorded here already counts toward this amount, although no bill is known. Ask finance before billing it.' : null
+   const split = why ? null : taxed(row, index)
+   return why ? { bill: null, whyNoBill: why } : split && 'why' in split ? { bill: null, whyNoBill: split.why } : { bill: billFor(signed, row, split, today) }
   })
  }
 
@@ -225,9 +248,9 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
     lines: (option?.tables ?? []).flatMap((t: any) => t.lines).map((l: any) => ({ name: l.name, quantity: l.quantity, unit: l.unit, amountCents: l.lineTotalCents, ...(l.recurrence ? { recurrence: l.recurrence } : {}) })),
     chosenItems: (chosen?.items ?? []).map((i: any) => ({ name: i.label, quantity: i.quantity, unitCents: i.unitCents, amountCents: i.totalCents })),
     ...(chosen?.discountCents ? { discount: { beforeCents: chosen.grossCents, offCents: chosen.discountCents, ...(chosen.concealDiscount ? { hiddenFromBuyer: true } : {}) } } : {}) },
-   tax: tax ? { includedCents: tax.taxCents, components: tax.components.map((c: any) => ({ jurisdiction: c.jurisdiction, percent: decimal(c.bps), taxCents: c.taxCents })),
+   tax: isCompanyTax(tax) ? companyTaxFacts(tax, Boolean(agreement.change)) : tax ? { includedCents: tax.taxCents, pricesIncludeTax: false, components: tax.components.map((c: any) => ({ jurisdiction: c.jurisdiction, percent: decimal(c.bps), taxCents: c.taxCents })),
     note: 'Every amount below already includes this tax. Do not add tax again. Each bill states its own share of it.' }
-    : { includedCents: 0, note: 'No tax is included or stated in what the buyer signed. The bill leaves taxable out: ask the company, never assume.' },
+    : { includedCents: 0, note: 'No tax is included or stated in what the buyer signed, so each bill line says taxable false and the bill asks exactly the agreed amount. If the company\'s tax must go on top, ask the company first: set taxable true on the lines and send tax_on_top true.' },
    changes: (changes.results as Change[]).map(c => c.id === id ? { changes: c.changes } : { changedBy: c.id, title: c.title, status: c.status }),
    obligations: rows.map((row, index) => ({ ...row, ...ready[index] })), limits,
    ...(recorder ? { payments: (payments.results as Payment[]).map(p => {

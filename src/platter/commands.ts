@@ -13,7 +13,8 @@ import { pipedriveDraftCommand } from './crm/pipedrive-draft'
 import { hubspotDraftCommand } from './crm/hubspot-draft'
 import { archiveCommand } from './archiving/jobs'
 import { clientLocale, saveClientLocale } from './locales'
-import { taxRequest, optionTax, resolveTax, saveTaxRate, validateTaxOptions, type TaxSnapshot } from './taxes'
+import { taxRequest, optionTax, packageTotal, requestedTreatments, resolveCompanyTax, resolveTax, saveCompanyTax, saveTaxRate, validateTaxOptions, type TaxSnapshot } from './taxes'
+import { isCompanyTax, treatedOptions, untreatedOptions } from './company-tax'
 import { resolveVariables, editableVariableFields, clientVariableFields } from './variables'
 import { recipientCommand, recipientInput } from './recipients'
 import { stakeholderRecipient } from './tracking/index'
@@ -78,7 +79,7 @@ import { firstRelease } from './currency'
 import { stopCommand } from './stops'
 import { currencyGuard, saveWorkspaceCurrency, withCurrency, workspaceCurrency } from './currency-setting'
 
-export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
+export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot|null){
  need(p.documentType===undefined||p.documentType==='proposal'||p.documentType==='unpriced','Choose a document type')
  if(p.documentType==='unpriced'){
   const options:any[]=[]
@@ -98,7 +99,7 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
  const options=p.packages===undefined?null:packageInputs(p.packages,tables)
  const conditions=sectionConditions(p.sectionConditions??Object.fromEntries(['scope','terms'].filter(k=>p[k+'Option']).map(k=>[k,p[k+'Option']==='variable'?'variable:'+String(p[k+'Variable']??'')+'='+String(p[k+'VariableValue']??''):p[k+'Option']])),options??[{id:'one'},{id:'two'}])
  const rawPriced=pricedOptions(options??[{id:'one',label:text(p.optionOne,'the first option',200),cents:price('one',p.priceOne)},{id:'two',label:text(p.optionTwo,'the second option',200),cents:price('two',p.priceTwo)}],tables)
- const priced=rawPriced.map(o=>tax?{...o,tax}:o);validateTaxOptions(priced,schedule)
+ const priced:any[]=isCompanyTax(tax)?treatedOptions(rawPriced,tax):tax===null?untreatedOptions(rawPriced):rawPriced.map(o=>tax?{...o,tax}:o);validateTaxOptions(priced,schedule)
  return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:Math.round(deposit*100),options:priced}
 }
 export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null,revisionGuard?:{sql:string;values:any[]}):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
@@ -124,8 +125,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name.startsWith('crm.deal.'))return hubspotDraftCommand(env,a,name,p)
  if(name==='proposal.locale')return saveClientLocale(db,a,p)
  if(name==='tax.rate')return saveTaxRate(db,a,p)
+ if(name==='tax.company')return saveCompanyTax(db,a,p)
  if(name==='workspace.currency')return saveWorkspaceCurrency(db,a,p)
- let tax:TaxSnapshot|undefined
+ let tax:TaxSnapshot|null|undefined
  const workspace=(preparing||name==='proposal.revise'||name==='proposal.negotiate'||name==='proposal.change-order')?await workspaceCurrency(db):'USD'
  if(preparing||name==='proposal.revise'||name==='proposal.negotiate'){
   const current=preparing?null:negotiatedView(await proposal(db,p.id),await pendingNegotiation(db,String(p.id)))
@@ -136,11 +138,23 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
    need(p.documentType===undefined||p.documentType===documentType,'The document type is fixed after preparation',409)
    p={...p,documentType}
   }
-  const request=taxRequest(p);if(restoredTax!==undefined)need(a.role==='owner'||JSON.stringify(restoredTax??undefined)===JSON.stringify(existing),'Only the owner restores changed tax settings',403);tax=restoredTax!==undefined?restoredTax??undefined:request!==undefined?await resolveTax(db,a,request,at):existing
+  const request=taxRequest(p),wanted=typeof request==='string'?request:JSON.stringify(request??null),treatment=requestedTreatments(p),kept=restoredTax!==undefined?restoredTax:existing
+  // The company's own VAT or GST goes on every new priced offer. An older draft without it keeps its price until someone asks for it.
+  const own=request!==undefined?!wanted.includes('"method"'):kept?isCompanyTax(kept):restoredTax===undefined&&(preparing||treatment.named)
+  if(own&&p.documentType!=='unpriced'){
+   tax=await resolveCompanyTax(db,a,request??(treatment.named?{}:undefined),isCompanyTax(kept)?kept:undefined,at)
+   need(!isCompanyTax(tax)||tax.charge==='lines'||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'This offer charges no tax for a reason that belongs to its client. Say again what the new client is charged.',409)
+   need(!tax||!treatment.untaxed,`Say why "${String(treatment.untaxed?.name??treatment.untaxed?.label??'this line').slice(0,100)}" has no tax: tax "zero" or tax "exempt", instead of taxable false.`)
+  }else{
+   if(restoredTax!==undefined)need(a.role==='owner'||JSON.stringify(restoredTax??undefined)===JSON.stringify(existing),'Only the owner restores changed tax settings',403)
+   tax=restoredTax!==undefined?restoredTax??undefined:request!==undefined?await resolveTax(db,a,request,at):existing
+   // A national rate follows the firm's own country, so only sales tax depends on addresses and USD.
+   need(!tax||tax.country||(current?.currency??workspace)==='USD','Owner sales tax rates apply to USD proposals only',409)
+   need(!tax||tax.country||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'Supply explicit tax addresses for the new client',409)
+  }
   need(!tax||!current||!firstRelease(current.currency,workspace),'Historical AUD proposals keep their original GST-free form',409)
-  need(!tax||tax.country||(current?.currency??workspace)==='USD','Owner sales tax rates apply to USD proposals only',409)
-  need(!tax||tax.country||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'Supply explicit tax addresses for the new client',409)
  }
+ if(name==='proposal.change-order')tax=await resolveCompanyTax(db,a,undefined,undefined,at)
  if(name.startsWith('recipient.'))return recipientCommand(env,a,name,p)
  if(name==='tracking.recipient')return stakeholderRecipient(env,a,p)
  if(name.startsWith('tracking.'))return trackingCommand(env,a,name,p)
@@ -199,7 +213,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.test-mail')return sendTestMail(env,a,p)
  if(name.startsWith('template.public.'))return publicSigningCommand(env,a,name,p)
  if(name.startsWith('template.'))return templateCommand(env,a,name,p)
- if(name==='proposal.prepare'&&p.templateId!==undefined)return templateCommand(env,a,'template.start',{id:p.templateId,version:p.templateVersion,clientId:p.clientId,proposalReference:p.proposalReference,...(p.title?{title:p.title}:{}),...Object.fromEntries(['depositPercent','scope','price'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]]))})
+ if(name==='proposal.prepare'&&p.templateId!==undefined)return templateCommand(env,a,'template.start',{id:p.templateId,version:p.templateVersion,clientId:p.clientId,proposalReference:p.proposalReference,...(p.title?{title:p.title}:{}),...Object.fromEntries(['depositPercent','scope','price','tax'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]]))})
  if(name.startsWith('followup.'))return followupCommand(env,a,name,p)
  if(name==='proposal.duplicate')return duplicateProposal(env,a,p)
  if(name==='outcome.settings')return saveOutcomeSettings(db,a,p)
@@ -258,7 +272,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(preparing||name==='proposal.revise'||name==='proposal.change-order'){
   const changeOrder=name==='proposal.change-order'?await changeOrderDraft(db,a,p):undefined
   p=(await resolveVariables(env,a,changeOrder?.fields??p)).fields
-  const f=proposalFields(p,tax);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>o.cents>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
+  const f=proposalFields(p,tax);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>packageTotal(o)>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
   const old=name==='proposal.revise'?await proposal(db,p.id):null;await validateDocumentMedia(db,f.document,old?.id);if(old){
    exact(old,p);need(['draft','approved'].includes(old.status),'Sent and accepted proposals are frozen',409)
    if(f.client_id!==old.client_id)need(!await isChangeOrder(db,old.id),'A change order stays with the signed agreement’s client',409)

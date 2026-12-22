@@ -1,5 +1,6 @@
 import { ui } from '../locales'
 import { recipientPlan } from '../recipients'
+import { packageTotal } from '../taxes'
 import { offerSelection, selectionItems } from '../selection'
 import { hasExpandedSelection, itemChoices, selectedSummary, selectionChoices } from './packages'
 import { date, escape, field, hidden, money, panel, proposalPath } from './shared'
@@ -7,7 +8,7 @@ import { date, escape, field, hidden, money, panel, proposalPath } from './share
 // SIGN-008 screens: record a client-signed copy, and label how an agreement was accepted.
 export function paperAcceptanceForm(state: any, p: any, params = new URLSearchParams()): string {
   if (state.actor?.role !== 'owner' || p.status !== 'sent' || recipientPlan(p).length) return ''
-  const options = (p.options ?? []).map((o: any) => `<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(o.id)}" required><span>${escape(o.label)} — ${money(o.cents, p.currency)}</span></label>`).join('')
+  const options = (p.options ?? []).map((o: any) => `<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(o.id)}" required><span>${escape(o.label)} — ${money(packageTotal(o), p.currency)}</span></label>`).join('')
   const expanded = hasExpandedSelection(p.options ?? [])
   const selection = expanded ? offerSelection(p.options, p.deposit_bps, params.get('paperOption') ?? p.options[0].id, selectionItems(Object.fromEntries(params)),p) : undefined
   const review = selection ? `<form method="get" action="/app/proposal#paper-acceptance">${hidden('id',p.id)}<label>Package recorded from signed copy<select name="paperOption">${p.options.map((o:any)=>`<option value="${escape(o.id)}"${o.id===selection.option.id?' selected':''}>${escape(o.label)}</option>`).join('')}</select></label><button>Choose signed package</button></form><form method="get" action="/app/proposal#paper-acceptance">${hidden('id',p.id)}${hidden('paperOption',selection.option.id)}${itemChoices(selection.option,selection)}<button>Review signed-copy selection</button></form>${selectedSummary(selection,p.currency)}<p>Review the package and optional quantities against the signed file before recording acceptance. Changing packages clears optional-item choices.</p>` : ''

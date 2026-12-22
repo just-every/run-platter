@@ -9,7 +9,7 @@ import { dispatchMail } from './mail'
 import { commit, email, exact, need, proposal, secret, snapshot, text, type Actor } from './model'
 import { recipientInvitations, recipientPlan, requiredRecipient } from './recipients'
 import { installationZone } from './reports/report-state'
-import { hasTaxable } from './taxes'
+import { companyTax, hasTaxable, optionTax } from './taxes'
 import { ownTemplate, templateDraft } from './templates'
 import { resolveTemplateDelivery } from './workspace'
 
@@ -61,6 +61,7 @@ export async function publicSigningCommand(env: Bindings, actor: Actor, action: 
  const content=JSON.parse(template.snapshot),document=documentOf(content),plan=recipientPlan(content)
  need(content.currency==='USD'&&content.options?.length&&!content.importedContent&&!document.merge&&!unfilledVariables(content).length,
   'Save a priced USD template with all offer text and prices filled before publishing',409)
+ need(!optionTax(content.options)&&!(await companyTax(db,at)).current,'Public signing does not calculate VAT or GST. Send this offer to a named client instead.',409)
  need(!hasTaxable(content.options),'Public signing currently requires pricing without address-based sales tax',409)
  need((await resolveTemplateDelivery(db,template)).expiry.mode!=='date',
   'Set a template expiry period or choose no proposal expiry before publishing',409)

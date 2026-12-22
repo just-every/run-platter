@@ -1,6 +1,8 @@
 import { ui, renderingLocale } from '../locales'
 import type { PriceLine, PriceTable } from '../pricing'
 import { paymentTerms } from '../payment-terms'
+import { companyPricesSentence, isCompanyTax } from '../company-tax'
+import { optionTax, packageTotal } from '../taxes'
 import { documentOf } from '../documents/blocks'
 import { sectionConditions } from '../conditional'
 import { date, escape, form, hidden, money, panel, proposalPath } from './shared'
@@ -34,8 +36,10 @@ export function changes(before: any, after: any, draftHistory = false): string {
    rows.push(...tableChanges(`Option ${labelId} pricing tables`, old?.tables ?? [], next?.tables ?? [], after.currency, draftHistory))
   }
   if(JSON.stringify(old?.optionalItems??[])!==JSON.stringify(next?.optionalItems??[])){const detail=(o:any)=>(o?.optionalItems??[]).map((x:any)=>`${x.label}: ${money(x.unitCents,after.currency)} × ${x.quantity} (${x.min}–${x.max}, ${x.editable?'client-editable':'fixed'})`).join('\n')||'No optional items';rows.push([`Option ${labelId} optional items`,detail(old),detail(next)])}
-  rows.push([`Option ${labelId} label`, old?.label ?? ui('Not offered'), next?.label ?? ui('Not offered')], [`Option ${labelId} price`, old ? money(old.cents, before.currency ?? 'AUD') : ui('Not offered'), next ? money(next.cents, after.currency ?? 'AUD') : ui('Not offered')])
+  rows.push([`Option ${labelId} label`, old?.label ?? ui('Not offered'), next?.label ?? ui('Not offered')], [`Option ${labelId} price`, old ? money(packageTotal(old), before.currency ?? 'AUD') : ui('Not offered'), next ? money(packageTotal(next), after.currency ?? 'AUD') : ui('Not offered')])
  }
+ const taxes=[before,after].map(row=>{const tax=optionTax(row.options);return isCompanyTax(tax)?companyPricesSentence(tax,row.currency??'AUD'):''})
+ if(taxes[0]!==taxes[1])rows.push(['VAT or GST',taxes[0]||'None',taxes[1]||'None'])
  const fileRefs=(value:any)=>typeof value==='string'?JSON.parse(value):value??[]
  const files=(value:any)=>fileRefs(value).map((f:any)=>`${f.filename} (${f.size} bytes)`).join('\n')||'No attachments'
  if(JSON.stringify(fileRefs(before.attachments))!==JSON.stringify(fileRefs(after.attachments)))rows.push(['Attachments',files(before.attachments),files(after.attachments)+(files(before.attachments)===files(after.attachments)?' (new file version)':'')])

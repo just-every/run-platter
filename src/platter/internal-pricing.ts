@@ -8,6 +8,7 @@ import { editablePackages, pricingInput, type PriceLine, type PriceTable } from 
 import { addDays } from './expiry-time'
 import { documentOf, proposalDocument, type ProposalBlock, type ProposalDocument } from './documents/blocks'
 import { selectionTax, taxFlags, type TaxSnapshot } from './taxes'
+import { isCompanyTax, revenueBeforeTax } from './company-tax'
 import { editableVariableFields } from './variables'
 import { PdfText } from './documents/pdf-text'
 import { pdfFonts } from './documents/pdf-fonts'
@@ -57,6 +58,11 @@ async function priceLines(row:any,records:any[],accepted:any){
   for(const [ti,table] of (option.tables??[]).entries())for(const [li,line] of table.lines.entries())add(await tableCostKey(option.id,ti,li,table.name,line),option,table.name,line.name,String(line.quantity),line.unit,line.lineTotalCents,{tableIndex:ti,lineIndex:li,installments:line.recurrence?.term??1})
   for(const item of option.optionalItems??[]){const selected=accepted?.option_id===option.id?acceptedItems.find((i:any)=>i.id===item.id):null,quantity=selected?.quantity??item.quantity;add(await optionalCostKey(option.id,item.id,item.label),option,selected?'Selected optional items':'Optional items (not selected)',item.label,String(quantity),'each',item.unitCents*quantity*(item.recurrence?.term??1),{installments:item.recurrence?.term??1,kind:'optional',selected:Boolean(selected),itemId:item.id})}
   if(option.discount){const rows=lines.filter(l=>l.optionId===option.id),active=rows.filter(l=>l.selected),gross=active.map(l=>l.revenueCents),net=discountedCents(gross.reduce((n,v)=>n+v,0),option.discount.bps)-(option.discount.fixedCents??0),allocated=allocateNet(gross,net);for(const [i,line] of active.entries())line.revenueCents=allocated[i];for(const line of rows){if(!line.selected)line.revenueCents=discountedCents(line.revenueCents,option.discount.bps);line.marginCents=line.costCents===null?null:line.revenueCents-line.costCents;line.marginBps=line.marginCents===null?null:marginRate(BigInt(line.marginCents),line.revenueCents)}}
+  // VAT or GST inside an entered price is owed to the tax office, so it is never margin.
+  if(isCompanyTax(option.tax)&&option.tax.pricesIncludeTax&&option.tax.charge==='lines'){
+   const priced=[...(option.tables?.length?option.tables.flatMap((t:any)=>t.lines):[option]),...(option.optionalItems??[])]
+   for(const [i,line] of lines.filter(l=>l.optionId===option.id).entries()){line.revenueCents=revenueBeforeTax(option.tax,priced[i],line.revenueCents);line.marginCents=line.costCents===null?null:line.revenueCents-line.costCents;line.marginBps=line.marginCents===null?null:marginRate(BigInt(line.marginCents),line.revenueCents)}
+  }
  }
  const packages=options.map((o:any)=>{const rows=lines.filter(l=>l.optionId===o.id&&l.selected),revenue=rows.reduce((n,l)=>n+l.revenueCents,0),known=rows.length>0&&rows.every(l=>l.costCents!==null),cost=known?rows.reduce((n,l)=>n+BigInt(l.costCents),0n):null,margin=cost===null?null:BigInt(revenue)-cost;return{id:o.id,label:o.label,revenueCents:revenue,costCents:cost===null?null:exactInteger(cost),marginCents:margin===null?null:exactInteger(margin),marginBps:margin===null?null:marginRate(margin,revenue)}})
  const defaultOptionId=accepted?.option_id??options[0]?.id
@@ -194,7 +200,11 @@ export async function deliveryReviewContext(db:D1Database,currency:string,option
  return {marginFloorBps:settings?.margin_floor_bps??null,jobTypes:types.results.map(r=>r.job_type),draftStarts:Object.fromEntries(starts)}
 }
 
+/** What the company keeps of a package's price: without the VAT or GST an entered price already contains. */
+const revenueOf=(option:DeliveryOption):number=>isCompanyTax(option.tax)?selectionTax(option,[],option.cents).subtotalCents:option.cents
 function proposedPrice(option:DeliveryOption,minimumCents:number){
+ // The minimum is before tax. A price that includes tax is raised by a person in the editor.
+ if(isCompanyTax(option.tax)&&option.tax.pricesIncludeTax&&option.tax.charge==='lines')return null
  const originalGross=option.discount?.grossCents??option.cents
  const discount=option.discount?.bps??0,fixed=option.discount?.fixedCents??0
  const net=(gross:number)=>discountedCents(gross,discount)-fixed
@@ -213,7 +223,7 @@ function proposedPrice(option:DeliveryOption,minimumCents:number){
  // The mixed-tax case is left for an explicit line edit above. For uniform
  // treatment, the taxable base is either the full adjusted package or zero.
  const taxable=first?first.taxable:option.taxable
- const taxCents=taxable?(selectionTax({tax:option.tax,cents:netCents,taxable:true},[],netCents)?.taxCents??0):0
+ const taxCents=taxable?(selectionTax({tax:option.tax,cents:netCents,taxable:true,taxCode:first?first.taxCode:option.taxCode},[],netCents)?.taxCents??0):0
  if(netCents+taxCents>maximumPriceCents)return null
  return {grossCents:low,netCents,increaseCents:low-originalGross}
 }
@@ -244,8 +254,9 @@ async function calculateDeliveryReview(db:D1Database,original:any,row:any,p:Reco
  const settings=settingRows.results[0] as unknown as DeliverySettings|undefined
  const jobs=jobRows.results as unknown as DeliveryJob[]
  const floor=settings?.margin_floor_bps??null,deliveryVersion=settings?.version??0
+ const revenueCents=revenueOf(option)
  const base={id:row.id,version:Number(original.version),revision:Number(row.revision),optionId:option.id,label:option.label,
-  currency:row.currency as string,revenueCents:option.cents,jobType,startDate,plannedHours,contingencyBps,marginFloorBps:floor}
+  currency:row.currency as string,revenueCents,jobType,startDate,plannedHours,contingencyBps,marginFloorBps:floor}
  if(!jobs.length)return {...base,estimate:null}
 
  // Each job is scaled to the draft's planned hours. Cost includes the recorded job's labor and expenses.
@@ -273,15 +284,15 @@ async function calculateDeliveryReview(db:D1Database,original:any,row:any,p:Reco
  }
  if(suggestedDate&&!withDeliveryDate(document,option.id,blockId,suggestedDate))suggestedDate=null
 
- const marginLow=marginRate(BigInt(option.cents)-highCost,option.cents),marginHigh=marginRate(BigInt(option.cents)-lowCost,option.cents)
+ const marginLow=marginRate(BigInt(revenueCents)-highCost,revenueCents),marginHigh=marginRate(BigInt(revenueCents)-lowCost,revenueCents)
  const minimum=floor===null?null:ceilDivide(highCost*10000n,BigInt(10000-floor))
- const minPriceCents=minimum!==null&&minimum>BigInt(option.cents)?exactInteger(minimum):null
+ const minPriceCents=minimum!==null&&minimum>BigInt(revenueCents)?exactInteger(minimum):null
  const price=typeof minPriceCents==='number'?proposedPrice(option,minPriceCents):null
  const reviewId=await hash(JSON.stringify([base,deliveryVersion]))
  const estimate={reviewId,deliveryVersion,jobs,weeks,expectedHours,totalHours,marginLow,marginHigh,lowCost:Number(lowCost),
   highCost:Number(highCost),blendedCostCents:Number(ceilDivide(jobs.reduce((sum,j)=>sum+BigInt(j.actual_cost_cents)*100n,0n),jobs.reduce((sum,j)=>sum+BigInt(j.actual_hour_units),0n))),
   minPriceCents,price,currentStart:currentStart??null,suggestedDate,
-  entireRangeBelowFloor:floor!==null&&lowCost*10000n>BigInt(option.cents)*BigInt(10000-floor)}
+  entireRangeBelowFloor:floor!==null&&lowCost*10000n>BigInt(revenueCents)*BigInt(10000-floor)}
  return {...base,estimate}
 }
 

@@ -1306,14 +1306,31 @@ date within two weeks, answer in `decisions` with the id of that record, or
 `separate`. A deposit the buyer pays online is Platter's own to record: the
 billing tool's payment for it waits while the bank works, and is then tied to
 Platter's receipt through `decisions`. A payment made by a method Platter does
-not know is kept as a wire, with the method in its reference.
+not know, such as a card, is kept as `other` with its name, as is a bank
+transfer in a currency other than US dollars.
 
 Nectar takes the bill at `bills.propose` and returns these records from
 `GET /api/nectar/billed`. Any tool with these fields works the same way.
 
-To charge VAT or GST, the owner saves the country's rate once in Settings.
-An offer then takes `tax: {"method":"owner","country":"GB"}` and Platter works
-the amount out. Never work it out yourself.
+### Tax on the offer and on its bills
+
+A company in the United Kingdom, Ireland, Australia or New Zealand saves its VAT
+or GST once under Settings, VAT or GST, and every new offer states it. For
+another country the owner saves a national rate under Settings, Sales tax rates,
+and an offer then takes `tax: {"method":"owner","country":"DE"}`. Platter works
+the amounts out either way. Never work them out yourself.
+
+Every line of a ready bill says `taxable` true or false, and `lines` are always
+before tax. A bill from a taxed offer carries `tax` with its label, rate and
+amount, so lines plus tax are the signed `total`. Whether the prices were typed
+with tax or without is `tax.pricesIncludeTax` on the agreement; the bill itself
+needs no such field. A bill from an offer that states no tax says `taxable`
+false and has no `tax`. If the company's tax must go on top of it, ask the
+company, then set `taxable` true and send `tax_on_top` true to the billing tool.
+
+One bill takes one rate. An amount that mixes a standard and a reduced rate, or
+that a later price change altered on a VAT or GST offer, has no ready bill:
+`notBilled` says so and finance makes the invoice.
 
 ### Read or record one agreement at a time
 
@@ -1355,8 +1372,9 @@ the amount out. Never work it out yourself.
 
 Dates follow the installation's time zone. An amount is due through its
 `dueOn` and late the next day. `tax.includedCents` is already inside every
-amount, so bill with no added tax and state the included tax. `bought` holds
-the quantities the buyer chose. Status reflects money recorded in Platter
+amount, so bill with no added tax and state the included tax. With VAT or GST,
+each amount has its own `netCents`, `taxCents` and `taxRates`: invoice those.
+They are left out once a later change altered the amount. `bought` holds the quantities the buyer chose. Status reflects money recorded in Platter
 and proves nothing about another tool or a bank.
 
 `appliedCents` ties a payment to one agreed amount. When it is 0, `why` gives

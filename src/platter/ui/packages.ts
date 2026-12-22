@@ -1,5 +1,6 @@
 import { ui, clientEnum } from '../locales'
 import { taxFields } from './taxes'
+import { lineTaxNote } from '../company-tax'
 import { taxLines } from '../taxes'
 import { feeLines } from '../recurring'
 import { recurrenceEditor } from './recurring'
@@ -44,8 +45,8 @@ export const hasExpandedSelection = (options: any[]) => options.length!==2 || op
 export const selectionChoices = (selection:any) => (selection?.items??[]).map((x:any)=>({id:x.id,quantity:x.quantity}))
 export function itemChoices(option:any, selection:any): string {
  return (option.optionalItems??[]).map((item:any)=>{
-  const chosen=selection?.items?.find((x:any)=>x.id===item.id)
-  return ui`<fieldset><legend>${escape(item.label)}</legend><label class="choice"><input type="checkbox" name="add.${escape(item.id)}" value="yes"${chosen?' checked':''}><span>Add ${escape(item.label)} — ${money(item.unitCents,currencyCode())}${item.recurrence?ui` per ${escape(clientEnum(item.recurrence.interval))} for ${item.recurrence.term} installments from ${escape(item.recurrence.startsOn)}`:ui(" each")}</span></label>
+  const chosen=selection?.items?.find((x:any)=>x.id===item.id),treatment=lineTaxNote(option.tax??selection?.tax,item,ui)
+  return ui`<fieldset><legend>${escape(item.label)}</legend><label class="choice"><input type="checkbox" name="add.${escape(item.id)}" value="yes"${chosen?' checked':''}><span>Add ${escape(item.label)} — ${money(item.unitCents,currencyCode())}${item.recurrence?ui` per ${escape(clientEnum(item.recurrence.interval))} for ${item.recurrence.term} installments from ${escape(item.recurrence.startsOn)}`:ui(" each")}${treatment?' · '+escape(treatment):''}</span></label>
   <label>Quantity for ${escape(item.label)}<input type="number" name="qty.${escape(item.id)}" value="${escape(chosen?.quantity??item.quantity)}" min="${item.min}" max="${item.max}" step="1"${item.editable?'':' readonly'} required></label>
   <p class="muted">${item.editable?ui`Choose ${item.min} to ${item.max}.`:ui`Fixed quantity: ${item.quantity}.`}</p></fieldset>`
  }).join('')

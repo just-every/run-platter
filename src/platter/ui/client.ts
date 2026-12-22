@@ -4,6 +4,8 @@ import { inClientLocale, ui, clientText, clientLocale } from '../locales'
 import { recipientClientPanel } from './recipients'
 import { clientChangePanel } from './agreement-changes'
 import { collectionPanel } from './collection'
+import { companyPricesSentence, isCompanyTax } from '../company-tax'
+import { optionTax, packageTotal } from '../taxes'
 import { paymentTerms } from '../payment-terms'
 import { schedulePanel } from './payment-terms'
 import { documentBlocks, documentBrandCss, signatureMarkImage } from './blocks'
@@ -79,7 +81,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   const acceptanceLabel=signingDecision(view)
   const hostedChoice=view.hosted&&view.recipientProgress?.choice
   const expanded=hasExpandedSelection(options),conditional=!unpriced&&(Boolean(paymentTerms(view))||Boolean(view.documentConditional)||expanded||Object.keys(sectionConditions(view.section_conditions)).length>0)
-  const pricing = firstRelease(currency, view.workspaceCurrency) ? ui('All prices are GST-free in AUD.') : ui(pricesSentence(currency, options.some((o:any)=>o.tax), true))
+  const tax = optionTax(options), pricing = isCompanyTax(tax) ? escape(companyPricesSentence(tax, currency, ui)) : firstRelease(currency, view.workspaceCurrency) ? ui('All prices are GST-free in AUD.') : ui(pricesSentence(currency, options.some((o:any)=>o.tax), true))
   let html = view.preview ? previewBanner(view) : view.hosted?hostedIntro(view):''
   if (branding.clientIntro && view.status !== 'accepted') html += '<p>' + escape(branding.clientIntro) + '</p>'
   html+=clientWithoutMail(view)
@@ -134,7 +136,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
     const signIntro = view.hosted ? ui('<p>Confirm the name shown above and sign for yourself.</p>')
       : ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+
         (unpriced?ui(' is verified. Review this revision and sign below.</p>'):ui(' is verified. Choose one option and confirm your acceptance below.</p>'))
-    const packageChoices = unpriced ? '' : ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!(conditional||hostedChoice)||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||hostedChoice||view.preview?.selection?.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??option.cents):option.cents,currency)}<br><span class="muted">Deposit due: ${money(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view).deposit,currency)}</span></span></label>`).join('')}</fieldset>`
+    const packageChoices = unpriced ? '' : ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!(conditional||hostedChoice)||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||hostedChoice||view.preview?.selection?.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??packageTotal(option)):packageTotal(option),currency)}<br><span class="muted">Deposit due: ${money(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view).deposit,currency)}</span></span></label>`).join('')}</fieldset>`
     const signer = field(ui('Your full name'), 'name', view.hosted?'':view.publicSignerName??'',
       view.hosted?'required maxlength="200" autocomplete="off"':'required autocomplete="name"')
     const consent = '<label class="choice"><input type="checkbox" name="consent" value="yes" aria-label="'+escape(acceptanceLabel)+'" aria-describedby="platter-electronic-consent" required><span><span id="platter-electronic-consent">'+escape(electronicConsent(view.clientLocale??'en'))+'</span>'+escape(acceptanceLabel)+'</span></label>'

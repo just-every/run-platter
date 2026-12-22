@@ -1,4 +1,6 @@
 import { documentOf } from './documents/blocks'
+import { isCompanyTax } from './company-tax'
+import { packageTotal } from './taxes'
 
 export interface DraftQuestion {
  id: string
@@ -16,6 +18,7 @@ interface OfferedPackage {
  discount?: unknown
  optionalItems?: unknown[]
  taxable?: boolean
+ tax?: unknown
 }
 
 export type QuestionDraft =
@@ -23,7 +26,7 @@ export type QuestionDraft =
  | {kind:'revision'; change:'scope'|'pricing'; optionId?:string; price?:string; scope?:string}
 
 export function flatQuestionPackages(offer: {options: OfferedPackage[]}) {
- return offer.options.filter(option=>!option.tables?.length&&!option.discount&&!option.optionalItems?.length&&!option.taxable)
+ return offer.options.filter(option=>!option.tables?.length&&!option.discount&&!option.optionalItems?.length&&(!option.taxable||isCompanyTax(option.tax)))
 }
 
 export function questionTextTarget(question: Pick<DraftQuestion,'section'|'block_id'>, offer: any) {
@@ -57,7 +60,7 @@ export function draftQuestion(question: DraftQuestion, offer: any): QuestionDraf
   return {kind:'revision',change:'scope',...(proposed&&proposed.length<=10000?{scope:proposed}:{})}
  }
  const label=section?.label??'Pricing'
- const excerpt=section?.text??(question.section==='pricing'&&target&&options.includes(target)?target.label+' starts at '+new Intl.NumberFormat('en',{style:'currency',currency:offer.currency??'AUD',currencyDisplay:'code'}).format(target.cents/100)+'.':undefined)
+ const excerpt=section?.text??(question.section==='pricing'&&target&&options.includes(target)?target.label+' starts at '+new Intl.NumberFormat('en',{style:'currency',currency:offer.currency??'AUD',currencyDisplay:'code'}).format(packageTotal(target)/100)+'.':undefined)
  if(!excerpt?.trim())return
  const quote=excerpt.trim().replace(/\r\n/g,'\n')
  return {kind:'reply',text:`The sent proposal states:\n\n“${quote.length>1500?quote.slice(0,1500)+'…':quote}”\n\nSource: ${offer.title}, revision ${question.revision}, ${label}.`.replace(/\r\n?/g,'\n')}

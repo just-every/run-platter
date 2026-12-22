@@ -15,8 +15,9 @@ const amount = (cents: number) => (cents / 100).toFixed(2)
 const whole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 const day = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 const words = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : ''
-/** Platter keeps three ways money arrives outside its own card collection. The billing tool's own word stays in the reference. */
-const methods: Record<string, string> = { check: 'check', ach_credit: 'ach_credit' }
+/** A billing tool's word for how the money came, as Platter records money received outside its own card collection. */
+const methods: Record<string, string> = { check: 'check', cheque: 'check', ach_credit: 'ach_credit', ach: 'ach_credit', wire: 'wire', wire_transfer: 'wire' }
+const methodNames: Record<string, string> = { card_external: 'Card', bank_transfer: 'Bank transfer', other: 'Another way, see the billing tool' }
 const statuses = ['proposed', 'approved', 'issued', 'rejected']
 
 /** Read one record into the exact facts kept here, or say what is wrong with it. */
@@ -143,8 +144,10 @@ async function syncOne(env: Bindings, actor: Actor, id: string, revision: number
  let payments = 0, returns = 0
  for (const p of plan) {
   if (p.receiptId) continue
-  const method = methods[p.method] ?? 'wire', plain = ['check', 'ach_credit', 'wire', 'bank_transfer'].includes(p.method)
-  p.receiptId = (await recordReceipt(db, actor, { ...agreement, method, reference: plain ? p.reference : `${p.method.replaceAll('_', ' ')}: ${p.reference}`, receivedOn: p.received_on, amount: amount(p.amount_cents), requestId: p.requestId })).id
+  // A card or other way of paying keeps its name, so it is never filed in the books as a wire. A bank transfer is a US wire only in US dollars.
+  const method = methods[p.method] ?? (p.method === 'bank_transfer' && currency === 'USD' ? 'wire' : 'other')
+  const methodName = method === 'other' ? (Object.hasOwn(methodNames, p.method) ? methodNames[p.method] : p.method.replaceAll('_', ' ')) : undefined
+  p.receiptId = (await recordReceipt(db, actor, { ...agreement, method, methodName, reference: p.reference, receivedOn: p.received_on, amount: amount(p.amount_cents), requestId: p.requestId })).id
   payments++
  }
  // Tie each payment to its agreed amount where the agreement allows it. Where it does not, the money still counts here through the bill.

@@ -123,6 +123,16 @@ accept by the link alone or that anything was emailed.
 
 A person whose own Gmail or Microsoft mailbox is connected can still send the invitation from it. The code
 cannot go that way, so the ways to accept stay the same.
+### VAT or GST
+
+Once the owner has saved the company's VAT or GST in Settings, every new priced offer states it. Give a line or
+optional item `tax`: `standard`, `reduced`, `zero` or `exempt`. A line that names none is standard. For a client
+who is not charged, give the offer `tax: {"charge":"none","reason":"<a saved reason>"}`. Ask the firm which
+applies: nothing is worked out from an address, and only the owner writes a new reason.
+
+The `tax` in every draft, read and delivery check gives net, tax, total and deposit for each package, the rates and
+the saved reasons. The client pays `totalCents`. `platter.billing.read` splits each agreed amount into `netCents`
+and `taxCents`.
 
 ## Negotiate a sent offer
 
@@ -190,7 +200,7 @@ the old product stops. [Move in with an agent](MOVE-IN.md#move-in-with-an-agent)
 
 ## What stays with a person
 
-Choosing the workspace currency, downloading the exports from the old product, agreeing the day it stops,
+Choosing the workspace currency, setting up VAT or GST and the reasons for charging none, downloading the exports from the old product, agreeing the day it stops,
 and allowing email again to someone who asked for none.
 
 Approving an offer or a suggested price inside Platter, sending a suggested reply, approving a call the

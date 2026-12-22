@@ -34,23 +34,41 @@ export function splitTax(stages: number[], tax: SignedTax, changed = false) {
  })
 }
 
-type Stage = { obligationRef: string; label: string; amountCents: number; issueOn: string | null; dueOn: string | null }
-type Signed = { id: string; revision: number; currency: string; title: string; signedOn: string; changes?: string; customer: { id: string; name: string; email: string }; tax?: SignedTax | null }
+/** One amount as the billing tool takes it: the net it taxes, the net it does not, and the signed tax at its one rate. */
+export type BillTax = { taxableCents: number; untaxedCents: number; taxCents: number; rate?: { label: string; bps: number } }
 
-export function billFor(signed: Signed, stage: Stage, part: ReturnType<typeof splitTax> extends (infer P)[] | null ? P | null : never, today: string) {
- const { tax } = signed, description = `${signed.title}: ${stage.label}`.slice(0, 300)
- const lines = tax && part ? [
-  { cents: part.taxableCents, taxable: true, description },
-  { cents: part.untaxedCents, taxable: false, description: part.taxableCents ? `${description.slice(0, 280)} (not taxed)` : description },
+/** US sales tax or a national rate, as signed on the whole selection. */
+export const signedRate = (tax: SignedTax) => ({ label: [...new Set(tax.components.map(c => c.level === 'country' ? c.jurisdiction : 'Sales tax'))].join(', '),
+ bps: tax.components.reduce((sum, c) => sum + c.bps, 0) })
+
+/** VAT or GST was split over every amount at signing. The billing tool takes one rate on one bill, so two are not merged. */
+export function companyBillTax(tax: { name: string; charge: string }, amountCents: number, rates?: { percent: string; netCents: number; taxCents: number }[]): { part: BillTax } | { why: string } {
+ if (tax.charge === 'none') return { part: { taxableCents: 0, untaxedCents: amountCents, taxCents: 0 } }
+ if (!rates) return { why: `The price changed after signing, so no split of ${tax.name} is agreed for this amount. Finance makes this invoice.` }
+ const charged = rates.filter(rate => Number(rate.percent) > 0), percents = new Set(charged.map(rate => rate.percent))
+ if (percents.size > 1) return { why: `This amount mixes two ${tax.name} rates and the billing tool takes one rate on a bill. Finance makes this invoice.` }
+ const taxableCents = charged.reduce((sum, rate) => sum + rate.netCents, 0), taxCents = charged.reduce((sum, rate) => sum + rate.taxCents, 0)
+ return { part: { taxableCents, taxCents, untaxedCents: amountCents - taxableCents - taxCents,
+  ...(charged.length ? { rate: { label: tax.name, bps: Math.round(Number(charged[0].percent) * 100) } } : {}) } }
+}
+
+type Stage = { obligationRef: string; label: string; amountCents: number; issueOn: string | null; dueOn: string | null }
+type Signed = { id: string; revision: number; currency: string; title: string; signedOn: string; changes?: string; customer: { id: string; name: string; email: string } }
+
+/** Without tax in what was signed, the one line says so: it is not taxable, and the bill asks exactly the agreed amount. */
+export function billFor(signed: Signed, stage: Stage, taxed: BillTax | null, today: string) {
+ const description = `${signed.title}: ${stage.label}`.slice(0, 300)
+ const lines = taxed ? [
+  { cents: taxed.taxableCents, taxable: true, description },
+  { cents: taxed.untaxedCents, taxable: false, description: taxed.taxableCents ? `${description.slice(0, 280)} (not taxed)` : description },
  ].filter(line => line.cents).map(({ cents, ...line }) => ({ description: line.description, amount: decimal(cents), taxable: line.taxable }))
-  : [{ description, amount: decimal(stage.amountCents) }]
+  : [{ description, amount: decimal(stage.amountCents), taxable: false }]
  return {
   reference: stage.obligationRef,
   source: { agreement: signed.id, revision: signed.revision, stage: stage.label, title: signed.title, signed_on: signed.signedOn, ...(signed.changes ? { changes: signed.changes } : {}) },
   customer: { external_id: signed.customer.id, name: signed.customer.name, billing_email: signed.customer.email },
   currency: signed.currency, lines,
-  ...(tax && part ? { tax: { label: [...new Set(tax.components.map(c => c.level === 'country' ? c.jurisdiction : 'Sales tax'))].join(', '),
-   rate: decimal(tax.components.reduce((sum, c) => sum + c.bps, 0)), amount: decimal(part.taxCents) } } : {}),
+  ...(taxed?.rate ? { tax: { label: taxed.rate.label, rate: decimal(taxed.rate.bps), amount: decimal(taxed.taxCents) } } : {}),
   total: decimal(stage.amountCents),
   ...(stage.issueOn && stage.dueOn ? { service_date: stage.issueOn, due_date: stage.dueOn < today ? today : stage.dueOn } : {}),
  }

@@ -1,6 +1,6 @@
 import { templateNotices, saveTemplateNotices, editTemplateNotices, noticeSnapshots } from './notifications/settings'
 import { currencyGuard, workspaceCurrency } from './currency-setting'
-import { withoutTaxAddresses } from './taxes'
+import { keepCompanyTax, optionTax, startingOptions, withoutTaxAddresses } from './taxes'
 import { resolveVariables, editableVariableFields, unfilledVariableFields } from './variables'
 import { proposalFields } from './commands'
 import { proposalReferenceWrites } from './customization'
@@ -165,12 +165,13 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  const countersigner=await templateCountersigner(db,recipientPlan(content))
  if(content.importedContent){const percent=Number(input.depositPercent);need(input.depositPercent!==undefined&&Number.isFinite(percent)&&percent>=0.01&&percent<=100,'Choose a new deposit percentage for this draft; the source contains no deposit instructions',409);content={...content,scope:text(input.scope,'the new proposal scope',10000),deposit_bps:Math.round(percent*100)}}
  if(!content.options?.length&&content.documentType!=='unpriced'){need(input.price!==undefined&&input.price!=='','This content has no source price. Enter a new proposal price before starting a draft',409);content={...content,options:[{id:'imported',label:'Reviewed content',cents:dollars(input.price)}]}}
- if(documentOf(content).merge){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{})},true);content={...content,...proposalFields(fill.fields),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
+ if(documentOf(content).merge){const fill=await resolveVariables(env,a,{...(content.template_input??editableVariableFields(content)),clientId,...(input.deal?{variableDeal:input.deal}:{})},true),fields=proposalFields(fill.fields);content={...content,...fields,options:keepCompanyTax(fields.options,optionTax(content.options??[])),recipient_plan:fill.fields.recipientPlan};delete content.template_input}
  if(content.recipient_plan)content.recipient_plan=recipientPlan(content).map(r=>r.role==='countersigner'?{...r,email:r.id===countersigner?.id?countersigner.email:null}:r)
  const id = crypto.randomUUID(), title = input.title === undefined || input.title === '' ? content.title : text(input.title, 'a title')
  const templateLocks=starter?[]:(await db.prepare('SELECT section FROM p_template_locks WHERE template_id=? UNION ALL SELECT section FROM p_template_block_locks WHERE template_id=?').bind(template.id,template.id).all<any>()).results.map(l=>l.section)
  need(!templateLocks.includes('title')||title===content.title,'The template title is locked',403)
- const draft=await templateDraft(db,a,template,content,id,clientId,title,at,Boolean(starter),workspace)
+ const options=content.options?.length?await startingOptions(db,a,content.options,at,false,input.tax):undefined
+ const draft=await templateDraft(db,a,template,content,id,clientId,title,at,Boolean(starter),workspace,options)
  await commit(db, a, [...draft.writes,...proposalReferenceWrites(db,id,input.proposalReference)], false, {
   sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=?) AND '+access.sql+(countersigner?' AND EXISTS('+activeOwnerMailbox+')':'')+' AND '+currencyGuard(workspace).sql,
   values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,...access.values,...(countersigner?[countersigner.email]:[]),workspace],
@@ -179,14 +180,14 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
 }
 
 /** Build the same initial offer for a template draft and a public submission. */
-export async function templateDraft(db:D1Database,a:Actor,template:any,content:any,id:string,clientId:string,title:string,at:number,starter=false,workspace?:string) {
+export async function templateDraft(db:D1Database,a:Actor,template:any,content:any,id:string,clientId:string,title:string,at:number,starter=false,workspace?:string,options=withoutTaxAddresses(content.options)) {
  const currency=workspace??await workspaceCurrency(db)
  const personal=starter?null:template
  const resolved=await resolveTemplateDelivery(db,personal),expiry=resolved.expiry,notices=await templateNotices(db,personal?.id)
  const sections: string[] = starter ? [] : JSON.parse(personal.suggestion_sections)
  need(content.currency === currency, 'Templates start drafts only in the workspace currency ('+currency+')', 409)
  const attachments=copyAttachments(content.attachments ?? [])
- const row={...content,options:withoutTaxAddresses(content.options),document:bindRecipientFields(bindDocument(content.document,clientId),recipientPlan(content)),id,client_id:clientId,title,revision:1,attachments}
+ const row={...content,options,document:bindRecipientFields(bindDocument(content.document,clientId),recipientPlan(content)),id,client_id:clientId,title,revision:1,attachments}
  const preparer=a.role==='agent'?`agent:${a.keyId}`:a.email
  const writes=[
   db.prepare(`INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,

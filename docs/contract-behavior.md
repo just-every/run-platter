@@ -975,10 +975,12 @@ handoffs, interactive non-tool reasons, and their boundaries are also explicit.
 Platter has two agent addresses. The local bearer endpoints take keys the
 owner issues, follow Platter's own approval rules and do not use the shared
 Business trust, policy or Pause. The Business door at `/mcp` takes only signed
-Business tokens with a maximum 900-second lifetime and applies the company's
-signed policy, Pause and revocation to every call. Neither accepts the other's
-credentials. A held call must be decided within 15 minutes. Both run the same
-native actions and record rules. Native Stop revokes local grants and closes the
+Business tokens that last at most a day, refuses one longer than 900 seconds that
+was issued before the policy now in force, and applies the company's signed
+policy, Pause and revocation to every call. Neither accepts the other's
+credentials. A held call waits 30 days for a person, or as long as the company's
+policy says, and is decided on the policy and records as they stand at the yes.
+Both run the same native actions and record rules. Native Stop revokes local grants and closes the
 Business door to agents already connected. The door has been tested against a
 stand-in Business, and Base company-policy conformance remains held until it is
 judged against a real one.

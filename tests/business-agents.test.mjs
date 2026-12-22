@@ -1,15 +1,11 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { businessLab } from './business-lab.mjs'
+import { businessLab, autonomous, once, package_, selling } from './business-lab.mjs'
+import { waitingApprovals } from './business-waits.mjs'
 
-const selling = ['proposals.read', 'clients.write', 'proposals.write', 'requests.write', 'proposals.deliver', 'payments.record']
-const once = () => ({ idempotency_key: randomUUID() })
-const autonomous = { id: 'all', class: '*', do: 'autonomous' }
 const held = { id: 'offers', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }
-const package_ = [{ id: 'one', label: 'Site', price: '1200.00' }]
 
-test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approval, Pause and Stop without a key', async t => {
+test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approval, Pause and Stop without a key, and a held send waits days for a person', async t => {
  const { h, origin, mail, settings, policy, agent, decide, pause } = await businessLab(t)
 
  // The owner's own key works before pairing and is untouched by everything after it.
@@ -101,6 +97,8 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  assert.ok((await again.answer('platter.proposals.search', {})).code)
  assert.equal((await settings({ display_name: 'Northstar' })).status, 404)
  assert.equal((await h.cmd('client.save', { name: 'Still working', email: 'works@example.test' })).id.length > 0, true)
+
+ await waitingApprovals(t)
 })
 
 test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a person decides, and an approved revision goes out once under its own permission', async t => {

@@ -56,9 +56,11 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    revision and version. It returns the recipient, terms and a digest.
 4. `platter.proposals.send` with those values, the digest and a new `idempotency_key`.
    Company policy may hold it. Give the person the approval link and stop.
-5. Once approved, repeat the same call with the same key, or use `platter.deliveries.lookup` with that
-   key. A repeat never sends twice. `submission: accepted` means the mail provider took the message.
-   Only a delivery event shows it arrived, and only the client's response shows an answer.
+5. Once approved, repeat the same call with the same key. It returns the same held request and then its
+   receipt, also after the agent has signed in again, and never sends twice.
+   `platter.deliveries.lookup` finds only sends made under the current sign-in. `submission: accepted`
+   means the mail provider took the message. Only a delivery event shows it arrived, and only the
+   client's response shows an answer.
 
 ## Negotiate a sent offer
 
@@ -79,10 +81,22 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 A refused message was not sent. The answer gives a `reason` and a `next` step, the same at both agent
 addresses. See [what the mail service said](PROPOSAL-DELIVERY.md#when-the-mail-service-refuses).
 
-## Limits
+## How long an approval waits
 
-An approval must be given while the agent's sign-in lasts, at most 15 minutes. After that the held call
-expires and the agent asks again. If the offer changed in the meantime, nothing is sent.
+A held call waits 30 days for a person, or as long as the company's own policy says. The agent's sign-in
+may end long before that. The yes is judged on what stands when it is given:
+
+- the company's policy then. If it now forbids the act or asks for someone else, nothing runs. While the
+  policy cannot be read, the request keeps waiting.
+- the offer, recipient, approval and amounts then. If they changed, nothing is sent and the agent asks
+  again.
+
+No, **Stop agent access**, ending the Business connection, and withdrawing the agent, its permission or
+its sign-in end the request at once: a later yes runs nothing. A yes while agents are paused runs nothing
+either. A request ended this way can stay listed until someone answers it or it expires.
+
+A sign-in may last up to a day. One that lasts more than 15 minutes is refused once a newer company
+policy has arrived, and Business then issues another.
 
 ## What stays with a person
 

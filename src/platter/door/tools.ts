@@ -116,11 +116,13 @@ const sending = (needs: readonly string[], check?: typeof revisedOffer): Extra =
  input: without('platter.proposals.send', 'operationKey'), classes: ['external', 'commitment'],
  async classify(args, { env, actor, ctx }) {
   const offer = await offerOf(env, args)
-  // A repeat of a send that already happened is answered from its receipt. Anything else must be sendable now,
-  // so nobody is asked to approve an offer Platter would refuse.
-  const sent = ctx.idempotencyKey && await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
+  // A repeat of a send that already happened is answered from its receipt, and a repeat of a call the door holds
+  // from the door's record: a later sign-in is another native identity, so its inspection would never match.
+  // A new call and a yes must be sendable now, so nobody is asked to approve an offer Platter would refuse.
+  const repeat = ctx.idempotencyKey && (await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
    .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first()
-  if (!sent) {
+   || !ctx.approvers.length && await env.DB.prepare('SELECT 1 FROM agent_door_calls WHERE agent=? AND key=? AND outcome IS NOT NULL').bind(ctx.agent.id, ctx.idempotencyKey).first())
+  if (!repeat) {
    await check?.(env, args)
    const current = await inspectDelivery(env, actor, { id: args.id, revision: args.revision, version: args.version })
    need(current.digest === args.digest, 'The offer, recipient or approval changed since you inspected it. Inspect it again.', 409)

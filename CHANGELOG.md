@@ -18,13 +18,15 @@ One list now holds the people who asked not to be emailed. The owner keeps it on
 
 The managed mail relay is now told when a message is a code or sign-in link the person just asked for, or their own signed agreement. It may deliver those to someone who opted out of other mail. Offers, answers, reminders and notices say nothing, so they still respect that opt-out.
 
-An agent can send a whole 5 MiB file in one call. A call that waits for a person carries about 1.8 MB, so larger files go in parts there. What a waiting call carried is deleted once the call is settled. Erasing a client also closes waiting calls that name them.
+An agent can send a whole 5 MiB file in one call. A call that waits for a person carries about 1.8 MB, so larger files go in parts there. What a waiting call carried is deleted once the call is settled. A request ended by Stop agent access or a withdrawal keeps it until someone answers it or it expires, which can now be 30 days. Erasing a client also closes waiting calls that name them.
+
+A held platter.agreements.change waits like any other call. A yes runs it once, and only if the total the person was shown is still the recorded one.
 
 A new installation starts in the company time zone given at setup. Before, it started in UTC, and the sample studio in Chicago time. An existing installation keeps its zone.
 
 Known money faults. An offer still open in PandaDoc is listed with PandaDoc's last total until a later report changes its status, so do not ask for money from that list alone. A bill already in QuickBooks or another tool keeps its own sum there, so change or void it there. A linked QuickBooks bill that asks for too much reads price changed here. platter.deposits.gaps can list a job that is fully paid when a receipt was not applied to an amount, so read outstandingCents. After a deposit changes, no new online request is made. Where the offer holds signed copies until an online deposit, they stay held.
 
-Back up, install the frozen dependencies with rer 0.2.273, apply 0136_agreement_changes.sql after 0135, then run the new Worker and assets on the same database and bindings. It is the only new migration since 0.1.28 and it only adds. List the tools again: nine are new at /mcp. platter.agreements.change needs agreements.change with proposals.read and settlements.read. platter.movein.status, preview, records and file need movein.read. platter.movein.upload, apply and undo need movein.manage. platter.clients.stop needs clients.write. agreements.change, movein.read and movein.manage are new permissions, and no agent gains them by itself. People the mail service refused for good under an earlier version join the stop list at the first scheduled run. To move a company in, follow docs/MOVE-IN.md and start with platter.movein.status. The managed relay must know the kind field that rer 0.2.273 sends.
+Back up, install the frozen dependencies with rer 0.2.273, apply 0136_agreement_changes.sql after 0132, then run the new Worker and assets on the same database and bindings. It is the only new migration since 0.1.29 and it only adds. List the tools again: nine are new at /mcp. platter.agreements.change needs agreements.change with proposals.read and settlements.read. platter.movein.status, preview, records and file need movein.read. platter.movein.upload, apply and undo need movein.manage. platter.clients.stop needs clients.write. agreements.change, movein.read and movein.manage are new permissions, and no agent gains them by itself. People the mail service refused for good under an earlier version join the stop list at the first scheduled run. To move a company in, follow docs/MOVE-IN.md and start with platter.movein.status. The managed relay must know the kind field that rer 0.2.273 sends.
 
 Before the relay ever goes back to an older version, release this tool without kind first.
 
@@ -33,6 +35,20 @@ To undo, take a backup first, because v0.1.29 cannot export this store. Stop age
 The recorded changes stay, but v0.1.29 does not read them. Its screens, client pages and daily lists show the signed price as due and then late, also for a cancelled job. With Stripe connected, a client can pay a deposit on a cancelled job there. It exports a deposit invoice for one too. Keep your own list of the changed agreements and their agreed sums, bill nothing from v0.1.29 for them and tell those clients what they owe. v0.1.29 has no move-in tools, does not warn about offers still open in PandaDoc and has no stop list: it sends reminders and expiry warnings to people on it, and a person or an agent can send them an offer. Only agents are still stopped, and only for an address the mail service itself refused for good. Keep your own copy of the list.
 
 Everything a move-in brought stays. After an update back to this release the changes and the list hold again, money taken meanwhile shows as owed back, and a move-in can still be undone.
+
+## 0.1.29 (22 Dec 2026)
+
+A request from a Business agent now waits 30 days for a person, or as long as your company's own policy says. Until now it ended with the agent's sign-in, after about five minutes, so in practice nobody could approve anything. A yes days later still runs only what you were shown, under the policy in force then: if the offer, recipient, approval or amount changed, or the policy now forbids it, nothing is sent. No, Stop agent access, ending the Business connection, and withdrawing the agent, its permission or its sign-in end a request at once. A request ended this way can stay listed until someone answers it or it expires. The agent repeats the same call with the same idempotency_key, also after signing in again, and gets the same request and then its one receipt.
+
+A sign-in from the Business may now last up to a day. Platter refuses one longer than 15 minutes that was issued before your latest policy arrived. A shorter wait your company policy sets still applies.
+
+Requests already waiting when you update keep the short deadline they were given. One answered in time runs. One that has expired stays expired, and the agent asks again and then has 30 days.
+
+No money fault of Platter is recorded as open in this changelog or its docs.
+
+There is no migration, new setting or new binding. Back up, then run the new Worker and assets on the same database and bindings, with the ledger through 0132.
+
+To undo, run signed v0.1.28 and its assets on the same database and bindings. Nothing in the database needs undoing. A request made on 0.1.29 stays listed, but a yes given to it on v0.1.28 after the sign-in that asked has ended closes it as approval_authority_lost. Nothing runs, it stays closed after you go forward again, and the agent must ask again. So after an undo, do not answer old requests. Requests nobody answered can be approved again after you go forward. v0.1.28 refuses a sign-in longer than 15 minutes, so the Business has to issue short ones again.
 
 ## 0.1.28 (22 Dec 2026)
 

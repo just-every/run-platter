@@ -61,9 +61,11 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    revision and version. It returns the recipient, terms and a digest.
 4. `platter.proposals.send` with those values, the digest and a new `idempotency_key`.
    Company policy may hold it. Give the person the approval link and stop.
-5. Once approved, repeat the same call with the same key, or use `platter.deliveries.lookup` with that
-   key. A repeat never sends twice. `submission: accepted` means the mail provider took the message.
-   Only a delivery event shows it arrived, and only the client's response shows an answer.
+5. Once approved, repeat the same call with the same key. It returns the same held request and then its
+   receipt, also after the agent has signed in again, and never sends twice.
+   `platter.deliveries.lookup` finds only sends made under the current sign-in. `submission: accepted`
+   means the mail provider took the message. Only a delivery event shows it arrived, and only the
+   client's response shows an answer.
 
 ## Negotiate a sent offer
 
@@ -88,14 +90,30 @@ A person who asked not to be emailed is on one list, whoever learned it first: t
 `platter.clients.stop`, or the mail service. Nothing you send reaches them except codes they ask for and answers
 to their own questions. Do not try another route.
 
-## Limits
+## How long an approval waits
 
-An approval must be given while the agent's sign-in lasts, at most 15 minutes. After that the held call
-expires and the agent asks again. If the offer changed in the meantime, nothing is sent.
+A held call waits 30 days for a person, or as long as the company's own policy says. The agent's sign-in
+may end long before that. The yes is judged on what stands when it is given:
+
+- the company's policy then. If it now forbids the act or asks for someone else, nothing runs. While the
+  policy cannot be read, the request keeps waiting.
+- the offer, recipient, approval and amounts then. If they changed, nothing is sent and the agent asks
+  again.
+
+No, **Stop agent access**, ending the Business connection, and withdrawing the agent, its permission or
+its sign-in end the request at once: a later yes runs nothing. A yes while agents are paused runs nothing
+either. A request ended this way can stay listed until someone answers it or it expires.
+
+A sign-in may last up to a day. One that lasts more than 15 minutes is refused once a newer company
+policy has arrived, and Business then issues another.
+
+## Limits
 
 One call can be up to 8 MiB, enough for a 5 MiB file. A call that waits for a person can carry about
 1.8 MB, so larger files go in parts there. A call that is too big is refused with the limit it passed.
-What a waiting call carried is deleted once the call is settled. The decision and its outcome stay.
+What a waiting call carried is deleted once the call is settled: run, declined, refused or expired. A
+request ended by **Stop agent access** or a withdrawal keeps it until someone answers or it expires. The
+decision and its outcome stay.
 
 ## Move a company in from PandaDoc
 

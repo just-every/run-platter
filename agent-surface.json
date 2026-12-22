@@ -2,7 +2,7 @@
  "schema": "rer-agent-surface/1",
  "seed": "platter",
  "specialist": "sales",
- "description": "Prepare, review, send and follow up proposals, answer buyers, ask for what a job needs, and record money already received or returned.",
+ "description": "Prepare, review, send and negotiate proposals, follow up and answer buyers, ask for what a job needs, and record money already received or returned.",
  "capabilities": [
   "tools",
   "policy",
@@ -20,6 +20,17 @@
    ],
    "clauses": [
     "FOLLOW-002",
+    "FOLLOW-005"
+   ]
+  },
+  {
+   "name": "platter.proposals.changes",
+   "scope": "changes.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
     "FOLLOW-005"
    ]
   },
@@ -169,6 +180,17 @@
    ]
   },
   {
+   "name": "platter.revisions.inspect",
+   "scope": "revisions.deliver",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "PROP-002"
+   ]
+  },
+  {
    "name": "platter.deliveries.lookup",
    "scope": "proposals.deliver",
    "readOnly": true,
@@ -182,6 +204,18 @@
   {
    "name": "platter.proposals.send",
    "scope": "proposals.deliver",
+   "readOnly": false,
+   "classes": [
+    "external",
+    "commitment"
+   ],
+   "clauses": [
+    "PROP-002"
+   ]
+  },
+  {
+   "name": "platter.revisions.send",
+   "scope": "revisions.deliver",
    "readOnly": false,
    "classes": [
     "external",
@@ -244,6 +278,28 @@
    ],
    "clauses": [
     "FOLLOW-004"
+   ]
+  },
+  {
+   "name": "platter.offers.suggest",
+   "scope": "offers.suggest",
+   "readOnly": false,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "NEG-001"
+   ]
+  },
+  {
+   "name": "platter.offers.suggestions",
+   "scope": "offers.suggest",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "NEG-001"
    ]
   },
   {
@@ -841,6 +897,131 @@
      "class": "standard",
      "facts": {
       "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "changes",
+   "tool": "platter.proposals.changes",
+   "args": {},
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "suggest",
+   "tool": "platter.offers.suggest",
+   "args": {
+    "id": {
+     "$fixture": "haggle",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$fixture": "haggle",
+     "pointer": "/revision"
+    },
+    "version": {
+     "$fixture": "haggle",
+     "pointer": "/version"
+    },
+    "optionId": "one",
+    "price": "2200.00",
+    "note": "They asked for a lower price."
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "suggestions",
+   "tool": "platter.offers.suggestions",
+   "args": {
+    "id": {
+     "$fixture": "haggle",
+     "pointer": "/id"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "revision-inspect",
+   "tool": "platter.revisions.inspect",
+   "args": {
+    "id": {
+     "$fixture": "revised",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$fixture": "revised",
+     "pointer": "/revision"
+    },
+    "version": {
+     "$fixture": "revised",
+     "pointer": "/version"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "revision-send",
+   "tool": "platter.revisions.send",
+   "args": {
+    "id": {
+     "$fixture": "revised",
+     "pointer": "/id"
+    },
+    "revision": {
+     "$fixture": "revised",
+     "pointer": "/revision"
+    },
+    "version": {
+     "$fixture": "revised",
+     "pointer": "/version"
+    },
+    "digest": {
+     "$from": "revision-inspect",
+     "pointer": "/digest"
+    }
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    },
+    {
+     "class": "commitment",
+     "facts": {
+      "measure": 240000,
+      "currency": "USD",
+      "counterparty": "known"
      }
     }
    ]

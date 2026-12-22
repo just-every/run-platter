@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { operationPattern } from './discovery-operations'
 import { deliveryScopes } from './agent-registry'
 import { dispatchMail } from './mail'
-import { isRefused, refusalReason } from './mail-outcome'
+import { isRefused, refusalNext, refusalReason } from './mail-outcome'
 import { agentAuthority, hash, need, type Actor } from './model'
 import { scope } from './permissions'
 
@@ -15,9 +15,10 @@ export type Delivery = {
 
 type Submission = { id:string; revision:number; version:number; digest:string; operationKey:string }
 
-function nextAction(submission:string, event:string|null) {
+function nextAction(submission:string, event:string|null, refused:string|null) {
  if (event && ['bounced','rejected','complained','failed'].includes(event))
   return 'Stop. Ask the sender to review the delivery event and recipient.'
+ if (refused) return refused + ' Do not retry this delivery.'
  if (submission==='pending') return 'Queued only. Retry the exact submission with the same operation key to resume untouched mail.'
  if (submission==='local') return 'Local capture only. No transport submission.'
  if (submission==='withheld' || submission==='rejected') return 'Held or rejected. Ask staff to review access, invitation and mail settings. Do not retry delivery.'
@@ -68,7 +69,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
    recipient:row.recipient, sentVersion:row.version+1, currentRevision:row.currentRevision,
    submission, reason:refusalReason(row.held_reason), deliveryEvent:row.event, eventAt:row.eventAt,
    clientResponse:row.accepted?'accepted':row.declined?'declined':'none_recorded',
-   withdrawn:Boolean(row.withdrawn), revenue:'not_assessed', next:nextAction(submission,row.event),
+   withdrawn:Boolean(row.withdrawn), revenue:'not_assessed', next:nextAction(submission,row.event,refusalNext(row.held_reason)),
   }
  }
 

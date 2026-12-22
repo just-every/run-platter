@@ -2,7 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { currentTime, localDate } from '../expiry-time'
 import { clientText, recipientMailLocale } from '../locales'
 import { dispatchMail, queueMail } from '../mail'
-import { mailStatusSql } from '../mail-outcome'
+import { heldAsDraft, isRefused, mailStatusSql, refusalNext, refusalReason } from '../mail-outcome'
 import { commit, need, type Actor } from '../model'
 import { senders } from '../permissions'
 import { recipientPlan } from '../recipients'
@@ -78,7 +78,12 @@ export async function sendInputNotice(env: Bindings, actor: Actor, input: Record
   values: [share.token, row.id, row.revision, ...recipient, row.id, today, ...(input.noticeId ? [input.noticeId, row.id] : [])],
  })
  await dispatchMail(env, row.id, mailId)
- return { id: row.id, noticeId, message: 'Reminder queued.' }
+ const held = await db.prepare('SELECT held_reason FROM p_mail WHERE id=?').bind(mailId).first<string>('held_reason')
+ if (!isRefused(held)) return { id: row.id, noticeId, message: 'Reminder queued.' }
+ // Nothing left the building, and it can go once the owner turns on mail to customers. Keep the wording ready.
+ if (heldAsDraft(held)) await db.prepare(`UPDATE p_input_notices SET status='draft',resolved_by=NULL,resolved_at=NULL,sent_on=NULL
+  WHERE id=? AND status='sent' AND mail_id=? AND NOT EXISTS(SELECT 1 FROM p_input_notices d WHERE d.proposal_id=? AND d.status='draft')`).bind(noticeId, mailId, row.id).run()
+ return { id: row.id, noticeId, message: ['Reminder not sent.', refusalReason(held), refusalNext(held)].filter(Boolean).join(' ') }
 }
 
 /** Shows what the outbox did with it, so a held message is not mistaken for a sent one. */

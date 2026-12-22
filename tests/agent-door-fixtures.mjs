@@ -31,8 +31,9 @@ export default async function prepare({ request, origin, cookie, database }) {
  await finish?.()
  const client = await command('client.save', { name: 'Harbour Bakery', email: `buyer-${crypto.randomUUID()}@example.test` })
  await command('catalog.save', { sku: 'SIGN-' + client.id.slice(0, 8), name: 'Shop sign', unit: 'each', unitPrice: '800.00', unitCost: '300.00' })
+ const work = { clientId: client.id, scope: 'Logo and signage.', terms: 'Payment within 14 days.', depositPercent: 25, packages: [{ id: 'one', label: 'Brand refresh', price: '2400.00' }] }
  const approved = async title => {
-  const draft = await command('proposal.prepare', { clientId: client.id, title, scope: 'Logo and signage.', terms: 'Payment within 14 days.', depositPercent: 25, packages: [{ id: 'one', label: 'Brand refresh', price: '2400.00' }] })
+  const draft = await command('proposal.prepare', { ...work, title })
   await command('proposal.approve', draft)
   return { id: draft.id, revision: 1, version: 2 }
  }
@@ -66,13 +67,22 @@ export default async function prepare({ request, origin, cookie, database }) {
  await ask(signer, { section: 'pricing', acceptedAt, text: 'Can the balance wait until fitting?' })
  await payer.sign()
  await sender.upload('Logo')
+ // One sent offer to suggest a price on, and one whose approved revision replaces what the buyer has.
+ const sent = async title => {
+  const at = await approved(title)
+  await command('proposal.send', { id: at.id, version: at.version })
+  return { id: at.id, revision: 1, version: at.version + 1 }
+ }
+ const haggle = await sent('Van livery'), replaced = await sent('Exhibition stand')
+ await command('proposal.negotiate', { ...work, title: 'Exhibition stand', scope: 'Logo only.', id: replaced.id, version: replaced.version })
+ await command('proposal.approve', { id: replaced.id, revision: 2, version: replaced.version + 1 })
  const items = (await tool('platter.inputs.read', { id: asked.id })).items, item = name => items.find(entry => entry.name === name)
  finish = async () => {
   await command('proposal.withdraw', { id: offer.id, version: offer.version + 1, reason: 'Finished' })
   await tool('platter.payments.record', { id: agreement.id, revision: 1, currency: 'USD', paymentId: agreement.id, amountCents: 240000, method: 'wire', reference: agreement.id, receivedOn: day(0) })
  }
  return { values: {
-  client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
+  client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), haggle, revised: { id: replaced.id, revision: 2, version: replaced.version + 2 }, agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
   asked: { id: asked.id, logo: item('Logo').itemId, answer: item('Logo').answers.at(-1).answerId, brochure: item('Old brochure').itemId, slogan: item('Slogan').itemId },
   payment: { id: crypto.randomUUID(), returned: crypto.randomUUID() }, yesterday: day(-1), due: day(20), later: day(30),
  } }

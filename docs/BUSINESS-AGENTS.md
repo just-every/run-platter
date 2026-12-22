@@ -24,13 +24,17 @@ reviews and the record of every call.
 | Permission | Tools | Class |
 | --- | --- | --- |
 | `proposals.read` | `platter.proposals.overview`, `.search`, `.read`, `.engagement`, `platter.followups.list` | standard |
+| `changes.read` | `platter.proposals.changes` | standard |
 | `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
 | `clients.write` | `platter.clients.create` | standard |
 | `proposals.write` | `platter.drafts.prepare`, `.prepare_from_template`, `.revise` | standard |
 | `discovery.write` | `platter.drafts.prepare_from_notes`, `.recover` | standard |
 | `requests.write` | `platter.proposals.request_review` | standard |
 | `proposals.deliver` | `platter.deliveries.inspect`, `platter.deliveries.lookup` | standard |
-| `proposals.deliver` | `platter.proposals.send` | external and commitment |
+| `proposals.deliver` | `platter.proposals.send`, for a first invitation | external and commitment |
+| `offers.suggest` | `platter.offers.suggest`, `platter.offers.suggestions` | standard |
+| `revisions.deliver` | `platter.revisions.inspect` | standard |
+| `revisions.deliver` | `platter.revisions.send`, for a revised offer a person approved | external and commitment |
 | `followups.private.read` | `platter.followups.inspect`, `platter.questions.closed` | standard |
 | `offers.answer`, `questions.answer` | `platter.offers.answer`, `platter.questions.answer` | external |
 | `inputs.read` | `platter.inputs.read`, `platter.inputs.file` | standard |
@@ -39,7 +43,7 @@ reviews and the record of every call.
 | `billing.read`, `settlements.read`, `reports.read` | `platter.billing.read`, `platter.settlements.read`, `platter.deposits.gaps`, `platter.reports.*` | standard |
 | `payments.record`, `payments.return` | `platter.payments.record`, `platter.payments.return` | money |
 
-`tools/list` shows all of them. A tool the agent lacks permission for answers `insufficient_scope`.
+`tools/list` shows the tools an agent has permission for. Any other one answers `insufficient_scope`.
 Commitment is the offer's highest-priced package, in the offer's own currency.
 Recording a payment moves no money: it writes down what a bank or billing tool already shows.
 
@@ -56,13 +60,34 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    key. A repeat never sends twice. `submission: accepted` means the mail provider took the message.
    Only a delivery event shows it arrived, and only the client's response shows an answer.
 
+## Negotiate a sent offer
+
+1. `platter.offers.suggest` saves a reply to an open question, or a new price. A reply also needs
+   `followups.private.read`. The buyer sees nothing and keeps the offer they have. A suggested price is
+   not an offer.
+2. A person sends, changes or dismisses the reply, and approves, edits, rejects or dismisses the price,
+   on the proposal in Platter. `platter.offers.suggestions` shows what they decided.
+3. After approval, `platter.revisions.inspect` and `platter.revisions.send` replace the buyer's offer.
+   They need `revisions.deliver`, and they never send a first invitation. Give `proposals.deliver` too,
+   so the agent can look the send up with `platter.deliveries.lookup`. Company policy may hold this send
+   like any other.
+
+`platter.proposals.changes` hands each recorded outcome on once, for another tool to pick up.
+
+## When mail is refused
+
+A refused message was not sent. The answer gives a `reason` and a `next` step, the same at both agent
+addresses. See [what the mail service said](PROPOSAL-DELIVERY.md#when-the-mail-service-refuses).
+
+## Limits
+
 An approval must be given while the agent's sign-in lasts, at most 15 minutes. After that the held call
 expires and the agent asks again. If the offer changed in the meantime, nothing is sent.
 
 ## What stays with a person
 
-Approving an offer inside Platter, approving a call the policy holds, signing, withdrawing or changing a
-sent offer, sending a reminder, refunds and card collection, team access and settings.
+Approving an offer or a suggested price inside Platter, sending a suggested reply, approving a call the
+policy holds, signing, withdrawing a sent offer, sending a reminder, refunds and card collection, team access and settings.
 
 ## Stop
 

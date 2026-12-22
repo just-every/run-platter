@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { recordAudit } from './audit'
 import { currentTime } from './expiry-time'
 import { browserLocale, clientLocale, clientLocales, clientText, type ClientLocale } from './locales'
-import { isRefused, refusalReason } from './mail-outcome'
+import { isRefused, refusalNext, refusalReason, refusedForGood } from './mail-outcome'
 import { need, secret } from './model'
 import { clientCommand, clientContext } from './signing'
 import { privateLinkPage, privateLinkUnavailable } from './ui/private-link'
@@ -41,17 +41,17 @@ export async function signedCopyLinkBody(env:Bindings,row:any){
 /** What the delivery record says about one signed copy. It never returns the link. */
 export function signedCopyFacts(origin:string,row:{party:string|null;body:string;status:string;held_reason:string|null;provider:string|null}){
  if(!row.party)return {purpose:null,form:null,reason:refusalReason(row.held_reason),
-  next:isRefused(row.held_reason)?'Not sent. A person checks the recipient and the mail settings before sending again.':null}
+  next:isRefused(row.held_reason)?refusalNext(row.held_reason)??'Not sent. A person checks the recipient and the mail settings before sending again.':null}
  const link=carriesLink(origin,row.body)
  // Earlier versions tried to attach files on the relay. Its adapter always stopped that before any contact.
  const never=row.status==='uncertain'&&!row.held_reason&&row.provider==='rer'&&!link
  const status=never||isRefused(row.held_reason)?'rejected':row.status
- return {purpose:'signed_copy' as const,form:['pending','sending'].includes(row.status)&&!link?null:link?'link' as const:'attached' as const,
+ return {purpose:'signed_copy' as const,to:row.party==='firm'?'firm':row.party==='client'?'buyer':'signer '+row.party.replace(/^recipient:/,''),form:['pending','sending'].includes(row.status)&&!link?null:link?'link' as const:'attached' as const,
   ...(never?{status}:{}),
   reason:never?refusalReason('mail_not_supported'):refusalReason(row.held_reason),
   next:status==='rejected'?row.party==='firm'
     ?'Not sent. The owner downloads the signed agreement from the proposal.'
-    :'Not sent. A person downloads the signed agreement from the proposal and gets it to the buyer another way. The buyer’s invitation also offers it once they verify their mailbox.'
+    :'Not sent.'+(refusedForGood(row.held_reason)?' Do not write to this person by email again.':'')+' A person downloads the signed agreement from the proposal and gets it to the buyer another way. Platter does not send it again. The buyer’s invitation also offers it once they verify their mailbox.'
    :['uncertain','bounced','failed','complained'].includes(status)?'Do not assume the signed copy arrived. A person checks with the recipient, who can also download it from their invitation.':null}
 }
 

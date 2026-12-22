@@ -9,6 +9,42 @@ const disabledSender = Object.freeze({
 })
 export const mailOff = env => env.MAIL_PROVIDER === 'none' && env.RER_DEMO !== '1' && env.AUTH_LOCAL !== 'true'
 
+// The relay names why it refused as {error:{code,reason}} or flat {error|code, reason}. Only those two tokens are
+// kept, because an error body may hold private data. A slow or odd body never changes the refusal itself.
+const token = value => typeof value === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(value) ? value : null
+async function refusalIn(body) {
+ const reader = body?.getReader()
+ if (!reader) return null
+ let timer
+ try {
+  const late = new Promise(resolve => { timer = setTimeout(() => resolve({ done: true, late: true }), 2000) })
+  const decoder = new TextDecoder()
+  let text = ''
+  for (;;) {
+   const part = await Promise.race([reader.read(), late])
+   if (part.late) return null
+   if (part.done) break
+   text += decoder.decode(part.value, { stream: true })
+   if (text.length > 4096) return null
+  }
+  const value = JSON.parse(text), error = typeof value?.error === 'object' && value.error || value
+  const code = token(error?.code) ?? token(value?.error)
+  return code && { code, reason: token(error?.reason) ?? token(error?.details?.reason) ?? token(value?.reason) }
+ } catch { return null } finally { clearTimeout(timer); reader.cancel().catch(() => {}) }
+}
+/** The pinned mail module drops the body of a refusal. This keeps the relay's own code beside its result. */
+async function sendByRelay(config, message) {
+ let refused
+ const result = await createMailSender(config, { fetch: async (url, init) => {
+  const response = await fetch(url, init)
+  if (response.status !== 403) return response
+  refused = response.body
+  return new Response(null, { status: 403 })
+ } }).send(message)
+ const refusal = refused && result.status === 'rejected' ? await refusalIn(refused) : null
+ return refusal ? { ...result, refusal } : result
+}
+
 export function operatorMail(env) {
  if (env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true') {
   return createMailSender({ provider: 'development', mode: 'development' })
@@ -19,7 +55,8 @@ export function operatorMail(env) {
   async send(input) {
    // The relay takes subjects of up to 200 characters. A prefix on a long title would otherwise stop the mail.
    const message = env.MAIL_PROVIDER === 'rer' && input.subject?.length > 200 ? { ...input, subject: input.subject.slice(0, 199).trimEnd() + '…' } : input
-   return createMailSender({ provider: env.MAIL_PROVIDER, mode: 'production', apiKey: env.MAIL_API_KEY, ...(env.MAIL_PROVIDER === 'rer' ? { relayUrl: env.MAIL_RELAY_URL } : {}), ...(env.MAIL_PROVIDER === 'cloudflare' ? { accountId: env.MAIL_ACCOUNT_ID } : {}) }).send(message)
+   if (env.MAIL_PROVIDER === 'rer') return sendByRelay({ provider: 'rer', mode: 'production', apiKey: env.MAIL_API_KEY, relayUrl: env.MAIL_RELAY_URL }, message)
+   return createMailSender({ provider: env.MAIL_PROVIDER, mode: 'production', apiKey: env.MAIL_API_KEY, ...(env.MAIL_PROVIDER === 'cloudflare' ? { accountId: env.MAIL_ACCOUNT_ID } : {}) }).send(message)
   },
  }
 }

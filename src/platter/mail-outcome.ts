@@ -1,20 +1,45 @@
 // A definite refusal is stored as status 'uncertain' with one of these reasons. People and agents see 'rejected' instead.
 const refusals:Record<string,string>={
- provider_rejected:'The mail service refused this message, so it was not sent. Common causes: the company may not mail this address yet, the recipient opted out or is blocked, or the sender, plan or mail settings need attention. The mail service’s own log has the exact cause.',
+ provider_rejected:'The mail service refused this message, so it was not sent. It gave no reason Platter can read. The mail service’s own log has the exact cause.',
  provider_rate_limited:'The mail service refused this message because a sending limit was reached, so it was not sent.',
  mail_not_supported:'The mail service in use cannot carry this message, so it was not sent.',
  mail_off:'Sending is off for this company, so nothing was sent.',
 }
-export const isRefused=(reason:unknown)=>typeof reason==='string'&&Object.hasOwn(refusals,reason)
-export const refusalReason=(reason:unknown)=>isRefused(reason)?refusals[reason as string]:null
+// The relay's own names for a refusal, with what each one means and what to do.
+const named:Record<string,{reason:string;next:string;stop?:true}>={
+ 'business_mail_recipient_forbidden:outside_mail_off':{reason:'The owner has not turned on mail to customers, so nothing was sent.',
+  next:'Keep the message as a draft. Once the owner turns on mail to customers, a person can send it.'},
+ business_mail_recipient_opted_out:{reason:'This person asked for no more mail, so nothing was sent.',next:'Never write to this person by email again.',stop:true},
+ business_mail_recipient_did_not_ask:{reason:'This person said they did not ask for an earlier message, so nothing was sent.',next:'Do not write to this person by email again.',stop:true},
+}
+const prefix='refused:'
+const refusalCode=(reason:unknown)=>typeof reason==='string'&&reason.startsWith(prefix)?reason.slice(prefix.length):null
+const namedRefusal=(code:string|null)=>code===null?undefined:Object.hasOwn(named,code)?named[code]:Object.hasOwn(named,code.split(':')[0])?named[code.split(':')[0]]:undefined
+export const isRefused=(reason:unknown)=>refusalCode(reason)!==null||typeof reason==='string'&&Object.hasOwn(refusals,reason)
+export function refusalReason(reason:unknown){
+ const code=refusalCode(reason)
+ if(code===null)return isRefused(reason)?refusals[reason as string]:null
+ // A code this version does not know is shown as it came.
+ return namedRefusal(code)?.reason??`The mail service refused this message with ${code.replace(':',', reason ')}, so it was not sent.`
+}
+/** What to do about a refusal the mail service named. Null when it gave no known name. */
+export const refusalNext=(reason:unknown)=>namedRefusal(refusalCode(reason))?.next??null
+/** The person said stop. Nothing may ask them again by email. */
+export const refusedForGood=(reason:unknown)=>namedRefusal(refusalCode(reason))?.stop===true
+/** The message may go later, unchanged, once the owner turns on mail to customers. */
+export const heldAsDraft=(reason:unknown)=>namedRefusal(refusalCode(reason))===named['business_mail_recipient_forbidden:outside_mail_off']
+const stopped=Object.keys(named).filter(code=>named[code].stop)
+export const refusedForGoodSql=(mail='m')=>`(${stopped.map(code=>`${mail}.held_reason='${prefix+code}' OR ${mail}.held_reason GLOB '${prefix+code}:*'`).join(' OR ')})`
+export const refusedSql=(mail='m')=>`(${mail}.held_reason IN (${Object.keys(refusals).map(r=>`'${r}'`).join(',')}) OR ${mail}.held_reason GLOB '${prefix}*')`
 /** The recorded status of a p_mail row, with a refusal never shown as a possible send. */
-export const mailStatusSql=(mail='m')=>`CASE WHEN ${mail}.held_reason IN (${Object.keys(refusals).map(r=>`'${r}'`).join(',')}) THEN 'rejected' ELSE ${mail}.status END`
+export const mailStatusSql=(mail='m')=>`CASE WHEN ${refusedSql(mail)} THEN 'rejected' ELSE ${mail}.status END`
 
 /** Validation in the mail module happens before any provider contact, so the message certainly did not leave. */
 export const notSupported=(error:unknown)=>(error as any)?.name==='MailValidationError'
 /** The same message without files may still be carried. */
 export const cannotCarryFiles=(error:unknown)=>notSupported(error)&&/^unsupported_provider_setting$|_too_large$/.test(String((error as any).code))
 
-export function resultReason(result:{status:string;code?:string}|undefined){
+export function resultReason(result:{status:string;code?:string;refusal?:{code:string;reason:string|null}}|undefined){
+ if(result?.status==='rejected'&&result.refusal)return prefix+[result.refusal.code,result.refusal.reason].filter(Boolean).join(':')
  return result?.code==='mail_off'?'mail_off':result?.status==='rejected'?'provider_rejected':result?.status==='rate_limited'?'provider_rate_limited':null
 }

@@ -477,7 +477,7 @@ On completion, Platter produces the signed agreement PDF and a certificate of co
 
 The mail service decides the form. Files are attached wherever the service carries them. Where it does not, or the files are too large for it, Platter saves the link form before contacting the provider and sends that one mail instead. A buyer's link lasts 30 days and also stops when their invitation is removed or reassigned. Its page names no person, firm or agreement. The recipient proves their mailbox with the usual code, then downloads the retained PDF and certificate from their own invitation. The firm's copy links to the proposal behind sign-in.
 
-Each signed copy's delivery record states `attached` or `link`. A refusal is recorded as rejected with its reason and next step, never as sent, and Platter never repeats it.
+Each signed copy's delivery record states `attached` or `link`. A refusal is recorded as rejected with its reason and next step, never as sent, and Platter never repeats it. The managed relay's three named causes each have their own next step, and any other code is shown as it came. After a person asked for no more mail, or said they did not ask, agents cannot send an offer to that address.
 
 ## SIGN-006
 
@@ -972,14 +972,16 @@ canonical connector-envelope delivery for the other declared events. Incoming
 CRM, delivery and payment envelopes, outgoing agreement, invoice and archive
 handoffs, interactive non-tool reasons, and their boundaries are also explicit.
 
-Base company-policy conformance remains held. Platter's local bearer endpoints
-do not mount the shared Business trust, policy envelope or Pause runtime.
-In the pinned RER package, `modules/agent-door/credentials.ts` authenticates
-Business tokens for the `/mcp` audience with a maximum 900-second lifetime.
-`modules/agent-access-revocation/index.ts` targets that signed Business identity.
-Those checks do not apply to Platter's local owner grants. Upstream adoption
-needs a supported door entry point, signed policy provisioning, sponsor mapping,
-token renewal and Business Stop propagation. Native Stop revokes local grants.
+Platter has two agent addresses. The local bearer endpoints take keys the
+owner issues, follow Platter's own approval rules and do not use the shared
+Business trust, policy or Pause. The Business door at `/mcp` takes only signed
+Business tokens with a maximum 900-second lifetime and applies the company's
+signed policy, Pause and revocation to every call. Neither accepts the other's
+credentials. A held call must be decided within 15 minutes. Both run the same
+native actions and record rules. Native Stop revokes local grants and closes the
+Business door to agents already connected. The door has been tested against a
+stand-in Business, and Base company-policy conformance remains held until it is
+judged against a real one.
 Machine approval, signing and refunds remain refused. Delegated delivery
 uses the existing installation's native owner grant and live approval plan. No resource reader, event subscription, specialist
 executor or new record access is installed by discovery. SURFACE-001 retains current main’s MISSING judgment pending complete operational tool and role parity, business-record readers,

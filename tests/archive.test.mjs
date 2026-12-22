@@ -661,9 +661,9 @@ describe('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / F
     receipt={proposalId:proposal.id,acceptance:restoredState.proposals.find(p=>p.id===proposal.id).acceptance,restoredOwner,identity,old,later}
   })
 
-  test('Restore after engagement erasure and preserve the accepted agreement', { timeout: 240_000 }, async () => {
+  test('Refuse the archive from before engagement erasure', { timeout: 240_000 }, async () => {
     assert.ok(receipt,'The populated archive must round-trip before checking erasure')
-    const {proposalId,acceptance,restoredOwner,identity,old,later}=receipt
+    const {proposalId,restoredOwner,old,later}=receipt
     await h.cmd('tracking.hold',{id:proposalId,held:'no'},restoredOwner)
     await h.cmd('tracking.erase',{id:proposalId,confirm:'erase'},restoredOwner)
     assert.equal((await h.state(restoredOwner)).tracking.views.length,0)
@@ -673,6 +673,12 @@ describe('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / F
     await cp(later,join(recovery,'latest.rer'))
     const erasureRefusal=await command(erased,['import','--input',old,'--journal','.rer/recovery/latest.rer','--yes','--no-queue'],4)
     assert.match((erasureRefusal.stdout??'')+(erasureRefusal.stderr??''),/erasure_epoch|erased_row/)
+    receipt.refused=true
+  })
+
+  test('Restore after engagement erasure and preserve the accepted agreement', { timeout: 240_000 }, async () => {
+    assert.ok(receipt?.refused,'The older archive must be refused before the later one is restored')
+    const {proposalId,acceptance,identity,later}=receipt
     await command(erased,['import','--input',later,'--yes','--no-queue'])
     h=await harness({root:erased,...identity})
     const cleanOwner=await h.signIn(h.auth.OWNER_EMAIL),cleanState=await h.state(cleanOwner)
@@ -1139,18 +1145,23 @@ test('SEND-006 public CLI retains real invitation text, excludes rehearsal conte
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}
 })
 
-test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, teams, collaborators, policy and exact revision decisions, costs and library items', {timeout:180000},async(t)=>{
- // Keep fixture, transfer and restored-door costs visible as migrations grow.
- const started=performance.now(),timings={}
- let previous=started
+describe('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, teams, collaborators, policy and exact revision decisions, costs and library items',()=>{
+ // Each stage has its own limit, so growth in one names itself. All three must pass.
+ let temporary,source,restored,archive,h,receipt,imported=false,previous=performance.now()
+ const started=previous,timings={}
  const mark=stage=>{const now=performance.now();timings[stage]=Math.round(now-previous);previous=now}
- t.after(()=>console.log('Archive team timing '+JSON.stringify({...timings,total:Math.round(performance.now()-started)})))
- const inbound=inboundMailFixture(),mailboxWires=[]
- const {offlineAccountingFake,invoiceLinkInput,accountingSyncInput}=await import('./offline-accounting-fixture.mjs'),accounting=offlineAccountingFake();accounting.invoice()
- const disputeDeadline=Math.floor(Date.now()/1000)+86400
- const temporary=await mkdtemp(join(tmpdir(),'platter-team-archive-')),source=join(temporary,'source'),restored=join(temporary,'restored')
- let h
- try{
+ after(async()=>{
+  try{await h?.close()}
+  finally{if(temporary)await rm(temporary,{recursive:true,force:true})}
+  mark('cleanup');console.log('Archive team timing '+JSON.stringify({...timings,total:Math.round(performance.now()-started)}))
+ })
+
+ test('Export the populated team workspace',{timeout:180000},async()=>{
+  mark('waiting')
+  const inbound=inboundMailFixture(),mailboxWires=[]
+  const {offlineAccountingFake,invoiceLinkInput,accountingSyncInput}=await import('./offline-accounting-fixture.mjs'),accounting=offlineAccountingFake();accounting.invoice()
+  const disputeDeadline=Math.floor(Date.now()/1000)+86400
+  temporary=await mkdtemp(join(tmpdir(),'platter-team-archive-'));source=join(temporary,'source');restored=join(temporary,'restored');archive=join(temporary,'teams.rer')
   for(const path of [source,restored])await checkout(path)
   mark('sourceSchema')
   h=await harness({root:source,origin:'https://platter.example',assetsDirectory:'public',auth:{...inbound.settings,AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-5600',GOOGLE_MAIL_CLIENT_ID:'synthetic-platter-5601',GOOGLE_MAIL_CLIENT_SECRET:'synthetic-platter-5602'},outboundService:async request=>{const url=new URL(request.url);if(url.hostname==='oauth2.googleapis.com')return Response.json({access_token:'synthetic-platter-5603',refresh_token:'synthetic-platter-5604',scope:'openid email https://www.googleapis.com/auth/gmail.send'});if(url.hostname==='openidconnect.googleapis.com')return Response.json({sub:'synthetic-platter-5605',email:'archive-mailbox@synthetic-platter.example',email_verified:true});if(url.hostname==='gmail.googleapis.com'){mailboxWires.push(Buffer.from((await request.json()).raw,'base64url').toString('utf8'));return Response.json({id:'synthetic-platter-'+(8000+mailboxWires.length)})}if(url.hostname==='api.resend.com'&&request.method==='GET')return Response.json(inbound.messages.get(url.pathname.split('/').at(-1)));if(url.hostname==='api.resend.com')return Response.json({id:'synthetic-platter-5607'});if(url.hostname==='files.stripe.com'){const upload=await request.formData();assert.equal(upload.get('purpose'),'dispute_evidence');return Response.json({id:'synthetic-platter-3700'})}if(url.hostname==='api.hubapi.com'){if(url.pathname==='/account-info/v3/details')return Response.json({portalId:'synthetic-platter-4120'});if(url.pathname==='/crm/v3/pipelines/deals')return Response.json({results:[{id:'synthetic-platter-9961',stages:[{id:'synthetic-platter-9962',metadata:{isClosed:'true',probability:'1'}},{id:'synthetic-platter-9963',metadata:{isClosed:'true',probability:'0'}}]}]});const id=url.pathname.split('/').at(-1);return Response.json({id,properties:request.method==='PATCH'?(await request.json()).properties:{pipeline:'synthetic-platter-9961'}})};if(url.hostname==='quickbooks.api.intuit.com')return accounting.receive(request);assert.equal(url.hostname,'api.stripe.com');if(url.pathname==='/v1/account')return Response.json({id:'synthetic-platter-2800'});if(url.pathname.includes('/disputes/')){const id=url.pathname.split('/').at(-1);if(request.method==='POST')return Response.json({id,status:'under_review'});const accepted=await h.db.prepare('SELECT * FROM p_acceptances LIMIT 1').first();return Response.json({id,charge:'synthetic-platter-2801',amount:accepted.deposit_cents,currency:accepted.currency.toLowerCase(),status:'needs_response',evidence_details:{due_by:disputeDeadline}})}if(request.method==='GET'){const accepted=await h.db.prepare('SELECT * FROM p_acceptances LIMIT 1').first();return Response.json({id:'synthetic-platter-2801',paid:true,status:'succeeded',amount:accepted.deposit_cents,amount_refunded:0,currency:accepted.currency.toLowerCase(),metadata:{platter_proposal_id:accepted.proposal_id,platter_revision:String(accepted.revision)}})}const amount=Number(new URLSearchParams(await request.text()).get('amount'));return Response.json({id:'synthetic-platter-2802',charge:'synthetic-platter-2801',amount,status:'succeeded'})}})
@@ -1288,7 +1299,18 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   const auditHistory=canonical((await h.db.prepare('SELECT * FROM p_audit').all()).results)
   await h.close();h=undefined
   mark('sourceFixture')
-  const archive=join(temporary,'teams.rer');await command(source,['export','--output',archive]);mark('export');await command(restored,['import','--input',archive,'--yes']);mark('import')
+  await command(source,['export','--output',archive]);mark('export')
+  receipt={accountingRequest,accountingSyncInput,allRevenue,allocatedAgreement,allocationAccepted,allocationPdfBytes,archivedLibrary,auditHistory,before,beforeRevenue,beforeRevenueCsv,canonical,checkInput,checkReceipt,client,deliveryTemplate,discounted,evidenceBytes,futureReminder,issuedRequest,lastAllocation,libraryCopy,lockedCopy,mailboxDraft,mailboxReceipt,nativeApprovals,nativePolicyAudit,optional,outcomeDraft,p,paid,people,policyAudit,preparedRequest,refund,reminderMessage,replyReceipt,revenueFilters,reviewBefore,reviewUrl,rows,scopedTemplate,submission,tables,unruled}
+ })
+
+ test('Import the team workspace into an empty installation',{timeout:180000},async()=>{
+  assert.ok(receipt,'The populated workspace must export before it is imported')
+  await command(restored,['import','--input',archive,'--yes']);mark('import');imported=true
+ })
+
+ test('Restore scoped roles, decisions and records without outbound authority',{timeout:180000},async()=>{
+  assert.ok(imported,'The archive must import before its records are checked')
+  const {accountingRequest,accountingSyncInput,allRevenue,allocatedAgreement,allocationAccepted,allocationPdfBytes,archivedLibrary,auditHistory,before,beforeRevenue,beforeRevenueCsv,canonical,checkInput,checkReceipt,client,deliveryTemplate,discounted,evidenceBytes,futureReminder,issuedRequest,lastAllocation,libraryCopy,lockedCopy,mailboxDraft,mailboxReceipt,nativeApprovals,nativePolicyAudit,optional,outcomeDraft,p,paid,people,policyAudit,preparedRequest,refund,reminderMessage,replyReceipt,revenueFilters,reviewBefore,reviewUrl,rows,scopedTemplate,submission,tables,unruled}=receipt
   const restoredCalls=[]
   h=await harness({root:restored,unclaimed:true,outboundService:async request=>{restoredCalls.push(new URL(request.url).hostname);throw new Error('Restore must not call a provider')}})
   const owner=await h.signIn(h.auth.OWNER_EMAIL),after=await h.state(owner)
@@ -1370,7 +1392,7 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, tea
   const restoredLibrary=(await h.state(owner)).proposals.find(r=>r.id===libraryCopy.id)
   assert.equal(restoredLibrary.document.blocks[0].text,'Restored linked story');assert.equal(restoredLibrary.document.blocks[1].text,'An archived text library item')
   mark('restoreAssertions')
- }finally{await h?.close();await rm(temporary,{recursive:true,force:true});mark('cleanup')}
+ })
 })
 
 

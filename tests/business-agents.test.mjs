@@ -102,3 +102,122 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  assert.equal((await settings({ display_name: 'Northstar' })).status, 404)
  assert.equal((await h.cmd('client.save', { name: 'Still working', email: 'works@example.test' })).id.length > 0, true)
 })
+
+test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a person decides, and an approved revision goes out once under its own permission', async t => {
+ let lost = false
+ const { h, mail, settings, policy, agent, decide } = await businessLab(t, { answered: () => !lost })
+ await settings()
+ await policy([autonomous, held])
+ const scopes = [...selling, 'followups.private.read', 'offers.suggest', 'revisions.deliver', 'changes.read'], seller = agent({ scopes })
+ // Everything an agent is told here, to check that no invitation or code is in it.
+ const told = [], watch = who => ({ ...who, answer: async (...args) => { const result = await who.answer(...args); told.push(result.text); return result },
+  call: async (...args) => { const value = await who.call(...args); told.push(JSON.stringify(value)); return value }, refused: async (...args) => { const result = await who.refused(...args); told.push(result.text); return result } })
+ const s = watch(seller), page = async () => (await h.send(link())).text
+ const link = () => mail.findLast(m => /\/p\/[a-f0-9]{64}/.test(m.text)).text.match(/\/p\/[a-f0-9]{64}/)[0]
+ const exact = async id => { const { revision, version } = await s.call('platter.proposals.read', { id }); return { id, revision, version } }
+ const approve = async id => h.cmd('proposal.approve', await exact(id))
+ // Company policy holds the send, the owner decides, and the identical call returns the receipt.
+ const send = async (tool, input) => {
+  const waiting = await s.answer(tool, input)
+  assert.ok(waiting.pending, waiting.text)
+  const { shown, result } = await decide(waiting.pending.id, 'approve')
+  return { shown, result, receipt: await s.answer(tool, input) }
+ }
+
+ const { id: clientId } = await s.call('platter.clients.create', { name: 'Dana Reed', email: 'dana@buyer.example', ...once() })
+ // Only an agent that may look clients up learns which one it is.
+ assert.ok((await s.refused('record_changed', 'platter.clients.create', { name: 'Dana', email: 'dana@buyer.example', ...once() })).text.includes(clientId))
+ const blind = await watch(agent({ scopes: ['clients.write'] })).refused('record_changed', 'platter.clients.create', { name: 'Dana', email: 'dana@buyer.example', ...once() })
+ assert.ok(!blind.text.includes(clientId) && !blind.text.includes('dana@'))
+ const fields = { clientId, title: 'Member app', scope: 'Booking', depositPercent: 25, packages: package_ }, key = once()
+ const { id } = await s.call('platter.drafts.prepare', { ...fields, ...key })
+ assert.equal((await s.call('platter.drafts.prepare', { ...fields, ...key })).id, id)
+ await approve(id)
+ const first = await exact(id)
+ // The permission for revised offers never opens a first invitation.
+ assert.match((await s.refused('record_changed', 'platter.revisions.inspect', first)).text, /platter\.deliveries\.inspect/)
+ const { digest } = await s.call('platter.deliveries.inspect', first)
+ await s.refused('record_changed', 'platter.revisions.send', { ...first, digest, ...once() })
+ assert.equal((await send('platter.proposals.send', { ...first, digest, ...once() })).result.state, 'executed')
+
+ const buyer = async (action, body) => {
+  if (!buyer.cookie) {
+   assert.equal((await h.send(link() + '/action?name=code.request', {})).status, 200)
+   buyer.code = mail.at(-1).text.match(/\b\d{6}\b/)[0]
+   buyer.path = link()
+   buyer.cookie = (await h.send(buyer.path + '/action?name=code.verify', { code: buyer.code })).cookie
+  }
+  return h.send(buyer.path + '/action?name=' + action, body, buyer.cookie)
+ }
+ assert.equal((await buyer('question.create', { revision: 1, section: 'pricing', text: 'Could it be 1,100?' })).status, 200)
+ const questionId = await h.db.prepare('SELECT id FROM p_questions').first('id'), original = await page(), count = mail.length
+ assert.match((await s.refused('record_changed', 'platter.drafts.revise', { ...fields, id, version: first.version + 1, ...once() })).text, /platter\.offers\.suggest/)
+
+ // A permission nobody granted stays ungranted, whatever the shared identity row holds.
+ const plain = watch(agent({ scopes: selling })), narrow = watch(agent({ scopes: ['proposals.read', 'offers.suggest'] }))
+ const reply = { ...await exact(id), questionId, reply: 'We can, without reminders.' }, price = { ...await exact(id), optionId: 'one', price: '1100.00', note: 'They asked twice.' }
+ for (const [tool, input] of [['platter.offers.suggest', { ...price, ...once() }], ['platter.offers.suggestions', { id }], ['platter.proposals.changes', {}], ['platter.revisions.inspect', first]]) await plain.refused('insufficient_scope', tool, input)
+ assert.match((await narrow.refused('not_permitted', 'platter.offers.suggest', { ...reply, ...once() })).text, /followups\.private\.read/)
+ await s.refused('invalid_request', 'platter.offers.suggest', { ...price, questionId, reply: 'Both', ...once() })
+
+ await s.call('platter.offers.suggest', { ...reply, ...once() })
+ const suggested = await s.call('platter.offers.suggest', { ...price, ...await exact(id), ...once() })
+ assert.deepEqual([suggested.revision, suggested.sentRevision, suggested.state], [2, 1, 'waiting'])
+ assert.deepEqual((await s.call('platter.offers.suggestions', { id })).suggestions.map(x => [x.kind, x.state]), [['price', 'waiting'], ['reply', 'waiting']])
+ assert.deepEqual((await narrow.call('platter.offers.suggestions', { id })).suggestions.map(x => x.kind), ['price'])
+ // A suggested price is no offer. The buyer sees the same page, and neither send accepts it.
+ assert.ok(original.includes('1,200.00') && !(await page()).includes('1,100.00') && !(await page()).includes('without reminders'))
+ await s.refused('record_changed', 'platter.revisions.inspect', await exact(id))
+ await approve(id)
+ const next = await exact(id), step = (await s.call('platter.proposals.overview', {})).open.find(row => row.id === id).next
+ // The buyer's open question comes first, and is what the overview names.
+ assert.equal(step.step, 'answer_question')
+ assert.match((await s.refused('not_permitted', 'platter.deliveries.inspect', next)).text, /platter\.revisions\.send, which need the revisions\.deliver permission/)
+ const preview = await s.call('platter.revisions.inspect', next)
+ assert.deepEqual([preview.replacesRevision, preview.recipient, preview.approval], [1, 'dana@buyer.example', 'approved'])
+ assert.equal(mail.length, count)
+
+ // The provider's answer is lost. The offer is held as uncertain and no repeat mails it again.
+ lost = true
+ const revised = { ...next, digest: preview.digest, ...once() }, { shown, receipt } = await send('platter.revisions.send', revised)
+ lost = false
+ assert.deepEqual(shown.summary.amount, { value: 110000, currency: 'USD' })
+ assert.deepEqual([receipt.value.submission, mail.length], ['uncertain', count + 1])
+ await s.answer('platter.revisions.send', revised)
+ await s.refused('record_changed', 'platter.revisions.send', { ...revised, ...once() })
+ const found = await s.call('platter.deliveries.lookup', { originalKey: revised.idempotency_key })
+ assert.deepEqual([found.found, found.submission, found.revision], [true, 'uncertain', 2])
+ assert.match(found.next, /Do not resend/)
+ await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
+ assert.equal(mail.length, count + 1)
+ assert.ok((await page()).includes('1,100.00'))
+
+ const { changes, more } = await s.call('platter.proposals.changes', {})
+ assert.equal(more, false)
+ assert.deepEqual(changes.map(c => c.change).sort(), ['approved', 'approved', 'asked', 'revised', 'sent', 'sent'])
+ await s.refused('invalid_request', 'platter.proposals.changes', { since: '2026-01-01', cursor: 'c1.0.0.0.0' })
+
+ // The buyer signs, and each signed copy is reported by party.
+ buyer.cookie = undefined
+ assert.equal((await buyer('accept', { optionId: 'one', name: 'Dana Reed', consent: true, revision: 2 })).status, 200)
+ const copies = (await s.call('platter.proposals.engagement', { id })).signedCopies
+ assert.deepEqual(copies.map(c => [c.to, c.status, c.form]).sort(), [['buyer', 'accepted', 'attached'], ['firm', 'accepted', 'attached']])
+
+ // Stop holds a revised offer that is already waiting for the company's decision.
+ const { id: other } = await s.call('platter.drafts.prepare', { ...fields, title: 'Care plan', ...once() })
+ await approve(other)
+ const at = await exact(other), sent = await s.call('platter.deliveries.inspect', at)
+ await send('platter.proposals.send', { ...at, digest: sent.digest, ...once() })
+ await s.call('platter.offers.suggest', { ...await exact(other), optionId: 'one', price: '900.00', ...once() })
+ await approve(other)
+ const ready = await exact(other), go = (await s.call('platter.proposals.overview', {})).open.find(row => row.id === other).next
+ assert.deepEqual([go.step, go.by, go.how], ['send_revision', 'agent', 'Use platter.revisions.inspect, then platter.revisions.send.'])
+ const waiting = await s.answer('platter.revisions.send', { ...ready, digest: (await s.call('platter.revisions.inspect', ready)).digest, ...once() }), before = mail.length
+ assert.ok(waiting.pending)
+ await h.cmd('agent.stop', { confirm: 'yes' })
+ assert.notEqual((await decide(waiting.pending.id, 'approve')).result.state, 'executed')
+ assert.ok((await s.answer('platter.offers.suggestions', { id: other })).code)
+ assert.equal(mail.length, before)
+
+ for (const text of told) assert.ok(!/\/p\/(copy\/)?[a-f0-9]/.test(text) && !text.includes(buyer.code), 'no private link or code reaches an agent')
+})

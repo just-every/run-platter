@@ -1,5 +1,23 @@
 # Changes
 
+## 0.1.28 (22 Dec 2026)
+
+An agent can now negotiate. With offers.suggest it suggests a reply or a price on a sent offer. A price or reply an agent suggests waits for a person, and the buyer keeps the offer they have until then. With revisions.deliver it sends a revised offer after a person approves it, once, to the same buyer. platter.proposals.changes lists each recorded outcome once, for another tool to pick up.
+
+A company that runs Business can connect its agents at /mcp and issue no key. Every tool names one permission there, and company policy can allow, hold or refuse a call. A held call through the Business must be decided within 15 minutes, or the agent has to ask again. Keys issued by the owner do not work at /mcp. They keep working at /api/platter/agent/mcp.
+
+Where the mail service cannot carry files, each party gets the signed agreement as a private link that lasts 30 days and asks the buyer for a mailbox code. An accepted signed copy was taken by the mail service. It is not known to be received or read. A refused signed copy is not resent. A person downloads it and passes it on.
+
+When the managed mail relay refuses a message, people and agents see why and what to do next: mail to customers is not turned on, this person asked for no more mail, or this person said they did not ask for a code. After either of the last two, an agent can no longer send an offer to that address. A refused reminder goes back to being a draft when mail to customers is off.
+
+Existing keys that may record payments now also apply one when only one amount fits. Otherwise the receipt is kept and the answer names the choices and who decides.
+
+offers.suggest, revisions.deliver and changes.read are new permissions, and no existing key gains them. The relay and the Business were tested only as stand-ins. No real mail was sent and no real Business was connected.
+
+Back up, apply 0132_agent_door.sql after 0130, then run the new Worker and assets on the same database and bindings. There is no 0131. Migration 0132 only adds tables. Discover tools again. Existing keys keep their scopes, so issue a new key where an agent should do more. offers.suggest needs proposals.read, and followups.private.read for a reply. revisions.deliver needs proposals.read and proposals.deliver. changes.read needs proposals.read. In read_engagement, signedCopies names each party in to and gives no address. To use /mcp, follow docs/BUSINESS-AGENTS.md. The person an agent acts for must be the installation owner.
+
+To undo, first stop the Business connection or agent access and revoke every key holding offers.suggest, revisions.deliver or changes.read. Pause mail dispatch, then review pending mail and decide or dismiss every waiting suggestion. Then run signed v0.1.27 and its assets on the same database and bindings, and keep migration 0132. v0.1.27 shows a suggested reply as an internal comment and a waiting suggested price as a negotiated draft, and an allocated deposit without a schedule can show inconsistent_allocation. Private links to signed copies stop working, but invitations still offer the agreement. Sent offers, decisions, receipts and refusals stay, but v0.1.27 does not stop an agent writing to a person who asked for no more mail. Do not suggest, send or record again in the meantime.
+
 ## 0.1.27 (22 Dec 2026)
 
 An agent can now take a proposal from the first question to the recorded payment. platter.proposals.overview says what to do first each day, why and who acts, and reports what was signed, lost or withdrawn between two dates. platter.offers.answer answers a buyer's open question before signing. platter.billing.read gives every signed amount with its reference, dates, included tax and status, to bill in another tool. platter.payments.record and platter.payments.return keep money that tool or a bank already shows as received or sent back. Agents can also put contract terms in a draft.

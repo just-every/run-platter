@@ -158,7 +158,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. Both read grants allow [stamped due detail](#inspect-a-due-question-privately). The assigned owner can also inspect [closed payment questions](#reconcile-closed-payment-questions). |
-| `read_engagement` | Reads recorded mail outcome and acceptance. After signing, `signedCopies` gives each recipient's [signed copy status and form](PROPOSAL-DELIVERY.md#check-the-signed-copy). Labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
+| `read_engagement` | Reads recorded mail outcome and acceptance. After signing, `signedCopies` gives each party's [signed copy status and form](PROPOSAL-DELIVERY.md#check-the-signed-copy). Labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
 | `read_funded_proposal_cohort` | [Counts first sends with recorded money](#count-first-sends-with-recorded-money) through a cutoff and compares current balances. Requires both read grants. |
@@ -1603,6 +1603,24 @@ sending, signing or refund authority. This field refers to shared Base policy ev
 proposal review checks above operate independently.
 
 ## Upgrade and rollback
+
+### Negotiation, Business agents and signed copies in 0.1.28
+
+An agent can now negotiate. With offers.suggest it suggests a reply or a price on a sent offer. A price or reply an agent suggests waits for a person, and the buyer keeps the offer they have until then. With revisions.deliver it sends a revised offer after a person approves it, once, to the same buyer. platter.proposals.changes lists each recorded outcome once, for another tool to pick up.
+
+A company that runs Business can connect its agents at /mcp and issue no key. Every tool names one permission there, and company policy can allow, hold or refuse a call. A held call through the Business must be decided within 15 minutes, or the agent has to ask again. Keys issued by the owner do not work at /mcp. They keep working at /api/platter/agent/mcp.
+
+Where the mail service cannot carry files, each party gets the signed agreement as a private link that lasts 30 days and asks the buyer for a mailbox code. An accepted signed copy was taken by the mail service. It is not known to be received or read. A refused signed copy is not resent. A person downloads it and passes it on.
+
+When the managed mail relay refuses a message, people and agents see why and what to do next: mail to customers is not turned on, this person asked for no more mail, or this person said they did not ask for a code. After either of the last two, an agent can no longer send an offer to that address. A refused reminder goes back to being a draft when mail to customers is off.
+
+Existing keys that may record payments now also apply one when only one amount fits. Otherwise the receipt is kept and the answer names the choices and who decides.
+
+offers.suggest, revisions.deliver and changes.read are new permissions, and no existing key gains them. The relay and the Business were tested only as stand-ins. No real mail was sent and no real Business was connected.
+
+Back up, apply 0132_agent_door.sql after 0130, then run the new Worker and assets on the same database and bindings. There is no 0131. Migration 0132 only adds tables. Discover tools again. Existing keys keep their scopes, so issue a new key where an agent should do more. offers.suggest needs proposals.read, and followups.private.read for a reply. revisions.deliver needs proposals.read and proposals.deliver. changes.read needs proposals.read. In read_engagement, signedCopies names each party in to and gives no address. To use /mcp, follow docs/BUSINESS-AGENTS.md. The person an agent acts for must be the installation owner.
+
+To undo, first stop the Business connection or agent access and revoke every key holding offers.suggest, revisions.deliver or changes.read. Pause mail dispatch, then review pending mail and decide or dismiss every waiting suggestion. Then run signed v0.1.27 and its assets on the same database and bindings, and keep migration 0132. v0.1.27 shows a suggested reply as an internal comment and a waiting suggested price as a negotiated draft, and an allocated deposit without a schedule can show inconsistent_allocation. Private links to signed copies stop working, but invitations still offer the agreement. Sent offers, decisions, receipts and refusals stay, but v0.1.27 does not stop an agent writing to a person who asked for no more mail. Do not suggest, send or record again in the meantime.
 
 ### Daily overview, answers and payment records in 0.1.27
 

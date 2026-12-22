@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { commit, exact, need, proposal, text, type Actor } from './model'
 import { pendingNegotiation } from './negotiation'
 import { queueMail, dispatchMail } from './mail'
-import { isRefused, refusalReason } from './mail-outcome'
+import { isRefused, refusalNext, refusalReason } from './mail-outcome'
 import { currentTime, localDate, startOfDate, addDays } from './expiry-time'
 import { installationZone } from './reports/report-state'
 
@@ -44,6 +44,6 @@ export async function sendTestMail(env: Bindings, actor: Actor, input: Record<st
  }
  await dispatchMail(env, row.id, mailId)
  const sent = await db.prepare('SELECT held_reason FROM p_mail WHERE id=?').bind(mailId).first<{held_reason: string | null}>()
- need(!isRefused(sent?.held_reason), refusalReason(sent?.held_reason) ?? '', 409)
+ need(!isRefused(sent?.held_reason), [refusalReason(sent?.held_reason), refusalNext(sent?.held_reason)].filter(Boolean).join(' '), 409)
  return {id: row.id, tested: true, recipient: person.email}
 }

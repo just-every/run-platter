@@ -13,8 +13,9 @@ async function lab(t,{provider='rer',respond=()=>202}={}) {
   outboundService:async request=>{
    const body=await request.json()
    mail.push({...body,to:String(body.to)})
-   const status=respond(mail.at(-1))
+   const answer=respond(mail.at(-1)),status=answer.status??answer
    if(status===0)throw Error('The answer was lost')
+   if(answer.body!==undefined)return new Response(answer.body,{status,headers:{'content-type':'application/json'}})
    return Response.json(status===202&&provider==='rer'?{messageId:`<${mail.length}@relay.example>`}:provider==='cloudflare'?{success:true,errors:[],result:{message_id:String(mail.length),queued:[String(body.to)],delivered:[],permanent_bounces:[]}}:{id:String(mail.length)},{status})
   }})
  t.after(()=>h.close())
@@ -23,7 +24,8 @@ async function lab(t,{provider='rer',respond=()=>202}={}) {
   const r=await h.send('/api/platter/agent/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'read_engagement',arguments:{id}}},'',{authorization:'Bearer '+key.token,'content-type':'application/json','mcp-protocol-version':'2025-06-18'})
   assert.doesNotMatch(r.text,/\/p\//,'an agent never receives a private link')
   const {signedCopies}=JSON.parse(r.value.result.content[0].text)
-  return Object.fromEntries(signedCopies.map(({recipient,...copy})=>[recipient,copy]))
+  assert.doesNotMatch(JSON.stringify(signedCopies),/@/,'signed copies name a party, never an address')
+  return Object.fromEntries(signedCopies.map(({to,...copy})=>[to,copy]))
  }
  const cron=async()=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'*/15 * * * *'})
  const bytes=async(path,cookie='')=>{const r=await h.mf.dispatchFetch(h.origin+path,{headers:{cookie}});return {status:r.status,body:Buffer.from(await r.arrayBuffer())}}
@@ -52,7 +54,8 @@ test('SIGN-005 a mail service without attachments carries a private link to the 
  const copy=copies.find(m=>m.to===buyer),link=linkIn(copy)
  assert.doesNotMatch(copies.find(m=>m!==copy).text,/\/p\//,'the owner signs in instead')
  assert.ok(!copy.text.includes(path),'the invitation itself is not in the mail')
- for(const said of Object.values(await engagement(id)))assert.deepEqual(said,{status:'accepted',form:'link',reason:null,next:null})
+ const said=await engagement(id);assert.deepEqual(Object.keys(said).sort(),['buyer','firm'])
+ for(const copy of Object.values(said))assert.deepEqual(copy,{status:'accepted',form:'link',reason:null,next:null})
 
  const stranger=await h.send(link)
  assert.equal(stranger.status,200)
@@ -91,20 +94,75 @@ test('SIGN-005 each signer of a relayed agreement gets their own link',{timeout:
 test('SIGN-005 a refused, limited or unanswered signed copy is never shown as sent and never repeated',{timeout:120000},async t=>{
  let answer=403
  const {h,mail,sign,engagement,cron}=await lab(t,{respond:m=>signed(m)&&m.to===buyer?answer:202})
- for(const [status,shown,reason] of [[403,'rejected',/may not mail this address yet, the recipient opted out/],[429,'rejected',/limit/],[0,'uncertain',null]]){
+ for(const [status,shown,reason] of [[403,'rejected',/gave no reason Platter can read/],[429,'rejected',/limit/],[0,'uncertain',null]]){
   answer=status;const {id}=await sign(),n=mail.length
   await cron();await cron();assert.equal(mail.length,n)
-  const said=(await engagement(id))[buyer]
+  const said=(await engagement(id)).buyer
   assert.equal(said.status,shown);assert.equal(said.form,'link')
   if(reason){assert.match(said.reason,reason);assert.match(said.next,/Not sent\. A person downloads/)}
   else{assert.equal(said.reason,null);assert.match(said.next,/Do not assume/)}
  }
 })
 
+test('SIGN-005 / PROP-002 the relay\'s own refusal reaches an agent as a reason and a next step, and nothing is sent again',{timeout:120000},async t=>{
+ const nested=(code,reason)=>JSON.stringify({error:{code,...(reason?{reason}:{}),message:'Private '+buyer}}),flat=(error,reason)=>JSON.stringify({error,...(reason?{reason}:{})})
+ let answer,refuse=signed
+ const {h,mail,sign,engagement,cron}=await lab(t,{respond:m=>refuse(m)&&m.to===buyer?{status:403,body:answer}:202})
+ const cases=[
+  [nested('business_mail_recipient_forbidden','outside_mail_off'),/owner has not turned on mail to customers/,/^Not sent\. A person downloads .* Platter does not send it again/],
+  [flat('business_mail_recipient_opted_out'),/asked for no more mail/,/^Not sent\. Do not write to this person by email again\. A person downloads/],
+  [nested('business_mail_recipient_did_not_ask'),/did not ask for an earlier message/,/Do not write to this person by email again/],
+  [flat('business_mail_paused_for_audit','quarter_end'),/business_mail_paused_for_audit, reason quarter_end/,/^Not sent\. A person downloads/],
+  // An answer without a usable code keeps the general words, and its text is never repeated.
+  ['{"error":"Call '+buyer+'"}',/gave no reason Platter can read/,/^Not sent\. A person downloads/],
+  ['x'.repeat(9000),/gave no reason Platter can read/,/^Not sent\. A person downloads/],
+ ]
+ for(const [body,reason,next] of cases){
+  answer=body;const {id}=await sign(),count=mail.length
+  await cron();await cron();assert.equal(mail.length,count,'a refused signed copy is never sent again')
+  const said=(await engagement(id)).buyer
+  assert.deepEqual([said.status,said.form],['rejected','link']);assert.match(said.reason,reason);assert.match(said.next,next)
+ }
+ assert.doesNotMatch(JSON.stringify((await h.db.prepare('SELECT held_reason FROM p_mail').all()).results),/Private|Call|@/)
+
+ // The same names on a first invitation an agent sends: its receipt, its overview and the next offer to that person.
+ refuse=m=>!signed(m)
+ const key=await h.cmd('agent.create',{label:'Sender',scopes:['proposals.read','proposals.deliver'],review:'policy'})
+ const tool=async(name,args)=>{const {result}=(await h.send('/api/platter/agent/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}},'',{authorization:'Bearer '+key.token,'mcp-protocol-version':'2025-06-18'})).value;return result.isError?{refused:result.content[0].text}:JSON.parse(result.content[0].text)}
+ const clientId=(await h.state()).clients.find(c=>c.email===buyer).id
+ const offer=async()=>{const {id}=await h.cmd('proposal.prepare',{clientId,title:'Next',scope:'One hour',depositPercent:25,packages:[{id:'one',label:'Consult',price:'100.00'}]});await h.cmd('proposal.approve',{id,revision:1,version:1});return {id,revision:1,version:2}}
+ const later=await offer()
+ // Signed copies to this person were refused for good above, so no agent may write to them at all.
+ assert.match((await tool('inspect_delivery',later)).refused,/Invitation suppressed: earlier mail to this person bounced, or they asked for no more/)
+ await h.db.prepare("UPDATE p_mail SET held_reason='provider_rejected' WHERE held_reason LIKE '%opted_out' OR held_reason LIKE '%did_not_ask'").run()
+ for(const [code,reason,next] of [['business_mail_recipient_forbidden','outside_mail_off',/^Keep the message as a draft\. Once the owner turns on mail to customers, a person can send it\./],['business_mail_recipient_opted_out',undefined,/^Never write to this person by email again\./]]){
+  answer=nested(code,reason);const at=await offer(),{digest}=await tool('inspect_delivery',at),input={...at,digest,operationKey:code},count=mail.length
+  const receipt=await tool('platter.proposals.send',input)
+  assert.equal(receipt.submission,'rejected');assert.match(receipt.next,next);assert.match(receipt.next,/Do not retry this delivery/)
+  assert.deepEqual(await tool('platter.proposals.send',input),receipt);assert.equal(mail.length,count+1)
+  const row=(await tool('platter.proposals.overview',{limit:100})).open.find(p=>p.id===at.id)
+  assert.deepEqual([row.next.step,row.next.by],['fix_delivery','person']);assert.match(row.next.how,next);assert.ok(row.next.why.includes(receipt.reason))
+ }
+ assert.match((await tool('inspect_delivery',await offer())).refused,/Invitation suppressed/)
+
+ // A reminder refused because customer mail is off stays a draft, and goes out once when it is on.
+ answer=nested('business_mail_recipient_forbidden','outside_mail_off')
+ const {id,version}=await offer();await h.cmd('proposal.send',{id,version})
+ await h.cmd('input.request',{id,dueOn:new Date(Date.now()+86400000*9).toISOString().slice(0,10),items:[{name:'Logo',kind:'file',required:true}]})
+ const notices=async()=>(await h.db.prepare('SELECT status,message FROM p_input_notices WHERE proposal_id=?').bind(id).all()).results
+ const first=await h.cmd('input.send-notice',{id,message:'Could you send the logo?'})
+ assert.match(first.message,/^Reminder not sent\. The owner has not turned on mail to customers/)
+ assert.deepEqual(await notices(),[{status:'draft',message:'Could you send the logo?'}])
+ refuse=()=>false
+ const count=mail.length,again=await h.cmd('input.send-notice',{id,noticeId:first.noticeId,message:'Could you send the logo?'})
+ assert.equal(again.message,'Reminder queued.');assert.equal(mail.length,count+1)
+ assert.deepEqual(await notices(),[{status:'sent',message:'Could you send the logo?'}])
+})
+
 test('SIGN-005 a service that takes attachments keeps them, and a refused code is not called queued',{timeout:120000},async t=>{
  const {mail,sign,engagement}=await lab(t,{provider:'resend',respond:()=>200}),{id}=await sign()
  assert.ok(mail.filter(signed).every(m=>m.attachments.length===2&&!m.text.includes('/p/')))
- assert.deepEqual((await engagement(id))[buyer],{status:'accepted',form:'attached',reason:null,next:null})
+ assert.deepEqual((await engagement(id)).buyer,{status:'accepted',form:'attached',reason:null,next:null})
  const blocked=await lab(t,{respond:m=>/verification code/.test(m.subject)?403:202})
  await assert.rejects(blocked.sign())
  const token=(await blocked.h.db.prepare('SELECT token FROM p_shares').first()).token

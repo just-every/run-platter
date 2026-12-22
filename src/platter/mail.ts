@@ -40,7 +40,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    actor=await sendingActor(env,row)
    const sealedReply=actor?await prepareClientReply(env,actor,row):row.reply_to
    const replyTo=sealedReply?await openReplyAddress(env,sealedReply):undefined
-   let result:{status:string;providerMessageId:string|null;code?:string}|undefined
+   let result:{status:string;providerMessageId:string|null;code?:string;refusal?:{code:string;reason:string|null}}|undefined
    if(mailbox&&!mailbox.broken&&actor){
     route=mailbox.connection.provider;address=mailbox.connection.mailbox_email
     if(route==='microsoft'&&attachments&&attachments.reduce((n,a)=>n+a.content.length,0)>graphFileBytes)await useLink()

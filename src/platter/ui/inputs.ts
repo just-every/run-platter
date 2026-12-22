@@ -1,3 +1,4 @@
+import { refusalReason } from '../mail-outcome'
 import { renderingLocale, ui } from '../locales'
 import { ownStatement, permissionStatement, rightsStatement } from '../inputs/answer'
 import { refused, type InputAnswer, type InputItem, type InputStatus, type InputSummary } from '../inputs/model'
@@ -69,7 +70,7 @@ export function staffInputs(p: any) {
  const draft = inputs.notices.find(notice => notice.status === 'draft'), page = ['sent', 'accepted', 'expired'].includes(p.status)
  const message = (value: string) => area('Message to the buyer', 'message', value, 'required maxlength="1000" rows="3"') + '<p>The items still needed and the page link are added below your message.</p><button>Send reminder</button>'
  const reminder = !p.canSend || !page || !inputs.owedByBuyer.length && !draft ? '' : draft
-  ? `<h3>Reminder draft</h3><p>Written by ${draft.actor_role === 'agent' ? 'your agent' : 'a teammate'} · ${date(draft.created_at)}. Not sent.</p>` + form('input.send-notice', path, hidden('id', p.id) + hidden('noticeId', draft.id) + message(draft.message)) +
+  ? `<h3>Reminder draft</h3><p>Written by ${draft.actor_role === 'agent' ? 'your agent' : 'a teammate'} · ${date(draft.created_at)}. Not sent.${draft.held_reason ? ' ' + escape(refusalReason(draft.held_reason) ?? '') : ''}</p>` + form('input.send-notice', path, hidden('id', p.id) + hidden('noticeId', draft.id) + message(draft.message)) +
    form('input.discard-notice', path, hidden('id', p.id) + hidden('noticeId', draft.id) + '<button class="secondary">Discard draft</button>')
   : '<details class="quiet-disclosure"><summary>Email the buyer a reminder</summary>' + form('input.send-notice', path, hidden('id', p.id) + message('')) + '</details>'
  const sent = inputs.notices.filter(notice => notice.status === 'sent').map(notice => `<p class="muted">Reminder ${date(notice.resolved_at)} · ${mailStatus(notice)}</p>`).join('')

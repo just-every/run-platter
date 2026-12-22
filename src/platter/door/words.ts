@@ -11,6 +11,8 @@ export const doorNames: Record<string, string> = {
 }
 const names = new RegExp(`\\b(${Object.keys(doorNames).join('|')})\\b`, 'g')
 const phrases: [RegExp, string][] = [
+ [/, and this key sends first invitations only\. Ask a person to send it, or the owner for a key with revisions\.deliver\./g, '. Ask a person to send it, or use platter.revisions.inspect and platter.revisions.send, which need the revisions.deliver permission.'],
+ [/ask for a key with ([a-z.]+[a-z])/g, 'ask for the $1 permission'], [/\bif this grant lists it\b/g, 'if you have permission for it'],
  [/needs a key the owner gave ([a-z.]+[a-z])/g, 'needs the $1 permission'],
  [/\bthis key(?:’s|'s) owner\b/gi, 'the owner you work for'], [/\bits key owner\b/g, 'the owner you work for'],
  [/\bthe key owner’s\b/g, 'the owner’s'], [/\bthis key\b/g, 'this agent'], [/\bYour key is\b/g, 'You are'],

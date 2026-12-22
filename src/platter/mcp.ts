@@ -150,7 +150,7 @@ export const tools = [
  { name: 'search_templates', description: 'Find built-in starter templates and personal templates belonging to this key’s owner. Use the returned id and version to prepare an independent draft.', inputSchema: schema({ query: { type: 'string', maxLength: 200 } }) },
  { name: 'prepare_from_template', description: 'Prepare an independent draft from a built-in starter or a personal template belonging to this key’s owner. This never approves or sends it.', inputSchema: schema({ templateId: string, templateVersion: integer, clientId: string, title: string, ...referenceField }, ['templateId', 'templateVersion', 'clientId']) },
  { name: 'read_proposal', description: 'Read a current proposal, revision, version, approval and recorded delivery/acceptance status. Check inputs before pricing or starting work: it names what the buyer still owes and never treats silence as ready. Optional revision and version must match the current proposal. Includes private booking history when linked. Verify upstream separately. questions, mailReplies and reminder fields are withheld and always empty in this ordinary read, so use platter.proposals.overview to see whether the buyer is waiting. In deliveries, purpose signed_copy is the signed agreement: form says attached or link, and rejected means not sent, with reason and next. No invitation credentials are returned.', inputSchema: schema(proposalFields, ['id']) },
- { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. After signing, signedCopies says for each recipient whether the signed agreement went, as attached PDFs or a private link, and why and what next if it was refused. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
+ { name: 'read_engagement', description: 'Read recorded delivery and acceptance status. After signing, signedCopies says for the buyer, each signer and the firm whether the signed agreement went, as attached PDFs or a private link, and why and what next if it was refused. View detail is owner-only and unavailable to agent keys. Section reading analytics are unavailable; delivery acceptance does not prove reading.', inputSchema: schema({ id: string }, ['id']) },
  {
   name: 'read_agreement_renewals',
   description: 'List visible accepted agreements by inclusive renewal date (YYYY-MM-DD), even without notices. ' +
@@ -289,7 +289,7 @@ export async function callTool(env: Bindings, actor: Actor, name: string, input:
   return { ...safe, origin: await proposalOrigin(env.DB, actor, found.id, found.revision) }
  }
  return { id: found.id, revision: found.revision, status: found.status, delivery: found.delivery ?? null,
-  signedCopies: found.deliveries.filter((d: any) => d.purpose === 'signed_copy').map(({ recipient, status, form, reason, next }: any) => ({ recipient, status, form, reason, next })), acceptance: found.acceptance ?? null, inputs: found.inputs,
+  signedCopies: found.deliveries.filter((d: any) => d.purpose === 'signed_copy').map(({ to, status, form, reason, next }: any) => ({ to, status, form, reason, next })), acceptance: found.acceptance ?? null, inputs: found.inputs,
   viewTracking: { available: false, reason: 'View detail is available only to the signed-in owner.' }, sectionReading: { available: false, reason: 'Section-level reading analytics are not implemented.' } }
 }
 

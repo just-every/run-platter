@@ -6,7 +6,7 @@ import { harness } from './harness.mjs'
 // The Business at the network edge: its signing key, the settings and policy it sends and the tokens it hands
 // its agents. Platter is the real built Worker, with only the public trust a paired deployment is given.
 const claims = 'com.runeditrun/'
-export async function businessLab(t, { worker = 'dist/server/index.js' } = {}) {
+export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true } = {}) {
  const origin = 'https://studio.example', issuer = 'https://business.example', installation = randomUUID(), business = 'northstar'
  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), kid = 'business-1'
  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey), mail = []
@@ -16,6 +16,7 @@ export async function businessLab(t, { worker = 'dist/server/index.js' } = {}) {
   outboundService: async request => {
    assert.equal(request.url, 'https://api.resend.com/emails')
    mail.push(await request.json())
+   if (!answered(mail.at(-1))) throw Error('The answer was lost')
    return Response.json({ id: 'message-' + mail.length })
   } })
  t.after(() => h.close())

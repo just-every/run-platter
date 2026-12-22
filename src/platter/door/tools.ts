@@ -10,7 +10,8 @@ import { readClosedQuestions } from '../followup/agent'
 import { downloadInput } from '../inputs'
 import { callTool, fundingSchema, tools as native, withInputs } from '../mcp'
 import { hash, isUnpriced, need, type Actor } from '../model'
-import { compatibilityTools } from '../agent-registry'
+import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
+import { changeCursor } from '../offer-changes'
 import { bookingIdentifier } from '../proposal-origin'
 import { renewalPeriod } from '../reports/agreement-renewals'
 import { fundingPeriod } from '../reports/funded-cohort'
@@ -30,6 +31,8 @@ type Extra = {
  more?: string
  input?: Schema
  needs?: readonly string[]
+ /** Rights this write uses only when the token really holds them. They never widen what it was granted. */
+ also?: readonly string[]
  clauses?: string[]
  output?: Record<string, any>
  prepare?(args: Args): Args
@@ -55,6 +58,12 @@ function nativeTool(name: string): { description: string; inputSchema: Schema } 
  const tool = native.find(tool => tool.name === name)
  if (!tool) throw new TypeError('Unknown native tool ' + name)
  return tool as unknown as { description: string; inputSchema: Schema }
+}
+
+/** The native tool's own key comes from idempotency_key here, so an agent never sees two. */
+const withoutKey = (from: string): Schema => {
+ const { operationKey: _native, ...properties } = nativeTool(from).inputSchema.properties
+ return { ...nativeTool(from).inputSchema, properties }
 }
 
 const draft = { id: string, revision: integer, version: integer }
@@ -86,6 +95,44 @@ async function offerOf(env: Bindings, args: Args) {
  need(!isUnpriced({ options }), 'Ask the owner to send signing documents', 403)
  return { ...row, options, cents: Number(highestTotal(options)) }
 }
+/** A first invitation has its own permission, so this one never opens it. */
+async function revisedOffer(env: Bindings, args: Args) {
+ need(await env.DB.prepare('SELECT 1 FROM p_negotiations WHERE proposal_id=? AND revision=?').bind(args.id, args.revision).first(),
+  'This is not a waiting revision of an offer the buyer has. Read the proposal again. A first offer goes out with platter.deliveries.inspect and platter.proposals.send.', 409)
+}
+const sendRules = 'Company policy may hold it for a person, and the workspace’s own approval steps must be complete. ' +
+ 'If the outcome is unclear, use platter.deliveries.lookup with this idempotency_key and do not send again. The mail provider accepting it proves neither delivery nor a reply, a signature or payment.'
+/** Each check answers only for the send it leads to, whatever else the token holds. */
+const checking = (needs: readonly string[], check?: typeof revisedOffer) => async (args: Args, { env, actor }: Call) => {
+ await check?.(env, args)
+ const only = { ...actor, scopes: needs }
+ return withInputs(env, only, 'inspect_delivery', args, await callTool(env, only, 'inspect_delivery', args))
+}
+/** Both sends run the same native action. Each reaches only its own kind of offer, under its own permission. */
+const sending = (needs: readonly string[], check?: typeof revisedOffer): Extra => ({ from: 'platter.proposals.send', needs,
+ input: without('platter.proposals.send', 'operationKey'), classes: ['external', 'commitment'],
+ async classify(args, { env, actor, ctx }) {
+  const offer = await offerOf(env, args)
+  // A repeat of a send that already happened is answered from its receipt. Anything else must be sendable now,
+  // so nobody is asked to approve an offer Platter would refuse.
+  const sent = ctx.idempotencyKey && await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
+   .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first()
+  if (!sent) {
+   await check?.(env, args)
+   const current = await inspectDelivery(env, actor, { id: args.id, revision: args.revision, version: args.version })
+   need(current.digest === args.digest, 'The offer, recipient or approval changed since you inspected it. Inspect it again.', 409)
+  }
+  const known = await env.DB.prepare("SELECT 1 FROM p_proposals WHERE client_id=? AND id<>? AND status IN ('sent','accepted') LIMIT 1").bind(offer.client_id, args.id).first()
+  const counterparty = known ? 'known' : 'new'
+  return [{ class: 'external', facts: { measure: 1, counterparty } }, { class: 'commitment', facts: { measure: offer.cents, currency: offer.currency, counterparty } }]
+ },
+ async summary(args, env) {
+  const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)])
+  return { target: { id: args.id, name: row?.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
+   items: offer.options.map((option: any) => String(option.label).slice(0, 200)) }
+ },
+ run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
+ present: value => ({ ...value, next: doorWords(value.next) }) })
 const payment: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
  classes: ['money'],
  async classify(args) {
@@ -119,12 +166,14 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
   ...(extra.untrusted === false ? {} : { untrusted: true }),
   classify: (args, ctx, completed) => guard(async () => {
    const actor = await doorActor(ctx, needs)
+   // Refuse arguments Platter would refuse before a person is asked to approve them.
+   if (!completed) extra.prepare?.(args)
    return completed ? [...completed] : (extra.classify ?? standard)(args, { env, actor, ctx })
   }),
   ...(readOnly ? {} : { summary: (args: Args) => (extra.summary ?? aboutProposal)(args, env) }),
   target: args => typeof args.id === 'string' ? { kind: 'proposal', id: args.id } : null,
   run: (args, ctx) => guard(async () => {
-   const actor = await doorActor(ctx, readOnly ? granted(ctx, ...needs) : needs, !readOnly)
+   const actor = await doorActor(ctx, readOnly ? granted(ctx, ...needs) : [...needs, ...(extra.also ?? []).filter(scope => ctx.scopes.includes(scope))], !readOnly)
    const checked = extra.prepare?.(args) ?? args
    const value = extra.run ? await extra.run(checked, { env, actor, ctx })
     : await withInputs(env, { ...actor, scopes: [...needs, 'proposals.read'] }, from!, checked, await callTool(env, actor, from!, checked))
@@ -145,7 +194,14 @@ const definitions = [
    }
    return args
   },
-  present: value => ({ ...value, open: value.open.map((row: any) => ({ ...row, next: { ...row.next, how: doorWords(row.next.how) } })) }) }),
+  present: value => ({ ...value, open: value.open.map((row: any) => ({ ...row, next: { ...row.next, how: row.next.step === 'send_revision' ? doorWords(row.next.how).replace('platter.deliveries.inspect', 'platter.revisions.inspect').replace('platter.proposals.send', 'platter.revisions.send') : doorWords(row.next.how) } })) }) }),
+ read('List what changed', 'platter.proposals.changes', 'changes.read', { from: 'platter.proposals.changes',
+  prepare(args) {
+   need(args.since === undefined || args.cursor === undefined, 'Pass since or cursor, not both')
+   if (args.since !== undefined) utcMidnight(args.since)
+   if (args.cursor !== undefined) need(new RegExp(changeCursor).test(args.cursor), 'Invalid cursor')
+   return args
+  } }),
  read('Search proposals', doorNames.search_proposals, 'proposals.read', { from: 'search_proposals',
   prepare(args) {
    if ('installationId' in args || 'bookingId' in args || 'afterId' in args) {
@@ -158,13 +214,16 @@ const definitions = [
  read('Read delivery and acceptance status', doorNames.read_engagement, 'proposals.read', { from: 'read_engagement' }),
  read('Find a template', doorNames.search_templates, 'templates.read', { from: 'search_templates', untrusted: false }),
  read('Read the catalog', doorNames.read_catalog, 'catalog.read', { from: 'read_catalog', untrusted: false }),
- write('Add a client contact', doorNames.create_client, 'clients.write', { from: 'create_client', output: { id: string },
+ write('Add a client contact', doorNames.create_client, 'clients.write', { from: 'create_client', also: ['proposals.read'], output: { id: string },
   summary: async args => ({ target: { name: args.name, email: args.email } }) }),
 
  write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
+  description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
+  input: withoutKey('prepare_proposal'),
+  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
  write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft }),
- write('Revise a draft', doorNames.revise_proposal, 'proposals.write', { from: 'revise_proposal', output: draft }),
+ write('Revise a draft', doorNames.revise_proposal, 'proposals.write', { from: 'revise_proposal', also: ['offers.suggest'], output: draft }),
  write('Prepare a draft from call notes', doorNames.prepare_from_notes, 'discovery.write', { from: 'prepare_from_notes', output: { id: string },
   description: 'Prepare catalog packages from timestamped notes such as [04:12] Requirement: SKU. Repeating the call with the same idempotency_key returns the same draft. After a lost response, platter.drafts.recover finds it without creating another.',
   input: { ...without('prepare_from_notes', 'operationKey', 'recoverOnly'), required: ['discoveryClientId', 'discoveryTitle', 'discoveryDeposit', 'discoveryNotes'] },
@@ -177,40 +236,22 @@ const definitions = [
 
  write('Ask a person to review a draft', doorNames.request_send, 'requests.write', { from: 'request_send',
   present: value => ({ ...value, message: 'Queued for a person to review in Platter. This approves and sends nothing.' }) }),
- read('Check an offer before sending', doorNames.inspect_delivery, 'proposals.deliver', { from: 'inspect_delivery', output: { ...draft, digest: string },
-  description: 'Check one exact offer before sending it: recipient, terms, folder, approval, invitation and what the buyer still owes. Read platter.proposals.read first and pass its exact id, revision and version. Returns the digest platter.proposals.send needs. Sends nothing.',
-  input: schema(proposal) }),
+ read('Check a first offer before sending', doorNames.inspect_delivery, 'proposals.deliver', { from: 'inspect_delivery', output: { ...draft, digest: string },
+  description: 'Check one exact offer before its first invitation: recipient, terms, folder, approval, invitation and what the buyer still owes. Read platter.proposals.read first and pass its exact id, revision and version. Returns the digest platter.proposals.send needs. Sends nothing.',
+  input: schema(proposal), run: checking(deliveryScopes) }),
+ read('Check a revised offer before sending', 'platter.revisions.inspect', 'revisions.deliver', { from: 'inspect_delivery', needs: revisionScopes, output: { ...draft, digest: string },
+  description: 'Check one revised offer a person approved before it replaces the offer the buyer has. replacesRevision names that one. Read platter.proposals.read first and pass its exact id, revision and version. Returns the digest platter.revisions.send needs. Sends nothing.',
+  input: schema(proposal), run: checking(revisionScopes, revisedOffer) }),
  read('Look up a send', 'platter.deliveries.lookup', 'proposals.deliver', { from: 'inspect_delivery',
-  description: 'See what became of one platter.proposals.send: queued, submission, any delivery event and the client’s response. Use it after a lost or uncertain response, before anything else. It finds only sends this agent made under its current connection. accepted means the mail provider took it, never that the buyer received or read it.',
+  description: 'See what became of one platter.proposals.send or platter.revisions.send: queued, submission, any delivery event and the client’s response. Use it after a lost or uncertain response, before anything else. It finds only sends this agent made under its current connection. accepted means the mail provider took it, never that the buyer received or read it.',
   input: schema({ originalKey }), output: { found: { type: 'boolean' } },
   run: async (args, { env, actor }) => lookedUp(deliveryOperation(env, actor, { operationKey: await operation(args.originalKey) }),
    'No send with this key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
   present: value => ({ ...value, next: doorWords(value.next) }) }),
- write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { from: 'platter.proposals.send',
-  description: 'Freeze one exact priced offer and email its client the first invitation. Pass id, revision, version and digest from platter.deliveries.inspect. Company policy may hold it for a person, and the workspace’s own approval steps must be complete. ' +
-   'If the outcome is unclear, use platter.deliveries.lookup with this idempotency_key and do not send again. The mail provider accepting it proves neither delivery nor a reply, a signature or payment.',
-  input: without('platter.proposals.send', 'operationKey'), classes: ['external', 'commitment'],
-  async classify(args, { env, actor, ctx }) {
-   const offer = await offerOf(env, args)
-   // A repeat of a send that already happened is answered from its receipt. Anything else must be sendable now,
-   // so nobody is asked to approve an offer Platter would refuse.
-   const sent = ctx.idempotencyKey && await env.DB.prepare('SELECT 1 FROM p_agent_deliveries WHERE owner_id=? AND key_id=? AND operation_hash=?')
-    .bind(actor.id, actor.keyId!, await hash(await operation(ctx.idempotencyKey))).first()
-   if (!sent) {
-    const current = await inspectDelivery(env, actor, { id: args.id, revision: args.revision, version: args.version })
-    need(current.digest === args.digest, 'The offer, recipient or approval changed since you inspected it. Inspect it again.', 409)
-   }
-   const known = await env.DB.prepare("SELECT 1 FROM p_proposals WHERE client_id=? AND id<>? AND status IN ('sent','accepted') LIMIT 1").bind(offer.client_id, args.id).first()
-   const counterparty = known ? 'known' : 'new'
-   return [{ class: 'external', facts: { measure: 1, counterparty } }, { class: 'commitment', facts: { measure: offer.cents, currency: offer.currency, counterparty } }]
-  },
-  async summary(args, env) {
-   const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)])
-   return { target: { id: args.id, name: row?.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
-    items: offer.options.map((option: any) => String(option.label).slice(0, 200)) }
-  },
-  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
-  present: value => ({ ...value, next: doorWords(value.next) }) }),
+ write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { ...sending(deliveryScopes),
+  description: 'Freeze one exact priced offer and email its client the first invitation. Pass id, revision, version and digest from platter.deliveries.inspect. ' + sendRules }),
+ write('Send a revised offer', 'platter.revisions.send', 'revisions.deliver', { ...sending(revisionScopes, revisedOffer),
+  description: 'Send one revised offer a person approved to the same buyer. It replaces the offer they have and closes the earlier link. Pass id, revision, version and digest from platter.revisions.inspect. ' + sendRules }),
 
  read('List follow-ups', 'platter.followups.list', 'proposals.read', { from: 'platter.followups.list',
   more: 'With the followups.private.read permission, rows on your owner’s work also carry waitingQuestion and a followupStamp for platter.followups.inspect. In the default queue, rows with acceptedAt are payment questions on signed agreements.' }),
@@ -221,13 +262,25 @@ const definitions = [
   description: 'List unanswered questions on a signed agreement that closed when its receipts changed. They can no longer be answered here. Pass nextCursor as cursor with the same limit until null. On a record_changed refusal discard all pages and restart.',
   input: schema({ ...proposal, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: string }, ['id', 'revision', 'version']),
   run: ({ id, revision, version, limit, cursor }, { env, actor }) => readClosedQuestions(env.DB, actor, { id, revision, version, limit, cursor }) }),
- write('Answer a question on an offer', 'platter.offers.answer', 'offers.answer', { from: 'platter.offers.answer', ...toBuyer,
+ write('Answer a question on an offer', 'platter.offers.answer', 'offers.answer', { from: 'platter.offers.answer', also: ['questions.answer', 'offers.suggest'], ...toBuyer,
   description: 'Answer one open buyer question on a sent, unsigned offer. The buyer sees it on the proposal page and gets the usual email notice. Pass the identifiers and followupStamp from platter.followups.list and a question id from platter.followups.inspect. ' +
-   'Answer only from the sent offer or facts the firm gave you. A different price, scope or term needs a revised offer, so leave that question to a person. No links. notice.status is the recorded mail outcome, never proof that the buyer read it.',
+   'Answer only from the sent offer or facts the firm gave you. A different price, scope or term needs a revised offer: suggest it with platter.offers.suggest or leave the question to a person. No links. notice.status is the recorded mail outcome, never proof that the buyer read it.',
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500)] }) }),
- write('Answer a payment question', 'platter.questions.answer', 'questions.answer', { from: 'platter.questions.answer', ...toBuyer,
+ write('Answer a payment question', 'platter.questions.answer', 'questions.answer', { from: 'platter.questions.answer', also: ['offers.answer', 'offers.suggest'], ...toBuyer,
   description: 'Post one plain-text answer to a buyer’s open question on their signed agreement while a balance remains. Pass the identifiers, acceptedAt and followupStamp from platter.followups.list and a question id from platter.followups.inspect. No links, payment instructions or revised terms. No email goes out.',
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.text).slice(0, 500)] }) }),
+
+ write('Suggest a reply or a price', 'platter.offers.suggest', 'offers.suggest', { from: 'platter.offers.suggest', also: ['followups.private.read'],
+  more: 'A suggestion that names a question also needs the followups.private.read permission.',
+  input: schema(nativeTool('platter.offers.suggest').inputSchema.properties, ['id', 'revision', 'version']),
+  prepare(args) {
+   const has = (...names: string[]) => names.some(name => args[name] !== undefined)
+   need(has('reply') ? has('questionId') && !has('optionId', 'price', 'note') : has('optionId') && has('price'), 'Pass reply with questionId, or optionId with price')
+   return args
+  },
+  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.reply ?? `${args.optionId}: ${args.price}`).slice(0, 500)] }) }),
+ read('See what became of suggestions', 'platter.offers.suggestions', 'offers.suggest', { from: 'platter.offers.suggestions',
+  more: 'Replies are listed only with the followups.private.read permission.' }),
 
  read('See what the buyer still owes', 'platter.inputs.read', 'inputs.read', { from: 'platter.inputs.read',
   description: doorWords(nativeTool('platter.inputs.read').description).replace('Download a file from its path with the same bearer key.', 'Read a file with platter.inputs.file.'),

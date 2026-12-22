@@ -2,6 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { signedMoney, type SignedMoney } from '../billing/read'
 import { addDays, localDate, startOfDate } from '../expiry-time'
 import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
+import { refusalNext, refusalReason, refusedSql } from '../mail-outcome'
 import { need, type Actor } from '../model'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
@@ -22,7 +23,7 @@ const quietDays = 7
 
 type Facts = {
  questions: { id: string; created_at: number; answered_at: number | null }[]
- bouncedAt: number | null; followup?: { due_date: string; closed_at: number | null }
+ bouncedAt: number | null; refused: { at: number; held_reason: string } | null; followup?: { due_date: string; closed_at: number | null }
  request?: { status: string }; optedOut: boolean; fromBuyer: number | null; inputs: InputSummary; money?: SignedMoney
 }
 
@@ -46,6 +47,8 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  }
  if (facts.bouncedAt !== null) return { step: 'fix_delivery', since: facts.bouncedAt, why: `An email to the buyer bounced on ${date(facts.bouncedAt)}.`,
   by: 'person', how: 'A person corrects the address on the proposal.' }
+ if (facts.refused && (facts.fromBuyer ?? 0) < facts.refused.at) return { step: 'fix_delivery', since: facts.refused.at, why: `The last email to the buyer did not go out. ${refusalReason(facts.refused.held_reason)}`,
+  by: 'person', how: refusalNext(facts.refused.held_reason) ?? 'A person checks the recipient and the mail settings.' }
  const reopen = p.expiry.reopenRequests.find((r: any) => r.resolvedAt === null)
  if (!signed && reopen) return { step: 'decide_reopening', since: reopen.requestedAt, why: `The offer expired and the buyer asked on ${date(reopen.requestedAt)} to reopen it.`,
   by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }
@@ -115,7 +118,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  const { proposals, now } = await salesReport(env, actor, 'queue')
  const ids = JSON.stringify(proposals.map(p => p.id)), listed = 'IN (SELECT value FROM json_each(?))'
  const read = (sql: string) => db.prepare(sql).bind(ids)
- const [zones, questions, bounces, followups, requests, optouts, contacts, withdrawals, outcomes] = await db.batch<any>([
+ const [zones, questions, bounces, followups, requests, optouts, contacts, withdrawals, outcomes, refusals] = await db.batch<any>([
   db.prepare('SELECT time_zone FROM p_members WHERE operator_id=?').bind(actor.id),
   read(`SELECT q.id,q.proposal_id,q.created_at,(SELECT MAX(a.created_at) FROM p_question_answers a WHERE a.question_id=q.id) AS answered_at
    FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE p.id ${listed} AND ${waitingThreadSql} ORDER BY q.created_at,q.id`),
@@ -130,6 +133,10 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
    UNION ALL SELECT proposal_id,received_at FROM p_mail_replies) WHERE proposal_id ${listed} GROUP BY proposal_id`).bind(ids),
   read(`SELECT proposal_id,revision,withdrawn_at,reason FROM p_withdrawals WHERE proposal_id ${listed}`),
   read(`SELECT proposal_id,revision,kind,actor_role,occurred_at,reason FROM (SELECT * FROM p_outcomes UNION ALL SELECT * FROM p_outcome_records) WHERE proposal_id ${listed}`),
+  // The newest mail that carries the buyer's current link, when the mail service definitely refused it.
+  read(`SELECT m.proposal_id,m.created_at AS at,m.held_reason FROM p_mail m WHERE m.proposal_id ${listed} AND ${refusedSql()} AND NOT EXISTS(
+    SELECT 1 FROM p_mail n WHERE n.proposal_id=m.proposal_id AND n.rowid>m.rowid AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=n.proposal_id AND instr(n.body,s.token)))
+   AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=m.proposal_id AND instr(m.body,s.token))`),
  ])
  const zone = zones.results[0]?.time_zone ?? await installationZone(db), date = (at: number) => localDate(at, zone)
  // Late and returned money needs the same grant as the billing read. Other keys never learn of it.
@@ -146,7 +153,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const inputs = inputSummary(items), money = signed ? moneyFor.get(p.id) : undefined
   if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length) return []
   const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
-  const next = nextStep(p, { questions: waiting as any, bouncedAt, inputs, money, followup: current(followups.results, p), request: current(requests.results, p),
+  const next = nextStep(p, { questions: waiting as any, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, followup: current(followups.results, p), request: current(requests.results, p),
    optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, zone, date)
   return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
    next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, review: money.review } } : {}),

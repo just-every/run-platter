@@ -7,6 +7,7 @@ import { discountDeadline } from './discounts'
 import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
+import { refusedForGoodSql } from './mail-outcome'
 import { agentAuthority, email, hash, isUnpriced, need, snapshot, type Actor } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { permitted, scope } from './permissions'
@@ -32,6 +33,7 @@ function factsQuery(actor: Actor, owner: Actor, row: any, policyVersion:number, 
    'dismissed',${revised?'0':"EXISTS(SELECT 1 FROM p_send_requests r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.status='dismissed')"},
    'suppressed',EXISTS(SELECT 1 FROM p_delivery_events d WHERE d.recipient=c.email AND d.status IN ('bounced','complained','rejected'))
      OR EXISTS(SELECT 1 FROM p_reminder_optouts r WHERE r.proposal_id=p.id${revised?'':' AND r.revision=p.revision'} AND r.recipient=c.email)
+     OR EXISTS(SELECT 1 FROM p_mail m WHERE m.recipient=c.email AND ${refusedForGoodSql()})
   ) AS facts FROM p_proposals p JOIN p_clients c ON c.id=p.client_id
    JOIN p_rest_keys k ON k.key_id=?
    LEFT JOIN p_proposal_filing pf ON pf.proposal_id=p.id LEFT JOIN p_proposal_folders f ON f.id=pf.folder_id
@@ -81,7 +83,7 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  const facts = JSON.parse(raw)
  need(facts.broken===null,'Ask the owner to repair the sending mailbox before delivery.',409)
  need(!facts.dismissed,'The owner dismissed review of this revision. Ask staff to resolve it.',409)
- need(!facts.suppressed,'Invitation suppressed. Ask the owner to review delivery history and recipient consent.',409)
+ need(!facts.suppressed,'Invitation suppressed: earlier mail to this person bounced, or they asked for no more. Ask the owner to review delivery history and recipient consent.',409)
  need(email(facts.recipient)===facts.recipient && !/[,;<>\r\n]/.test(facts.recipient),'Ask staff to correct the client mailbox.',409)
  // The buyer already holds an offer. Only a person's approval replaces it, whatever the workspace policy.
  need(plan.required || revised ? row.approved_by && row.approved_at!=null && (queued || row.status==='approved') : facts.policy,

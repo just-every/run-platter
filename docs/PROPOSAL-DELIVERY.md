@@ -137,7 +137,8 @@ account change. A replacement key cannot recover another key's operation.
 
 When every signature is in, Platter mails the signed agreement and
 certificate once to each recipient. Call `read_engagement` with the proposal
-`id` and `proposals.read`. `signedCopies` has one row per recipient.
+`id` and `proposals.read`. `signedCopies` has one row for each party, named in `to`: `buyer`, `firm`,
+or `signer` with its id when several people sign. It holds no address.
 
 | Field | Meaning |
 | --- | --- |
@@ -147,10 +148,24 @@ certificate once to each recipient. Call `read_engagement` with the proposal
 | `status: rejected` | It was not sent. Read `reason` and follow `next`. |
 | `status: uncertain` | The answer was lost. Never report it as sent. A person checks with the recipient. |
 
-The mail service may refuse an address the company may not mail yet, or a
-person who opted out. It does not tell Platter which, so a person checks its
-log. There is no resend. A person can download the agreement from the
+A refused copy is not sent again, also when the cause is fixed later. A person can download the agreement from the
 proposal and pass it on. Agents never receive the link or the files.
+
+## When the mail service refuses
+
+A refusal means nothing was sent. The managed relay names three causes. The
+send receipt, `signedCopies`, `deliveries`, an answer's `notice`, a reminder and
+the overview show the matching reason and next step.
+
+| Relay code | What it means | What to do |
+| --- | --- | --- |
+| `business_mail_recipient_forbidden` with `outside_mail_off` | The owner has not turned on mail to customers. | Keep the message as a draft. A person can send it once they do. A refused reminder goes back to being a draft. |
+| `business_mail_recipient_opted_out` | This person asked for no more mail. | Never write to them by email again. |
+| `business_mail_recipient_did_not_ask` | This person said they did not ask for a code or order mail. | Do not write to them by email again. |
+
+After either of the last two, agents can no longer inspect or send an offer to
+that address. Any other code is shown as it came. With no readable code, the
+mail service's own log has the cause.
 
 ## Retained-store undo
 

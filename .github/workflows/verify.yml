@@ -108,8 +108,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # archive_operators also runs a move-in test on the built Worker (scripts/verification/run.mjs, movedArchive).
       - uses: actions/download-artifact@v4
-        if: matrix.shard == 'runtime' || startsWith(matrix.shard, 'browser_')
+        if: matrix.shard == 'runtime' || startsWith(matrix.shard, 'browser_') || matrix.shard == 'archive_operators'
         with:
           name: verify-build
           path: dist/

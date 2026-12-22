@@ -91,7 +91,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
 
  if(selection){
  pdf.heading('Offer options')
- pdf.text(firstRelease(currency, view.workspaceCurrency) ? 'All prices are GST-free in AUD.' : currency !== 'USD' ? pricesSentence(currency, false) : selection.tax?'All prices are in USD. Selected total includes sales tax.':'All prices are in USD. Sales tax is not calculated.')
+ pdf.text(firstRelease(currency, view.workspaceCurrency) ? 'All prices are GST-free in AUD.' : currency !== 'USD' ? pricesSentence(currency, Boolean(selection.tax)) : selection.tax?'All prices are in USD. Selected total includes sales tax.':'All prices are in USD. Sales tax is not calculated.')
  pdf.text(view.payment_terms&&paymentTerms(view)?.depositFixedCents!=null?'Fixed deposit applies.':`Deposit: ${depositBps / 100}% of the chosen option.`)
  for (const option of displayOptions(options)) {
   pdf.gap(8)

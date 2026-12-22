@@ -32,8 +32,15 @@ export function allocationBoundary(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
  // Installments already subtract the deposit credit. Keep that separate
  // from an explicit allocation to the deposit itself.
- return !agreement.collection && !frozen.recipient_plan?.length && !frozen.selection?.tax && !frozen.tax
+ return !agreement.collection && !frozen.recipient_plan?.length && !taxedAgreement(frozen)
   ? frozenSchedule(frozen, agreement.deposit_cents) : null
+}
+
+const taxedAgreement = (frozen: any) => Boolean(frozen.selection?.tax || frozen.tax)
+/** A taxed agreement is billed in a billing tool, so nothing is allocated here. Its event stages still need the owner's word. */
+function taxedBoundary(agreement: any) {
+ const frozen = JSON.parse(agreement.snapshot)
+ return !agreement.collection && !frozen.recipient_plan?.length && taxedAgreement(frozen) ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
 /** Without a schedule the signed deposit is still one exact amount, due on acceptance. */
@@ -55,7 +62,7 @@ export function requiresCompletion(row: Pick<ScheduleRow, 'kind' | 'date' | 'eve
 }
 
 export async function allocationState(env: Bindings, actor: Actor) {
- if (!financeRoles.includes(actor.role)) return { paymentAllocations: [], paymentSchedules: [] }
+ if (!financeRoles.includes(actor.role)) return { paymentAllocations: [], paymentSchedules: [], taxedSchedules: [] }
  const db = env.DB, visibility = scope(actor, 'view')
  const agreements = (await db.prepare(`SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id WHERE (${visibility.sql}) AND p.status='accepted' AND p.revision=a.revision ORDER BY a.proposal_id`).bind(...visibility.values).all<any>()).results
  const records = (await db.prepare(`SELECT x.*, r.cents AS receiptCents,
@@ -71,9 +78,9 @@ export async function allocationState(env: Bindings, actor: Actor) {
  const completions = (await db.prepare(`SELECT e.* FROM p_payment_milestone_events e
   JOIN p_proposals p ON p.id=e.proposal_id AND p.revision=e.revision WHERE (${visibility.sql})`)
   .bind(...visibility.values).all<any>()).results
- const paymentSchedules = []
+ const paymentSchedules = [], taxedSchedules = []
  for (const a of agreements) {
-  const schedule = allocationBoundary(a)
+  const untaxed = allocationBoundary(a), schedule = untaxed ?? taxedBoundary(a)
   if (!schedule) continue
   const agreementHash = await hash(a.snapshot), rows = []
   let deposit
@@ -93,9 +100,12 @@ export async function allocationState(env: Bindings, actor: Actor) {
    if (row.kind === 'deposit') deposit = item
    else rows.push(item)
   }
-  if (deposit || rows.length) paymentSchedules.push({ proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, deposit, rows })
+  if (!deposit && !rows.length) continue
+  const agreed = { proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, deposit, rows }
+  if (untaxed) paymentSchedules.push(agreed)
+  else taxedSchedules.push(agreed)
  }
- return { paymentAllocations: allocations, paymentSchedules }
+ return { paymentAllocations: allocations, paymentSchedules, taxedSchedules }
 }
 
 export async function allocatePayment(env: Bindings, actor: Actor, input: Record<string, unknown>) {
@@ -143,7 +153,7 @@ export async function completePaymentMilestone(env: Bindings, actor: Actor, inpu
  need(input.consent===true||input.consent==='yes','Confirm this completion explicitly')
  const requestId=paymentRequestId(input.requestId),completedOn=calendarDate(input.completedOn),note=text(input.note,'the completion record',1000)
  need(completedOn<=localDate(await currentTime(db),await installationZone(db)),'Completion cannot be in the future',409)
- const schedule=(await allocationState(env,actor)).paymentSchedules.find(x=>x.proposalId===proposal.id),row=schedule?.rows.find(x=>x.index===Number(input.rowIndex))
+ const {paymentSchedules,taxedSchedules}=await allocationState(env,actor),schedule=[...paymentSchedules,...taxedSchedules].find(x=>x.proposalId===proposal.id),row=schedule?.rows.find(x=>x.index===Number(input.rowIndex))
  need(schedule&&row&&row.kind==='milestone'&&row.event&&!row.date&&schedule.agreementHash===input.agreementHash&&row.rowHash===input.rowHash,'Choose the exact frozen event milestone',409)
  const previous=await db.prepare('SELECT * FROM p_payment_milestone_events WHERE request_id=?').bind(requestId).first<any>()
  if(previous){need(previous.proposal_id===proposal.id&&previous.revision===schedule.revision&&previous.row_index===row.index&&previous.agreement_hash===schedule.agreementHash&&previous.row_hash===row.rowHash&&previous.completed_on===completedOn&&previous.note===note,'This request already names another completion',409);return {id:requestId,proposalId:proposal.id}}

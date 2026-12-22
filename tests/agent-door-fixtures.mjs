@@ -81,9 +81,12 @@ export default async function prepare({ request, origin, cookie, database }) {
   await command('proposal.withdraw', { id: offer.id, version: offer.version + 1, reason: 'Finished' })
   await tool('platter.payments.record', { id: agreement.id, revision: 1, currency: 'USD', paymentId: agreement.id, amountCents: 240000, method: 'wire', reference: agreement.id, receivedOn: day(0) })
  }
+ const bill = { reference: `${paid.id}/1/USD/deposit`, status: 'issued', currency: 'USD', total_cents: 60000, balance_cents: 60000, as_of: 1,
+  invoice: { id: crypto.randomUUID(), number: 'INV-1', issue_date: day(-1), due_date: day(20) }, payments: [], refunds: [], credits: [] }
  return { values: {
   client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), haggle, revised: { id: replaced.id, revision: 2, version: replaced.version + 2 }, agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
   asked: { id: asked.id, logo: item('Logo').itemId, answer: item('Logo').answers.at(-1).answerId, brochure: item('Old brochure').itemId, slogan: item('Slogan').itemId },
-  payment: { id: crypto.randomUUID(), returned: crypto.randomUUID() }, yesterday: day(-1), due: day(20), later: day(30),
+  payment: { id: crypto.randomUUID(), returned: crypto.randomUUID(), issued: [bill],
+   billed: [{ ...bill, balance_cents: 50000, as_of: 2, payments: [{ id: crypto.randomUUID(), payment: crypto.randomUUID(), method: 'bank_transfer', reference: 'BT-1', received_on: day(-1), amount_cents: 10000 }] }] }, yesterday: day(-1), due: day(20), later: day(30),
  } }
 }

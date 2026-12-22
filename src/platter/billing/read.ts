@@ -6,16 +6,20 @@ import { scope } from '../permissions'
 import { prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
+import { billFor, billingTool, splitTax, stageIndex, sum, type BillRecord } from './bill'
 
 export const recordScope = 'payments.record'
-export const shows = ['open', 'late', 'all'] as const
-const pageSize = 200
+export const shows = ['open', 'late', 'all', 'to_bill'] as const
+const pageSize = 200, billPage = 20
 
 type Terms = { id: string; snapshot: string | null; disputed: number }
 type Party = { id: string; title: string; optionId: string; clientId: string; name: string; email: string }
 type Completion = { proposal_id: string; revision: number; row_index: number; completed_on: string }
 type Payment = { proposal_id: string; receiptId: string; paymentId: string | null; method: string; reference: string }
 type Return = { payment_id: string; id: string; cents: number; status: string; refunded_on: string | null; reason: string }
+type Bill = { proposal_id: string; revision: number; row_index: number; realm_id: string; document_number: string; invoice_json: string }
+type Collected = { proposal_id: string; how: string }
+type Change = { id: string; changes: string; title: string; status: string }
 
 const decimal = (cents: number) => (cents / 100).toFixed(2)
 const total = (values: number[]) => values.reduce(add, 0)
@@ -40,9 +44,14 @@ function returnedCredit(receipts: Agreement['receipts']) {
  * frozen acceptance is the only source of amounts. Dates count from acceptance,
  * the agreed date or the recorded completion, in the installation's time zone.
  */
-async function obligations(agreement: Agreement, terms: Terms, completions: Completion[], allocations: Allocation[], zone: string, today: string) {
- const { id, revision, currency, totalCents, acceptedAt, receipts } = agreement
+async function obligations(agreement: Agreement, terms: Terms, completions: Completion[], allocations: Allocation[], bills: Bill[], zone: string, today: string) {
+ const { id, revision, currency, totalCents, acceptedAt } = agreement
  const frozen = terms.snapshot ? JSON.parse(terms.snapshot) : null
+ const billOf = (ref: string) => bills.find(b => b.proposal_id === id && b.revision === revision && b.row_index === stageIndex(ref))
+ const recordOf = (ref: string): BillRecord | null => { const bill = billOf(ref); return bill?.realm_id === billingTool ? JSON.parse(bill.invoice_json) : null }
+ // An issued bill in the billing tool states its own balance, payments and
+ // credits. Its money is spoken for, so it never covers another amount here.
+ const issuedOf = (ref: string) => { const record = recordOf(ref); return record?.status === 'issued' ? record : null }
  const application = await settlementApplication(agreement, terms.snapshot, allocations)
  const acceptedOn = localDate(acceptedAt, zone)
  const rows = application.obligations.filter(o => o.amountCents > 0).map(o => {
@@ -62,11 +71,22 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
 
  // Cash with no recorded destination still pays the agreement. Count it against
  // the earliest amounts so a paid job never reads as late. It is not an application.
- const known = rows.every(r => r.appliedCents !== null)
+ const billed = new Map(rows.flatMap(r => { const record = issuedOf(r.obligationRef); return record ? [[r.obligationRef, record] as const] : [] }))
+ const spokenFor = new Set([...billed.values()].flatMap(record => record.payments.map(p => p.receiptId)))
+ const receipts = agreement.receipts.filter(r => !spokenFor.has(r.id)), unbilled = rows.filter(r => !billed.has(r.obligationRef))
+ const known = unbilled.every(r => r.appliedCents !== null)
  const credited = total(receipts.map(r => Math.max(0, r.cents - r.feeCents - r.refundedCents)))
- let spare = Math.max(0, credited - (known ? total(rows.map(r => r.appliedCents!)) : 0))
+ let spare = Math.max(0, credited - (known ? total(unbilled.map(r => r.appliedCents!)) : 0))
  const covered = new Map<string, number>()
- for (const row of [...rows].sort((a, b) => earlier(a.dueOn, b.dueOn))) {
+ for (const row of [...rows].sort((a, b) => Number(billed.has(a.obligationRef)) - Number(billed.has(b.obligationRef)) || earlier(a.dueOn, b.dueOn))) {
+  const record = billed.get(row.obligationRef)
+  if (record) {
+   // Agreed but not on the bill is still to come, whatever the bill's balance is.
+   const open = Math.min(row.amountCents, record.balance_cents + Math.max(0, row.amountCents - record.total_cents)), extra = Math.min(spare, open)
+   spare -= extra
+   covered.set(row.obligationRef, row.amountCents - open + extra)
+   continue
+  }
   const applied = known ? Math.min(row.appliedCents!, row.amountCents) : 0
   const extra = Math.min(spare, row.amountCents - applied)
   spare -= extra
@@ -77,20 +97,29 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
  let returned = returnedCredit(receipts)
  const reopened = new Map<string, number>()
  for (const row of [...rows].sort((a, b) => Number(b.reversed) - Number(a.reversed) || earlier(a.dueOn, b.dueOn))) {
-  const cents = Math.min(returned, row.amountCents - covered.get(row.obligationRef)!)
-  returned -= cents
+  const open = row.amountCents - covered.get(row.obligationRef)!, record = billed.get(row.obligationRef)
+  // Money that went back with a credit is no longer asked for. Without one a person decides.
+  const cents = record ? Math.min(open, Math.max(0, sum(record.refunds) - sum(record.credits))) : Math.min(returned, open)
+  if (!record) returned -= cents
   reopened.set(row.obligationRef, cents)
  }
  const result = rows.map(({ reversed, ...row }) => {
   const remainingCents = row.amountCents - covered.get(row.obligationRef)!, returnedCents = reopened.get(row.obligationRef)!
-  const status = !remainingCents ? 'paid' : returnedCents === remainingCents ? 'returned' : !row.issueOn ? 'event' in row ? 'waiting_for_event' : 'no_agreed_date'
-   : today < row.issueOn ? 'upcoming' : today <= row.dueOn! ? 'due' : 'late'
-  return { ...row, amount: decimal(row.amountCents), remainingCents, returnedCents, status }
+  const bill = billOf(row.obligationRef), record = recordOf(row.obligationRef), issued = billed.get(row.obligationRef)
+  const dueOn = issued?.invoice?.due_date ?? row.dueOn, issueOn = issued?.invoice?.issue_date ?? row.issueOn
+  const status = !remainingCents ? issued && !sum(issued.payments) ? 'credited' : 'paid' : returnedCents === remainingCents ? 'returned' : !issueOn ? 'event' in row ? 'waiting_for_event' : 'no_agreed_date'
+   : today < issueOn ? 'upcoming' : today <= dueOn! ? 'due' : 'late'
+  return { ...row, issueOn, dueOn, amount: decimal(row.amountCents), remainingCents, returnedCents, status,
+   ...(record ? { billed: { status: record.status, number: record.invoice?.number ?? null, totalCents: record.total_cents, taxCents: record.tax_cents,
+     paidCents: sum(record.payments), returnedCents: sum(record.refunds), creditedCents: record.reduced_cents, balanceCents: record.balance_cents,
+     ...(record.status === 'issued' && record.total_cents !== row.amountCents ? { differs: `The bill is ${decimal(record.total_cents)} and the buyer signed ${decimal(row.amountCents)}. Tell finance.` } : {}) } }
+    : bill ? { billed: { status: 'issued', by: 'platter', number: bill.document_number } } : {}) }
  })
  const of = (status: string) => total(result.filter(r => r.status === status).map(r => r.remainingCents - r.returnedCents))
  const next = result.filter(r => r.status === 'upcoming').sort((a, b) => earlier(a.issueOn, b.issueOn))[0]
  return { frozen, acceptedOn, rows: result, limits: application.limits,
-  summary: { id, revision, currency, acceptedOn, totalCents, receivedCents: total(receipts.map(r => r.cents)), returnedCents: total(receipts.map(r => r.refundedCents)),
+  summary: { id, revision, currency, acceptedOn, totalCents, receivedCents: total(agreement.receipts.map(r => r.cents)), returnedCents: total(agreement.receipts.map(r => r.refundedCents)),
+   creditedCents: total([...billed.values()].map(record => record.reduced_cents)),
    remainingCents: total(result.map(r => r.remainingCents)), dueCents: of('due'), lateCents: of('late'),
    lateSince: result.filter(r => r.status === 'late').map(r => r.dueOn!).sort()[0] ?? null, returnedOpenCents: total(result.map(r => r.returnedCents)), nextIssueOn: next?.issueOn ?? null,
    overpaidCents: spare, disputed: Boolean(terms.disputed),
@@ -103,11 +132,15 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  const source = await prepareSettlements(db, actor, id), guard = agentAuthority(actor), visible = scope(actor, 'view')
  const recorder = Boolean(id && actor.scopes?.includes(recordScope))
  const where = `p.status='accepted' AND (${visible.sql})${id ? ' AND p.id=?' : ''}`, values = [...visible.values, ...(id ? [id] : [])]
- const [access, money, terms, records, parties, completions, payments, returns] = await db.batch([
+ const [access, money, terms, records, parties, completions, bills, collected, changes, payments, returns] = await db.batch([
   db.prepare(`SELECT MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0)) AS now WHERE ${guard.sql}`).bind(Date.now(), ...guard.values),
   source.statement, ...applicationStatements(db, actor, id),
   db.prepare(`SELECT p.id,p.title,a.option_id AS optionId,c.id AS clientId,c.name,c.email FROM p_proposals p JOIN p_clients c ON c.id=p.client_id JOIN p_acceptances a ON a.proposal_id=p.id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT e.proposal_id,e.revision,e.row_index,e.completed_on FROM p_payment_milestone_events e JOIN p_proposals p ON p.id=e.proposal_id WHERE ${where}`).bind(...values),
+  db.prepare(`SELECT i.proposal_id,i.revision,i.row_index,i.realm_id,i.document_number,i.invoice_json FROM p_offline_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE ${where}`).bind(...values),
+  db.prepare(`SELECT x.proposal_id,x.how FROM (SELECT proposal_id,'card collection is on' AS how FROM p_collection_policy UNION ALL SELECT proposal_id,'its Xero invoice was requested here' FROM p_xero_jobs
+   UNION ALL SELECT proposal_id,'its deposit invoice was exported here' FROM p_invoices) x JOIN p_proposals p ON p.id=x.proposal_id WHERE ${where}`).bind(...values),
+  db.prepare(`SELECT p.id,o.agreement_id AS changes,p.title,p.status FROM p_change_orders o JOIN p_proposals p ON p.id=o.proposal_id WHERE (${visible.sql})${id ? ' AND (p.id=? OR o.agreement_id=?)' : ''} ORDER BY p.id`).bind(...visible.values, ...(id ? [id, id] : [])),
   ...(recorder ? [
    db.prepare(`SELECT r.proposal_id,r.id AS receiptId,r.request_id AS paymentId,r.method,r.reference FROM p_payment_records r JOIN p_proposals p ON p.id=r.proposal_id WHERE ${where}`).bind(...values),
    db.prepare(`SELECT f.payment_id,f.id,f.cents,f.status,f.refunded_on,f.reason FROM p_refunds f JOIN p_payment_records r ON r.id=f.payment_id JOIN p_proposals p ON p.id=r.proposal_id WHERE ${where} ORDER BY f.requested_at,f.id`).bind(...values),
@@ -118,12 +151,28 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  const agreements = [...source.project(money, true).values()]
  const party = new Map((parties.results as Party[]).map(p => [p.id, p])), byId = new Map((terms.results as Terms[]).map(t => [t.id, t]))
  const view = (a: Agreement) => obligations(a, byId.get(a.id)!, completions.results as Completion[],
-  (records.results as Allocation[]).filter(x => x.proposal_id === a.id), zone, today)
+  (records.results as Allocation[]).filter(x => x.proposal_id === a.id), bills.results as Bill[], zone, today)
+ /** The bill for each agreed amount that is ready, or why there is none to send. */
+ const toBill = (a: Agreement, { frozen, rows, summary }: Awaited<ReturnType<typeof view>>) => {
+  const { title, clientId, name, email } = party.get(a.id)!, tax = frozen?.selection?.tax ?? null
+  const signed = { id: a.id, revision: a.revision, currency: a.currency, title: frozen?.title ?? title, signedOn: summary.acceptedOn, tax,
+   changes: (changes.results as Change[]).find(c => c.id === a.id)?.changes, customer: { id: clientId, name: frozen?.clientName ?? name, email: frozen?.clientEmail ?? email } }
+  const parts = tax && splitTax(rows.map(r => r.amountCents), tax), here = (collected.results as Collected[]).find(c => c.proposal_id === a.id)
+  return rows.map((row, index) => {
+   const billed = 'billed' in row ? row.billed as { status: string; by?: string; number: string | null } : null
+   if (billed && billed.status !== 'rejected' || !['due', 'late', 'no_agreed_date'].includes(row.status)) return {}
+   const why = summary.review ? 'Finance reviews this agreement first: see limits and disputed.'
+    : here && row.kind === 'deposit' ? `Platter collects this deposit itself: ${here.how}. Do not bill it in another tool.`
+    : row.remainingCents !== row.amountCents ? 'Money recorded here already counts toward this amount, although no bill is known. Ask finance before billing it.'
+    : tax && !parts ? 'The agreed amounts do not add up to the signed total with tax. Ask finance.' : null
+   return why ? { bill: null, whyNoBill: why } : { bill: billFor(signed, row, parts ? parts[index] : null, today) }
+  })
+ }
 
  if (id) {
   need(agreements.length, 'No signed, priced agreement with this id is visible to you', 404)
   const [agreement] = agreements, { title, optionId, clientId, name, email } = party.get(id)!
-  const { frozen, rows, limits, summary } = await view(agreement)
+  const viewed = await view(agreement), { frozen, rows, limits, summary } = viewed, ready = toBill(agreement, viewed)
   const chosen = frozen?.selection, option = frozen?.options?.find((o: any) => o.id === optionId)
   const tax = chosen?.tax
   return {
@@ -132,10 +181,13 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
     ...(frozen?.clientEmail && frozen.clientEmail !== email || frozen?.clientName && frozen.clientName !== name ? { now: { name, email } } : {}) },
    bought: { option: option?.label ?? null,
     lines: (option?.tables ?? []).flatMap((t: any) => t.lines).map((l: any) => ({ name: l.name, quantity: l.quantity, unit: l.unit, amountCents: l.lineTotalCents, ...(l.recurrence ? { recurrence: l.recurrence } : {}) })),
-    chosenItems: (chosen?.items ?? []).map((i: any) => ({ name: i.label, quantity: i.quantity, unitCents: i.unitCents, amountCents: i.totalCents })) },
+    chosenItems: (chosen?.items ?? []).map((i: any) => ({ name: i.label, quantity: i.quantity, unitCents: i.unitCents, amountCents: i.totalCents })),
+    ...(chosen?.discountCents ? { discount: { beforeCents: chosen.grossCents, offCents: chosen.discountCents, ...(chosen.concealDiscount ? { hiddenFromBuyer: true } : {}) } } : {}) },
    tax: tax ? { includedCents: tax.taxCents, components: tax.components.map((c: any) => ({ jurisdiction: c.jurisdiction, percent: decimal(c.bps), taxCents: c.taxCents })),
-    note: 'Every amount below already includes this tax. Do not add tax again.' } : { includedCents: 0, note: 'No tax is included or stated in what the buyer signed.' },
-   obligations: rows, limits,
+    note: 'Every amount below already includes this tax. Do not add tax again. Each bill states its own share of it.' }
+    : { includedCents: 0, note: 'No tax is included or stated in what the buyer signed. The bill leaves taxable out: ask the company, never assume.' },
+   changes: (changes.results as Change[]).map(c => c.id === id ? { changes: c.changes } : { changedBy: c.id, title: c.title, status: c.status }),
+   obligations: rows.map((row, index) => ({ ...row, ...ready[index] })), limits,
    ...(recorder ? { payments: (payments.results as Payment[]).map(p => {
     const receipt = agreement.receipts.find(r => r.id === p.receiptId)
     return { paymentId: p.paymentId, receiptId: p.receiptId, method: p.method, reference: p.reference, amountCents: receipt?.cents ?? null, receivedOn: receipt?.on ?? null,
@@ -146,17 +198,27 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
 
  const start = after ? agreements.findIndex(a => a.id === after) + 1 : 0
  need(!after || start, 'The agreement in after is no longer visible. Start again without it.', 409)
- const rows = []
- let last = null
+ const rows = [], billing = show === 'to_bill'
+ let last = null, ready = 0
+ // Where the last platter.billing.sync ended, so any session can carry on from it.
+ const syncedUpTo = Math.max(0, ...(bills.results as Bill[]).filter(b => b.realm_id === billingTool).map(b => (JSON.parse(b.invoice_json) as BillRecord).as_of))
  for (const agreement of agreements.slice(start)) {
-  if (rows.length === pageSize) return { today, timeZone: zone, agreements: rows, nextAfter: last }
-  const { summary } = await view(agreement)
+  if (rows.length === pageSize || ready >= billPage) return { today, timeZone: zone, agreements: rows, nextAfter: last, syncedUpTo }
+  const viewed = await view(agreement), { summary } = viewed
+  if (billing) {
+   const found = toBill(agreement, viewed), sending = found.flatMap(x => x.bill ? [x.bill] : []), asking = viewed.rows.flatMap((row, i) => found[i].whyNoBill ? [{ obligationRef: row.obligationRef, why: found[i].whyNoBill }] : [])
+   if (ready && ready + sending.length > billPage) return { today, timeZone: zone, agreements: rows, nextAfter: last, syncedUpTo }
+   last = agreement.id
+   ready += sending.length
+   if (sending.length || asking.length) rows.push({ id: agreement.id, title: party.get(agreement.id)!.title, bills: sending, ...(asking.length ? { notBilled: asking } : {}) })
+   continue
+  }
   last = agreement.id
   if (show === 'attention' ? !summary.lateCents && !summary.returnedOpenCents : show === 'late' ? !summary.lateCents : show === 'open' && !summary.remainingCents && !summary.review) continue
   const { title, clientId, name } = party.get(agreement.id)!
   rows.push({ title, customer: { id: clientId, name }, ...summary })
  }
- return { today, timeZone: zone, agreements: rows, nextAfter: null }
+ return { today, timeZone: zone, agreements: rows, nextAfter: null, syncedUpTo }
 }
 
 export type SignedMoney = { currency: string; lateCents: number; lateSince: string | null; returnedOpenCents: number; review: boolean }

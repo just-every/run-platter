@@ -13,10 +13,14 @@ type Receipt = { id: string; proposal_id: string; request_id: string | null; met
 
 const amount = (cents: number) => (cents / 100).toFixed(2)
 
-async function agreementFor(db: D1Database, actor: Actor, input: Record<string, any>) {
+export async function recorder(db: D1Database, actor: Actor) {
  need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes(recordScope), 'Recording payments needs a key with payments.record', 403)
  const sponsor = await actorById(db, actor.id)
  need(sponsor && financeRoles.includes(sponsor.role), 'Payment access is required', 403)
+}
+
+export async function agreementFor(db: D1Database, actor: Actor, input: Record<string, any>) {
+ await recorder(db, actor)
  const { id } = await permitted(db, actor, input.id)
  const accepted = await db.prepare(`SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection
   FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id AND p.revision=a.revision AND p.status='accepted' WHERE a.proposal_id=?`).bind(id).first<any>()
@@ -26,7 +30,7 @@ async function agreementFor(db: D1Database, actor: Actor, input: Record<string, 
  return accepted
 }
 
-async function notFuture(db: D1Database, day: string) {
+export async function notFuture(db: D1Database, day: string) {
  const today = localDate(await currentTime(db), await installationZone(db))
  need(day <= today, `Use a date up to today, ${today}`)
 }
@@ -84,7 +88,7 @@ async function applyOnlyFit(env: Bindings, actor: Actor, accepted: any, receiptI
 }
 
 // The receipt stands even when it cannot be tied to one agreed amount. Say why.
-async function apply(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
+export async function apply(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
  const db = env.DB, ref: string = input.obligationRef, agreed = allocatableRows(accepted), last = ref.split('/').at(-1)!
  const index = agreed && !agreed.scheduled && last === 'deposit' ? 0 : agreed?.scheduled ? Number(last) : NaN, row = agreed?.rows[index]
  const none = (why: string) => ({ appliedCents: 0, why })

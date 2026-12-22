@@ -134,8 +134,8 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   }
   const request=taxRequest(p);if(restoredTax!==undefined)need(a.role==='owner'||JSON.stringify(restoredTax??undefined)===JSON.stringify(existing),'Only the owner restores changed tax settings',403);tax=restoredTax!==undefined?restoredTax??undefined:request!==undefined?await resolveTax(db,a,request,at):existing
   need(!tax||!current||!firstRelease(current.currency,workspace),'Historical AUD proposals keep their original GST-free form',409)
-  need(!tax||(current?.currency??workspace)==='USD','Owner sales tax rates apply to USD proposals only',409)
-  need(!tax||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'Supply explicit tax addresses for the new client',409)
+  need(!tax||tax.country||(current?.currency??workspace)==='USD','Owner sales tax rates apply to USD proposals only',409)
+  need(!tax||tax.country||!current||p.clientId===undefined||p.clientId===current.client_id||request!==undefined,'Supply explicit tax addresses for the new client',409)
  }
  if(name.startsWith('recipient.'))return recipientCommand(env,a,name,p)
  if(name==='tracking.recipient')return stakeholderRecipient(env,a,p)

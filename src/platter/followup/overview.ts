@@ -70,7 +70,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  const review = money?.review ? ' Finance reviews the uncertain evidence first.' : ''
  if (money?.lateCents) return { step: 'late_payment', since: startOfDate(money.lateSince!, zone), why: `${price(money.lateCents)} agreed is past its date, by the money recorded here.`,
   by: 'person', how: 'Read platter.billing.read with this id. ' + (has('payments.record')
-   ? 'If the billing tool or bank already shows the money, record it with platter.payments.record. Otherwise a person contacts the buyer.'
+   ? 'If the billing tool or bank already shows the money, bring it here with platter.billing.sync, or one payment with platter.payments.record. Otherwise a person contacts the buyer.'
    : 'A person checks the billing tool or bank, records money already received, or contacts the buyer.') + review }
  const manage = has('inputs.manage')
  if (inputs.owedByFirm.length) return { step: 'settle_items', since: null, why: `The studio has to settle: ${names(inputs.owedByFirm)}.`,

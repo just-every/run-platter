@@ -1198,6 +1198,66 @@ and that tool for the invoice and the money. Neither has to know the other.
 Grant `proposals.read` and `settlements.read` to see what to bill. Add
 `payments.record` to bring received and returned money back.
 
+**Choose one place to collect each amount.** Platter can collect a USD deposit
+by card or bank debit and issue QuickBooks invoices itself. If the company
+bills in another tool, make every bill there and use the steps below. Amounts
+Platter collects or has invoiced itself are never offered for billing.
+
+### Hand over ready bills
+
+```jsonl
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"platter.billing.read","arguments":{"show":"to_bill"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"platter.billing.sync","arguments":{"billed":[{"reference":"<proposal-id>/2/GBP/0","status":"issued","as_of":15,"currency":"GBP","total_cents":236667,"tax_cents":39445,"balance_cents":0,"invoice":{"id":"<invoice id>","number":"INV-1","issue_date":"2097-01-10","due_date":"2097-01-10"},"payments":[{"id":"<allocation id>","payment":"<payment id>","method":"bank_transfer","reference":"BACS-1","received_on":"2097-01-12","amount_cents":236667}],"refunds":[],"credits":[]}]}}}
+```
+
+1. `show: "to_bill"` returns a complete bill for each signed amount that is
+   due and has none. Send each entry of `bills` to the billing tool unchanged.
+   `notBilled` lists what cannot be billed yet, and why.
+2. A bill holds the `reference`, the signed revision and stage, the customer,
+   the currency, the lines without tax, the tax with its rate and amount, the
+   total with tax, and the dates. Amounts are text such as `"2366.67"`. The
+   stages always add up to the signed total and its tax. `source.changes`
+   names the agreement that a change order changes.
+3. `reference` is the `obligationRef`: agreement, revision, currency and row.
+   It never changes, so the billing tool can refuse a second bill for it.
+4. Read the bills back from the billing tool and pass them, unchanged, as
+   `billed` to `platter.billing.sync`: up to 40 a call, for one agreement or
+   for all. When there are none, there is nothing to send.
+
+`syncedUpTo` in `platter.billing.read` is the newest `as_of` recorded here.
+Give it to the billing tool to ask what changed since.
+
+| Field of a `billed` record | Meaning |
+| --- | --- |
+| `reference`, `currency` | As on the bill |
+| `status` | `proposed`, `approved`, `issued` or `rejected` |
+| `total_cents`, `tax_cents`, `balance_cents` | Smallest unit. The balance is what is still open |
+| `as_of` | A number that grows with each change, so an older record never replaces a newer one |
+| `invoice` | `id`, `number`, `issue_date`, `due_date`. Null before issue |
+| `payments` | `id`, `payment`, `method`, `reference`, `received_on`, `amount_cents` applied to this bill |
+| `refunds` | `id`, `payment`, `reference`, `returned_on`, `amount_cents` |
+| `credits` | `id`, `number`, `on`, `reason`, `amount_cents`, `tax_cents` |
+
+Each record is the whole state of one bill, so repeating a call records
+nothing twice. An issued bill's balance decides what is still to come for its
+stage. A credit lowers it. A refund with a credit does not raise it; a refund
+without one reads `returned` until a person decides.
+
+`unresolved` lists each record that does not fit, with the reason. Nothing of
+it is recorded. Settle it, then read that `reference` again and send it. If a
+payment looks like one already recorded by hand, answer in `decisions` with
+the id of that record, or `separate`. A payment made by a method Platter does
+not know is kept as a wire, with the method in its reference.
+
+Nectar takes the bill at `bills.propose` and returns these records from
+`GET /api/nectar/billed`. Any tool with these fields works the same way.
+
+To charge VAT or GST, the owner saves the country's rate once in Settings.
+An offer then takes `tax: {"method":"owner","country":"GB"}` and Platter works
+the amount out. Never work it out yourself.
+
+### Read or record one agreement at a time
+
 ```jsonl
 {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"platter.billing.read","arguments":{}}}
 {"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"platter.billing.read","arguments":{"id":"<proposal-id>"}}}

@@ -3,6 +3,7 @@ import type { ApprovalSummary, ClassAndFacts, ToolContext, ToolDefinition } from
 import { withMoneyDisplay } from '../../modules/agent-door/page-words'
 import { highestTotal } from '../approvals'
 import { recordAudit } from '../audit'
+import { newMoney } from '../billing/sync'
 import { currencies } from '../currency'
 import { inspectDelivery } from '../delivery-intent'
 import { deliveryOperation } from '../delivery-receipt'
@@ -307,6 +308,17 @@ const definitions = [
  write('Draft a reminder for a person to send', 'platter.inputs.remind', 'inputs.manage', { from: 'platter.inputs.remind' }),
 
  read('See what to bill', 'platter.billing.read', 'billing.read', { from: 'platter.billing.read' }),
+ write('Bring billing up to date', 'platter.billing.sync', 'payments.record', { from: 'platter.billing.sync', classes: ['standard', 'money'],
+  async classify(args, { env }) {
+   const totals = await newMoney(env.DB, args.billed)
+   return totals.size ? [...totals].map(([currency, measure]) => ({ class: 'money' as const, facts: { measure, currency, counterparty: 'known' as const } })) : standard()
+  },
+  async summary(args, env) {
+   const ids = [...new Set<string>(args.billed.map((row: any) => String(row.reference).split('/')[0]))], first = await details(env, ids[0]), totals = await newMoney(env.DB, args.billed)
+   return { target: { id: ids[0], name: first && ids.length > 1 ? `${first.title} and ${ids.length - 1} more` : first?.title }, ...(ids.length === 1 ? { payee: first?.name } : {}),
+    items: args.billed.slice(0, 20).map((row: any) => `${row.invoice?.number ?? row.reference}: ${row.status}, ${row.currency} ${((row.balance_cents ?? row.total_cents) / 100).toFixed(2)} open`.slice(0, 200)),
+    ...(totals.size === 1 ? { amount: { value: [...totals.values()][0], currency: [...totals.keys()][0] } } : {}) }
+  } }),
  write('Record money received', 'platter.payments.record', 'payments.record', { from: 'platter.payments.record', ...payment }),
  write('Record money returned', 'platter.payments.return', 'payments.return', { from: 'platter.payments.return', ...payment }),
  read('Read balances', doorNames.read_settlements, 'settlements.read', { from: 'read_settlements',

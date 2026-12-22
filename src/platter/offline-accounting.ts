@@ -5,6 +5,7 @@ import { commit, hash, need, text, type Actor } from './model'
 import { permitted, scope } from './permissions'
 import { currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
+import { billingTool } from './billing/bill'
 
 const companyUrl = (realm: string) => 'https://quickbooks.api.intuit.com/v3/company/' + encodeURIComponent(realm)
 function cents(value: unknown) {
@@ -31,7 +32,7 @@ export function invoiceFacts(value: any, expected: { provider_invoice: string; c
 export async function offlineAccountingState(env: Bindings, actor: Actor) {
  if (!financeRoles.includes(actor.role)) return { offlineInvoices: [], offlineAccounting: [], offlineInvoiceRequests: [] }
  const visibility = scope(actor, 'view'), today = localDate(await currentTime(env.DB), await installationZone(env.DB))
- const invoices = (await env.DB.prepare(`SELECT i.*,EXISTS(SELECT 1 FROM p_offline_invoice_visibility v WHERE v.invoice_id=i.id) AS clientVisible,EXISTS(SELECT 1 FROM p_offline_invoice_authority a JOIN p_connections c ON c.id='workspace:quickbooks' JOIN p_connection_secrets s ON s.connection_id=c.id WHERE a.invoice_id=i.id AND c.account_id=i.realm_id AND c.version=a.connection_version AND c.status='connected' AND c.broken_at IS NULL) AS authorized FROM p_offline_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE (${visibility.sql}) ORDER BY i.id`).bind(...visibility.values).all<any>()).results
+ const invoices = (await env.DB.prepare(`SELECT i.*,EXISTS(SELECT 1 FROM p_offline_invoice_visibility v WHERE v.invoice_id=i.id) AS clientVisible,EXISTS(SELECT 1 FROM p_offline_invoice_authority a JOIN p_connections c ON c.id='workspace:quickbooks' JOIN p_connection_secrets s ON s.connection_id=c.id WHERE a.invoice_id=i.id AND c.account_id=i.realm_id AND c.version=a.connection_version AND c.status='connected' AND c.broken_at IS NULL) AS authorized FROM p_offline_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE (${visibility.sql}) AND (i.realm_id<>'${billingTool}' OR json_extract(i.invoice_json,'$.status')='issued') ORDER BY i.id`).bind(...visibility.values).all<any>()).results
  const history = (await env.DB.prepare(`SELECT x.* FROM p_offline_accounting x JOIN p_offline_invoices i ON i.id=x.invoice_id JOIN p_proposals p ON p.id=i.proposal_id WHERE (${visibility.sql}) ORDER BY x.requested_at,x.allocation_id`).bind(...visibility.values).all<any>()).results
  return { offlineInvoices: invoices.map(i => ({ ...i, overdue: i.balance_cents > 0 && i.due_on < today, balanceStatus: i.balance_cents === 0 ? 'paid' : i.due_on < today ? 'overdue' : 'due', needsReview: history.some(x => x.invoice_id === i.id && x.status !== 'confirmed') })), offlineAccounting: history, offlineInvoiceRequests: ['owner','admin'].includes(actor.role)?(await env.DB.prepare(`SELECT r.* FROM p_offline_invoice_requests r JOIN p_proposals p ON p.id=r.proposal_id WHERE (${visibility.sql}) ORDER BY r.prepared_at DESC,r.rowid DESC`).bind(...visibility.values).all<any>()).results:[] }
 }

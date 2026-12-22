@@ -86,6 +86,58 @@ test('PAY-007 / PAY-008 an agent bills exactly what was signed and records recei
  assert.deepEqual(await counts(h), [2, 3, 1])
 })
 
+test('PAY-008 bills made in another tool, with their payments, credits and refunds, keep what is still to come true', async t => {
+ const { h, issue, tick, key, run, refused } = await desk(t)
+ await h.cmd('workspace.currency', { currency: 'GBP' })
+ const offer = { packages: [{ id: 'main', label: 'Brand', price: '8765.43', discountPercent: '10', taxable: true, taxCode: 'standard' }], depositPercent: '25', tax: { method: 'owner', country: 'GB' },
+  paymentTerms: { netDays: 15, milestones: [{ label: 'Concept', date: '2096-03-11', percent: 50 }, { label: 'Artwork', event: 'Artwork approved', percent: 50 }] } }
+ await assert.rejects(allocationAgreement(h, offer), /has not saved a tax rate for GB/)
+ await h.cmd('tax.rate', { level: 'country', region: 'GB', jurisdiction: 'VAT', percent: '20', startsOn: '2026-01-01', version: 0 })
+ const { id } = await allocationAgreement(h, offer), bills = async () => (await run('billing.read', { show: 'to_bill' })).agreements.flatMap(a => a.bills)
+
+ // 8,765.43 less 10% is 7,888.89, plus 20% VAT is 9,466.67. Each stage carries its share and nothing is lost to rounding.
+ const [deposit] = await bills(), fact = bill => [bill.source.stage, bill.lines[0].amount, bill.tax.label, bill.tax.rate, bill.tax.amount, bill.total, bill.currency]
+ assert.deepEqual(fact(deposit), ['Deposit', '1972.22', 'VAT', '20.00', '394.45', '2366.67', 'GBP'])
+ await tick(instant + day)
+ const event = (await h.state()).taxedSchedules.find(s => s.proposalId === id).rows.find(r => r.event)
+ await h.cmd('payment.milestone-complete', { id, rowIndex: event.index, rowHash: event.rowHash, agreementHash: (await h.state()).taxedSchedules[0].agreementHash, requestId: crypto.randomUUID(), completedOn: '2096-03-11', note: 'Approved', consent: true })
+ const all = await bills(), pence = text => Math.round(Number(text) * 100)
+ assert.deepEqual([all.length, all.reduce((n, b) => n + pence(b.total), 0), all.reduce((n, b) => n + pence(b.tax.amount), 0)], [3, 946667, 157778])
+
+ const record = (bill, changes) => ({ reference: bill.reference, status: 'issued', currency: 'GBP', total_cents: pence(bill.total), tax_cents: pence(bill.tax.amount), balance_cents: pence(bill.total), as_of: 1,
+  invoice: { id: 'inv-' + bill.source.stage, number: 'A-' + bill.source.stage, issue_date: '2096-03-11', due_date: '2096-03-26' }, payments: [], refunds: [], credits: [], ...changes })
+ const paid = { id: 'al-1', payment: 'pay-1', method: 'bank_transfer', reference: 'BACS-1', received_on: '2096-03-11', amount_cents: 236667 }
+ const issued = await run('billing.sync', { billed: all.map(b => record(b)) })
+ assert.deepEqual([issued.recorded.bills, issued.unresolved, issued.agreements[0].remainingCents], [3, [], 946667])
+ assert.deepEqual(await bills(), [], 'A stage with a bill is never offered again')
+
+ // The deposit was already recorded by hand. A person's eye decides whether it is the same money.
+ await run('payments.record', { id, revision: 1, currency: 'GBP', paymentId: 'typed-1', amountCents: 236667, method: 'wire', reference: 'BACS-1', receivedOn: '2096-03-11' })
+ const settled = record(deposit, { as_of: 2, balance_cents: 0, payments: [paid] }), asked = await run('billing.sync', { billed: [settled] })
+ assert.match(asked.unresolved[0].why, /decisions/)
+ const decided = { billed: [settled], decisions: [{ payment: 'al-1', recordedAs: 'typed-1' }] }
+ assert.equal((await run('billing.sync', decided)).agreements[0].remainingCents, 710000)
+ assert.equal((await run('billing.sync', { billed: [settled] })).unchanged, 1)
+
+ // A 120.00 credit, a part payment and a 60.00 refund with its credit arrive in one call. Repeats and old answers change nothing.
+ const later = [record(all[1], { as_of: 5, balance_cents: pence(all[1].total) - 12000, credits: [{ id: 'cn-1', number: 'CN-1', on: '2096-03-11', reason: 'Dropped layout', amount_cents: 12000, tax_cents: 2000 }] }),
+  record(all[2], { as_of: 6, balance_cents: pence(all[2].total) - 50000, payments: [{ ...paid, id: 'al-2', payment: 'pay-2', reference: 'BACS-2', amount_cents: 50000 }] }),
+  { ...settled, as_of: 7, refunds: [{ id: 'rf-1', payment: 'pay-1', reference: 'BACK-1', returned_on: '2096-03-11', amount_cents: 6000 }], credits: [{ id: 'cn-2', number: 'CN-2', on: '2096-03-11', reason: 'Goodwill', amount_cents: 6000, tax_cents: 1000 }] }]
+ const books = await run('billing.sync', { billed: later }), figures = a => [a.receivedCents, a.returnedCents, a.creditedCents, a.remainingCents]
+ assert.deepEqual([books.unresolved, books.recorded, figures(books.agreements[0])], [[], { bills: 3, payments: 1, returns: 1 }, [286667, 6000, 18000, 648000]])
+ const before = await counts(h)
+ for (const repeat of [later, [settled], later]) assert.deepEqual(figures((await run('billing.sync', { billed: repeat })).agreements[0]), [286667, 6000, 18000, 648000])
+ assert.deepEqual(await counts(h), before)
+ assert.equal((await run('billing.read', {})).syncedUpTo, 7)
+
+ // What does not fit is listed and never forced, and one misfit does not hold back the rest.
+ const odd = await run('billing.sync', { billed: [record(all[1], { as_of: 9, currency: 'EUR' }), { ...later[2], as_of: 9 }, { reference: 'crm-9', status: 'issued', currency: 'GBP', total_cents: 1 }] })
+ assert.deepEqual([odd.unresolved.map(u => u.reference), odd.notFromPlatter], [[all[1].reference], 1])
+ await refused('billing.sync', { billed: later }, /Unknown tool|403/, await issue(['proposals.read', 'settlements.read']))
+ await h.cmd('agent.revoke', { id: key.id })
+ await assert.rejects(run('billing.sync', { billed: later }))
+})
+
 test('PAY-008 tax and undated balances reach billing without a guessed date or a second tax', async t => {
  const { h, run, statuses } = await desk(t)
  await configureTaxes(h.cmd)

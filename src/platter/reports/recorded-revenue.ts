@@ -5,6 +5,7 @@ import { add, type Allocation } from '../payment-application'
 import { financeRoles } from '../payment-allocations'
 import { scope } from '../permissions'
 import { applicationStatements, settlementApplication } from './settlement-application'
+import { billingTool } from '../billing/bill'
 
 export { add }
 export const revenueReaders=['owner','admin','manager','sales','viewer','billing']
@@ -20,8 +21,11 @@ export type Agreement = {
  id: string; revision: number; acceptedAt: number; currency: string; totalCents: number; depositCents: number
  invoice: { id: string; number: string; exportedAt: number; amountCents: number; currency: string } | null
  receipts: Receipt[]
+ /** Credits and write-offs on bills another tool issued for this agreement. Absent when there are none. */
+ creditedCents?: number
 }
 type EvidenceRow = {
+ credited_cents: number
  proposal_id: string; revision: number; accepted_at: number; currency: string; total_cents: number; deposit_cents: number
 } & ({ invoice_id: null } | { invoice_id: string; number: string; exported_at: number })
   & ({ payment_id: null } | { payment_id: string; method: string; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null; version: number; recorded_request: number; bound_deposit: number })
@@ -37,7 +41,9 @@ function agreementStatement(db: D1Database, actor: Actor, id?: string) {
    r.version, r.request_id IS NOT NULL AS recorded_request,
    r.method='stripe' AND r.provider_charge IS NOT NULL AND r.cents=a.deposit_cents+COALESCE(c.fee_cents,0)
     AND (c.id IS NULL OR (c.status='succeeded' AND c.cents=r.cents AND c.deposit_cents=a.deposit_cents)) AS bound_deposit,
-   f.cents AS refund_cents, f.status, f.refunded_on, f.completed_at, f.provider_refund
+   f.cents AS refund_cents, f.status, f.refunded_on, f.completed_at, f.provider_refund,
+   (SELECT COALESCE(SUM(json_extract(b.invoice_json,'$.reduced_cents')),0) FROM p_offline_invoices b
+    WHERE b.proposal_id=a.proposal_id AND b.revision=a.revision AND b.currency=a.currency AND b.realm_id='${billingTool}' AND json_extract(b.invoice_json,'$.status')='issued') AS credited_cents
   FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=p.revision
   LEFT JOIN p_invoices i ON i.proposal_id=a.proposal_id AND i.currency=a.currency
   LEFT JOIN p_payment_records r ON r.proposal_id=a.proposal_id AND r.revision=a.revision AND r.currency=a.currency
@@ -61,7 +67,7 @@ function agreementEvidence(rows: D1Result, perAgreement = false) {
     id: row.proposal_id, revision: row.revision, acceptedAt: row.accepted_at, currency: row.currency,
     totalCents: row.total_cents, depositCents: row.deposit_cents,
     invoice: row.invoice_id ? { id: row.invoice_id, number: row.number, exportedAt: row.exported_at, amountCents: row.deposit_cents, currency: row.currency } : null,
-    receipts: [],
+    receipts: [], ...(row.credited_cents ? { creditedCents: row.credited_cents } : {}),
    }
    agreements.set(agreement.id, agreement)
   }
@@ -133,11 +139,12 @@ export async function recordedRevenue(db: D1Database, actor: Actor) {
 export function settlement({ receipts, ...agreement }: Agreement) {
  // A card surcharge contributes to cash separately from the agreed price.
  const credited = receipts.reduce((n, r) => add(n, Math.max(0, r.cents - r.feeCents - r.refundedCents)), 0)
+ const asked = agreement.totalCents - (agreement.creditedCents ?? 0)
  return {
   ...agreement, exportedDepositCents: agreement.invoice?.amountCents ?? 0, ...cashTotals(receipts),
-  outstandingCents: Math.max(0, agreement.totalCents - credited),
+  outstandingCents: Math.max(0, asked - credited),
   depositShortfallCents: Math.max(0, agreement.depositCents - credited),
-  overpaidCents: Math.max(0, credited - agreement.totalCents),
+  overpaidCents: Math.max(0, credited - asked),
   receipts: receipts.map(r => ({
    id: r.id, method: r.method, currency: agreement.currency, amountCents: r.cents, receivedOn: r.on,
    feeCents: r.feeCents, refundedCents: r.refundedCents, uncertainRefundCents: r.uncertainRefundCents, refunds: reportedRefunds(r),

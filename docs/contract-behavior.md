@@ -176,6 +176,8 @@ Discounts apply to a line, a group or the total, as a percentage or a fixed amou
 
 Each line is taxable or not under a tax code. Tax is calculated from the client's service or billing address by one of three methods the owner picks: owner-configured rates, Stripe Tax or Avalara AvaTax. Owner-configured rates are set per jurisdiction as state, county, city and special-district components with effective dates; Platter sums the components that apply to the address, computes tax on the taxable subtotal per jurisdiction in integer cents rounded half up, and freezes the rate used with the sent revision, so a later rate change never alters a sent quote. With Stripe Tax or AvaTax, Platter sends each line's amount, tax code and the addresses, applies the returned tax to the cent, and commits the AvaTax transaction when the invoice is issued. A tax-exempt client uploads an exemption or resale certificate, which is stored with the agreement. Tax shows as its own line and flows to invoices with the matching tax code (`ACCT-001`, `ACCT-002`). Platter calculates; filing returns stays with the tax service (see Honest boundaries).
 
+Outside the United States the owner saves one country rate, such as GB VAT 20% or AU GST 10%, with its start date. Any sender applies it to an offer in any workspace currency by naming the country. It is frozen with the sent revision under its own name and rate.
+
 Before shipping, tax follows the client's `PRICE-002` package, optional-item and quantity selection in the `EDIT-018` preview, client page, PDF and frozen agreement, extending the named PRICE-002 journeys.
 
 ## PRICE-006
@@ -576,7 +578,11 @@ agreed amount with its issue date, due date and status through
 `platter.billing.read`, and bill it in another tool. An amount is due
 through its due date and late the next day in the installation's time zone.
 A balance signed with no schedule has no date and is never called late.
-Returned money reads as returned, not late, until it is paid again. The read
+Returned money reads as returned, not late, until it is paid again. The same
+read gives each due amount as a complete bill with the signed revision, stage,
+tax and a lasting reference, and never offers one that already has a bill.
+`platter.billing.sync` brings that tool's bills, payments, credits and refunds
+back, so what is still to come follows the bill's own balance. The read
 issues no invoice, sends no reminder and opens no follow-up. The agent overview
 lists late and returned amounts for keys with both reads.
 

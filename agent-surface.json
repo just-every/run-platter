@@ -391,6 +391,18 @@
    ]
   },
   {
+   "name": "platter.billing.sync",
+   "scope": "payments.record",
+   "readOnly": false,
+   "classes": [
+    "standard",
+    "money"
+   ],
+   "clauses": [
+    "PAY-008"
+   ]
+  },
+  {
    "name": "platter.payments.record",
    "scope": "payments.record",
    "readOnly": false,
@@ -1446,6 +1458,44 @@
      "class": "money",
      "facts": {
       "measure": 60000,
+      "currency": "USD",
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "billing-sync-issued",
+   "tool": "platter.billing.sync",
+   "args": {
+    "billed": {
+     "$fixture": "payment",
+     "pointer": "/issued"
+    }
+   },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "billing-sync",
+   "tool": "platter.billing.sync",
+   "args": {
+    "billed": {
+     "$fixture": "payment",
+     "pointer": "/billed"
+    }
+   },
+   "expect": [
+    {
+     "class": "money",
+     "facts": {
+      "measure": 10000,
       "currency": "USD",
       "counterparty": "known"
      }

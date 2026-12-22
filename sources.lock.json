@@ -902,7 +902,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "bced205919b914ca6524c36b66bde1a9032103a47fdb424362353d5cae83533c",
+      "sha256": "20e0fa59cad12bfca6b0d15eb98cb0a7b41669a9ea85868a63fc957a78483e19",
       "executable": false
     },
     "packaging.json": {
@@ -910,7 +910,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "6034139821e6d4eb9d19e527b1f0f8c0bb1f575eaed7066a8f14d21a9053cc2c",
+      "sha256": "e03735a2e89618cbfa1a83dd65c6392bdbfa12931d9452e25b06f4407cd9d7c6",
       "executable": false
     },
     "public/app/composer.css": {

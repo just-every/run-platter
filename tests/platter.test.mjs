@@ -1098,6 +1098,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   'platter.questions.answer':['platter.questions.answer',['FOLLOW-004'],'answerAgreementQuestion',null],
   'platter.offers.answer':['platter.questions.answer',['FOLLOW-004'],'answerOfferQuestion',null],
   'platter.buyers.options':['platter.proposals.read',['FOLLOW-004','FOLLOW-012'],'readBuyerOptions',null],
+  'platter.buyers.progress':['platter.proposals.read',['TRACK-001','FOLLOW-002'],'readBuyerProgress',null],
   'platter.proposals.changes':['platter.outcomes.record',['FOLLOW-005'],'readChanges',null],
   'platter.offers.suggest':['platter.neg.manage_negotiated_revisions_after_sending',['NEG-001'],'suggestOffer','proposal.revised'],
   'platter.offers.suggestions':['platter.neg.manage_negotiated_revisions_after_sending',['NEG-001'],'readSuggestions',null],

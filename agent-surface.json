@@ -304,6 +304,18 @@
    ]
   },
   {
+   "name": "platter.buyers.progress",
+   "scope": "engagement.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "TRACK-001",
+    "FOLLOW-002"
+   ]
+  },
+  {
    "name": "platter.offers.suggestions",
    "scope": "offers.suggest",
    "readOnly": true,
@@ -1088,6 +1100,19 @@
      "pointer": "/id"
     }
    },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "buyer-progress",
+   "tool": "platter.buyers.progress",
+   "args": {},
    "expect": [
     {
      "class": "standard",

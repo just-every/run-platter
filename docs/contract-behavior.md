@@ -300,6 +300,8 @@ FOLLOW-002 inherits real viewed/unopened queue reasons and the original seven-pr
 
 Tracking and alerts are off until the owner explicitly opts in; only the owner reads recipient, verification, device and coarse location detail. Current senders receive generic live in-app notices after a fresh access check. Retention defaults to 90 days and the owner can choose 1 through 365 days. Explicit per-proposal erasure and retention honor holds. Only trusted edge city, region and country are stored, never request addresses; measurement pages suppress external embeds. Exports retain business history but exclude tracking authority, and restores require fresh consent. Erasure invalidates older archive checkpoints.
 
+While measuring is on, Platter also keeps each signing or payment step it refused on a client link: the offer, revision, step, a reason code, the time and whether the mailbox was confirmed. One row stands for each reason, and a repeat moves its time. What the visitor typed, their name and their device are not kept. The rows share the views' retention, holds and erasure. An agent with the owner's own `engagement.read` grant reads, through `platter.buyers.progress`, when an offer was opened, whether by a confirmed mailbox or not, and what was refused. It never reads location, device or address. With measuring off it reads neither.
+
 ## TRACK-002
 
 For each view, Platter measures time spent on each section and on pricing, which packages and items were toggled, and which attachments were opened, and summarizes engagement per recipient.
@@ -731,6 +733,13 @@ day bounds. It returns the current sent revision even during negotiation.
 A missing first event or evidence of an earlier revision sent without its
 transition goes to `undated` outside all period counts. Invitation queue
 counts are independent of membership and imply no delivery or reading.
+
+Its `firstPrice` part compares the first revision that was sent with the one
+in force, for the package and quantities the buyer signed. It counts, per
+currency, offers signed at the first price, after a cut, after a rise and
+after another change, and losses by their recorded reason. It marks fewer
+than 20 signed or lost offers as too few. Offers with an unknown first price
+and offers from another product are counted apart. It gives no advice.
 
 The observation uses the installation clock. Current-revision withdrawals
 close an offer and retain any explicit outcome. A deadline closes an

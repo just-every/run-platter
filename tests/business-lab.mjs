@@ -11,7 +11,7 @@ export const selling = ['proposals.read', 'clients.write', 'proposals.write', 'r
 export const once = () => ({ idempotency_key: randomUUID() })
 export const autonomous = { id: 'all', class: '*', do: 'autonomous' }
 export const package_ = [{ id: 'one', label: 'Site', price: '1200.00' }]
-export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true, provider = 'resend', store = {} } = {}) {
+export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true, provider = 'resend', store = {}, payments } = {}) {
  const origin = 'https://studio.example', issuer = 'https://business.example', installation = randomUUID(), business = 'northstar'
  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), kid = 'business-1'
  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey), mail = []
@@ -19,6 +19,7 @@ export async function businessLab(t, { worker = 'dist/server/index.js', answered
   auth: { ...store.auth, AUTH_LOCAL: 'false', MAIL_PROVIDER: provider, MAIL_API_KEY: randomUUID(), RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installation,
    RER_OWNER_CLAIM_APP_ORIGIN: origin, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [kid]: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y } }) },
   outboundService: async request => {
+   if (payments && new URL(request.url).hostname === 'api.stripe.com') return payments(request)
    assert.equal(request.url, 'https://api.resend.com/emails')
    mail.push(await request.json())
    if (!answered(mail.at(-1))) throw Error('The answer was lost')

@@ -273,6 +273,7 @@ const definitions = [
  read('See what can be asked of or sent to a buyer now', 'platter.buyers.options', 'proposals.read', { from: 'platter.buyers.options', untrusted: false,
   present: value => ({ ...value, options: value.options.map((option: any) => ({ ...option, ...(option.reason ? { reason: doorWords(option.reason) } : {}),
    ...(option.tools ? { tools: option.act === 'send_revised_offer' ? ['platter.revisions.inspect', 'platter.revisions.send'] : option.tools.map(doorWords) } : {}) })) }) }),
+ read('See how far buyers got and what stopped them', 'platter.buyers.progress', 'engagement.read', { from: 'platter.buyers.progress' }),
  read('Read delivery and acceptance status', doorNames.read_engagement, 'proposals.read', { from: 'read_engagement' }),
  read('Find a template', doorNames.search_templates, 'templates.read', { from: 'search_templates', untrusted: false }),
  read('Read the catalog', doorNames.read_catalog, 'catalog.read', { from: 'read_catalog', untrusted: false }),

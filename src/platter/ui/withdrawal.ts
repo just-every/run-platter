@@ -18,6 +18,6 @@ export function withdrawnPage(contact:string,locale:ClientLocale='en') {
  return inClientLocale(locale,()=>document(ui('Proposal withdrawn'),panel(ui('Contact the firm'),ui`<p>This proposal has been withdrawn. Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
 }
 
-export function replacedInvitationPage(locale:ClientLocale='en'){
- return inClientLocale(locale,()=>document(ui('Signer invitation replaced'),panel(ui('Contact the firm'),ui('<p>This signer invitation was replaced. Contact the firm for a current invitation.</p>')),{client:true,status:410}))
+export function replacedInvitationPage(locale:ClientLocale='en',status=410){
+ return inClientLocale(locale,()=>document(ui('Signer invitation replaced'),panel(ui('Contact the firm'),ui('<p>This signer invitation was replaced. Contact the firm for a current invitation.</p>')),{client:true,status}))
 }

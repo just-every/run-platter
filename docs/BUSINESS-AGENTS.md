@@ -24,6 +24,7 @@ reviews and the record of every call.
 | Permission | Tools | Class |
 | --- | --- | --- |
 | `proposals.read` | `platter.proposals.overview`, `.search`, `.read`, `.engagement`, `platter.followups.list`, `platter.buyers.options` | standard |
+| `engagement.read` | `platter.buyers.progress`, for [how far each buyer got and what stopped them](AGENT-ACCESS.md#find-out-why-a-buyer-is-stuck) | standard |
 | `changes.read` | `platter.proposals.changes` | standard |
 | `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
 | `clients.write` | `platter.clients.create`, `platter.clients.stop` | standard |

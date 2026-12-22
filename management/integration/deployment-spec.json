@@ -864,6 +864,12 @@
       "name": "0139_other_payment_methods.sql",
       "sha256": "083a7625ca5ad2a1b8ef978433956e028a21a5379c42531ec9ce7b02ab94aac0",
       "sql": "-- Money received outside Platter by any other way (a card terminal, cash, a bank transfer outside the US) keeps its\n-- name in plain words here. A receipt with a name was paid by method 'other', whatever its method column holds:\n-- 0045 allows only stripe, check, wire and ach_credit there. Read both through src/platter/payment-methods.ts.\n-- The column's CHECK stays as it is on purpose. A rewritten column or table would refuse every archive made before\n-- this file; an added column restores them. Nothing else reads this file's number.\nALTER TABLE p_payment_records ADD COLUMN method_name TEXT CHECK(method_name IS NULL OR length(method_name) BETWEEN 1 AND 60);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0141_refused_steps.sql",
+      "sha256": "2ac69a01b620cf04408ead6d44059645fdb4b0ba798b6c63898ef1490fabc894",
+      "sql": "-- A buyer's step that Platter refused: which offer, which step, why and when. No signature, card detail, message text,\n-- name or address is kept. It is measuring, so src/platter/tracking.ts applies the owner's choice, retention, holds and\n-- erasure to it as it does to p_views. One row for each reason; a repeat moves its time.\n-- Nothing else reads this file's number.\nCREATE TABLE p_refused_steps(\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id), revision INTEGER NOT NULL,\n step TEXT NOT NULL CHECK(step IN ('open','verify','sign','pay')), reason TEXT NOT NULL,\n verified INTEGER NOT NULL CHECK(verified IN (0,1)), refused_at INTEGER NOT NULL,\n PRIMARY KEY(proposal_id,revision,step,reason,verified)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

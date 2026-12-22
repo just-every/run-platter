@@ -108,6 +108,44 @@ keep their hold. The default grant requires a current approved plan.
 The local door uses Platter's approval rules. It does not consume or
 replace signed Business policies.
 
+## Get reminders going
+
+No reminder follows a send by itself. The days on a new offer come from the
+workspace or template defaults and are only prepared. Reminders go once a
+person authorizes them on the proposal, or an agent with
+`reminders.schedule` passes them and the send is approved. Existing grants do
+not gain this permission, and offers sent earlier do not start mailing.
+
+Add `reminders` to `send_delivery`, `platter.proposals.send` or
+`platter.revisions.send`:
+
+```json
+{"reminders":{"timeZone":"America/Chicago","afterDays":[2,5,9]}}
+```
+
+`timeZone` is the client's. Never guess it. Leave out both day lists to use
+the offer's own days and limit. Add `clientFirstName` when the firm's reminder
+message uses a first name. The person who approves sees the days, and that yes
+covers only those. For an offer the client already has, call
+`platter.reminders.schedule` with `id`, `revision` and the same fields. Days
+that already passed are not made up.
+
+`reminders` in the inspection, send receipt, overview, follow-ups, engagement
+and proposal answers says which of these is true:
+
+| Answer | Meaning |
+| --- | --- |
+| `willSend: true` | `nextOn` is the next date in `timeZone`, and `dates` lists all that are planned |
+| `willSend: false` | `missing` says what is lacking and `who` says who can supply it |
+
+`earlier` lists reminders already tried and what the mail service said. Accepted
+is not read. Reminders use the firm's wording, limit and quiet hours. They stop
+when the client signs, declines or opts out, when the offer is withdrawn,
+revised or expires, and when the key is revoked or agent access is stopped.
+While agent access is paused they wait, then go at most one a day. A person's
+own setting for the same revision, off included, is never replaced by an agent.
+An offer with several recipients gets no reminder email.
+
 ## Reconcile without resending
 
 Even after restart, use the original credential and only the saved operation

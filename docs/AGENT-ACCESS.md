@@ -38,6 +38,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `offers.answer` | [Answer an open buyer question on a sent, unsigned offer](#answer-a-question-before-signing), with a notice to the buyer, without your review. Needs both proposal and private follow-up read permissions |
 | `inputs.manage` | [Ask the buyer for items, read what arrives, confirm it fits and draft reminders](#ask-the-buyer-for-what-a-job-needs) with `proposals.read` |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
+| `reminders.schedule` | [Get reminder emails going](PROPOSAL-DELIVERY.md#get-reminders-going) for one offer, with its send or later. Also needs `proposals.read` and `proposals.deliver`. No earlier grant has it |
 | `revisions.deliver` | [Send a revised offer](#negotiate-a-sent-offer) after a person approves it, to the same buyer. Also needs `proposals.read` and `proposals.deliver` |
 | `offers.suggest` | [Suggest a reply or a revised price](#negotiate-a-sent-offer) on a sent offer for a person to decide. Also needs `proposals.read`. A reply also needs `followups.private.read` |
 | `changes.read` | [List what changed on visible offers](#hand-outcomes-to-another-tool) with `proposals.read` |
@@ -45,7 +46,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
 | `settlements.read` | Read recorded agreement balances and receipt evidence. With `proposals.read`, [see what to bill](#bill-a-signed-agreement) |
-| `payments.record` | [Record money already received or returned](#bill-a-signed-agreement) by check, wire or ACH credit. Also needs `proposals.read` and `settlements.read` |
+| `payments.record` | [Record money already received or returned](#bill-a-signed-agreement) outside Platter in any way. Also needs `proposals.read` and `settlements.read` |
 | `agreements.change` | [Record a lower price or a cancelled job](#record-a-lower-price-or-a-cancelled-job) agreed after signing. Also needs `proposals.read` and `settlements.read` |
 
 The original label-only command creates a preparation key with the first three
@@ -1362,18 +1363,27 @@ and proves nothing about another tool or a bank.
 the reason and the receipt still counts toward the whole agreement, earliest
 amount first. For one payment covering two amounts, repeat the call with each
 `obligationRef`. For one covering two agreements, record each share and add a
-suffix such as `-2` to the payment id. A record with the same amount and date
-under another id is refused by name, in case a person entered it already. So
-is one with the amount of a billing tool's payment within two weeks of it, and
-a deposit the buyer pays or paid online. Send `separate: true` only once you
-have checked that both are real.
+suffix such as `-2` to the payment id.
 
 Money and refunds on a bill made in the billing tool come back through
 `platter.billing.sync`, not these two calls.
 
-These tools move no money and message nobody. Platter records check, wire and
-ACH credit payments here. A card payment taken in another tool has no method
-to record it under, so tell finance. A person corrects a wrong record in
+`method` is `check`, `wire` or `ach_credit`. For anything else send `other`
+with `methodName` in plain words, such as `Card terminal`, `Cash` or
+`SEPA transfer`, never a card or account number. A payment with no id of its
+own takes one you choose, such as the receipt number. A payment through
+Platter's own Stripe checkout records itself, so never record it here.
+
+Money counts once. Platter asks, says what is already there and saves nothing
+when the same amount is already recorded with the same date, or under another
+method within seven days or with the same reference, or came from a billing
+tool within two weeks. It asks the same about a deposit the buyer pays or paid
+online. Check whether it is the same money. Send `separate: true` only once you
+know that both are real.
+
+These tools move no money and message nobody. The QuickBooks sync has no
+matching method for `other`, so Platter sends nothing there and says so. A
+person enters that payment in QuickBooks. A person corrects a wrong record in
 Payments, or you can record its return with a reason. The owner alone records
 that an event milestone is done.
 
@@ -1446,7 +1456,7 @@ The key must allow settlement reads, its owner must have payment access, and the
 visibility applies. A scoped REST key cannot call MCP.
 
 An exported invoice contributes no cash. Each receipt lists its method, amount,
-date and refunds. A [confirmed offline return](PROPOSALS.md#record-a-returned-check-wire-or-ach-credit)
+date and refunds. A [confirmed offline return](PROPOSALS.md#record-a-returned-payment)
 appears in that receipt's `refunds` with status `succeeded` and its actual date
 in `refundedOn`. Finance records one, or an agent the owner gave
 [`payments.record`](#bill-a-signed-agreement). Call

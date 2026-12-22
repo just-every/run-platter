@@ -1119,6 +1119,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   revise_proposal:['platter.drafts.prepare',['AI-001'],'proposal.revise','proposal.revised'],
   inspect_delivery:['platter.proposals.send',['PROP-002'],'inspectDelivery',null],
   'platter.proposals.send':['platter.proposals.send',['PROP-002'],'proposal.send','proposal.sent'],
+  'platter.reminders.schedule':['platter.reminders.schedule',['FOLLOW-001'],'reminder.configure',null],
   request_send:['platter.proposals.send',['PROP-002'],'requestSend',null],
  }
  const resources=await rpc('resources/list');assert.deepEqual(resources.resources.map(r=>r.uri),['platter://registry'])

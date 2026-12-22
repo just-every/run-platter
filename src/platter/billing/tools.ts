@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { recordAgreementChange } from '../agreement-changes'
 import type { Actor } from '../model'
+import { offlineMethods } from '../payment-methods'
 import { readBilling, shows } from './read'
 import { recordPayment, recordReturn } from './record'
 import { syncBills } from './sync'
@@ -11,7 +12,7 @@ const date = { type: 'string', format: 'date', minLength: 10, maxLength: 10 }
 const cents = { type: 'integer', minimum: 1, maximum: 1_000_000_000 }
 const schema = (properties: Record<string, any>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const agreement = { id: string, revision: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, currency: { type: 'string', minLength: 3, maxLength: 3 } }
-const separate = { type: 'boolean', description: 'Only after a refusal names a record this may repeat and you have checked that both are real.' }
+const separate = { type: 'boolean', description: 'Only after a refusal says this may be money already recorded or on its way, and you have checked that both are real.' }
 
 export const billingTools = [
  {
@@ -46,10 +47,12 @@ export const billingTools = [
  {
   name: 'platter.payments.record', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   description: 'Record on a signed agreement money that the billing tool or bank already shows as received. Never record an invoice, a promise or a pending payment. Moves no money and messages nobody. ' +
-   'paymentId is the billing tool’s own payment id: repeating it returns the same receipt. reference is the bank or check reference. obligationRef applies it to that agreed amount, for the whole payment or applyCents of it. ' +
+   'paymentId is the billing tool’s own payment id: repeating it returns the same receipt. reference is the bank, check, terminal or receipt reference.obligationRef applies it to that agreed amount, for the whole payment or applyCents of it. ' +
    'Without obligationRef it is applied only when one agreed amount fits, and why otherwise names the choices and who decides. For one payment covering several amounts, repeat with the same details and each obligationRef. For one payment covering several agreements, record each share under paymentId plus a suffix such as -2. appliedCents 0 with why means the receipt is kept but not tied to one amount. ' +
-   'Card payments cannot be recorded here: tell finance.',
-  inputSchema: schema({ ...agreement, paymentId: identifier, amountCents: cents, method: { type: 'string', enum: ['check', 'wire', 'ach_credit'] }, reference: string, receivedOn: date,
+   'A card payment taken outside Platter (a terminal, a payment link, another processor), cash or a bank transfer outside the US is method other with methodName. Never record a payment through Platter’s own Stripe checkout: it records itself. ' +
+   'If a recorded payment may be the same money, it asks and records nothing. The QuickBooks sync has no matching method for other, so a person enters that one in the books.',
+  inputSchema: schema({ ...agreement, paymentId: { ...identifier, description: 'The other tool’s own payment id, or your own for a payment that has none, such as a cash receipt number' }, amountCents: cents, method: { type: 'string', enum: offlineMethods, description: 'other for anything that is not a check, a US wire or an ACH credit' },
+   methodName: { type: 'string', minLength: 1, maxLength: 60, description: 'Required with method other and only then: how it was paid in plain words, such as Card terminal, Cash or SEPA transfer. Never a card or account number.' }, reference: string, receivedOn: date,
    obligationRef: string, applyCents: cents, separate }, ['id', 'revision', 'currency', 'paymentId', 'amountCents', 'method', 'reference', 'receivedOn']),
  },
  {

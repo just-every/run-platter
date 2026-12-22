@@ -1,4 +1,5 @@
 import { recipientInvitations, recipientPlan, voidSignatureStatement } from './recipients'
+import { agentSchedule } from './agent-reminders'
 import { mayEmail } from './stops'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { detachChangedLibraryCopies } from './library-links'
@@ -127,6 +128,8 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  if(intent)need(recipient===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
  const smsOnly=smsOnlyDelivery(env,input,next)
  if(!smsOnly)for(const address of invitations?recipientPlan(offer).map(person=>person.email):[recipient])if(address)await mayEmail(db,address)
+ const schedule=delivery?.reminders?await agentSchedule(env,actor,{...offer,...next},delivery.reminders,null,at):undefined
+ if(schedule){guard.sql+=' AND '+schedule.guard.sql;guard.values.push(...schedule.guard.values)}
  await commit(db, actor, [
   db.prepare("UPDATE p_proposals SET title=?,scope=?,terms=?,attachments=?,options=?,deposit_bps=?,revision=?,previous_sent_revision=?,prepared_by=?,approved_by=?,approved_at=?,version=version+1 WHERE id=?").bind(next.title, next.scope, next.terms??'', JSON.stringify(next.attachments??[]), JSON.stringify(next.options), next.deposit_bps, next.revision, offer.revision, pending.prepared_by, pending.approved_by, pending.approved_at, offer.id),
   db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(JSON.stringify(next.section_conditions??{}),JSON.stringify(documentOf(next)),next.payment_terms?JSON.stringify(next.payment_terms):null,offer.id),
@@ -137,7 +140,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
   ...questionAnswer,
   ...await expirySendStatements(db,offer.id,actor.id,at,true),
   fulfilRequests(db,actor,offer.id,next.revision,at),
-  ...(delivery?.writes(at)??[]),
+  ...(delivery?.writes(at)??[]),...(schedule?.writes??[]),
  ], true, guard)
  if(delivery)return
  await dispatchMail(env, offer.id)

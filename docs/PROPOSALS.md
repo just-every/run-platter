@@ -119,8 +119,12 @@ Wallet availability depends on the device, wallet and Stripe account configurati
 
 On a tax-free, single-client agreement with a frozen payment schedule and
 online collection off, an owner, admin or billing user can apply an existing
-check, wire or ACH credit. In **Payments and refunds**, find the receipt or
-record money already received. Under **Accepted payment schedule**, choose
+payment received outside Platter. In **Payments and refunds**, find the receipt or
+record money already received. For a card terminal, another processor, cash or
+a bank transfer outside the US, choose **Other** and name it. If the same
+amount already stands under another method near that date, Platter asks before
+it counts it again. The QuickBooks sync has no matching method for **Other**,
+so enter that payment in QuickBooks yourself. Under **Accepted payment schedule**, choose
 **Deposit** or the intended installment. Select the receipt, enter the
 amount, confirm and choose **Allocate received payment**. Repeat for a split
 within the remaining receipt and obligation amounts. An event milestone
@@ -134,7 +138,7 @@ allocations. Platter shows unknown remaining amounts when a partial return
 cannot be assigned to a specific share. The original allocation limits
 still apply. See [deposit application evidence](AGENT-ACCESS.md#check-the-deposit-application).
 
-## Record a returned check, wire or ACH credit
+## Record a returned payment
 
 After you confirm the return outside Platter, open the accepted proposal as an owner, admin or billing operator. Under **Payments and refunds**, find the original receipt by its reference, date and amount. Choose **Record a confirmed reversal**. Enter the amount returned in the receipt currency, the actual return date and a short reason or reference. Omit bank and account details. Confirm and select **Record offline reversal**. An agent with the owner's [`payments.record` grant](AGENT-ACCESS.md#bill-a-signed-agreement) can record the same return.
 
@@ -198,13 +202,13 @@ When Resend receiving is configured, the sender may opt in to saving one plain-t
 
 ## Email reminders and delivery defaults
 
-Open **Email reminders** on a proposal to set its schedule, cap, recipient IANA time zone, subject and message. Check the authorization box when enabling scheduled email, then choose **Save reminder settings**. Review its dates before sending. Relative dates assume sending today in the installation zone the first send will capture; the actual sending day fixes them. A negotiated send starts its period again, while an already-sent deadline keeps its recorded zone. The same panel offers **Send manual email reminder** for the current unsigned recipient, even with the schedule off. Multiple unsigned recipients remain pending.
+The first line of **Email reminders** on a proposal says when the next reminder goes, or that none goes and what is missing. Days copied from the defaults send nothing until someone authorizes them for that offer. Open the panel to set its schedule, cap, recipient IANA time zone, subject and message. Check the authorization box when enabling scheduled email, then choose **Save reminder settings**. Review its dates before sending. Relative dates assume sending today in the installation zone the first send will capture; the actual sending day fixes them. A negotiated send starts its period again, while an already-sent deadline keeps its recorded zone. The same panel offers **Send manual email reminder** for the current unsigned recipient, even with the schedule off. Multiple unsigned recipients remain pending.
 
 Owners and admins set **Workspace defaults** and **Reminder quiet hours** in Settings. On Proposals, expand **Reminder and expiry defaults** for a personal or shared template. Reminders, expiry and warning can each follow the workspace at creation or use a template override. Each draft copies the resolved settings and chosen reminder-message text; editing a template, shared message or workspace default never changes existing drafts. A duplicate copies its source’s edited settings without its authorizations, history, recipient first-name input or invitation. Shared-template edits follow the existing template editing roles; sales members can edit their own personal templates.
 
 Owners and admins create and edit **Shared reminder messages** in Settings, choose a workspace default and lock a message against member text edits. A proposal template can choose its own reminder message. In **Email reminders**, select a message, supply the recipient first name when its variables require one, and choose **Use selected reminder message** to load it for review. Loading always turns the schedule off; explicitly authorize it again after reviewing the text. A locked selection refuses member text edits; choosing a different or custom message is allowed. Existing selections retain their copied source text when the shared source is edited. Supported variables are `{client.first_name}`, `{client.company}`, `{proposal.title}`, `{sender.name}` and `{proposal.expires_on}`; the recipient first name is explicit input, never inferred from a mailbox or company. Missing values block sending. Scheduled attempts fill current proposal/expiry values and retain the exact filled copy in the timeline. Shared message controls currently apply to reminder email.
 
-The signed-in, same-origin `POST /api/platter/command` door exposes the same actions. Owner/admin quiet hours use `reminder.policy` with the current policy version, `quietStart` and `quietEnd` (whole hours 0–23, default 20 and 8). Agent keys cannot configure or send reminders.
+The signed-in, same-origin `POST /api/platter/command` door exposes the same actions. Owner/admin quiet hours use `reminder.policy` with the current policy version, `quietStart` and `quietEnd` (whole hours 0–23, default 20 and 8). Agent keys cannot use these commands. A key with `reminders.schedule` can [get reminders going](PROPOSAL-DELIVERY.md#get-reminders-going) with your saved wording and cap. A schedule you save replaces the agent's.
 
 A person who can send the proposal first supplies its recipient's IANA time zone. They may copy its saved workspace/template day lists and cap by omitting `afterDays`, `beforeDays` and `cap`, or set them explicitly. Obtain `id` and the current proposal `version` from the signed-in state response:
 

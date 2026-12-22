@@ -20,10 +20,11 @@ import { outcomeSettings, crmOutcomeState } from './outcomes'
 import { ensurePdfSearch } from './documents/pdf-search'
 import { proposalMedia } from './documents/media'
 import { documentOf } from './documents/blocks'
-import { agentDeliveryDefaults } from './reminder-message-defaults'
+import { agentProposalDefaults } from './reminder-message-defaults'
 import { reminderTemplates } from './reminder-messages'
-import { reminderSlots, afterQuietHours } from './reminder-schedule'
-import { expiryDeadline, localDate } from './expiry-time'
+import { upcomingReminders } from './reminder-schedule'
+import { reminderOutlooks } from './reminder-outlook'
+import { expiryDeadline } from './expiry-time'
 import { reminderState } from './reminders'
 import { resendReplyAvailable } from './question-reply-mail'
 import { recordedRevenue, revenueReaders } from './reports/recorded-revenue'
@@ -210,17 +211,17 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const mailReplies=(await db.prepare('SELECT id,proposal_id,revision,client_id,client_email,claimed_from,spf_result,dkim_result,text,received_at FROM p_mail_replies ORDER BY received_at,id').all<any>()).results
  const mailAttributions=(await db.prepare('SELECT m.*,o.email AS actor_email FROM p_mail_attributions m JOIN oa_operators o ON o.id=m.actor_id ORDER BY m.occurred_at DESC,m.mail_id').all<any>()).results
  const deliveryChanges=(await db.prepare('SELECT * FROM p_delivery_changes ORDER BY occurred_at,sequence').all<any>()).results
- const reminders=await reminderState(db,a)
+ const reminders=await reminderState(db,a),outlookFor=await reminderOutlooks(env,ids,a)
  const replyCapNotices=a.role==='owner'?(await db.prepare('SELECT n.*,p.title FROM p_mail_reply_cap_notices n JOIN p_proposals p ON p.id=n.proposal_id ORDER BY n.created_at DESC,n.mail_id').all<any>()).results:[]
  const proposalFolderNames=await proposalFolders(db,a)
  const collaboration=await collaborationStates(db,a,visible)
  const result={...await offlineAccountingState(env,a),...await allocationState(env,a),electronicRequests:a.role==='owner'?(await db.prepare('SELECT r.*,p.title FROM p_electronic_requests r JOIN p_proposals p ON p.id=r.proposal_id WHERE r.proposal_id IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC').bind(JSON.stringify([...visible])).all<any>()).results:[],paymentFailureNotices:await failureNoticeSettings(db,a),notificationSettings:await notificationSettingsState(env,a),...await documentMoveinState(db,a),origin:env.AUTH_ORIGIN,tracking,trackingAlerts:await senderAlerts(db,a),collaborationPeople:a.role==='agent'?undefined:Object.fromEntries([...collaboration].map(([id,value])=>[id,value.people])),collaborationRoutes:['owner','admin'].includes(a.role)?(await db.prepare('SELECT r.id,r.provider,r.kind,r.destination,c.route_id AS enabled FROM p_notification_routes r JOIN p_notification_route_authority auth ON auth.route_id=r.id LEFT JOIN p_collaboration_routes c ON c.route_id=r.id').all<any>()).results:[],outcomeSettings:senders.includes(a.role)?await outcomeSettings(db):undefined,crmOutcomes:await crmOutcomeState(db,a),reminderTemplates:await reminderTemplates(db,a),reminderPolicy:reminders.policy,replyCapNotices,clientMailRepliesAvailable:resendReplyAvailable(env),smsTransportAvailable:smsTransportConfigured(env),disputes:await disputeState(env,a),catalogItems:await catalogState(db,a),resourceFolders:[...await resourceFolders(db,a),...await proposalFolders(db,a)],paymentRecords:await paymentState(env,a),archiving:await archiveState(env,a),connections:await connectionState(env,a),driveOAuth:Boolean(env.GOOGLE_DRIVE_CLIENT_ID&&env.GOOGLE_DRIVE_CLIENT_SECRET),mailboxOAuth:{gmail:Boolean(env.GOOGLE_MAIL_CLIENT_ID&&env.GOOGLE_MAIL_CLIENT_SECRET),microsoft:Boolean(env.MICROSOFT_MAIL_CLIENT_ID&&env.MICROSOFT_MAIL_CLIENT_SECRET)},...(['owner','admin'].includes(a.role)?{collectionFees:await surchargeSettings(db),taxSettings:a.role==='owner'?await taxSettings(db):undefined,workspaceDefaults:await workspaceDefaults(db)}:{}),libraryItems:await libraryState(db,a),personalTimeZone,workspaceCurrency:await workspaceCurrency(db),...await teamState(db,a),...(['owner','admin'].includes(a.role)?{approvalSettings:await approvalSettings(db)}:{}),...await businessState(db,a),...await reportState(env,a),actor:{id:a.id,email:a.email,role:a.role},clients,openQuestions:canWork?await openQuestions(db,a):[],mailTransport:env.MAIL_PROVIDER,mailOff:mailOff(env),bounceNotices:delivery.bounceNotices,deliveryEventsAvailable:['resend','sendgrid'].includes(env.MAIL_PROVIDER??'')&&Boolean(env.MAIL_WEBHOOK_KEY),vendorDocuments:['owner','admin'].includes(a.role)?await vendorDocuments(db):[],stops:a.role==='owner'?await readStops(db):[],importedClients:a.role==='owner'?(await db.prepare('SELECT DISTINCT client_id FROM p_import_client_revisions').all<any>()).results.map(r=>r.client_id):[],sendRequests:a.role==='owner'?await sendRequests(db,a):[],revisions:await revisionHistory(db,visible,a.role!=='agent'),proposals:await Promise.all(working.map(async row=>{
   const {p,summary,approval,expiry,acceptance}=await project(row)
   const costs = await pricesFor?.(p,acceptance)
-  const deliveryDefault = savedDefaults.get(p.id)
+  const deliveryDefault = savedDefaults.get(p.id), outlook = await outlookFor(p.id)
   const collectionPolicy = policyFromSettings(completions.get(p.id),deliveryDefault ?? {})
   const collection = await collectionFor?.(p.id,acceptance,() => collectionPolicy)
-  const reminder=reminders.settings.find(s=>s.proposal_id===p.id&&s.revision===p.revision),provisional=['draft','approved'].includes(p.status)||Boolean(p.negotiating),previewSentAt=provisional?logicalNow:expiry.sentAt,previewZone=provisional?defaultZone:expiry.timeZone,previewExpiry=provisional?expiryDeadline(expiry.mode,expiry.days,expiry.date,previewSentAt,previewZone):{expiresOn:expiry.date,deadlineAt:expiry.deadlineAt},claimed=reminders.runs.filter(r=>r.proposal_id===p.id&&r.revision===p.revision&&r.recipient===reminder?.recipient&&r.kind==='scheduled'),reminderSettings=reminder?JSON.parse(reminder.settings):null,preview={expiryDate:previewExpiry.expiresOn,timeZone:previewZone,provisional,reminders:reminder&&previewSentAt!==null?reminderSlots(reminderSettings,previewSentAt,reminder.time_zone,{date:previewExpiry.expiresOn,deadlineAt:previewExpiry.deadlineAt},reminders.policy).filter(slot=>!claimed.some(r=>r.slot===slot.id)).map(slot=>({...slot,at:afterQuietHours(Math.max(slot.at,logicalNow),reminder.time_zone,reminders.policy)})).filter(slot=>previewExpiry.deadlineAt===null||slot.at<previewExpiry.deadlineAt).slice(0,Math.max(0,reminderSettings.cap-claimed.length)).map(slot=>({slot:slot.id,date:localDate(slot.at,reminder.time_zone)})):[]};
+  const reminder=reminders.settings.find(s=>s.proposal_id===p.id&&s.revision===p.revision),provisional=['draft','approved'].includes(p.status)||Boolean(p.negotiating),previewSentAt=provisional?logicalNow:expiry.sentAt,previewZone=provisional?defaultZone:expiry.timeZone,previewExpiry=provisional?expiryDeadline(expiry.mode,expiry.days,expiry.date,previewSentAt,previewZone):{expiresOn:expiry.date,deadlineAt:expiry.deadlineAt},claimed=reminders.runs.filter(r=>r.proposal_id===p.id&&r.revision===p.revision&&r.recipient===reminder?.recipient&&r.kind==='scheduled'),reminderSettings=reminder?JSON.parse(reminder.settings):null,preview={expiryDate:previewExpiry.expiresOn,timeZone:previewZone,provisional,reminders:reminder&&previewSentAt!==null?upcomingReminders(reminderSettings,previewSentAt,reminder.time_zone,previewExpiry,reminders.policy,claimed.map(r=>r.slot),logicalNow):[]};
   const buyer=oldOffers.length&&sendIds.has(p.id)&&['draft','approved'].includes(p.status)?buyers.find(c=>c.id===p.client_id):undefined
   return {...summary,
    ...(buyer?{openElsewhere:sameBuyer(oldOffers,buyer)}:{}),
@@ -234,7 +235,8 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
    inputs:inputsFor(p.id),
    ...(acceptance&&changesFor(p.id).length?{agreementChanges:changesFor(p.id).map(({reason,...change})=>a.role==='agent'?change:{...change,reason})}:{}),
    lockedSections:sectionLocks.filter(l=>l.proposal_id===p.id).map(l=>l.section),
-   ...(deliveryDefault?{deliveryDefaults:a.role==='agent'?agentDeliveryDefaults(deliveryDefault):deliveryDefault}:{}),
+   ...(deliveryDefault?{deliveryDefaults:a.role==='agent'?agentProposalDefaults(deliveryDefault):deliveryDefault}:{}),
+   ...(outlook?{reminders:outlook}:{}),
    ...(costs?{internalPricing:costs}:{}),approvalRequests:approvalRequests.get(p.id)??[],
    canEditExternal:['owner','admin'].includes(a.role),canEdit:editors.includes(a.role),canUnlock:['owner','admin','manager'].includes(a.role)&&sendIds.has(p.id),canApprove:approval.steps.some(s=>s.canApprove),
    ...(a.role!=='agent'?{signerReplacements:replacements.filter(m=>m.proposal_id===p.id),invitationMessages:invitationMessages.filter(m=>m.proposal_id===p.id)}:{}),

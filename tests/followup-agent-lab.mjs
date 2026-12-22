@@ -123,7 +123,10 @@ export async function parity(read, native, limit = 2) {
   if (rows.length === native.count) assert.equal(cursor, null)
   else assert.equal(typeof cursor, 'string')
  } while (cursor)
- assert.deepEqual(rows, native.rows.map(({ id, revision, version, ownerId, ownerToday, dueDate, period, timeZone,
+ // An offer’s reminders are said beside the native row, in these fields only.
+ for (const { reminders } of rows) if (reminders) for (const key of Object.keys(reminders))
+  assert.ok(['revision', 'willSend', 'nextOn', 'dates', 'timeZone', 'missing', 'who', 'earlier'].includes(key), key)
+ assert.deepEqual(rows.map(({ reminders, ...row }) => row), native.rows.map(({ id, revision, version, ownerId, ownerToday, dueDate, period, timeZone,
   scheduled, reason, engagement, termEnd, currency, valueCents }) => ({
   id, revision, version, ownerId, ownerToday, dueDate, period, timeZone, scheduled, reason, engagement,
   ...(termEnd ? { termEnd } : {}), currency, valueCents,

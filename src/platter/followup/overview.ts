@@ -10,6 +10,7 @@ import { noMailReason, sendByHand, waysWithoutMail, withoutMail, type NoMail } f
 import { limitsGuide, offerLimits } from '../offer-limits'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
+import { reminderOutlooks, reminderScope } from '../reminder-outlook'
 import { utcMidnight } from '../reports/proposal-cohort'
 import { installationZone } from '../reports/report-state'
 import { offerSelection } from '../selection'
@@ -78,7 +79,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   if (ways) return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces + ' ' + noMailReason, by: 'person', how: sendByHand(ways) }
   const deliver = p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver', ...(p.negotiating ? ['revisions.deliver'] : []))
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
-   how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' : 'A person sends it.' }
+   how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' + (has(reminderScope) ? ' Pass reminders with it if the client should be reminded.' : '') : 'A person sends it.' }
  }
  const { money } = facts, price = (cents: number) => `${money!.currency} ${(cents / 100).toFixed(2)}`
  const review = money?.review ? ' Finance reviews the uncertain evidence first.' : ''
@@ -202,7 +203,11 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  work.sort((a, b) => steps.indexOf(a.next.step) - steps.indexOf(b.next.step)
   || (a.next.since ?? '9999').localeCompare(b.next.since ?? '9999') || value(b) - value(a) || a.id.localeCompare(b.id))
  const end = offset + limit, listedNow = work.slice(offset, end), limits = await offerLimits(db, actor, listedNow.map(row => row.id))
- const open = listedNow.map(row => limits.has(row.id) ? { ...row, limits: limits.get(row.id) } : row)
+ const outlook = await reminderOutlooks(env, listedNow.filter(row => row.offer || row.status === 'sent').map(row => row.id), actor)
+ const open = await Promise.all(listedNow.map(async row => {
+  const reminders = await outlook(row.id)
+  return { ...row, ...(limits.has(row.id) ? { limits: limits.get(row.id) } : {}), ...(reminders ? { reminders } : {}) }
+ }))
  const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
  // The amounts stay private. That this list leaves them out does not.
  const blind = !actor.scopes?.includes('settlements.read') && proposals.some(p => p.acceptance)

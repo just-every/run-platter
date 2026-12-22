@@ -15,13 +15,19 @@ import { dispatchMail, queueMail } from './mail'
 import { mailStatusSql } from './mail-outcome'
 import { deliveryChange } from './delivery-settings'
 import { stopped, stoppedSql } from './stops'
+import { scheduleAccess } from './reminder-outlook'
 
 export async function reminderPolicy(db:D1Database){return await db.prepare('SELECT * FROM p_reminder_policy WHERE singleton=1').first<any>()??{quiet_start:20,quiet_end:8,version:0}}
 const audit=(db:D1Database,a:Actor,action:string,id:string,at:number)=>db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),a.id,a.role,action,id,at)
-function days(value:unknown,fallback:number[]){
+export function reminderDays(value:unknown,fallback:number[]){
  const result=value===undefined?fallback:typeof value==='string'?value.trim()?value.split(',').map(v=>Number(v.trim())):[]:value
  need(Array.isArray(result)&&result.length<=20&&result.every(d=>Number.isInteger(d)&&d>=1&&d<=365)&&new Set(result).size===result.length,'Choose distinct reminder days from 1 to 365')
  return result.toSorted((a:number,b:number)=>a-b)
+}
+/** The days and limit this offer was prepared with. They send nothing by themselves. */
+export async function reminderBase(db:D1Database,id:string){
+ const defaults=await db.prepare('SELECT settings FROM p_proposal_defaults WHERE proposal_id=?').bind(id).first<any>()
+ return defaults?JSON.parse(defaults.settings):{reminderDays:[2,5,9],beforeExpiryDays:[3],reminderCap:3}
 }
 export async function reminderState(db:D1Database,a:Actor){
  const settings=(await db.prepare('SELECT s.*,EXISTS(SELECT 1 FROM p_reminder_authority a WHERE a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version) AS authorized FROM p_reminder_settings s').all<any>()).results
@@ -44,9 +50,9 @@ export async function reminderCommand(env:Bindings,a:Actor,name:string,p:Record<
   const enabled=p.loadTemplate==='yes'?false:p.enabled===true||p.enabled==='yes';need([true,false,'yes','no'].includes(p.enabled as any),'Choose whether reminders are enabled')
   need(!enabled||p.consent===true||p.consent==='yes','Explicitly authorize scheduled reminder email')
   const zone=text(p.timeZone,'the recipient IANA time zone',100);need(validZone(zone),'Choose the recipient IANA time zone')
-  const defaults=await db.prepare('SELECT settings FROM p_proposal_defaults WHERE proposal_id=?').bind(row.id).first<any>(),base=defaults?JSON.parse(defaults.settings):{reminderDays:[2,5,9],beforeExpiryDays:[3],reminderCap:3}
+  const base=await reminderBase(db,row.id)
   const cap=Number(p.cap??base.reminderCap);need(Number.isInteger(cap)&&cap>=0&&cap<=365,'Choose a reminder cap from 0 to 365')
-  const copy=await reminderCopy(db,a,row,p,old),settings={afterDays:days(p.afterDays,base.reminderDays),beforeDays:days(p.beforeDays,base.beforeExpiryDays),cap,...(copy.messageTemplate?{messageTemplate:copy.messageTemplate}:{})}
+  const copy=await reminderCopy(db,a,row,p,old),settings={afterDays:reminderDays(p.afterDays,base.reminderDays),beforeDays:reminderDays(p.beforeDays,base.beforeExpiryDays),cap,...(copy.messageTemplate?{messageTemplate:copy.messageTemplate}:{})}
   const client=await db.prepare('SELECT email FROM p_clients WHERE id=?').bind(row.client_id).first<any>(),share=await db.prepare('SELECT recipient FROM p_shares WHERE proposal_id=?').bind(row.id).first<any>(),recipient=share?.recipient??client.email,version=(old?.version??0)+1
   await commit(db,a,[db.prepare('INSERT INTO p_reminder_settings(proposal_id,revision,sender_id,recipient,time_zone,enabled,settings,subject,message) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET revision=excluded.revision,sender_id=excluded.sender_id,recipient=excluded.recipient,time_zone=excluded.time_zone,enabled=excluded.enabled,settings=excluded.settings,subject=excluded.subject,message=excluded.message,version=p_reminder_settings.version+1').bind(row.id,row.revision,a.id,recipient,zone,enabled?1:0,JSON.stringify(settings),copy.subject,copy.message),db.prepare('INSERT INTO p_proposal_defaults(proposal_id,settings) VALUES(?,?) ON CONFLICT(proposal_id) DO UPDATE SET settings=excluded.settings').bind(row.id,JSON.stringify({...base,remindersEnabled:enabled,reminderDays:settings.afterDays,beforeExpiryDays:settings.beforeDays,reminderCap:cap,reminderTemplateId:copy.messageTemplate?.id??null,reminderMessageTemplate:reminderMessageSnapshot(copy.messageTemplate),reminderSubject:copy.messageTemplate?.subject??copy.subject,reminderMessage:copy.messageTemplate?.message??copy.message})),deliveryChange(db,a,row,'reminder.configure',{enabled,timeZone:zone,...settings,...copy,consent:enabled},at),db.prepare('DELETE FROM p_reminder_authority WHERE proposal_id=?').bind(row.id),...(enabled?[db.prepare('INSERT INTO p_reminder_authority(proposal_id,revision,settings_version) VALUES(?,?,?)').bind(row.id,row.revision,version)]:[]),db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(row.id)],true,{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND revision=? AND status IN ('draft','approved','sent')) AND COALESCE((SELECT version FROM p_reminder_settings WHERE proposal_id=?),0)=?",values:[row.id,row.version,row.revision,row.id,old?.version??0]})
   return {id:row.id,version:row.version+1}
@@ -107,7 +113,11 @@ async function dispatchReminders(env:Bindings,leaseId:string){
   if(reminderQuiet(now,s.time_zone,policy))continue
   const actor=await actorById(db,s.sender_id);if(!actor||!senders.includes(actor.role))continue
   let row:any;try{row=await permitted(db,actor,s.proposal_id,'send')}catch{continue}
-  const settings=JSON.parse(s.settings),slots=reminderSlots(settings,s.sent_at,s.time_zone,{date:s.expires_on,deadlineAt:s.deadline_at},policy)
+  const settings=JSON.parse(s.settings)
+  if(!await scheduleAccess(db,s.sender_id,settings))continue
+  // After a pause, days an agent scheduled are caught up one a day, never several at once.
+  if(settings.agentKey&&await db.prepare("SELECT 1 FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND local_date=?").bind(s.proposal_id,s.recipient,localDate(now,s.time_zone)).first())continue
+  const slots=reminderSlots(settings,s.sent_at,s.time_zone,{date:s.expires_on,deadlineAt:s.deadline_at},policy)
   for(const slot of slots.filter(slot=>slot.at<=now).sort((a,b)=>a.at-b.at)){
    try{const copy=await scheduledReminderCopy(db,actor,row,s);await queueReminder(env,actor,row,{...copy,zone:s.time_zone,kind:'scheduled',slot:slot.id,requestId:crypto.randomUUID(),at:now,settingsVersion:s.version,cap:settings.cap})}catch(error){if([400,403,409,429].includes((error as any).status))continue;throw error}
    break

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
 import { businessLab } from './business-lab.mjs'
@@ -86,4 +87,36 @@ test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and r
  // A person about to send sees the same warning on the proposal.
  const sending = await h.send('/app/proposal?id=' + second.id, undefined, h.owner)
  assert.match(sending.text, /still has an offer open in the product you moved from/)
+})
+
+test('MIG-007 PAY-001 a moved document takes no money or price change, and its deposit note ends when PandaDoc marks it paid', async t => {
+ const s = await studio(), { h, settings, policy, agent } = await businessLab(t)
+ await settings({ display_name: s.company, timezone: s.timeZone })
+ await policy([{ id: 'all', class: '*', do: 'autonomous' }])
+ const { call, answer } = agent({ scopes: [...moverScopes, 'settlements.read', 'payments.record', 'payments.return', 'agreements.change'] }), { bring } = mover(call)
+ const document = s.year[0], note = 'Deposit of EUR 360.00 still to be paid'
+ const kept = async () => (await call('platter.movein.records', { query: document.title })).records.find(record => record.documentId === document.id)
+ await bring('documents', [['documents.csv', s.files.documents]], { notes: { [document.id]: note } })
+ assert.equal((await kept()).note, note)
+
+ // Neither a moved document nor an id nothing has is a Platter agreement. The answer says so, and that nothing ran.
+ const today = new Date().toISOString().slice(0, 10)
+ for (const id of [document.id, randomUUID()]) {
+  const about = { id, revision: 1, currency: 'EUR' }
+  for (const [name, args] of [
+   ['platter.agreements.change', { changeId: 'less', kind: 'cancelled', currentTotalCents: document.cents, newTotalCents: 0, agreedOn: today, agreedBy: 'Both', reason: 'Cancelled' }],
+   ['platter.payments.record', { paymentId: 'in', amountCents: 100, method: 'wire', reference: 'in', receivedOn: today }],
+   ['platter.payments.return', { returnId: 'out', paymentId: 'in', amountCents: 100, reason: 'Sent back', returnedOn: today }],
+  ]) {
+   const refused = await answer(name, { ...about, ...args, ...once() })
+   assert.equal(refused.code, 'record_not_found', name + ': ' + refused.text)
+   assert.match(refused.text, /nothing was recorded/)
+  }
+ }
+ for (const table of ['p_agreement_changes', 'p_payment_records', 'p_refunds']) assert.equal(await h.db.prepare('SELECT COUNT(*) AS n FROM ' + table).first('n'), 0)
+
+ // The note was about money still to come, so it does not follow the document once it is paid there.
+ await bring('documents', [['documents.csv', s.reportAfter({ [document.title]: { status: 'Paid', dates: { paid: Date.now() } } })]])
+ const paid = await kept()
+ assert.deepEqual([paid.status, paid.note], ['Paid', null])
 })

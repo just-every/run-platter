@@ -56,6 +56,10 @@ test('PAY-007 / PAY-008 a lower price or cancelled job sets what is owed everywh
  const steps = JSON.stringify(await run('proposals.overview', {}))
  assert.match(steps, /owed_back/)
  assert.doesNotMatch(steps, /returned_money/)
+ // The report on what was signed keeps the signed price and says what a changed job costs now.
+ const { decided } = await run('proposals.overview', { decidedFrom: today, decidedTo: today })
+ assert.deepEqual(Object.fromEntries(decided.signed.map(row => [row.id, [row.totalCents, row.currentTotalCents]])), {
+  [credited.id]: [288000, 270000], [returned.id]: [180000, 45000], [unpaid.id]: [120000, 0], [owedBack.id]: [120000, 20000], [part.id]: [160000, 60000], [control.id]: [100000, undefined] })
 
  // The client sees the change and the sum, never the firm's reason. The untouched job shows neither.
  const page = await owedBack.page()
@@ -69,6 +73,24 @@ test('PAY-007 / PAY-008 a lower price or cancelled job sets what is owed everywh
  await h.cmd('payment.change', form, h.owner, 409)
  assert.equal((await h.cmd('payment.change', { ...form, newTotal: '800' })).remainingCents, 80000)
  assert.deepEqual(await signed(), before)
+})
+
+test('PAY-007 / FOLLOW-012 a cancelled job no longer asks its buyer for requested items', async t => {
+ const { h, issue, read, tick } = await lab(t), key = await issue([...grants, 'inputs.manage'])
+ const run = (name, args) => read(args, 'platter.' + name, key)
+ const { id } = await allocationAgreement(h)
+ await run('payments.record', { id, revision: 1, currency: 'USD', paymentId: 'paid-deposit', amountCents: 30000, method: 'wire', reference: 'W1', receivedOn: today })
+ await run('inputs.request', { id, items: [{ name: 'Logo', kind: 'file', required: true }], dueOn: today })
+ await tick(Date.parse('2096-03-21T00:00Z'))
+ const next = async () => (await run('proposals.overview', {})).open.map(row => [row.id, row.next.step])
+ assert.deepEqual(await next(), [[id, 'chase_items']])
+
+ // A lower price leaves the job going, so the item is still wanted. A cancellation does not.
+ const change = (changeId, kind, currentTotalCents, newTotalCents) => run('agreements.change', { id, ...agreed, changeId, kind, currentTotalCents, newTotalCents, agreedOn: today, reason: 'Synthetic' })
+ await change('less', 'reduced', 100000, 80000)
+ assert.deepEqual(await next(), [[id, 'chase_items']])
+ await change('stop', 'cancelled', 80000, 30000)
+ assert.deepEqual(await next(), [])
 })
 
 test('PAY-001 / PAY-007 an open deposit request cannot take an amount that is no longer owed', async () => {

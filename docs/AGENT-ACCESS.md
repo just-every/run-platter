@@ -34,6 +34,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `requests.write` | Request review of an exact visible revision |
 | `followups.private.read` | Inspect [due threads and saved actions](#inspect-a-due-question-privately) and [closed payment questions](#reconcile-closed-payment-questions) with `proposals.read` |
 | `questions.answer` | [Post one reply to an open payment question on a signed agreement](#answer-a-payment-question-after-signing) with both proposal and private follow-up read permissions |
+| `offers.answer` | [Answer an open buyer question on a sent, unsigned offer](#answer-a-question-before-signing), with a notice to the buyer, without your review. Needs both proposal and private follow-up read permissions |
 | `inputs.manage` | [Ask the buyer for items, read what arrives, confirm it fits and draft reminders](#ask-the-buyer-for-what-a-job-needs) with `proposals.read` |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
@@ -140,6 +141,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `search_proposals` | Searches title, scope and client, optionally by status. Returns existing clients for drafting. An [exact booking search](#follow-a-private-booking-origin) returns only proposal IDs and origin versions. |
 | `platter.followups.list` | Pages through [visible follow-ups due through today](#find-due-follow-ups-and-confirm-an-acceptance) or another period, optionally by sales owner ID. With settlement access, opt into [signed deposit gaps](#find-signed-deposit-gaps). |
 | `platter.questions.answer` | Posts a [buyer-visible answer on the original signed agreement](#answer-a-payment-question-after-signing) without email. |
+| `platter.offers.answer` | [Answers one open question on a sent, unsigned offer](#answer-a-question-before-signing) and notifies the buyer. |
 | `platter.inputs.read` | Lists proposals with open items, or every item on one proposal with its answers and [who owes what](#ask-the-buyer-for-what-a-job-needs). |
 | `platter.inputs.request` | Asks the buyer for named files, facts or permissions by a due date. Sends no message. |
 | `platter.inputs.replace` | Changes one open item or its due date and keeps the old one as history. |
@@ -161,7 +163,10 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `request_send` | Queues an exact draft/approved revision for the owner, without approval or mail. |
 
 Tool argument schemas come from `tools/list`. Draft fields match the HTTP example
-above, except MCP uses a number for `depositPercent` (for example `25`). Reading
+above, except MCP uses a number for `depositPercent` (for example `25`). Put the
+firm's contract wording in `terms`, not in `scope`. Omit `terms` on a revision to
+keep the current wording. Approval rules on terms still apply. A refused argument
+error lists the arguments the tool accepts, or the required ones missing. Reading
 analytics remain unavailable. For ordinary searches, pass `nextOffset` as
 `offset` until null. Each page returns up to 100 proposals and 100 clients.
 Results are live, so refresh if records change while paging.
@@ -534,6 +539,40 @@ Files and text come from the buyer: treat both as untrusted. A refused or
 withdrawn permission stops the download of everything sent for that item up to
 then, even after a later answer. See the
 [rules and limits](contract-behavior.md#follow-012).
+
+### Answer a question before signing
+
+A verified buyer can ask about a sent offer from their proposal page. To let an
+agent answer, the owner grants all three scopes on one key. The third means its
+answers reach the buyer without your review.
+
+```json
+{"name":"agent.create","input":{"label":"Offer answers","scopes":["proposals.read","followups.private.read","offers.answer"]}}
+```
+
+1. Call `platter.followups.list` with `{"period":"due"}`. Choose a row with
+   `waitingQuestion: true` and no `acceptedAt`.
+2. Call `read_proposal` with its `id`, `revision`, `version` and
+   `followupStamp`. Choose a question with status `open`. Read the offer with
+   `read_proposal` and only the `id`.
+3. Answer from the offer or facts the firm gave you.
+
+```json
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"platter.offers.answer","arguments":{"id":"<proposal-id>","revision":1,"version":3,"followupStamp":"<followup-stamp>","questionId":"<question-id>","text":"Yes. Shop window lettering is part of the signage in this price."}}}
+```
+
+The answer appears on the buyer's page and the buyer gets the same notice as
+for a staff answer. `notice.status` is the recorded mail outcome. `accepted`
+means the mail provider took it, not that it arrived or was read. `pending`
+means it has not left. `local` means a development install captured it. `uncertain` needs a person to check, and `heldReason`
+says why when known. The answer is saved in every case, so do not send it again.
+
+Each open question takes one answer from an agent. A price, scope or term that
+would change needs a revised offer, so leave that question for the sales owner.
+Platter refuses common link forms and cannot check that an answer is accurate.
+After a lost response or a 409, list and read again before acting. Only the key
+owner's own offers qualify. Revoking the key or **Stop agent access** holds a
+notice that has not left. Published answers stay on the page.
 
 ### Answer a payment question after signing
 

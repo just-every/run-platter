@@ -10,7 +10,7 @@ import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { providerCredential, providerJson, sealCredential, openCredential, credentialRefused, rejectCredential, ProviderCredentialRejected, providerFetch, connectedJson, type ProviderCredential } from './connections'
-import { commit, email, hash, need, secret, text, type Actor } from './model'
+import { agentAuthority, commit, email, hash, need, secret, text, type Actor } from './model'
 import { permitted, senders } from './permissions'
 
 const roles=[...senders,'billing']
@@ -85,10 +85,18 @@ export async function mailboxCallback(env:Bindings,a:Actor,url:URL){
  ],false,{sql:"COALESCE((SELECT version FROM p_connections WHERE id=?),0)=? AND NOT EXISTS(SELECT 1 FROM oa_operators WHERE lower(email)=? AND id!=? AND status='active') AND NOT EXISTS(SELECT 1 FROM p_connections WHERE lower(mailbox_email)=? AND operator_id!=? AND status='connected')",values:[id,g.connection_version,verified.address,a.id,verified.address,a.id]})
  return id
 }
+/** A delegated answer's notice leaves only while its own key is live. Revoking the key or Stop holds it. */
+async function answerNoticeAuthority(env:Bindings,row:any){
+ const answer=await env.DB.prepare("SELECT substr(actor_id,7) AS keyId FROM p_audit WHERE id=? AND actor_role='agent' AND action='question.answer'").bind(row.id).first<{keyId:string}>()
+ if(!answer)return
+ const live=agentAuthority({id:row.sender_id,email:'',role:'agent',keyId:answer.keyId})
+ need(await env.DB.prepare('SELECT 1 WHERE '+live.sql).bind(...live.values).first(),'The key that wrote this answer has ended',403)
+}
 export async function sendingActor(env:Bindings,row:any,verifyDeposit=false){
  await completionAuthority(env,row)
  await failureNoticeAuthority(env,row)
  if(!row.sender_id)return null
+ await answerNoticeAuthority(env,row)
  const a=await actorById(env.DB,row.sender_id);need(a&&senders.includes(a.role),'The sender no longer has permission to send',403)
  const proposal=await permitted(env.DB,a,row.proposal_id,'send')
  const reminder=await env.DB.prepare('SELECT r.*,t.share_hash,t.settings_version FROM p_reminder_transport t JOIN p_reminder_runs r ON r.id=t.run_id WHERE t.mail_id=?').bind(row.id).first<any>()

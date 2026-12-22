@@ -1,6 +1,7 @@
 import { agentAuthority, hash, need, type Actor } from '../model'
 import { scope } from '../permissions'
-import { agreementWaitingSinceSql, waitingQuestionSql } from '../questions'
+import type { Bindings } from '../../auth.server'
+import { agreementWaitingSinceSql, saveOfferAnswer, waitingQuestionSql, type OfferReply } from '../questions'
 import { closedQuestionStatement, saveAgreementAnswer, type AgreementReply } from '../agreement-questions'
 import { followupQueue } from './queue'
 import { threadStatements, waitingThreads } from './threads'
@@ -168,10 +169,20 @@ export async function readClosedQuestions(db: D1Database, actor: Actor, input: H
 export async function answerAgreementQuestion(db: D1Database, actor: Actor, input: AgreementReply) {
  const { row, detail } = await currentDetail(db, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
- need('acceptedAt' in row && row.acceptedAt === input.acceptedAt && detail.marker &&
+ need('acceptedAt' in row, 'This question is on an unsigned offer. Use platter.offers.answer with an offers.answer grant, or ask the sales owner to answer it in Platter.', 409)
+ need(row.acceptedAt === input.acceptedAt && detail.marker &&
   detail.questions.some(q => q.id === input.questionId && q.revision === input.revision && q.status === 'open'),
   'Read the current agreement and open question before answering.', 409)
  return saveAgreementAnswer(db, actor, input, detail.marker)
+}
+
+export async function answerOfferQuestion(env: Bindings, actor: Actor, input: OfferReply) {
+ const { row, detail } = await currentDetail(env.DB, actor, input)
+ need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
+ need(!('acceptedAt' in row), 'This agreement is signed. Use platter.questions.answer for its payment questions.', 409)
+ need(detail.marker && detail.questions.some(q => q.id === input.questionId && q.status === 'open'),
+  'Read the current offer and open question before answering.', 409)
+ return saveOfferAnswer(env, actor, input, detail.marker)
 }
 
 export async function readAgentFollowups(db: D1Database, actor: Actor, input: PageRequest) {

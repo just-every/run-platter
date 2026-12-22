@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { operationPattern } from './discovery-operations'
 import { deliveryScopes } from './agent-registry'
 import { dispatchMail } from './mail'
+import { isRefused, refusalReason } from './mail-outcome'
 import { agentAuthority, hash, need, type Actor } from './model'
 import { scope } from './permissions'
 
@@ -61,11 +62,11 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
   need(!send || row.id===id && row.revision===revision && row.version===version && row.digest===digest,
    'Operation key already used for different input. Look up its original receipt.',409)
   const submission = row.held_reason==='sender_not_authorized' ? 'withheld' :
-   ['provider_rejected','mail_off'].includes(row.held_reason) ? 'rejected' : row.submission
+   isRefused(row.held_reason) ? 'rejected' : row.submission
   return {
    id:row.id,revision:row.revision,version:row.version,digest:row.digest,mailId:row.mailId,queuedAt:row.queuedAt,
    recipient:row.recipient, sentVersion:row.version+1, currentRevision:row.currentRevision,
-   submission, deliveryEvent:row.event, eventAt:row.eventAt,
+   submission, reason:refusalReason(row.held_reason), deliveryEvent:row.event, eventAt:row.eventAt,
    clientResponse:row.accepted?'accepted':row.declined?'declined':'none_recorded',
    withdrawn:Boolean(row.withdrawn), revenue:'not_assessed', next:nextAction(submission,row.event),
   }

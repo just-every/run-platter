@@ -16,7 +16,9 @@ export function operatorMail(env) {
  if (env.MAIL_PROVIDER === 'none') return disabledSender
  if (!env.MAIL_PROVIDER || env.MAIL_PROVIDER === 'development') return undefined
  return {
-  async send(message) {
+  async send(input) {
+   // The relay takes subjects of up to 200 characters. A prefix on a long title would otherwise stop the mail.
+   const message = env.MAIL_PROVIDER === 'rer' && input.subject?.length > 200 ? { ...input, subject: input.subject.slice(0, 199).trimEnd() + '…' } : input
    return createMailSender({ provider: env.MAIL_PROVIDER, mode: 'production', apiKey: env.MAIL_API_KEY, ...(env.MAIL_PROVIDER === 'rer' ? { relayUrl: env.MAIL_RELAY_URL } : {}), ...(env.MAIL_PROVIDER === 'cloudflare' ? { accountId: env.MAIL_ACCOUNT_ID } : {}) }).send(message)
   },
  }

@@ -131,6 +131,25 @@ in-flight or inaccessible. Check with the owner before retrying the exact
 stored submission. Access ends on expiry, revocation, Stop or an owner
 account change. A replacement key cannot recover another key's operation.
 
+## Check the signed copy
+
+When every signature is in, Platter mails the signed agreement and
+certificate once to each recipient. Call `read_engagement` with the proposal
+`id` and `proposals.read`. `signedCopies` has one row per recipient.
+
+| Field | Meaning |
+| --- | --- |
+| `form: attached` | The PDFs are in the mail. |
+| `form: link` | The mail service cannot carry the files, so the mail has a private link. The buyer verifies their mailbox and downloads the same PDFs. The link lasts 30 days. The firm's copy links to the proposal. |
+| `status: accepted` | The mail service took it. This does not prove that it arrived or was read. |
+| `status: rejected` | It was not sent. Read `reason` and follow `next`. |
+| `status: uncertain` | The answer was lost. Never report it as sent. A person checks with the recipient. |
+
+The mail service may refuse an address the company may not mail yet, or a
+person who opted out. It does not tell Platter which, so a person checks its
+log. There is no resend. A person can download the agreement from the
+proposal and pass it on. Agents never receive the link or the files.
+
 ## Retained-store undo
 
 Follow [upgrade and rollback](AGENT-ACCESS.md#upgrade-and-rollback). Apply

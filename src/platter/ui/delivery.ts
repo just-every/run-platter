@@ -26,16 +26,20 @@ export function deliveryPanel(state: any, p: any): string {
   const deliveries = p.deliveries ?? []
   const list = deliveries.length ? `<ol class="records" aria-label="Invitation delivery history">${deliveries.map((mail: any) => {
     const status = deliveryStates[String(mail.status)]
+    const copy = mail.purpose === 'signed_copy'
+    const detail = mail.reason ?? status?.detail ?? 'No confirmed delivery result is available.'
     return `<li><article><h3>${escape(mail.recipient)}</h3><p>${statusPill(status?.label ?? 'Status unknown')}</p>`
-      + `<p>${escape(status?.detail ?? 'No confirmed delivery result is available.')}</p>`
-      + `<dl><dt>Invitation created</dt><dd>${date(mail.created_at)}</dd>`
+      + `<p>${escape(copy ? detail.replaceAll('another invitation', 'another copy').replaceAll('invitation', 'signed copy') : detail)}</p>`
+      + (mail.next ? `<p>${escape(mail.next)}</p>` : '')
+      + (copy ? `<dl><dt>Signed copy</dt><dd>${mail.form === 'link' ? 'Private link' : mail.form === 'attached' ? 'PDFs attached' : 'Waiting to send'}</dd></dl>` : '')
+      + `<dl><dt>${copy ? 'Signed copy created' : 'Invitation created'}</dt><dd>${date(mail.created_at)}</dd>`
       + (mail.event_at ? `<dt>Provider event reported</dt><dd>${date(mail.event_at)}</dd>` : '')
       + (mail.provider ? `<dt>Provider</dt><dd>${escape(mail.provider)}</dd>` : '')
       + '</dl></article></li>'
   }).join('')}</ol>` : empty('No invitation has been recorded for this proposal.')
   const attribution=(p.mailAttributions??[]).map((m:any)=>'<p>'+escape(m.actor_email)+' · '+escape(m.route==='installation'?'Installation sender':m.route+' mailbox')+' · '+escape(m.sender_address)+' · '+escape(m.outcome==='accepted'?'Accepted by provider':m.outcome)+(m.fallback?' · Mailbox unavailable; sent through the installation sender.':'')+'</p>').join('')
   const replies=(p.mailReplies??[]).map((m:any)=>'<article><h3>Client email reply · revision '+escape(m.revision)+'</h3><p>'+'Claimed From: '+escape(m.claimed_from??m.client_email)+' · '+date(m.received_at)+'</p><p>Resend SPF: '+escape(m.spf_result)+' · DKIM: '+escape(m.dkim_result)+'. The From address is not proven client identity.</p><p>This email is a record only. It does not approve, sign or change the proposal.</p><p class="preserve">'+escape(m.text)+'</p></article>').join('')
-  const reminders=(p.reminderRuns??[]).map((r:any)=>'<article><h3>'+escape(r.kind==='manual'?'Manual email reminder':'Scheduled email reminder')+'</h3><p>'+escape(r.recipient)+' · '+date(r.queued_at)+' · '+escape(r.transport_status??'Archived queue record; transport unavailable')+'</p><p>'+escape(r.subject)+'</p><p class="preserve">'+escape(r.message)+'</p></article>').join('')
+  const reminders=(p.reminderRuns??[]).map((r:any)=>'<article><h3>'+escape(r.kind==='manual'?'Manual email reminder':'Scheduled email reminder')+'</h3><p>'+escape(r.recipient)+' · '+date(r.queued_at)+' · '+escape(r.transport_status==='rejected'?'refused by the mail service, not sent':r.transport_status??'Archived queue record; transport unavailable')+'</p><p>'+escape(r.subject)+'</p><p class="preserve">'+escape(r.message)+'</p></article>').join('')
   const notice = state.bounceNotices?.find((n:any)=>n.proposal_id===p.id&&!n.closed_at)
   const correct = p.canSend && p.status === 'sent' && notice
     ? '<h3>Correct invitation address</h3>' + correction(notice.id, notice.recipient, proposalPath(p.id)) : ''

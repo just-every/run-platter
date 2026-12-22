@@ -2,6 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { currentTime, localDate } from '../expiry-time'
 import { clientText, recipientMailLocale } from '../locales'
 import { dispatchMail, queueMail } from '../mail'
+import { mailStatusSql } from '../mail-outcome'
 import { commit, need, type Actor } from '../model'
 import { senders } from '../permissions'
 import { recipientPlan } from '../recipients'
@@ -82,7 +83,7 @@ export async function sendInputNotice(env: Bindings, actor: Actor, input: Record
 
 /** Shows what the outbox did with it, so a held message is not mistaken for a sent one. */
 export async function inputNotices(db: D1Database, proposalIds: string[]) {
- return (await db.prepare(`SELECT n.id,n.proposal_id,n.message,n.status,n.actor_role,n.created_at,n.resolved_at,m.status AS mail_status,m.held_reason
+ return (await db.prepare(`SELECT n.id,n.proposal_id,n.message,n.status,n.actor_role,n.created_at,n.resolved_at,${mailStatusSql()} AS mail_status,m.held_reason
   FROM p_input_notices n LEFT JOIN p_mail m ON m.id=n.mail_id WHERE n.status<>'discarded' AND n.proposal_id IN (SELECT value FROM json_each(?))
   ORDER BY n.created_at,n.rowid`).bind(JSON.stringify(proposalIds)).all<any>()).results
 }

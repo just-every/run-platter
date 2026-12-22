@@ -22,7 +22,7 @@ const staffStatus: Record<InputStatus, string> = {
 const kindNames = { file: 'File', fact: 'Fact', permission: 'Permission' }
 const mailStatus = (notice: any) => notice.held_reason === 'mail_off' ? 'Held because sending is off' :
  notice.held_reason === 'sender_not_authorized' ? 'Withheld, not sent' : ({
- local: 'Kept in the local outbox', pending: 'Waiting for a mail sender', sending: 'Sending', accepted: 'Accepted by the mail provider',
+ local: 'Kept in the local outbox', pending: 'Waiting for a mail sender', sending: 'Sending', accepted: 'Accepted by the mail provider', rejected: 'Refused by the mail service, not sent',
 } as Record<string, string>)[notice.mail_status] ?? 'Delivery not confirmed'
 
 function staffAnswer(id: string, answer: InputAnswer, usableFile: boolean) {

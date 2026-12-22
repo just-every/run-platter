@@ -2,7 +2,7 @@ import { escape, area, date, field, form, hidden, money, panel, proposalPath } f
 
 const recoveryStatus:Record<string,string>={
  local:'Captured locally',pending:'Approved and awaiting delivery',sending:'Delivery in progress',
- accepted:'Accepted by the mail provider',uncertain:'Held for review',recorded:'Approval recorded',
+ accepted:'Accepted by the mail provider',uncertain:'Held for review',rejected:'Refused by the mail service, not sent',recorded:'Approval recorded',
 }
 
 function recoveryPanel(s:any,p:any,back:string){

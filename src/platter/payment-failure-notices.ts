@@ -95,7 +95,7 @@ export async function failureNoticeAuthority(env:Bindings,row:any){
  return g
 }
 export function failureDeliveryStatement(env:Bindings,mailId:string,status:string){
- return env.DB.prepare('UPDATE p_payment_failure_deliveries SET status=?,updated_at=? WHERE mail_id=? AND EXISTS(SELECT 1 FROM p_mail WHERE id=? AND status=?)').bind(status,Date.now(),mailId,mailId,status==='withheld'?'uncertain':status)
+ return env.DB.prepare('UPDATE p_payment_failure_deliveries SET status=?,updated_at=? WHERE mail_id=? AND EXISTS(SELECT 1 FROM p_mail WHERE id=? AND status=?)').bind(status,Date.now(),mailId,mailId,['withheld','rejected'].includes(status)?'uncertain':status)
 }
 // A stopped worker cannot establish whether the provider accepted its in-flight mail.
 // Retain an uncertain receipt once the bounded send could no longer be running.

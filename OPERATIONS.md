@@ -100,4 +100,4 @@ Assisted hosting requires a Resend, SendGrid or Cloudflare Email Sending account
 
 Before deploying, edit and commit the public `vars` in deploy.json: set `MAIL_PROVIDER`, `MAIL_FROM` and, for Cloudflare, `MAIL_ACCOUNT_ID`. `MAIL_FROM` must be an address authorized by the selected provider. These are public deploy inputs declared in packaging.json. Supply the required `OWNER_EMAIL`, `SESSION_SECRET` and `SETUP_TOKEN` and the selected provider's `MAIL_API_KEY` privately through the environment mappings in deploy.json. Never commit private values.
 
-Managed hosting assigns `MAIL_PROVIDER` as `rer`, the sender, `MAIL_RELAY_URL` and a private `MAIL_API_KEY` for this installation. The sender calls that assigned relay. A direct provider does not use the relay URL.
+Managed hosting assigns `MAIL_PROVIDER` as `rer`, the sender, `MAIL_RELAY_URL` and a private `MAIL_API_KEY` for this installation. The sender calls that assigned relay. A direct provider does not use the relay URL. The relay carries no attachments, so signed agreements go out as a private link that lasts 30 days.

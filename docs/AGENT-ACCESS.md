@@ -154,7 +154,7 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. Both read grants allow [stamped due detail](#inspect-a-due-question-privately). The assigned owner can also inspect [closed payment questions](#reconcile-closed-payment-questions). |
-| `read_engagement` | Reads recorded mail outcome and acceptance; labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
+| `read_engagement` | Reads recorded mail outcome and acceptance. After signing, `signedCopies` gives each recipient's [signed copy status and form](PROPOSAL-DELIVERY.md#check-the-signed-copy). Labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
 | `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
 | `read_funded_proposal_cohort` | [Counts first sends with recorded money](#count-first-sends-with-recorded-money) through a cutoff and compares current balances. Requires both read grants. |
@@ -620,8 +620,9 @@ answers reach the buyer without your review.
 The answer appears on the buyer's page and the buyer gets the same notice as
 for a staff answer. `notice.status` is the recorded mail outcome. `accepted`
 means the mail provider took it, not that it arrived or was read. `pending`
-means it has not left. `local` means a development install captured it. `uncertain` needs a person to check, and `heldReason`
-says why when known. The answer is saved in every case, so do not send it again.
+means it has not left. `local` means a development install captured it. `rejected` means it was refused and not
+sent. `uncertain` needs a person to check. `heldReason` says why when known, and
+`reason` explains a refusal. The answer is saved in every case, so do not send it again.
 
 Each open question takes one answer from an agent. A price, scope or term that
 would change needs a revised offer, so leave that question for the sales owner.

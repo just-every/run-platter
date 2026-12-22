@@ -126,7 +126,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "0013942f63ee88c6e5edfff08167c86765d5225e331eb07f1aa975d8590facab",
+      "sha256": "e788cc506f9f5e2e707888f047dbc2572a2b891d8338edad08bd296eae5df03c",
       "executable": false
     },
     "docs/AGREEMENT-BALANCE.md": {
@@ -3422,7 +3422,7 @@
       "executable": false
     },
     "src/platter/approvals.ts": {
-      "sha256": "6810381820a2db403dbec308237520013da0d744c74e7067c10fcb107b738fbe",
+      "sha256": "d88dfc3d91b0db1b9702755863898b0d37b01c395ad9ad5cc85d1fd3d0857955",
       "executable": false
     },
     "src/platter/archive-policy.d.mts": {
@@ -3458,11 +3458,11 @@
       "executable": false
     },
     "src/platter/billing/bill.ts": {
-      "sha256": "03f2688d5e2862f6252ee698b4224c5b710ee1489f5eea7557cae3218e5a9128",
+      "sha256": "82e6b9333d92b81710ce488d190527d109760eb3957a97e3f7985c9adb612f14",
       "executable": false
     },
     "src/platter/billing/read.ts": {
-      "sha256": "3966998b930e0e926a24f4f0e13363f8250860ee4f893bd84abe60970dd3c20a",
+      "sha256": "23c2eeca397ec397a2b4268a23c566e059a3a69bd644f0010836a4f913471bf8",
       "executable": false
     },
     "src/platter/billing/record.ts": {
@@ -3474,7 +3474,7 @@
       "executable": false
     },
     "src/platter/billing/tools.ts": {
-      "sha256": "2d55c1360ed80d616e896b0887b6c001ce055b3772f941fdc50fcfb6bd746723",
+      "sha256": "9aab3ff085bbd0d0571b17497c2fd0c7cd699a04c1b3906208de727a99ba70fd",
       "executable": false
     },
     "src/platter/business-records.ts": {
@@ -3538,7 +3538,7 @@
       "executable": false
     },
     "src/platter/company-tax.ts": {
-      "sha256": "743281551aa237345c061dc3b2524e85d4439a40b07d80810af9acd27417c34d",
+      "sha256": "abc5780e741cfb1c8495f538bc95d6aa8b38c2f7c30bb3023c9c8b49e3d5df68",
       "executable": false
     },
     "src/platter/completion-mail.ts": {
@@ -3730,7 +3730,7 @@
       "executable": false
     },
     "src/platter/door/tools.ts": {
-      "sha256": "58dc41ac9da1f72b9c7deeb7eabfc4ea2907430147a9eec6e30620da15d207fd",
+      "sha256": "3238a52da2add6108995d435d0da0da92dca1c4a621d71071f5b6f82e93c8e1b",
       "executable": false
     },
     "src/platter/door/words.ts": {
@@ -4926,7 +4926,7 @@
       "executable": false
     },
     "tests/company-tax.test.mjs": {
-      "sha256": "de731bb37ba57622d97f5805f3903dfdd990c09f30362d436ca3c6c644a9b881",
+      "sha256": "fe8ed42668a820273d9343716b317fbbc3f5007448f883e73a6cb098cf9cb549",
       "executable": false
     },
     "tests/completion-recipients.mjs": {

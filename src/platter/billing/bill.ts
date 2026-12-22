@@ -34,16 +34,16 @@ export function splitTax(stages: number[], tax: SignedTax, changed = false) {
  })
 }
 
-/** One amount as the billing tool takes it: the net it taxes, the net it does not, and the signed tax at its one rate. */
-export type BillTax = { taxableCents: number; untaxedCents: number; taxCents: number; rate?: { label: string; bps: number } }
+/** One amount as the billing tool takes it: the net it taxes, the net it does not, the signed tax at its one rate, and any words about it the bill must print. */
+export type BillTax = { taxableCents: number; untaxedCents: number; taxCents: number; rate?: { label: string; bps: number }; note?: string }
 
 /** US sales tax or a national rate, as signed on the whole selection. */
 export const signedRate = (tax: SignedTax) => ({ label: [...new Set(tax.components.map(c => c.level === 'country' ? c.jurisdiction : 'Sales tax'))].join(', '),
  bps: tax.components.reduce((sum, c) => sum + c.bps, 0) })
 
 /** VAT or GST was split over every amount at signing. The billing tool takes one rate on one bill, so two are not merged. */
-export function companyBillTax(tax: { name: string; charge: string }, amountCents: number, rates?: { percent: string; netCents: number; taxCents: number }[]): { part: BillTax } | { why: string } {
- if (tax.charge === 'none') return { part: { taxableCents: 0, untaxedCents: amountCents, taxCents: 0 } }
+export function companyBillTax(tax: { name: string; charge: string; reason?: string }, amountCents: number, rates?: { percent: string; netCents: number; taxCents: number }[]): { part: BillTax } | { why: string } {
+ if (tax.charge === 'none') return { part: { taxableCents: 0, untaxedCents: amountCents, taxCents: 0, ...(tax.reason ? { note: `No ${tax.name} is charged: ${tax.reason}` } : {}) } }
  if (!rates) return { why: `The price changed after signing, so no split of ${tax.name} is agreed for this amount. Finance makes this invoice.` }
  const charged = rates.filter(rate => Number(rate.percent) > 0), percents = new Set(charged.map(rate => rate.percent))
  if (percents.size > 1) return { why: `This amount mixes two ${tax.name} rates and the billing tool takes one rate on a bill. Finance makes this invoice.` }
@@ -69,6 +69,7 @@ export function billFor(signed: Signed, stage: Stage, taxed: BillTax | null, tod
   customer: { external_id: signed.customer.id, name: signed.customer.name, billing_email: signed.customer.email },
   currency: signed.currency, lines,
   ...(taxed?.rate ? { tax: { label: taxed.rate.label, rate: decimal(taxed.rate.bps), amount: decimal(taxed.taxCents) } } : {}),
+  ...(taxed?.note ? { tax_note: taxed.note } : {}),
   total: decimal(stage.amountCents),
   ...(stage.issueOn && stage.dueOn ? { service_date: stage.issueOn, due_date: stage.dueOn < today ? today : stage.dueOn } : {}),
  }

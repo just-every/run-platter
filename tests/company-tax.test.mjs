@@ -36,13 +36,13 @@ async function company(t, currency, tax) {
   assert.equal((await a.call('platter.billing.read', { id })).obligations[0].status, 'paid')
   return { copies: [pages, page], signed: Object.values(signed), obligations, tax }
  }
- return { h, a, clientId, draft, agree }
+ return { h, a, policy, clientId, draft, agree }
 }
 const shows = (copies, ...words) => { for (const copy of copies) for (const word of words) assert.ok(copy.includes(word), `${word} is missing from: ${copy.slice(0, 2500)}`) }
 
 test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters prices with GST, and every copy shows the signed figures', { timeout: 180_000 }, async t => {
  await australian(t)
- const { h, a, clientId, draft, agree } = await company(t, 'GBP', { country: 'GB', registration: 'GB 123 4567 89', standardRate: '20', reasons: abroad })
+ const { h, a, policy, clientId, draft, agree } = await company(t, 'GBP', { country: 'GB', registration: 'GB 123 4567 89', standardRate: '20', reasons: abroad })
  const site = { title: 'Site', depositPercent: 50, ...priced([line('Design', '1000'), line('Printed guide', '333.33', { tax: 'zero' })], { optionalItems: [{ id: 'host', label: 'Hosting', unitPrice: '99.99', min: 1, max: 1, quantity: 1, editable: false, tax: 'standard' }] }) }
  // Before the option: 1000.00 + 200.00 VAT + 333.33. With it the 20% applies to 1099.99, which is 220.00.
  const { id, tax } = await draft(site)
@@ -56,6 +56,21 @@ test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters 
  const none = await agree((await draft({ ...site, title: 'Abroad', tax: { charge: 'none', reason: abroad } })).id)
  assert.deepEqual([none.signed, none.tax.charged, none.tax.reason], [[133333, 66667], false, abroad])
  shows(none.copies, abroad)
+ // The bill carries that reason to the billing tool, whose answer may list bills of other sales first.
+ const ready = (await a.call('platter.billing.read', { show: 'to_bill' })).agreements.flatMap(g => g.bills), bill = ready.find(b => b.source.title === 'Abroad')
+ assert.deepEqual([bill.tax, bill.tax_note, bill.total], [undefined, 'No VAT is charged: ' + abroad, '666.66'])
+ assert.equal(ready.find(b => b.source.title === 'Site').tax_note, undefined)
+ const issued = { status: 'issued', currency: 'GBP', tax_cents: 0, as_of: 1, invoice: { id: 'inv-1', number: 'A-1', issue_date: '2026-12-01', due_date: '2026-12-15' }, payments: [], refunds: [], credits: [] }
+ const synced = await a.call('platter.billing.sync', { billed: [{ ...issued, reference: 'crm-9', total_cents: 100, balance_cents: 100 }, { ...issued, reference: bill.reference, total_cents: 66666, balance_cents: 66666 }], ...once() })
+ assert.deepEqual([synced.recorded.bills, synced.notFromPlatter, synced.unresolved], [1, 1, []])
+ // 617.28 + 617.29 = 1,234.57, and 20% of that is 246.91. The person who approves the send reads the total the client signs.
+ const { id: held } = await draft({ title: 'Card', depositPercent: 50, ...priced([line('Design', '617.28'), line('Build', '617.29')]) }), { version: drafted, approval } = (await h.state()).proposals.find(p => p.id === held)
+ if (!approval.complete) await h.cmd('proposal.approve', { id: held, version: drafted, revision: 1 })
+ const { version } = await a.call('platter.proposals.read', { id: held }), { digest } = await a.call('platter.deliveries.inspect', { id: held, revision: 1, version })
+ await policy([{ id: 'hold', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'P30D' }, autonomous])
+ const { pending } = await a.answer('platter.proposals.send', { id: held, revision: 1, version, digest, ...once() })
+ assert.deepEqual((await h.send('/agents/api/approvals/' + pending.id, undefined, h.owner)).value.approval.summary.amount, { value: 148148, currency: 'GBP' })
+ await policy([autonomous])
  // Twelve months at 500.00 + 100.00. The 10% deposit of 720.00 covers the first month and 120.00 of the second.
  const care = await agree((await draft({ title: 'Care', depositPercent: 10, ...priced([line('Care', '500', { unit: 'month', interval: 'monthly', term: 12, startsOn: '2099-02-01' })]) })).id)
  assert.deepEqual(care.signed, [720000, 72000])

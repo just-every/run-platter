@@ -459,8 +459,10 @@ const definitions = [
    return totals.size ? [...totals].map(([currency, measure]) => ({ class: 'money' as const, facts: { measure, currency, counterparty: 'known' as const } })) : standard()
   },
   async summary(args, env) {
-   const ids = [...new Set<string>(args.billed.map((row: any) => String(row.reference).split('/')[0]))], first = await details(env, ids[0]), totals = await newMoney(env.DB, args.billed)
-   return { target: { id: ids[0], name: first && ids.length > 1 ? `${first.title} and ${ids.length - 1} more` : first?.title }, ...(ids.length === 1 ? { payee: first?.name } : {}),
+   // The billing tool hands over all its bills, so some may belong to no agreement here.
+   const ids = [...new Set<string>(args.billed.map((row: any) => String(row.reference).split('/')[0]))], found = await Promise.all(ids.map(async id => ({ id, row: await details(env, id) })))
+   const [first, ...more] = found.flatMap(({ id, row }) => row ? [{ id, ...row }] : []), totals = await newMoney(env.DB, args.billed)
+   return { target: first ? { id: first.id, name: more.length ? `${first.title} and ${more.length} more` : first.title } : { name: 'Bills of no agreement here' }, ...(first && !more.length ? { payee: first.name } : {}),
     items: args.billed.slice(0, 20).map((row: any) => `${row.invoice?.number ?? row.reference}: ${row.status}, ${row.currency} ${((row.balance_cents ?? row.total_cents) / 100).toFixed(2)} open`.slice(0, 200)),
     ...(totals.size === 1 ? { amount: { value: [...totals.values()][0], currency: [...totals.keys()][0] } } : {}) }
   } }),

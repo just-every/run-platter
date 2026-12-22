@@ -30,7 +30,7 @@ const companyTaxFacts = (tax: any, changed: boolean) => ({
  name: tax.name, country: tax.country, registrationNumber: tax.registration, charged: tax.charge === 'lines', ...(tax.reason ? { reason: tax.reason } : {}), pricesIncludeTax: tax.pricesIncludeTax,
  netCents: tax.subtotalCents, includedCents: tax.taxCents, totalCents: tax.totalCents, rates: tax.components.map(rateLine),
  lines: tax.lines.map((line: any) => ({ name: line.label, ...rateLine(line) })),
- note: (tax.charge === 'none' ? `No ${tax.name} is charged, for the reason given. Print that reason on the invoice.` : `Every obligation amount already includes ${tax.name}. Bill its netCents and taxCents and do not add tax again.`) +
+ note: (tax.charge === 'none' ? `No ${tax.name} is charged, for the reason given. The invoice must print that reason: each ready bill carries it in tax_note.` : `Every obligation amount already includes ${tax.name}. Bill its netCents and taxCents and do not add tax again.`) +
   (changed ? ' The price changed after signing: amounts without netCents have no agreed split, so ask a person how much of them is ' + tax.name + '.' : ''),
 })
 const total = (values: number[]) => values.reduce(add, 0)

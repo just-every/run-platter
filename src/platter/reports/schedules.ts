@@ -3,6 +3,7 @@ import type { Bindings } from '../../auth.server'
 import { operatorMail } from '../../mail.server.mjs'
 import { demoEffect } from '../../modules/demo/index.mjs'
 import { capturesMail } from '../mail'
+import { notSupported } from '../mail-outcome'
 import { commit, fail, need, text, type Actor } from '../model'
 import { pipeline } from '../pipeline'
 import { state } from '../state'
@@ -75,19 +76,27 @@ export async function runDueReports(env: Bindings, at: number) {
    for (const person of to) writes.push(db.prepare('INSERT INTO p_report_mail(id,run_id,recipient,subject,body,status,created_at) VALUES(?,?,?,?,?,?,?)').bind(crypto.randomUUID(), runId, person.email, subject, body, capturesMail(env) ? 'local' : 'pending', at))
   }
   await db.batch(writes)
-  await dispatchReportMail(env, runId)
+  await dispatchReportMail(env, runId, s.filters)
  }
 }
 
 // Claim before contacting the provider; an uncertain attempt is never resent blindly.
-async function dispatchReportMail(env: Bindings, runId: string) {
+async function dispatchReportMail(env: Bindings, runId: string, filters: string) {
  if (capturesMail(env)) return
  const sender = operatorMail(env); if (!sender) return
  const rows = (await env.DB.prepare("SELECT * FROM p_report_mail WHERE run_id=? AND status='pending'").bind(runId).all<any>()).results
  for (const row of rows) {
   const claimed = await env.DB.prepare("UPDATE p_report_mail SET status='sending' WHERE id=? AND status='pending'").bind(row.id).run(); if (!claimed.meta.changes) continue
   try {
-   const result = await demoEffect(() => sender.send({ from: env.MAIL_FROM!, to: [row.recipient], deliveryId: row.id, subject: row.subject, text: row.body, html: '<pre>' + row.body.replace(/[&<>]/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)) + '</pre>', headers: {} }), () => ({ provider: 'demo', status: 'accepted' as const, providerMessageId: null }))
+   const submit = () => demoEffect(() => sender.send({ from: env.MAIL_FROM!, to: [row.recipient], deliveryId: row.id, subject: row.subject, text: row.body, html: '<pre>' + row.body.replace(/[&<>]/g, (c: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)) + '</pre>', headers: {} }), () => ({ provider: 'demo', status: 'accepted' as const, providerMessageId: null }))
+   let result: Awaited<ReturnType<typeof submit>>
+   try { result = await submit() } catch (error) {
+    // Too long for this mail service, and stopped before any contact. Send where to open it instead.
+    if (!notSupported(error)) throw error
+    row.body = 'This report is too long for the mail service in use. Sign in to read or export it:\n' + env.AUTH_ORIGIN + '/app' + (filters ? '?' + filters : '')
+    await env.DB.prepare("UPDATE p_report_mail SET body=? WHERE id=? AND status='sending'").bind(row.body, row.id).run()
+    result = await submit()
+   }
    await env.DB.prepare('UPDATE p_report_mail SET status=?,provider_message_id=? WHERE id=?').bind(result?.status === 'accepted' ? 'accepted' : 'uncertain', result?.providerMessageId ?? null, row.id).run()
   } catch { await env.DB.prepare("UPDATE p_report_mail SET status='uncertain' WHERE id=?").bind(row.id).run() }
  }

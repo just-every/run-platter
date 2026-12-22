@@ -12,6 +12,7 @@ import { validZone } from './reports/zone'
 import { reminderSlots, reminderQuiet } from './reminder-schedule'
 export { reminderQuiet } from './reminder-schedule'
 import { dispatchMail, queueMail } from './mail'
+import { mailStatusSql } from './mail-outcome'
 import { deliveryChange } from './delivery-settings'
 
 export async function reminderPolicy(db:D1Database){return await db.prepare('SELECT * FROM p_reminder_policy WHERE singleton=1').first<any>()??{quiet_start:20,quiet_end:8,version:0}}
@@ -23,7 +24,7 @@ function days(value:unknown,fallback:number[]){
 }
 export async function reminderState(db:D1Database,a:Actor){
  const settings=(await db.prepare('SELECT s.*,EXISTS(SELECT 1 FROM p_reminder_authority a WHERE a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version) AS authorized FROM p_reminder_settings s').all<any>()).results
- return {policy:await reminderPolicy(db),settings,runs:(await db.prepare("SELECT r.*,CASE WHEN m.held_reason='sender_not_authorized' THEN 'withheld' ELSE m.status END AS transport_status FROM p_reminder_runs r LEFT JOIN p_reminder_transport t ON t.run_id=r.id LEFT JOIN p_mail m ON m.id=t.mail_id ORDER BY r.queued_at,r.id").all<any>()).results,optouts:(await db.prepare('SELECT * FROM p_reminder_optouts').all<any>()).results}
+ return {policy:await reminderPolicy(db),settings,runs:(await db.prepare(`SELECT r.*,CASE WHEN m.held_reason='sender_not_authorized' THEN 'withheld' ELSE ${mailStatusSql()} END AS transport_status FROM p_reminder_runs r LEFT JOIN p_reminder_transport t ON t.run_id=r.id LEFT JOIN p_mail m ON m.id=t.mail_id ORDER BY r.queued_at,r.id`).all<any>()).results,optouts:(await db.prepare('SELECT * FROM p_reminder_optouts').all<any>()).results}
 }
 export async function reminderCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
  const db=env.DB,at=await currentTime(db)

@@ -32,6 +32,7 @@ import type { Bindings } from '../auth.server'
 import { need,text,hash,secret,snapshot,fail,commit,authority,isUnpriced } from './model'
 import { clearHostedStep, hostedStepGuard, type HostedSigning } from './hosted-session'
 import { queueMail,dispatchMail } from './mail'
+import { isRefused } from './mail-outcome'
 import { paperRow,paperView } from './paper-record'
 import { installationZone } from './reports/report-state'
 const cookieName='platter_client'
@@ -177,14 +178,16 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   need(share.code_generation<10,'Code request limit reached. Contact the sender.',429)
   const method=c.hosted?c.hosted.method:c.progress||c.publicSubmission?'mailbox code':await signerMethod(db,row.id,row.revision)
   need(method,'This signing step does not use a verification code',409)
-  const scope=c.hosted?.session.step??null,code=sixDigitCode(),generation=share.code_generation+1
+  const mailId=crypto.randomUUID(),scope=c.hosted?.session.step??null,code=sixDigitCode(),generation=share.code_generation+1
   const codeHash=await hash(`${env.SESSION_SECRET}:${share.token}:${generation}:${code}`)
   if(method==='SMS code'){
    const runId=await reserveSmsCode(env,row.id,c.token,codeHash,generation,c.hosted)
    await deliverSmsCode(env,row.id,c.token,code,runId,clientLocale(row),c.hosted)
   }else{
-   await atomic(env,c,[db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=?,code_scope=? WHERE token=?').bind(codeHash,at+600000,generation,at,method,scope,c.token),queueMail(env,row.id,row.clientEmail,...codeMail(code,row.title,clientLocale(row)))],'s.code_generation=? AND s.code_generation<10 AND (s.code_sent_at IS NULL OR s.code_sent_at<=?)',[share.code_generation,at-60000],!c.hosted)
+   await atomic(env,c,[db.prepare('UPDATE p_shares SET code_hash=?,code_expires=?,code_attempts=0,code_generation=?,code_sent_at=?,code_method=?,code_scope=? WHERE token=?').bind(codeHash,at+600000,generation,at,method,scope,c.token),queueMail(env,row.id,row.clientEmail,...codeMail(code,row.title,clientLocale(row)),null,null,mailId)],'s.code_generation=? AND s.code_generation<10 AND (s.code_sent_at IS NULL OR s.code_sent_at<=?)',[share.code_generation,at-60000],!c.hosted)
    await dispatchMail(env,row.id)
+   const sent=await db.prepare('SELECT held_reason FROM p_mail WHERE id=?').bind(mailId).first<{held_reason:string|null}>()
+   need(!isRefused(sent?.held_reason),'The verification code could not be emailed to you. Contact the sender.',409)
   }
   return{message:method==='SMS code'?'Verification code sent by text.':'Verification code queued for your email.'}
  }

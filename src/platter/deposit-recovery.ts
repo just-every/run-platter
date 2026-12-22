@@ -3,6 +3,7 @@ import { readCollectionIntent } from './collection'
 import { providerCredential } from './connections'
 import { currentTime } from './expiry-time'
 import { dispatchMail, queueMail } from './mail'
+import { mailStatusSql } from './mail-outcome'
 import { commit, hash, need, type Actor } from './model'
 import { confirmedPaymentFailure, failureReason } from './payment-failure-notices'
 import { permitted } from './permissions'
@@ -10,7 +11,7 @@ import { permitted } from './permissions'
 // A deposit can be retried at its original total only while no receipt has been recorded.
 const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.attempted_at,r.mail_id,r.review,r.delivery_status,
  a.email AS recipient,json_extract(a.snapshot,'$.title') AS title,inv.id AS invoice_id,inv.number AS invoice_number,
- s.token,conn.version AS connection_version,o.version AS owner_version,m.status AS mail_status,
+ s.token,conn.version AS connection_version,o.version AS owner_version,${mailStatusSql()} AS mail_status,
  COALESCE((SELECT sum(receipt.cents) FROM p_payment_records receipt
   WHERE receipt.proposal_id=p.id AND receipt.revision=p.revision AND receipt.currency=a.currency),0) AS received_cents
  FROM p_proposals p
@@ -95,7 +96,7 @@ export async function sendDepositRecovery(env:Bindings,actor:Actor,input:Record<
   AND recovery_id=? AND invoice_id=? AND recipient=? AND token=? AND connection_version=? AND owner_version=?)`,
   values:[actor.id,id,row.recovery_id,row.invoice_id,row.recipient,row.token,row.connection_version,row.owner_version]})
  await dispatchMail(env,id,mailId)
- return {id,status:(await db.prepare('SELECT status FROM p_mail WHERE id=?').bind(mailId).first<{status:string}>())!.status}
+ return {id,status:(await db.prepare(`SELECT ${mailStatusSql()} AS status FROM p_mail m WHERE id=?`).bind(mailId).first<{status:string}>())!.status}
 }
 
 export async function recoveryMailAuthority(env:Bindings,mail:any,verifyProvider:boolean){

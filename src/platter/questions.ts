@@ -5,6 +5,7 @@ import { currentTime } from './expiry-time'
 import type { Bindings } from '../auth.server'
 import { commit, exact, fail, hash, need, text, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
+import { isRefused, mailStatusSql, refusalReason } from './mail-outcome'
 import { offerAnswerScopes } from './agent-registry'
 import { prepareReplyNotice } from './question-reply-mail'
 import { draftQuestion, type QuestionDraft } from './question-drafts'
@@ -203,8 +204,8 @@ export async function saveOfferAnswer(env: Bindings, actor: Actor, input: OfferR
  })
  // The answer is saved. A mail problem is reported as its recorded status, not as a failed answer.
  try { await dispatchMail(env, id, answerId) } catch { /* The row below holds the outcome. */ }
- const notice = await db.prepare('SELECT status,held_reason AS heldReason FROM p_mail WHERE id=?').bind(answerId).first<{status:string;heldReason:string|null}>()
- return { id, revision, version, questionId, answerId, notice }
+ const notice = await db.prepare(`SELECT ${mailStatusSql()} AS status,held_reason AS heldReason FROM p_mail m WHERE id=?`).bind(answerId).first<{status:string;heldReason:string|null}>()
+ return { id, revision, version, questionId, answerId, notice: notice && isRefused(notice.heldReason) ? { ...notice, reason: refusalReason(notice.heldReason) } : notice }
 }
 
 /** Called only after a real native session or authenticated inbound-mail edge resolves the owner.

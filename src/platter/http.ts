@@ -69,6 +69,7 @@ import { salesReport, state } from './state'
 import { pipeline } from './pipeline'
 import { pipelineCsv } from './reports/pipeline-csv'
 import { clientContext,clientView,clientCommand } from './signing'
+import { signedCopyResponse } from './signed-copy'
 import { hostedSigningResponse } from './hosted-signing'
 import { deviceHandoff, hostedPath, lockedWorkspace } from './hosted-session'
 import { renderApp,renderClient,renderMissing,renderProposalUnavailable } from './ui'
@@ -120,6 +121,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    const link=await openSigningForm(env.DB,match[1])
    return publicSigningPage(path,JSON.parse(link.snapshot).title)
   }
+  if(path.startsWith('/p/copy/'))return await signedCopyResponse(env,request,url,()=>body(request))
   if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare('SELECT COALESCE(l.client_locale,lang.locale) AS client_locale FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?').bind(match[1]).first();if(replaced)return path.endsWith('.json')?json({error:'This signer invitation was replaced'},410):replacedInvitationPage(clientLocale(replaced));context=await clientContext(env,match[1],request)
    if(context.publicSubmission&&!context.verified)need((request.method==='GET'&&!match[2])||
     (request.method==='POST'&&match[2]==='/action'&&['code.request','code.verify'].includes(url.searchParams.get('name')??'')),

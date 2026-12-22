@@ -4,6 +4,8 @@ import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
 import { deliveryIntake } from './delivery-intake.mjs'
 import { commit, email, need, proposal, secret, text, type Actor } from './model'
+import { mailStatusSql } from './mail-outcome'
+import { signedCopyFacts } from './signed-copy'
 import { dispatchMail, proposalMail, queueMail } from './mail'
 
 export async function deliveryWebhook(request: Request, env: Bindings) {
@@ -25,13 +27,15 @@ export async function deliveryWebhook(request: Request, env: Bindings) {
 }
 
 export async function deliveryState(env: Bindings, actor: Actor) {
- const deliveries = (await env.DB.prepare(`SELECT id,proposal_id,recipient,provider,created_at,status,event_at FROM (
- SELECT m.id,m.proposal_id,m.recipient,m.provider,m.created_at,COALESCE(s.status,CASE WHEN m.held_reason='sender_not_authorized' THEN 'withheld' WHEN m.held_reason='provider_rejected' THEN 'rejected' ELSE m.status END) AS status,s.occurred_at AS event_at,
+ const deliveries = (await env.DB.prepare(`SELECT id,proposal_id,recipient,provider,created_at,status,event_at,party,body,held_reason FROM (
+ SELECT m.id,m.proposal_id,m.recipient,m.provider,m.created_at,COALESCE(s.status,CASE WHEN m.held_reason='sender_not_authorized' THEN 'withheld' ELSE ${mailStatusSql()} END) AS status,s.occurred_at AS event_at,c.party,m.body,m.held_reason,
  ROW_NUMBER() OVER(PARTITION BY m.id ORDER BY s.terminal DESC,s.occurred_at DESC) AS rank FROM p_mail m
+ LEFT JOIN p_completion_mail c ON c.mail_id=m.id
  LEFT JOIN p_delivery_events e ON e.mail_id=m.id
  LEFT JOIN rer_mail_event_states s ON s.provider=e.provider AND s.tenant_id=? AND s.event_namespace='platter-mail-v1'
  AND s.provider_message_id=e.provider_message_id AND s.recipient=e.recipient
  WHERE m.sender_id IS NOT NULL) WHERE rank=1 ORDER BY created_at DESC,id`).bind(env.AUTH_ORIGIN).all<any>()).results
+  .map(({party,body,held_reason,...mail})=>({...mail,...signedCopyFacts(env.AUTH_ORIGIN,{party,body,held_reason,status:mail.status,provider:mail.provider})}))
  const visibility=scope(actor,'send')
  const bounceNotices = senders.includes(actor.role) ? (await env.DB.prepare(`SELECT n.*,p.title
  FROM p_bounce_notices n JOIN p_proposals p ON p.id=n.proposal_id

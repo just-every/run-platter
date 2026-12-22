@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { downloadAttachment } from '../attachments'
 import { recordAudit } from '../audit'
+import { refusalReason } from '../mail-outcome'
 import { fail, need, type Actor } from '../model'
 import { permitted, scope } from '../permissions'
 import { checkInput, inputProposal, replaceInput, requestInputs, withdrawInput } from './ask'
@@ -27,7 +28,7 @@ export async function readInputs(env: Bindings, actor: Actor, input: Record<stri
  const db = env.DB
  if (input.id !== undefined) {
   const row = await inputProposal(db, actor, input.id), items = await proposalInputs(db, row.id)
-  const notices = (await inputNotices(db, [row.id])).map(n => ({ noticeId: n.id, message: n.message, status: n.status, mail: n.mail_status ?? null, held: n.held_reason ?? null }))
+  const notices = (await inputNotices(db, [row.id])).map(n => ({ noticeId: n.id, message: n.message, status: n.status, mail: n.mail_status ?? null, held: n.held_reason ?? null, reason: refusalReason(n.held_reason) }))
   return { id: row.id, title: row.title, status: row.status, revision: row.revision, inputs: inputSummary(items), notices,
    items: items.map(({ id: itemId, answers, ...item }) => ({ itemId, ...item, answers: answers.map(({ id: answerId, file, ...answer }) => ({ answerId, ...answer,
     file: file && { filename: file.filename, mediaType: file.mediaType, size: file.size, sha256: file.sha256, download: `/api/platter/agent/inputs/${row.id}/${answerId}` } })) })) }

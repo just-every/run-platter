@@ -577,6 +577,38 @@ const mailTranslations:Record<string,string[]> = {
   " sind angehängt.",
   " estão anexados."
  ],
+ "Your signed agreement and certificate of completion are ready. Open this private link and verify your email to download them:": [
+  "Su acuerdo firmado y el certificado de finalización están listos. Abra este enlace privado y verifique su correo electrónico para descargarlos:",
+  "Votre accord signé et le certificat de réalisation sont prêts. Ouvrez ce lien privé et vérifiez votre adresse e-mail pour les télécharger :",
+  "Ihr unterzeichneter Vertrag und das Abschlusszertifikat sind bereit. Öffnen Sie diesen privaten Link und bestätigen Sie Ihre E-Mail-Adresse, um sie herunterzuladen:",
+  "Seu acordo assinado e o certificado de conclusão estão prontos. Abra este link privado e verifique seu e-mail para baixá-los:"
+ ],
+ "The link is only for you. It works until ": [
+  "El enlace es solo para usted. Funciona hasta el ",
+  "Ce lien vous est réservé. Il fonctionne jusqu’au ",
+  "Der Link ist nur für Sie bestimmt. Er funktioniert bis ",
+  "O link é só para você. Funciona até "
+ ],
+ "Private link": ["Enlace privado","Lien privé","Privater Link","Link privado"],
+ "Link unavailable": ["Enlace no disponible","Lien indisponible","Link nicht verfügbar","Link indisponível"],
+ "<p>This link is for the person it was emailed to. We send a code to that mailbox.</p>": [
+  "<p>Este enlace es para la persona que lo recibió por correo electrónico. Enviamos un código a ese buzón.</p>",
+  "<p>Ce lien est réservé à la personne qui l’a reçu par e-mail. Nous envoyons un code à cette adresse.</p>",
+  "<p>Dieser Link ist für die Person bestimmt, die ihn per E-Mail erhalten hat. Wir senden einen Code an dieses Postfach.</p>",
+  "<p>Este link é para a pessoa que o recebeu por e-mail. Enviamos um código para essa caixa de correio.</p>"
+ ],
+ "<p>This private link does not work or has expired. Contact the person who sent it.</p>": [
+  "<p>Este enlace privado no funciona o ha caducado. Póngase en contacto con la persona que lo envió.</p>",
+  "<p>Ce lien privé ne fonctionne pas ou a expiré. Contactez la personne qui l’a envoyé.</p>",
+  "<p>Dieser private Link funktioniert nicht oder ist abgelaufen. Wenden Sie sich an die Person, die ihn gesendet hat.</p>",
+  "<p>Este link privado não funciona ou expirou. Entre em contato com a pessoa que o enviou.</p>"
+ ],
+ "The verification code could not be emailed to you. Contact the sender.": [
+  "No se pudo enviar el código de verificación a su correo electrónico. Póngase en contacto con el remitente.",
+  "Le code de vérification n’a pas pu vous être envoyé par e-mail. Contactez l’expéditeur.",
+  "Der Bestätigungscode konnte nicht an Sie gesendet werden. Wenden Sie sich an den Absender.",
+  "Não foi possível enviar o código de verificação ao seu e-mail. Entre em contato com o remetente."
+ ],
  "Agreement complete: ": [
   "Acuerdo completo: ",
   "Accord terminé : ",

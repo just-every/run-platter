@@ -473,7 +473,11 @@ SEND-010 withdrawal before completion notifies every signer, revokes remaining l
 
 ## SIGN-005
 
-On completion, Platter produces the signed agreement PDF and a certificate of completion listing each signer, verification method, consent, IP-derived location, user agent, timestamps and the SHA-256 hash of the document. Both parties can download them, they are emailed to each party, and the PDF is archived (`AUTO-002`).
+On completion, Platter produces the signed agreement PDF and a certificate of completion listing each signer, verification method, consent, IP-derived location, user agent, timestamps and the SHA-256 hash of the document. Both parties can download them, they are emailed to each party (as attachments, or as a private expiring link to the same bytes where the mail service cannot carry files), and the PDF is archived (`AUTO-002`).
+
+The mail service decides the form. Files are attached wherever the service carries them. Where it does not, or the files are too large for it, Platter saves the link form before contacting the provider and sends that one mail instead. A buyer's link lasts 30 days and also stops when their invitation is removed or reassigned. Its page names no person, firm or agreement. The recipient proves their mailbox with the usual code, then downloads the retained PDF and certificate from their own invitation. The firm's copy links to the proposal behind sign-in.
+
+Each signed copy's delivery record states `attached` or `link`. A refusal is recorded as rejected with its reason and next step, never as sent, and Platter never repeats it.
 
 ## SIGN-006
 

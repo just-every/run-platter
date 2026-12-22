@@ -1878,7 +1878,7 @@ A private key at `/api/platter/agent/mcp` does not pass that ask. With `offers.a
 
 `platter.buyers.progress` is new and needs `engagement.read`, which no existing key or grant has, with `proposals.read`, and `settlements.read` for payments. `platter.reports.first_sends` and `read_proposal_cohort` also give `firstPrice`. List the tools again.
 
-Apply migrations 0140, 0141 and 0142 and keep the same database and bindings. 0142 holds back the expiry warning of offers an agent already sent. For GST or VAT sales, update Nectar first: a bill with `tax_note` needs a Nectar newer than v0.1.40, and none is released yet. Requests waiting at the update have to be asked again. Reminder schedules saved before keep running.
+Apply migrations 0140, 0141 and 0142 and keep the same database and bindings. 0142 holds back the expiry warning of offers an agent already sent. For GST or VAT sales, update Nectar first: a bill with `tax_note` needs a Nectar newer than v0.1.41, and none is released yet. Requests waiting at the update have to be asked again. Reminder schedules saved before keep running.
 
 To undo, switch email off or pause mail dispatch first and delete the rows in `p_refused_steps`, then run signed v0.1.31 on the same database. It sends without a first ask, refuses a request that was waiting for one, and sends expiry warnings at midnight, including held ones.
 

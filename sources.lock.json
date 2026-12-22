@@ -98,7 +98,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "60ef20e68607a7e310f3e7efdb091fd6eb4f99030d16905e842b1adf755463d9",
+      "sha256": "9e95bf25af666c1b9504fe2d4d9aa00e8a00d4576399c983a5bc8c44ce909e50",
       "executable": false
     },
     "composition.lock.json": {
@@ -126,7 +126,7 @@
       "executable": false
     },
     "docs/AGENT-ACCESS.md": {
-      "sha256": "c2b628a1c5c77dbd640d95c98ed1d5f12140c623c4596f197e98e52ac3bd04d1",
+      "sha256": "81cf289d278fc8006c7a1c7596a59aa835eba7cb90e4b76880433428060fcccc",
       "executable": false
     },
     "docs/AGREEMENT-BALANCE.md": {
@@ -1582,7 +1582,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "a353fc81ee3217d624abe2df192a16f16f9f9a39972212020f9e32fdfe4162d3",
+      "sha256": "71d286e6b8659826c01b33ddf1c5c267ff9802adc54038a50e9a2b725a9b97ef",
       "executable": false
     },
     "rer-project.json": {

@@ -113,6 +113,12 @@ After you confirm the return outside Platter, open the accepted proposal as an o
 
 Platter records the return without moving money or contacting a provider. A partial return leaves the rest of the receipt available. If two returns on the same receipt have the same date and amount, use distinct references to distinguish them. Review existing allocations against the remaining cash and reconcile any difference in your books. The accepted terms, historical allocations and exported deposit invoice stay intact.
 
+## Record a lower price or a cancelled job
+
+After you and the client agree that a signed job costs less or does not go on, open it as an owner, admin or billing operator. Under **Lower price or cancelled job**, choose **Record what you and the client agreed**. Enter the whole new total, or what you keep for a cancelled job, with the date, who agreed and the reason. An agent with the owner's [`agreements.change` grant](AGENT-ACCESS.md#record-a-lower-price-or-a-cancelled-job) can record the same.
+
+The signed document stays as it is. Balances, reports and the client's page then use the new total. The client sees the date, who agreed and the amounts, not the reason. An open online request for a deposit that changed is cancelled at Stripe. Platter returns no money: anything received beyond the new total shows as owed back until you return it and record that. Change bills in your accounting tool yourself. A mistake is corrected with a new entry, up to the signed price. More work needs a change order.
+
 ## Export the deposit invoice
 
 After acceptance, open the owner's proposal and choose **Export invoice CSV**, then **Download deposit invoice CSV**. Repeating the export returns the same retained invoice; downloading it again does not create another invoice.

@@ -1,3 +1,4 @@
+import { currentTotalSql } from './agreement-change-model'
 import { answerScopes } from './agent-registry'
 import { currentTime } from './expiry-time'
 import { commit, hash, need, text, type Actor } from './model'
@@ -32,7 +33,7 @@ function paymentSql(projection: string) {
  WHERE r.proposal_id=a.proposal_id AND r.revision=a.revision AND r.currency=a.currency)`
 }
 
-const outstandingSql = 'a.total_cents>COALESCE(SUM(MAX(0,r.cents-COALESCE(i.fee_cents,0)-COALESCE(f.refunded,0))),0)'
+const outstandingSql = `${currentTotalSql('a')}>COALESCE(SUM(MAX(0,r.cents-COALESCE(i.fee_cents,0)-COALESCE(f.refunded,0))),0)`
 
 // Native allocations advance receipt version without changing cash. Check
 // the actual applications too, including corrections to retained history.

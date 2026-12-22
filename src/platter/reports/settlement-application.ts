@@ -22,11 +22,11 @@ export function applicationStatements(db: D1Database, actor: Actor, id?: string)
  ]
 }
 
-type Obligation = { kind: string; amountCents: number; rowIndex: number | null; obligationRef: string }
+type Obligation = { kind: string; amountCents: number; signedAmountCents?: number; rowIndex: number | null; obligationRef: string }
 type Entry = Awaited<ReturnType<typeof allocationEvidence>>
 
 export async function settlementApplication(agreement: Agreement, snapshot: string | null, records: Allocation[]) {
- const { id, revision, currency, depositCents, receipts } = agreement
+ const { id, revision, currency, depositCents, receipts, change } = agreement
  const frozen = snapshot && JSON.parse(snapshot)
  const schedule = frozenSchedule(frozen, depositCents), agreed = agreedRows(frozen, depositCents)
  const limits = new Set<string>()
@@ -35,7 +35,8 @@ export async function settlementApplication(agreement: Agreement, snapshot: stri
  const obligations: Obligation[] = (schedule?.rows ?? [{ kind: 'deposit', amountCents: depositCents }])
   .map(({ kind, amountCents }, index) => {
    const rowIndex = schedule ? index : null
-   return { kind, amountCents, rowIndex, obligationRef: obligationRef(id, revision, currency, rowIndex) }
+   // Applications bind to the signed amount. What is still owed on it follows the latest recorded change.
+   return { kind, ...(change ? { amountCents: change.amounts[index], signedAmountCents: amountCents } : { amountCents }), rowIndex, obligationRef: obligationRef(id, revision, currency, rowIndex) }
   })
 
  const agreementHash = snapshot && await hash(snapshot)

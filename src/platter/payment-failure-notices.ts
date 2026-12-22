@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { depositStandsSql } from './agreement-change-model'
 import { commit, need, type Actor } from './model'
 import { permitted } from './permissions'
 import { groupRows } from './proposal-rows'
@@ -20,7 +21,7 @@ const eligible=`SELECT g.* FROM p_payment_failure_authority g
  JOIN p_connection_secrets secret ON secret.connection_id=conn.id
  JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision AND s.token=g.share_token AND s.slot_id='client' AND COALESCE(s.recipient,c.email)=g.recipient
  JOIN p_collection_intents i ON i.id=g.intent_id AND i.proposal_id=p.id AND i.revision=p.revision AND i.account_id=g.account_id AND i.deposit_cents=a.deposit_cents AND i.currency=a.currency AND i.authorized_at IS NOT NULL
- WHERE i.status!='succeeded' AND a.currency='USD'
+ WHERE i.status!='succeeded' AND a.currency='USD' AND ${depositStandsSql('a')}
  AND COALESCE(json_extract(a.snapshot,'$.recipient_plan'),'[]')='[]'
  AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)
  AND COALESCE((SELECT sum(cents) FROM p_payment_records r WHERE r.proposal_id=p.id AND r.revision=p.revision),0)<a.deposit_cents`
@@ -42,7 +43,7 @@ export async function failureNoticeCommand(env:Bindings,actor:Actor,input:Record
    JOIN p_collection_intents i ON i.proposal_id=a.proposal_id AND i.revision=a.revision AND i.authorized_at IS NOT NULL AND i.deposit_cents=a.deposit_cents AND i.currency=a.currency AND i.status!='succeeded'
    JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision AND s.slot_id='client' AND COALESCE(s.recipient,c.email)=a.email
    JOIN oa_operators o ON o.id=? AND o.role='owner' AND o.status='active'
-   WHERE a.proposal_id=?`).bind(actor.id,p.id).first<any>()
+   WHERE a.proposal_id=? AND ${depositStandsSql('a')}`).bind(actor.id,p.id).first<any>()
   need(row&&row.currency==='USD'&&row.account_id===connection.account_id&&!connection.broken_at,'Prepare and authorize the current USD deposit before enabling notices',409)
   const content=JSON.parse(row.snapshot)
   need(content.collectionPolicy?.enabled&&!content.recipient_plan?.length&&!content.selection?.tax&&!content.options?.some((o:any)=>o.tax||o.recurrence||o.tables?.some((t:any)=>t.lines?.some((l:any)=>l.recurrence)))&&!content.payment_terms&&!content.paymentSchedule,'Failure notices currently require an ordinary tax-free single-client deposit',409)

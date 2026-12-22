@@ -15,8 +15,8 @@ import { canReadPrivateFollowups } from './agent'
 type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offset?: number }
 
 /** Most urgent first. A buyer who is waiting on the studio comes before anything the studio waits for. */
-export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'late_payment', 'settle_items',
- 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'decide_expired', 'returned_money', 'check_in', 'wait'] as const
+export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'close_payment_request', 'late_payment', 'settle_items',
+ 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'decide_expired', 'returned_money', 'owed_back', 'check_in', 'wait'] as const
 type Step = { step: typeof steps[number]; since: number | null; why: string; by: 'agent' | 'person' | 'buyer'; how: string }
 /** Silence this long after the last recorded contact is worth a person's message. */
 const quietDays = 7
@@ -68,10 +68,14 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  }
  const { money } = facts, price = (cents: number) => `${money!.currency} ${(cents / 100).toFixed(2)}`
  const review = money?.review ? ' Finance reviews the uncertain evidence first.' : ''
+ // Nothing here knows about a price cut or a cancellation until someone records it.
+ const less = ' If the client agreed to pay less or the job was cancelled, ' + (has('agreements.change') ? 'record that first with platter.agreements.change.' : 'a person records that first under Payments and refunds.')
+ if (money?.oldPaymentRequestOpen) return { step: 'close_payment_request', since: null, why: 'The price changed, but the online request for the old deposit may still take money.',
+  by: 'person', how: 'A person cancels that payment in Stripe, or refreshes the deposit status if the client already paid.' + (has('agreements.change') ? ' Repeating platter.agreements.change with the same details tries to close it again.' : '') }
  if (money?.lateCents) return { step: 'late_payment', since: startOfDate(money.lateSince!, zone), why: `${price(money.lateCents)} agreed is past its date, by the money recorded here.`,
   by: 'person', how: 'Read platter.billing.read with this id. ' + (has('payments.record')
    ? 'If the billing tool or bank already shows the money, record it with platter.payments.record. Otherwise a person contacts the buyer.'
-   : 'A person checks the billing tool or bank, records money already received, or contacts the buyer.') + review }
+   : 'A person checks the billing tool or bank, records money already received, or contacts the buyer.') + less + review }
  const manage = has('inputs.manage')
  if (inputs.owedByFirm.length) return { step: 'settle_items', since: null, why: `The studio has to settle: ${names(inputs.owedByFirm)}.`,
   by: manage ? 'agent' : 'person', how: manage ? 'Read with platter.inputs.read, then check, replace or withdraw each item.' : 'A person checks the items on the proposal.' }
@@ -79,7 +83,9 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  if (late.length && !p.expiry.expired) return { step: 'chase_items', since: null, why: `The buyer still owes: ${names(late)}. Due ${late.map(item => item.dueOn).sort()[0]}.`,
   by: manage ? 'agent' : 'person', how: manage ? 'Draft with platter.inputs.remind. A person sends it.' : 'A person sends a reminder from the proposal.' }
  if (money?.returnedOpenCents) return { step: 'returned_money', since: null, why: `${price(money.returnedOpenCents)} went back to the buyer and has not been paid again.`,
-  by: 'person', how: 'Read platter.billing.read with this id. A person decides whether it is owed again. Do not bill or chase it before then.' + review }
+  by: 'person', how: 'Read platter.billing.read with this id. A person decides whether it is owed again. Do not bill or chase it before then.' + less + review }
+ if (money?.overpaidCents) return { step: 'owed_back', since: null, why: `${price(money.overpaidCents)} was received beyond what the buyer owes now.`,
+  by: 'person', how: 'Read platter.billing.read with this id. A person decides whether to send it back. ' + (has('payments.record') || has('payments.return') ? 'Record it with platter.payments.return once the bank or billing tool shows it left.' : 'A person records it once it left.') + review }
  if (!signed) {
   if (p.expiry.expired) return { step: 'decide_expired', since: deadline, why: `The offer expired unsigned on ${date(deadline!)}. The buyer cannot accept it.`,
    by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }
@@ -156,7 +162,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const next = nextStep(p, { questions: waiting as any, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, followup: current(followups.results, p), request: current(requests.results, p),
    optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, zone, date)
   return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
-   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, review: money.review } } : {}),
+   next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, ...(money.overpaidCents ? { overpaidCents: money.overpaidCents } : {}), review: money.review } } : {}),
    sentOn: p.expiry.sentAt === null ? null : date(p.expiry.sentAt), closesOn: signed || p.expiry.deadlineAt === null ? null : date(p.expiry.deadlineAt) }]
  })
  const value = (row: typeof work[number]) => row.offer?.toCents ?? 0

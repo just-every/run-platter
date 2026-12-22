@@ -1757,6 +1757,7 @@ test('PRICE-005 public CLI preserves business tax rates and frozen agreements wi
   await h.send(path+'/action?name=code.request',{})
   const code=(await h.state()).outbox.find(m=>m.proposal_id===p.id&&m.subject.includes('verification code')).body.match(/\b\d{6}\b/)[0],session=await h.send(path+'/action?name=code.verify',{code})
   assert.equal((await h.send(path+'/action?name=accept',{name:'Synthetic signer',optionId:'two',items:[{id:'extra',quantity:4}],consent:true},session.cookie)).status,200)
+  await h.cmd('payment.change',{id:p.id,requestId:crypto.randomUUID(),revision:2,currency:'USD',kind:'reduced',currentTotalCents:146885,newTotal:'1200',agreedOn:new Date().toISOString().slice(0,10),agreedBy:'Synthetic signer',reason:'Synthetic credit',consent:'yes'})
   await h.cmd('tax.rate',{version,level:'city',region:'TX',jurisdiction:'Austin',startsOn:'2099-01-01',percent:'2'})
   const archivedApprovals=await savedApprovalArchive(h,client.id)
   const before=await h.state(),proposalBefore=before.proposals.find(p1=>p1.id===p.id),bytes=(await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(p.id).first()).snapshot,identity={auth:h.auth,owner:h.owner}
@@ -1785,6 +1786,8 @@ test('PRICE-005 public CLI preserves business tax rates and frozen agreements wi
   assert.deepEqual(agreement.options,proposalBefore.options,'Sent addresses, codes, tax flags and frozen rate components restore exactly')
   assert.deepEqual(agreement.acceptance,proposalBefore.acceptance,'Selected quantities, discount allocation, tax and deposit remain exact')
   assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(p.id).first()).snapshot,bytes,'The immutable agreement restores byte-identically')
+  assert.equal(proposalBefore.agreementChanges[0].totalCents,120000)
+  assert.deepEqual(agreement.agreementChanges,proposalBefore.agreementChanges,'What the client owes after an agreed change restores exactly')
   const noWrite=await h.cmd('invoice.export',{id:p.id},owner,409);assert.match(noWrite.error,/Accounting export for taxed agreements is not supported/)
   assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM p_invoices').first()).n,0)
  }finally{await h?.close();await rm(temporary,{recursive:true,force:true})}

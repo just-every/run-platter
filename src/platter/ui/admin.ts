@@ -24,6 +24,7 @@ export function accessPage(state: any): string {
     ['offers.suggest', 'Suggest a reply or a revised price on a sent offer for a person to approve, change or dismiss (also select proposal access). The buyer sees nothing before that.'],
     ['changes.read', 'List what changed on offers, such as sent, asked, signed, declined and expired (also select proposal access)'],
     ['payments.record', 'Record money my billing tool or bank already shows as received or returned on signed agreements (also select proposal and settlement access). It charges, refunds and messages nobody.'],
+    ['agreements.change', 'Record that a client and I agreed a lower price after signing, or that a job was cancelled (also select proposal and settlement access). It can only lower what the client owes.'],
   ]
   const options = rights.map(([scope, label]) => `<label class="choice"><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
   const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>

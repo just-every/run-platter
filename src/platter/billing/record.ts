@@ -1,4 +1,6 @@
 import type { Bindings } from '../../auth.server'
+import { latestChange } from '../agreement-change-model'
+import { agreementPosition } from '../agreement-position'
 import { localDate, currentTime } from '../expiry-time'
 import { fail, hash, need, type Actor } from '../model'
 import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
@@ -18,7 +20,7 @@ async function agreementFor(db: D1Database, actor: Actor, input: Record<string, 
  const sponsor = await actorById(db, actor.id)
  need(sponsor && financeRoles.includes(sponsor.role), 'Payment access is required', 403)
  const { id } = await permitted(db, actor, input.id)
- const accepted = await db.prepare(`SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection
+ const accepted = await db.prepare(`SELECT a.*,${latestChange('a')} AS change,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection
   FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id AND p.revision=a.revision AND p.status='accepted' WHERE a.proposal_id=?`).bind(id).first<any>()
  need(accepted, 'This proposal is not signed, so no payment can belong to it', 409)
  need(accepted.revision === input.revision && accepted.currency === input.currency,
@@ -71,9 +73,10 @@ async function applyOnlyFit(env: Bindings, actor: Actor, accepted: any, receiptI
   appliedCents: mine.results.reduce((sum: number, row: any) => sum + row.cents, 0) }
  const { free, card } = receipt.results[0]
  const open = agreed.rows.map((row, index) => ({ ref: refOf(index), label: row.label,
-  cents: (row.date || row.event) ? row.amountCents - (all.results.find((x: any) => x.row_index === index)?.cents ?? 0) : 0 })).filter(row => row.cents > 0)
+  cents: (row.date || row.event) ? agreed.owed[index] - (all.results.find((x: any) => x.row_index === index)?.cents ?? 0) : 0 })).filter(row => row.cents > 0)
  // The balance of an unscheduled agreement has no date and cannot be applied to, but the money may be meant for it.
- if (!agreed.scheduled && accepted.total_cents > accepted.deposit_cents) open.push({ ref: '', label: 'the undated balance', cents: accepted.total_cents - accepted.deposit_cents })
+ const balance = agreed.scheduled ? 0 : agreed.owed[1] ?? accepted.total_cents - accepted.deposit_cents
+ if (balance > 0) open.push({ ref: '', label: 'the undated balance', cents: balance })
  const counts = 'The money already counts toward the whole agreement.'
  if (!open.some(row => row.ref)) return none(`No agreed amount is open to apply this payment to. ${counts}`)
  const exact = open.filter(row => row.cents === free), only = exact.length === 1 ? exact[0] : !exact.length && open.length === 1 && free <= open[0].cents ? open[0] : undefined
@@ -103,7 +106,7 @@ async function apply(env: Bindings, actor: Actor, accepted: any, receiptId: stri
    -(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=r.id) AS available,
   (SELECT COALESCE(SUM(cents),0) FROM p_payment_allocations WHERE proposal_id=r.proposal_id AND revision=r.revision AND row_index=?) AS applied
   FROM p_payment_records r WHERE r.id=?`).bind(index, receiptId).first<{ version: number; available: number; applied: number }>())!
- const remainingCents = row.amountCents - money.applied, cents = input.applyCents ?? Math.min(money.available, remainingCents)
+ const remainingCents = agreed!.owed[index] - money.applied, cents = input.applyCents ?? Math.min(money.available, remainingCents)
  if (cents <= 0 || cents > remainingCents || cents > money.available)
   return none(`${ref} has ${Math.max(0, remainingCents)} cents without a payment applied and this payment has ${Math.max(0, money.available)} cents free. The money still counts toward the whole agreement.`)
  await allocatePayment(env, actor, { id: accepted.proposal_id, requestId, paymentId: receiptId, revision: accepted.revision, currency: accepted.currency,
@@ -128,5 +131,7 @@ export async function recordReturn(env: Bindings, actor: Actor, input: Record<st
  await recordReversal(db, actor, { id: accepted.proposal_id, requestId: returnId, paymentId: receipt.id, revision: accepted.revision, currency: accepted.currency,
   amount: amount(input.amountCents), reason: input.reason, reversedOn: input.returnedOn, consent: true },
   input.separate ? undefined : { sql: `NOT EXISTS(SELECT 1 ${twin})`, values: twinValues })
- return { id: accepted.proposal_id, returnId, paymentId: receipt.request_id ?? receipt.id, receiptId: receipt.id, recorded: true, alreadyRecorded: Boolean(known) }
+ const { remainingCents } = (await agreementPosition(db, accepted.proposal_id))!
+ return { id: accepted.proposal_id, returnId, paymentId: receipt.request_id ?? receipt.id, receiptId: receipt.id, recorded: true, alreadyRecorded: Boolean(known), remainingCents,
+  ...(remainingCents ? { next: `${accepted.currency} ${amount(remainingCents)} still reads as owed. If the job was cancelled or a lower price was agreed, record that with platter.agreements.change. Otherwise a person decides whether this money is owed again.` } : {}) }
 }

@@ -2,6 +2,7 @@ import { clientLocale, clientText } from './locales'
 import { recordPaymentFailure, failureHistories } from './payment-failure-notices'
 import { paidCharge, stripeEventDate } from './payment-evidence'
 import { depositRecoveryView } from './deposit-recovery'
+import { depositChanged, depositStandsSql, openRequestSql } from './agreement-change-model'
 import { currentTime } from './expiry-time'
 import { queueReadyCompletionMail } from './completion-mail'
 import { dispatchMail } from './mail'
@@ -33,6 +34,8 @@ export async function proposalCollections(db:D1Database,ids:string[],showFailure
   WHERE proposal_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all<any>()).results
  const intentsFor = groupRows(rows,'proposal_id')
  const failuresFor = showFailures ? await failureHistories(db,ids) : undefined
+ const closed = new Set((await db.prepare(`SELECT a.proposal_id AS id FROM p_acceptances a WHERE a.proposal_id IN (SELECT value FROM json_each(?)) AND NOT ${depositStandsSql('a')}`)
+  .bind(JSON.stringify(ids)).all<{id:string}>()).results.map(r => r.id))
  return async (id:string,accepted:any,currentPolicy:() => CollectionPolicy | Promise<CollectionPolicy>) => {
   const frozen=accepted?JSON.parse(accepted.snapshot).collectionPolicy:null
   const policy=accepted?(frozen??{enabled:false,completion:'off',methods:[]}):await currentPolicy()
@@ -41,7 +44,8 @@ export async function proposalCollections(db:D1Database,ids:string[],showFailure
   const otherPaymentRecorded=showFailures&&policy.enabled&&accepted?.deposit_cents>0&&saved?.status!=='succeeded'&&Boolean(await otherReceipt(db,accepted,intentId??null))
   const complete = !policy.enabled || policy.completion==='due' || accepted?.deposit_cents===0 ||
    intent?.status==='succeeded' && Boolean(intent.authorized_at)
-  return {...policy,payment:saved?intent:null,otherPaymentRecorded,failures:failuresFor?.(id)??[],
+  // The signed deposit is no longer owed after an agreed change, so nobody is asked for it.
+  return {...policy,payment:saved?intent:null,...(policy.enabled&&intent?.status!=='succeeded'&&closed.has(id)?{closed:true}:{}),otherPaymentRecorded,failures:failuresFor?.(id)??[],
    ...(owner&&saved?{recovery:await depositRecoveryView(owner.env,owner.actor,id)}:{}),
    agreementState:!accepted?'unsigned':complete?'complete':'waiting_for_payment',complete}
  }
@@ -62,17 +66,38 @@ async function stripe(env:Bindings,credential:ProviderCredential,path:string,bod
  }catch{fail('Stripe could not confirm this payment. Refresh its status before trying again.',409)}
 }
 
-async function boundClient(env:Bindings,c:any){
+/**
+ * After an agreed change the old deposit must not be paid any more. Undefined when no request for it is open. Money that
+ * reached Stripe first is never undone here, so the answer then says why the request may still take or have taken it.
+ */
+export async function cancelPaymentRequest(env:Bindings,proposalId:string,revision:number):Promise<{closed:true}|{closed:false;why:string}|undefined>{
+ const db=env.DB,saved=await db.prepare(`SELECT i.* FROM p_collection_intents i JOIN p_acceptances a ON a.proposal_id=i.proposal_id AND a.revision=i.revision
+  WHERE i.proposal_id=? AND i.revision=? AND ${openRequestSql('i')} AND NOT ${depositStandsSql('a')}`).bind(proposalId,revision).first<any>()
+ if(!saved)return
+ try{
+  const credential=await providerCredential(env,'workspace:stripe')
+  need(credential.secret.accountId===saved.account_id,'The Stripe account changed',409)
+  const intent=await readCollectionIntent(env,credential,saved)
+  if(['succeeded','processing'].includes(intent.status))return {closed:false,why:`The client already ${intent.status==='succeeded'?'paid':'sent'} the old deposit through Stripe, so it cannot be cancelled. It counts here once the payment status is refreshed. A person then decides about any money beyond the new total.`}
+  if(intent.status!=='canceled')need((await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'/cancel',new URLSearchParams())).status==='canceled','Stripe did not cancel this payment',409)
+  await db.prepare("UPDATE p_collection_intents SET status='canceled',updated_at=? WHERE id=? AND status!='succeeded'").bind(Date.now(),saved.id).run()
+  return {closed:true}
+ }catch{return {closed:false,why:'Stripe did not confirm that the open request for the old deposit is cancelled. Platter no longer offers it, but a payment page the client already has open may still take the money. Repeat this change with the same id to try again, or cancel the payment in Stripe.'}}
+}
+
+async function boundClient(env:Bindings,c:any,refresh=false){
  need(c.verified,'Verify your email before paying',401)
- const row=await env.DB.prepare('SELECT a.* FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id JOIN p_shares s ON s.proposal_id=p.id WHERE s.token=? AND s.session_hash=? AND s.session_expires>? AND s.revision=p.revision AND a.revision=p.revision AND p.status=\'accepted\' AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)').bind(c.token,c.share.session_hash,await currentTime(env.DB)).first<any>()
+ const row=await env.DB.prepare(`SELECT a.*,${depositStandsSql('a')} AS deposit_stands FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id JOIN p_shares s ON s.proposal_id=p.id WHERE s.token=? AND s.session_hash=? AND s.session_expires>? AND s.revision=p.revision AND a.revision=p.revision AND p.status='accepted' AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)`).bind(c.token,c.share.session_hash,await currentTime(env.DB)).first<any>()
  need(row,'Sign this current proposal before paying',409)
  const policy=JSON.parse(row.snapshot).collectionPolicy
  need(policy?.enabled&&row.deposit_cents>0,'This agreement has no online deposit to collect',409)
+ // A refresh still records money that reached Stripe before the change.
+ need(refresh||row.deposit_stands,depositChanged,409)
  return {accepted:row,policy}
 }
 
 export async function clientCollection(env:Bindings,c:any,input:Record<string,unknown>,refresh=false){
- const {accepted,policy}=await boundClient(env,c),db=env.DB
+ const {accepted,policy}=await boundClient(env,c,refresh),db=env.DB
  let saved=await db.prepare('SELECT * FROM p_collection_intents WHERE proposal_id=? AND revision=?').bind(accepted.proposal_id,accepted.revision).first<any>()
  if(!refresh&&saved?.status!=='succeeded')need(!await otherReceipt(db,accepted,saved?.id??null),recordedPayment,409)
  const credential=await providerCredential(env,'workspace:stripe'),{secret,connection}=credential
@@ -107,7 +132,7 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
   saved=await db.prepare('SELECT * FROM p_collection_intents WHERE id=?').bind(id).first<any>()
  }
  const intent=await readCollectionIntent(env,credential,saved)
- await boundClient(env,c)
+ await boundClient(env,c,refresh||intent.status==='succeeded')
  need(await db.prepare("SELECT 1 FROM p_connections WHERE id='workspace:stripe' AND version=? AND account_id=? AND status='connected' AND broken_at IS NULL").bind(connection.version,saved.account_id).first(),'The Stripe connection changed. Refresh with the firm.',409)
  const mandate=intent.latest_charge?.payment_method_details?.us_bank_account?.mandate
  if(intent.status==='succeeded'){
@@ -146,7 +171,7 @@ export async function authorizeCollection(env:Bindings,c:any,input:Record<string
  const at=await currentTime(db)
  const [,updated]=await db.batch([
   db.prepare('INSERT INTO p_guard(ok) VALUES(EXISTS(SELECT 1 FROM p_shares WHERE token=? AND session_hash=? AND session_expires>?))').bind(c.token,c.share.session_hash,at),
-  db.prepare(`UPDATE p_collection_intents SET authorized_at=COALESCE(authorized_at,?) WHERE id=? AND NOT EXISTS(${otherReceiptSql})`).bind(at,saved.id,...receiptValues(accepted,saved.id)),
+  db.prepare(`UPDATE p_collection_intents SET authorized_at=COALESCE(authorized_at,?) WHERE id=? AND EXISTS(SELECT 1 FROM p_acceptances a WHERE a.proposal_id=p_collection_intents.proposal_id AND a.revision=p_collection_intents.revision AND ${depositStandsSql('a')}) AND NOT EXISTS(${otherReceiptSql})`).bind(at,saved.id,...receiptValues(accepted,saved.id)),
   db.prepare('DELETE FROM p_guard'),
  ])
  need(updated.meta.changes,recordedPayment,409)

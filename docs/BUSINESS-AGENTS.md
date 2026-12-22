@@ -42,9 +42,11 @@ reviews and the record of every call.
 | `inputs.manage` | `platter.inputs.remind`, which drafts a message for a person to send | standard |
 | `billing.read`, `settlements.read`, `reports.read` | `platter.billing.read`, `platter.settlements.read`, `platter.deposits.gaps`, `platter.reports.*` | standard |
 | `payments.record`, `payments.return` | `platter.payments.record`, `platter.payments.return` | money |
+| `agreements.change` | `platter.agreements.change`, for a lower price or cancelled job already agreed | commitment |
 
 `tools/list` shows the tools an agent has permission for. Any other one answers `insufficient_scope`.
 Commitment is the offer's highest-priced package, in the offer's own currency.
+For an agreed change it is the amount taken off.
 Recording a payment moves no money: it writes down what a bank or billing tool already shows.
 
 ## Send an offer

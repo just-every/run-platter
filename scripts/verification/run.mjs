@@ -58,9 +58,10 @@ const documentPattern='^(EDIT|COLLAB|CAT)-'
 const teamPattern='^MOB-001 / TEAM-001 / APPROVE-003'
 const documentCommand=(filter,pattern=documentPattern)=>`PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 ${filter}='${pattern}' tests/site.test.mjs`
 const lifecycleBrowser='PLATTER_BROWSER_SHARD=lifecycle node --test --test-concurrency=1 tests/site.test.mjs'
+const businessAgents='node --test tests/business-agents.test.mjs'
 const tasks={
  core:['node src/base/contract-docs.mjs check','pnpm build','pnpm exec rer build --site','pnpm typecheck'],
- runtime:[lifecycleBrowser,business.drive,business.tracking],
+ runtime:[lifecycleBrowser,business.drive,business.tracking,businessAgents],
  browser_documents_all:['PLATTER_BROWSER_SHARD=documents node --test --test-concurrency=1 tests/site.test.mjs'],
  browser_documents:[documentCommand('--test-name-pattern'),business.templates,archive.bounce,business.migration],
  browser_commercial:[documentCommand('--test-skip-pattern',documentPattern+'|'+teamPattern),business.accounting],
@@ -76,7 +77,7 @@ const tasks={
  archive_media:[archive.media,business.comments,business.notifications]
 }
 if(shard&&!Object.hasOwn(tasks,shard))throw Error('Unknown verification shard')
-const commands=shard?tasks[shard]:[...tasks.core,lifecycleBrowser,...tasks.browser_documents_all,...tasks.business,...tasks.archive]
+const commands=shard?tasks[shard]:[...tasks.core,lifecycleBrowser,...tasks.browser_documents_all,...tasks.business,businessAgents,...tasks.archive]
 // Core/default builds have ordered inputs. A CI shard's commands instead own
 // fresh harnesses/CLI checkouts and only read the shared build. Overlap at most
 // two commands, with at most one browser command in any shard; each Node test

@@ -269,6 +269,10 @@
       "tokenField": "SETUP_TOKEN"
     }
   ],
+  "business": {
+    "settings": 1,
+    "values": ["display_name", "timezone"]
+  },
   "dependencies": [
     {
       "interface": "oidc-provider@1",

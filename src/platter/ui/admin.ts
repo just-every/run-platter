@@ -5,7 +5,8 @@ import { area, date, empty, escape, field, form, hidden, ownerOnly, panel, propo
 
 export function accessPage(state: any): string {
   if (state.actor?.role !== 'owner') return ownerOnly()
-  const keys = state.agentKeys ?? []
+  const issued = state.agentKeys ?? [], keys = issued.filter((key: any) => !key.business)
+  const business = issued.filter((key: any) => key.business && !key.revokedAt && !key.inactive)
   const rights = [
     ['proposals.read', 'Read proposal and client context, templates and follow-ups'],
     ['followups.private.read', 'Read private due questions, answers and saved actions, plus closed unanswered payment questions on my signed agreements (also select proposal access)'],
@@ -33,8 +34,9 @@ export function accessPage(state: any): string {
     field('Expires at (UTC, leave blank for no expiry)', 'expiryUtc', '', 'type="datetime-local"') +
     '<p>Delivery can freeze an offer and email the client. Always require review limits it to approved offers. Follow workspace approval policy also permits delivery when no approval step applies.</p>' +
     '<p>Keys cannot approve, sign or move money. Store the key securely. It is shown only once.</p><button>Create key</button>'
-  const stop = form('agent.stop','/app/access','<label class="choice"><input type="checkbox" name="confirm" value="yes" required>Revoke all my agent and REST keys permanently</label><button class="secondary">Stop agent access</button>')
-  return panel('Create agent key', form('agent.create', '/app/access', create, 'agent-new'), 'agent-key-form') + panel('Agent keys', list + (keys.length ? stop : '')) + sendRequestPanel(state)
+  const stop = form('agent.stop','/app/access',`<label class="choice"><input type="checkbox" name="confirm" value="yes" required>Revoke all my agent and REST keys permanently${business.length ? ', and end access for the Business agents below until each is connected again' : ''}</label><button class="secondary">Stop agent access</button>`)
+  return panel('Create agent key', form('agent.create', '/app/access', create, 'agent-new'), 'agent-key-form') + panel('Agent keys', list + (keys.length || business.length ? stop : ''))
+    + panel('Business agents', (business.length ? `<ul class="records">${business.map((key: any) => `<li><div><strong>${escape(key.label)}</strong><p>Connected ${date(key.createdAt)}</p></div></li>`).join('')}</ul>` : '<p>None has worked here yet.</p>') + '<p>Agents your Business connects need no key. <a href="/agents">See what they did, decide what waits for you, or pause them</a>.</p>') + sendRequestPanel(state)
 }
 function reviewPreview(preview: any): string {
   const counts = preview.counts ?? {}

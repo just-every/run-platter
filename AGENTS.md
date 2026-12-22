@@ -86,7 +86,7 @@ email is sent in development or demo mode. Stop `dev` with
 `rer preview --stop` before build or verification.
 
 ```sh
-rer verify
+NODE_OPTIONS="--import=$PWD/tests/agent-door-runner.mjs" rer verify
 rer reset --yes
 rer export --output exports/installation.rer
 rer import --input exports/installation.rer --yes

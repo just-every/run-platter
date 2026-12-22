@@ -7,6 +7,7 @@ Prepare two priced options, send an approved offer, and keep your client's accep
 - [Getting started](GETTING-STARTED.md): run Platter on your computer and add your first client.
 - [Proposals and acceptance](PROPOSALS.md): prepare, approve, send, accept and export a deposit invoice.
 - [Agent access](AGENT-ACCESS.md): grant scoped reads and drafting, choose review and revoke access.
+- [Business agents](BUSINESS-AGENTS.md): let your company's agents sell under its own policy, approvals, Pause and Stop.
 - [Move in your clients](MOVE-IN.md): preview a client CSV, apply it and undo an unused import.
 - [Backup and restore](BACKUP-RESTORE.md): preserve business records and move them into a fresh installation.
 

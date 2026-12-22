@@ -2,7 +2,8 @@
 
 The owner chooses what each integration may do. Use a separate key for
 each agent, booking writer and settlement reader. Keep credentials out of
-source files, shared documents, logs and shell history.
+source files, shared documents, logs and shell history. If your company runs
+Business, [connect it](BUSINESS-AGENTS.md) and issue no key at all.
 
 ## Create a key
 

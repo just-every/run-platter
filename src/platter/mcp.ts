@@ -40,7 +40,7 @@ const fields = {
 }
 const schema = (properties: Record<string, any>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false, ...(Object.hasOwn(properties,'packages')?{anyOf:[{required:['packages']},{required:['optionOne','priceOne','optionTwo','priceTwo']}]}:{}) })
 const proposalFields = { id: string, revision: integer, version: integer }
-const followupStamp = { type: 'string', pattern: '^[a-f0-9]{64}$', minLength: 64, maxLength: 64 }
+export const followupStamp = { type: 'string', pattern: '^[a-f0-9]{64}$', minLength: 64, maxLength: 64 }
 const followupPaging = { limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 }, cursor: { ...string, pattern: cursorPattern } }
 const privateProposalSchema = {
  ...schema({ ...proposalFields, followupStamp, closedQuestions: { type: 'boolean', enum: [true] }, ...followupPaging }, ['id']),
@@ -53,11 +53,11 @@ const draftingFields={...fields,terms:{type:'string',maxLength:10000,description
 const operationKey = {...string,maxLength:128,pattern:operationPattern}
 const followupSchema = schema({ owner: string, period: { type: 'string', enum: ['due', 'overdue', 'today', 'upcoming'] },
  ...followupPaging })
-const fundingSchema = {
+export const fundingSchema = {
  ...schema({ ...followupSchema.properties, view: { type: 'string', enum: ['depositGaps'] } }),
  not: { required: ['view', 'period'] },
 }
-const tools = [
+export const tools = [
  {
   name:'inspect_delivery', annotations:{readOnlyHint:true},
   description:'Before sending, read_proposal and pass its exact id, revision and version here. Check the recipient, terms, folder, approval, default invitation and, when items were asked for, inputs. For a lost response or status, pass only operationKey with the original grant. Lookup never sends.',
@@ -202,7 +202,7 @@ function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
  return input
 }
 
-async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
+export async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
  if (name.startsWith('platter.inputs.')) return callInputTool(env, actor, name, input)
  if (isBillingTool(name)) return callBillingTool(env, actor, name, input)
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
@@ -264,7 +264,7 @@ async function callTool(env: Bindings, actor: Actor, name: string, input: Record
 }
 
 // An outstanding item informs these steps. It never blocks them, and never enters the frozen offer or its digest.
-async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, value: any) {
+export async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, value: any) {
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)
  return items.length ? { ...value, inputs: inputSummary(items) } : value

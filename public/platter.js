@@ -79,6 +79,7 @@ window.platterRevisionSaved=(id,previous,result)=>{
     const update = () => {
       const percent = Number(form.elements.depositPercent?.value);
       const fixed = form.elements.scheduleEnabled?.value === 'yes' && form.elements.depositKind?.value === 'fixed';
+      if (form.elements.depositPercent) form.elements.depositPercent.required = !fixed;
       const fixedAmount = cents(form.elements.depositAmount?.value ?? '');
       const valid = Number.isFinite(percent) && percent > 0 && percent <= 100;
       for (const tier of form.querySelectorAll('.tier[data-tier]')) {

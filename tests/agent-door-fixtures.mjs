@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+
+// Fresh records for one conformance phase. Every one is made the way a business makes it: the owner prepares,
+// approves and sends in their own session, and the buyer verifies their mailbox, asks, uploads and signs.
+const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x31])
+const unescape = value => value.replaceAll('&amp;', '&').replaceAll('&quot;', '"')
+
+// Days from today, as a date.
+const day = days => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+
+let finish
+export default async function prepare({ request, origin, cookie, database }) {
+ const send = (path, body, session = cookie, headers = {}) => request(new URL(path, origin).href, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual', body,
+  headers: { origin, ...(session ? { cookie: session } : {}), ...(typeof body === 'string' ? { 'content-type': 'application/json' } : {}), ...headers } })
+ const post = async (path, body, ...rest) => {
+  const response = await send(path, JSON.stringify(body), ...rest), text = await response.text()
+  assert.equal(response.status, 200, path)
+  return { value: text.startsWith('{') ? JSON.parse(text) : text, cookie: response.headers.get('set-cookie')?.split(';')[0] }
+ }
+ const command = async (name, input) => {
+  const { value } = await post('/api/platter/command', { name, input })
+  return value.result ?? value
+ }
+ const key = await command('agent.create', { label: 'Conformance records', scopes: ['proposals.read', 'inputs.manage', 'settlements.read', 'payments.record'] })
+ const tool = async (name, args) => {
+  const { value } = await post('/api/platter/agent/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, '', { authorization: 'Bearer ' + key.token, 'mcp-protocol-version': '2025-06-18' })
+  assert.ok(value.result && !value.result.isError, name + ': ' + JSON.stringify(value))
+  return JSON.parse(value.result.content[0].text)
+ }
+ // The queue lists every open question, so the last phase’s are finished before new ones are asked.
+ await finish?.()
+ const client = await command('client.save', { name: 'Harbour Bakery', email: `buyer-${crypto.randomUUID()}@example.test` })
+ await command('catalog.save', { sku: 'SIGN-' + client.id.slice(0, 8), name: 'Shop sign', unit: 'each', unitPrice: '800.00', unitCost: '300.00' })
+ const approved = async title => {
+  const draft = await command('proposal.prepare', { clientId: client.id, title, scope: 'Logo and signage.', terms: 'Payment within 14 days.', depositPercent: 25, packages: [{ id: 'one', label: 'Brand refresh', price: '2400.00' }] })
+  await command('proposal.approve', draft)
+  return { id: draft.id, revision: 1, version: 2 }
+ }
+ const buyer = async offer => {
+  const { shareUrl } = await command('proposal.send', { id: offer.id, version: offer.version }), path = new URL(shareUrl).pathname
+  await post(path + '/action?name=code.request', {}, '')
+  const mail = await (await database('DB')).prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your Platter verification code' ORDER BY created_at DESC LIMIT 1").bind(offer.id).first('body')
+  const { cookie: session } = await post(path + '/action?name=code.verify', { code: mail.match(/\b\d{6}\b/)[0] }, '')
+  const act = (name, input) => post(path + '/action?name=' + name, input, session)
+  return { act, async sign() {
+   await act('accept', { name: 'Avery Buyer', optionId: 'one', consent: true })
+   return (await (await send(path + '/data.json', undefined, session)).json()).acceptance.acceptedAt
+  }, async upload(name) {
+   const page = await (await send(path, undefined, session)).text(), article = page.split('<article class="input-item"').find(part => part.includes(`<h3>${name}</h3>`))
+   const [, tag, contents] = [...article.matchAll(/<form([^>]*)>([\s\S]*?)<\/form>/g)].find(form => form[2].includes('value="send"'))
+   const body = new FormData()
+   for (const [, field, value] of contents.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)) body.set(field, unescape(value))
+   body.set('rights', 'yes')
+   body.set('file', new File([png], 'logo.png', { type: 'image/png' }))
+   const encoded = new Response(body)
+   const response = await send(unescape(tag.match(/action="([^"]+)"/)[1]), new Uint8Array(await encoded.arrayBuffer()), session, { 'content-type': encoded.headers.get('content-type') })
+   assert.ok(response.status < 400, 'The buyer sends the file')
+  } }
+ }
+ const offer = await approved('Window lettering'), agreement = await approved('Shop signage'), paid = await approved('Menu design'), asked = await approved('Brand refresh')
+ await tool('platter.inputs.request', { id: asked.id, dueOn: day(20), items: [{ name: 'Logo', kind: 'file', required: true }, { name: 'Old brochure', kind: 'file', required: true }, { name: 'Slogan', kind: 'fact', required: false }] })
+ const ask = async (record, input) => (await record.act('question.create', { revision: 1, ...input }))
+ const [reader, signer, payer, sender] = [await buyer(offer), await buyer(agreement), await buyer(paid), await buyer(asked)]
+ await ask(reader, { section: 'scope', text: 'Is window lettering included?' })
+ const acceptedAt = await signer.sign()
+ await ask(signer, { section: 'pricing', acceptedAt, text: 'Can the balance wait until fitting?' })
+ await payer.sign()
+ await sender.upload('Logo')
+ const items = (await tool('platter.inputs.read', { id: asked.id })).items, item = name => items.find(entry => entry.name === name)
+ finish = async () => {
+  await command('proposal.withdraw', { id: offer.id, version: offer.version + 1, reason: 'Finished' })
+  await tool('platter.payments.record', { id: agreement.id, revision: 1, currency: 'USD', paymentId: agreement.id, amountCents: 240000, method: 'wire', reference: agreement.id, receivedOn: day(0) })
+ }
+ return { values: {
+  client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
+  asked: { id: asked.id, logo: item('Logo').itemId, answer: item('Logo').answers.at(-1).answerId, brochure: item('Old brochure').itemId, slogan: item('Slogan').itemId },
+  payment: { id: crypto.randomUUID(), returned: crypto.randomUUID() }, yesterday: day(-1), due: day(20), later: day(30),
+ } }
+}

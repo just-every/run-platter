@@ -2,6 +2,7 @@ import { ui, clientEnum } from '../locales'
 import { documentOf } from '../documents/blocks'
 import { area, date, escape, form, hidden, panel, proposalPath, statusPill } from './shared'
 import type { QuestionThread } from '../questions'
+import { dismissSuggestion, waitingSuggestions } from './collaboration'
 import { flatQuestionPackages, questionTextTarget } from '../question-drafts'
 
 function thread(question:QuestionThread,controls='') {
@@ -31,11 +32,16 @@ function draftControls(question:QuestionThread,state:any,p:any){
   (revision?.change==='pricing'?pricing+scope:scope+pricing)+'</details>'
 }
 
+// The text stays editable, so approving, changing and dismissing are one place.
+const suggestedReplies=(question:QuestionThread,p:any)=>question.status!=='open'?'':waitingSuggestions(p,'reply',question.id).map((note:any)=>
+ '<h4>Suggested reply from an agent · Not sent</h4>'+form('offer-suggestion.reply',proposalPath(p.id),hidden('id',p.id)+hidden('suggestionId',note.id)+
+  area('Reply to the client','text',note.text,'required maxlength="10000"')+'<button>Send this reply to client</button>')+dismissSuggestion(p,note)).join('')
+
 export function ownerQuestions(state:any,p:any) {
  if(!['owner','admin','manager','sales','content_editor','viewer','billing'].includes(state.actor?.role))return ''
  const questions:QuestionThread[]=p.questions??[]
  if(!questions.length)return ''
- const rows=questions.map(q=>thread(q,p.status!=='accepted'&&p.canSend&&q.status!=='closed'?draftControls(q,state,p)+form('question.answer',proposalPath(p.id),hidden('id',p.id)+hidden('questionId',q.id)+hidden('requestId',crypto.randomUUID())+area('Answer this question','text','','required maxlength="10000"')+'<button>Send answer to client</button>')+(state.actor.role==='owner'?form('question.email',proposalPath(p.id),hidden('id',p.id)+hidden('questionId',q.id)+'<button>Email me this question</button>'):''):'')).join('')
+ const rows=questions.map(q=>thread(q,p.status!=='accepted'&&p.canSend&&q.status!=='closed'?draftControls(q,state,p)+suggestedReplies(q,p)+form('question.answer',proposalPath(p.id),hidden('id',p.id)+hidden('questionId',q.id)+hidden('requestId',crypto.randomUUID())+area('Answer this question','text','','required maxlength="10000"')+'<button>Send answer to client</button>')+(state.actor.role==='owner'?form('question.email',proposalPath(p.id),hidden('id',p.id)+hidden('questionId',q.id)+'<button>Email me this question</button>'):''):'')).join('')
  return panel('Client questions',rows)
 }
 

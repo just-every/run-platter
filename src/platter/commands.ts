@@ -33,7 +33,7 @@ import { reminderCommand } from './reminders'
 import { disputeCommand } from './disputes'
 import { catalogInsertion, saveCatalog } from './catalog'
 import { changeOrderDraft, isChangeOrder } from './change-orders'
-import { discoveryOperation, unmatchedRequests } from './discovery-operations'
+import { discoveryOperation, preparationOperation, unmatchedRequests } from './discovery-operations'
 import { discoveryDraft } from './discovery'
 import { assertSectionLocks, sectionLockCommand } from './section-locks'
 import { folderCommand, fileProposal } from './folders'
@@ -52,6 +52,7 @@ import { followupCommand } from './followup/commands'
 import { duplicateProposal } from './duplicate'
 import { withdraw } from './withdrawal'
 import { questionCommand } from './questions'
+import { priceSuggestion, suggestionDecision } from './offer-suggestions'
 import { inputCommand } from './inputs'
 import { expiryCommand, currentTime } from './expiry'
 import { pdfCommand } from './documents/client-pdf'
@@ -97,11 +98,13 @@ export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
  return{payment_terms:schedule,document:proposalDocument(p.document,priced,String(p.clientId??'')),section_conditions:conditions,terms,client_id:text(p.clientId,'a client'),title:text(p.title,'a title'),scope:text(p.scope,'the scope',10000),deposit_bps:Math.round(deposit*100),options:priced}
 }
 export async function command(env:Bindings,a:Actor,name:string,p:Record<string,unknown>,restoredAttachments?:unknown,internalCosts?:CostPatch[],costSourceRevision?:number,restoredTax?:TaxSnapshot|null,revisionGuard?:{sql:string;values:any[]}):Promise<any>{const db=env.DB,at=await currentTime(env.DB)
- const questionRevision=name==='question.negotiate'?await questionRevisionInput(db,a,p):undefined
+ // A suggestion checks its own grant and stays an unapproved revision beside the sent offer.
+ const suggestion=name==='offer.suggest'?await priceSuggestion(db,a,p):undefined
+ const questionRevision=name==='question.negotiate'?await questionRevisionInput(db,a,p):suggestion
  if(questionRevision){name='proposal.negotiate';p=questionRevision.fields}
- await authorizeCommand(db,a,name,p)
+ if(!suggestion)await authorizeCommand(db,a,name,p)
  if(name==='proposal.duplicate'||name==='template.save')need(!await isChangeOrder(db,text(p.id,'proposal')),'A linked change order cannot be reused as another proposal or template',409)
- const operation=name==='proposal.prepare-discovery'?await discoveryOperation(db,a,p):undefined
+ const operation=name==='proposal.prepare-discovery'?await discoveryOperation(db,a,p):name==='proposal.prepare'&&p.operationKey!==undefined?await preparationOperation(db,a,p):undefined
  const receipt=await operation?.recover()
  if(receipt)return receipt
  const discovery=name==='proposal.prepare-discovery'?await discoveryDraft(db,p.discoveryNotes):undefined
@@ -200,6 +203,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='outcome.crm.sync'){need(['owner','admin'].includes(a.role),'Only owner and admins synchronize CRM outcomes',403);await synchronizeOutcome(env,text(p.id,'a proposal'));return {saved:true}}
  if(name==='proposal.withdraw'||name==='proposal.lose'||name==='proposal.win')return withdraw(env,a,p,name==='proposal.lose',name==='proposal.win')
  if(name.startsWith('question.'))return questionCommand(env,a,name,p)
+ if(name.startsWith('offer-suggestion.'))return suggestionDecision(env,a,name,p)
  if(name.startsWith('input.'))return inputCommand(env,a,name,p)
  if(name.startsWith('expiry.'))return expiryCommand(env,a,name,p)
  if(name==='pdf.downloads')return pdfCommand(env,a,p)
@@ -210,7 +214,10 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='suggestions.allow'||name==='suggestion.resolve')return suggestionCommand(env,a,name,p)
  if(name==='proposal.restore'){const fields=await restoreFields(db,a,p);return command(env,a,'proposal.revise',fields,fields.restoredAttachments,undefined,Number(p.revision),fields.restoredTax)}
  if(name==='client.save'){
-  const id=crypto.randomUUID();await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),email(p.email),JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
+  const id=crypto.randomUUID(),address=email(p.email),known=await db.prepare('SELECT id FROM p_clients WHERE email=?').bind(address).first<{id:string}>()
+  // Only a key that can already look clients up learns which one it is.
+  need(!known,a.role==='agent'&&!a.scopes?.includes('proposals.read')?'A client with this email already exists. Ask the owner for its id. Nothing was created.':a.role==='agent'?'This email already belongs to client '+known?.id+'. Use that id. Nothing was created.':'A client with this email already exists. Nothing was created.',409)
+  await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),address,JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
  }
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');
@@ -220,6 +227,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  }
  if(name==='proposal.negotiate'||name==='proposal.revise'){
   const current=await proposal(db,p.id),historical=firstRelease(current.currency,workspace)
+  if(a.role==='agent'&&!suggestion&&!['draft','approved'].includes(current.status))need(false,current.status!=='sent'?'This offer is closed and stays as it is. Ask the owner about a new offer or a change order.':
+   'The buyer has this offer, so it is frozen as sent. '+(a.scopes?.includes('offers.suggest')?'Save a revised price or a reply with platter.offers.suggest. The buyer sees nothing until a person approves it.'
+    :'Give the owner the change to prepare as a revised offer on the proposal, or ask for a key with offers.suggest to save it there yourself.'),409)
   if(a.role==='agent')need(p.clientId===current.client_id,'An agent revision must retain the client',403)
   if(!isUnpriced(current)&&p.pricingTables!==undefined&&tableInputs(p.pricingTables).length)need(!historical,'Historical AUD proposals keep their original pricing form',409)
   if(!isUnpriced(current)&&p.packages!==undefined&&historical){const requested=packageInputs(p.packages,[]);need(requested.length===2&&requested.every((o:any,i:number)=>o.id===['one','two'][i]&&!o.optionalItems?.length&&!o.discountBps&&!o.discountFixedCents&&!o.concealDiscount&&!o.discountExpiresOn),'Historical AUD proposals keep their original pricing form',409)}
@@ -237,7 +247,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   for(const block of documentOf(oldContent).blocks.filter(b=>b.type==='pricing')){const retained=nextFields.document.blocks.find(b=>b.id===block.id&&b.type==='pricing'&&b.optionId===block.optionId&&b.tableIndex===block.tableIndex);if(retained)need((oldOptions.find((o:any)=>o.id===block.optionId)?.tables?.length??0)===(nextFields.options.find((o:any)=>o.id===block.optionId)?.tables?.length??0),'Remove or reassign placed document pricing blocks before changing the number of tables')}
   await validateDocumentMedia(db,nextFields.document,current.id)
   await assertSectionLocks(db,oldContent,nextFields)
-  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...nextFields,...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard,questionRevision?.questionId)
+  if(name==='proposal.negotiate'||await pendingNegotiation(db,current.id))return negotiationCommand(env,a,name,p,current,{...nextFields,...(restoredAttachments!==undefined?{attachments:restoredAttachments}:{}),internalCosts,costSourceRevision},revisionGuard,questionRevision?.questionId,undefined,suggestion?.note)
  }
  if(preparing||name==='proposal.revise'||name==='proposal.change-order'){
   const changeOrder=name==='proposal.change-order'?await changeOrderDraft(db,a,p):undefined

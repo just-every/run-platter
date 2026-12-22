@@ -1,5 +1,5 @@
 import { hash, type Actor } from '../model'
-import { frozenSchedule } from '../payment-allocations'
+import { agreedRows, frozenSchedule } from '../payment-allocations'
 import { add, allocationEvidence, appliedAmounts, obligationAmounts, obligationRef, type Allocation } from '../payment-application'
 import { scope } from '../permissions'
 import type { Agreement } from './recorded-revenue'
@@ -28,7 +28,7 @@ type Entry = Awaited<ReturnType<typeof allocationEvidence>>
 export async function settlementApplication(agreement: Agreement, snapshot: string | null, records: Allocation[]) {
  const { id, revision, currency, depositCents, receipts } = agreement
  const frozen = snapshot && JSON.parse(snapshot)
- const schedule = frozenSchedule(frozen, depositCents)
+ const schedule = frozenSchedule(frozen, depositCents), agreed = agreedRows(frozen, depositCents)
  const limits = new Set<string>()
  if (!schedule) limits.add(!frozen || frozen.paymentSchedule ? 'invalid_schedule' : 'no_frozen_schedule')
  // The acceptance itself records the deposit even without a schedule.
@@ -43,7 +43,7 @@ export async function settlementApplication(agreement: Agreement, snapshot: stri
  const allocations: Entry[] = []
  const byReceipt = new Map<string, Entry[]>()
  for (const row of records) {
-  const receipt = byId.get(row.payment_id), target = schedule?.rows[row.row_index]
+  const receipt = byId.get(row.payment_id), target = agreed?.[row.row_index]
   if (!receipt || receipt.method === 'stripe' || row.revision !== revision || row.currency !== currency ||
       !target || row.agreement_hash !== agreementHash || row.row_json !== JSON.stringify(target) ||
       row.row_hash !== await hash(row.row_json) || !Number.isSafeInteger(row.cents) || row.cents <= 0 ||
@@ -51,7 +51,7 @@ export async function settlementApplication(agreement: Agreement, snapshot: stri
    limits.add('inconsistent_allocation')
    continue
   }
-  const entry = await allocationEvidence(row, receipt.cents, receipt.refundedCents)
+  const entry = await allocationEvidence({ ...row, row_index: schedule ? row.row_index : null }, receipt.cents, receipt.refundedCents)
   allocations.push(entry)
   const entries = byReceipt.get(receipt.id) ?? []
   entries.push(entry)

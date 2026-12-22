@@ -25,11 +25,15 @@ export async function webhookRevoke(env:Bindings,a:Actor,id:string){
 }
 export async function webhookState(env:Bindings){return (await env.DB.prepare('SELECT w.id,w.url,w.created_at AS createdAt,w.revoked_at AS revokedAt,EXISTS(SELECT 1 FROM p_webhook_secrets s WHERE s.webhook_id=w.id) AS connected FROM p_webhooks w ORDER BY w.created_at,w.id').all()).results}
 export async function signature(key:string,timestamp:string,body:string){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(key),{name:'HMAC',hash:'SHA-256'},false,['sign']);return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',k,new TextEncoder().encode(timestamp+'.'+body))),b=>b.toString(16).padStart(2,'0')).join('')}
+/** An offer that ran out has no writer of its own. Record it once per deadline. */
+export async function recordExpiries(db:D1Database,at:number){
+ await db.prepare("INSERT OR IGNORE INTO p_webhook_events SELECT 'expired:'||p.id||':'||p.revision||':'||ex.deadline_at,'proposal.expired',p.id,p.revision,'expired',ex.deadline_at FROM p_proposals p JOIN p_expiry ex ON ex.proposal_id=p.id WHERE p.status='sent' AND ex.deadline_at<=? AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)").bind(at).run()
+}
 // The durable event is committed with the state change. Claims prevent simultaneous sends;
 // an interrupted request is retried after the lease, with the same event id.
 export async function runWebhooks(env:Bindings,at=Date.now()){
  const db=env.DB
- await db.prepare("INSERT OR IGNORE INTO p_webhook_events SELECT 'expired:'||p.id||':'||p.revision||':'||ex.deadline_at,'proposal.expired',p.id,p.revision,'expired',ex.deadline_at FROM p_proposals p JOIN p_expiry ex ON ex.proposal_id=p.id WHERE p.status='sent' AND ex.deadline_at<=? AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)").bind(at).run()
+ await recordExpiries(db,at)
  await db.prepare(`INSERT OR IGNORE INTO p_webhook_deliveries(id,webhook_id,event_id,next_at)
  SELECT lower(hex(randomblob(16))),w.id,e.id,? FROM p_webhooks w JOIN p_webhook_secrets s ON s.webhook_id=w.id JOIN oa_operators o ON o.id=w.owner_id JOIN p_webhook_events e ON e.occurred_at>=w.created_at
  WHERE w.revoked_at IS NULL AND o.role='owner' AND o.status='active' AND o.version=w.owner_version`).bind(at).run()

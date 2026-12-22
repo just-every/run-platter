@@ -4,7 +4,9 @@ The owner can delegate the first email invitation for their own priced
 proposals. Sending freezes the offer and opens a client link. The agent
 cannot choose an address, compose mail, approve a price, sign, accept,
 withdraw, collect money or issue a fresh link. Staff handle configured
-recipient roles, signing documents, negotiations and change orders.
+recipient roles, signing documents and change orders. A separate permission
+lets an agent [send a revised offer](AGENT-ACCESS.md#negotiate-a-sent-offer)
+that a person approved.
 
 **Run the lab in an isolated checkout.** Use the pinned Node and pnpm from
 `package.json`. With frozen dependencies installed, run these commands.
@@ -95,8 +97,8 @@ Never put credentials, private invitations or verification codes in logs.
    `proposal.sent` transition. Check the owner's invitation history and
    `proposal.send` audit for the agent attribution. Match From, To, subject
    and wording to the intercepted request. Only the native mail contains
-   the private link. The review queue remains separate. The owner can
-   mark an outstanding request fulfilled after checking that same revision.
+   the private link. Sending marks a pending review request for that
+   revision fulfilled and names the key that sent it.
 
 **Workspace policy option.** With explicit `review: "policy"` on a new
 delivery grant, an empty native approval plan allows delivery without

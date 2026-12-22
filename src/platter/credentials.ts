@@ -30,7 +30,7 @@ export async function principal(request:Request,env:Bindings,agent=false,rest=fa
 }
 // p_rest_keys stores immutable scope arrays. Namespace agent rights so even an
 // older Worker refuses these keys at both its legacy and REST entry points.
-const agentScopes = ['proposals.read','followups.private.read','questions.answer','offers.answer','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver','inputs.manage','payments.record'] as const
+const agentScopes = ['proposals.read','followups.private.read','questions.answer','offers.answer','proposals.write','requests.write','settlements.read','clients.write','catalog.read','discovery.write','proposals.deliver','inputs.manage','payments.record','revisions.deliver','offers.suggest','changes.read'] as const
 const preparation = ['proposals.read','proposals.write','requests.write']
 const legacy = [...preparation,'settlements.read']
 const policyScope = 'review:policy'
@@ -59,6 +59,8 @@ export async function issueCredential(db:D1Database,a:Actor,p:Record<string,unkn
  need(!scopes.some(s=>s==='questions.answer'||s==='offers.answer')||scopes.includes('followups.private.read'),'Answering requires private follow-up access')
  need(!installation||scopes.includes('proposals.write'),'A booking installation requires proposals.write')
  need(!scopes.includes('proposals.deliver')||!rest&&scopes.includes('proposals.read'),'Select proposal read access to inspect and deliver an offer')
+ need(!scopes.includes('revisions.deliver')||scopes.includes('proposals.deliver'),'Sending revised offers also requires proposals.deliver')
+ need(!scopes.some(s=>s==='offers.suggest'||s==='changes.read')||scopes.includes('proposals.read'),'Suggestions and the list of changes also require proposals.read')
  need(!scopes.includes('inputs.manage')||scopes.includes('proposals.read'),'Asking the buyer for items also requires proposals.read')
  need(!scopes.includes('payments.record')||scopes.includes('proposals.read')&&scopes.includes('settlements.read'),'Recording payments also requires proposals.read and settlements.read')
  const review=p.review===undefined?'required':p.review

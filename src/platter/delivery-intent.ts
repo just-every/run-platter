@@ -1,20 +1,26 @@
 import type { Bindings } from '../auth.server'
 import { mailOff } from '../mail.server.mjs'
 import { approvalPlan } from './approvals'
-import { deliveryScopes } from './agent-registry'
+import { deliveryScopes, revisionScopes } from './agent-registry'
 import { actorById, grantDetails } from './credentials'
 import { discountDeadline } from './discounts'
 import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
 import { agentAuthority, email, hash, isUnpriced, need, snapshot, type Actor } from './model'
+import { negotiatedView, pendingNegotiation } from './negotiation'
 import { permitted, scope } from './permissions'
 
 // Keep the issuer's sender permission AND the key's narrower folder visibility.
 // Reuse the same query in the send transaction. Filing, audience, recipient,
 // suppression and review decisions can change without a proposal version bump.
-function factsQuery(actor: Actor, owner: Actor, row: any, policyVersion:number) {
+function factsQuery(actor: Actor, owner: Actor, row: any, policyVersion:number, revised:boolean) {
  const grant = agentAuthority(actor), visible = scope(actor,'view'), sender = scope(owner,'send')
+ const waiting = revised && Boolean(row.negotiating)
+ // Until it is sent, a revised offer sits beside the revision the buyer holds.
+ const negotiation = waiting ? `EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=p.id AND revision=? AND approved_by=? AND approved_at=?)`
+  : 'NOT EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=p.id)'
+ // Review requests name first offers only. A revised one always has a person's approval.
  return {
   sql: `SELECT json_object(
    'ownerId',p.sales_owner_id,'clientId',p.client_id,'recipient',c.email,'clientVersion',c.version,
@@ -23,9 +29,9 @@ function factsQuery(actor: Actor, owner: Actor, row: any, policyVersion:number) 
    'policy',EXISTS(SELECT 1 FROM json_each(k.scopes) WHERE value='review:policy'),
    'mode',COALESCE(e.mode,'never'),'date',CASE WHEN e.mode='date' THEN e.expires_on END,
    'days',e.period_days,'zone',COALESCE((SELECT time_zone FROM p_installation_settings WHERE singleton=1),'UTC'),
-   'dismissed',EXISTS(SELECT 1 FROM p_send_requests r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.status='dismissed'),
+   'dismissed',${revised?'0':"EXISTS(SELECT 1 FROM p_send_requests r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.status='dismissed')"},
    'suppressed',EXISTS(SELECT 1 FROM p_delivery_events d WHERE d.recipient=c.email AND d.status IN ('bounced','complained','rejected'))
-     OR EXISTS(SELECT 1 FROM p_reminder_optouts r WHERE r.proposal_id=p.id AND r.revision=p.revision AND r.recipient=c.email)
+     OR EXISTS(SELECT 1 FROM p_reminder_optouts r WHERE r.proposal_id=p.id${revised?'':' AND r.revision=p.revision'} AND r.recipient=c.email)
   ) AS facts FROM p_proposals p JOIN p_clients c ON c.id=p.client_id
    JOIN p_rest_keys k ON k.key_id=?
    LEFT JOIN p_proposal_filing pf ON pf.proposal_id=p.id LEFT JOIN p_proposal_folders f ON f.id=pf.folder_id
@@ -37,10 +43,12 @@ function factsQuery(actor: Actor, owner: Actor, row: any, policyVersion:number) 
    AND (${grant.sql}) AND (${visible.sql}) AND (${sender.sql})
    AND EXISTS(SELECT 1 FROM json_each(k.scopes) WHERE value='agent:proposals.deliver')
    AND EXISTS(SELECT 1 FROM json_each(k.scopes) WHERE value='agent:proposals.read')
+   ${revised?"AND EXISTS(SELECT 1 FROM json_each(k.scopes) WHERE value='agent:revisions.deliver')":''}
    AND NOT EXISTS(SELECT 1 FROM p_change_orders WHERE proposal_id=p.id)
-   AND NOT EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=p.id)
+   AND ${negotiation}
    AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=p.id AND revision=p.revision)`,
-  values: [actor.keyId!,row.id,row.version,row.revision,actor.id,row.status,policyVersion,...grant.values,...visible.values,...sender.values],
+  values: [actor.keyId!,row.id,row.version,waiting?row.sentRevision:row.revision,actor.id,waiting?'sent':row.status,policyVersion,...grant.values,...visible.values,...sender.values,
+   ...(waiting?[row.revision,row.approved_by,row.approved_at]:[])],
  }
 }
 
@@ -48,7 +56,11 @@ type Plan = Awaited<ReturnType<typeof approvalPlan>>
 
 export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan: Plan, queued = false) {
  const db = env.DB
+ // Only sending a revised offer records the revision it replaced.
+ const revised = queued ? row.previous_sent_revision!=null : Boolean(row.negotiating)
  need(actor.role==='agent' && actor.keyId && deliveryScopes.every(s=>actor.scopes?.includes(s)), 'Require proposal read and delivery grants',403)
+ need(!revised || revisionScopes.every(s=>actor.scopes?.includes(s)),
+  `Revision ${row.revision} replaces an offer the buyer already has, and this key sends first invitations only. Ask a person to send it, or the owner for a key with revisions.deliver.`,403)
  need(row.sales_owner_id===actor.id, 'Ask the sales owner to send this offer',403)
  need(queued ? row.status==='sent' : ['draft','approved'].includes(row.status), 'Only a first invitation is delegated. Check the original receipt or ask staff.',409)
  need(!isUnpriced(row) && !JSON.parse(row.recipient_plan).length, 'Ask the owner to send signing documents or configured recipient invitations',403)
@@ -63,15 +75,16 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  // The native locale setting is versioned separately from revision content.
  const terms = (value:any) => JSON.stringify(snapshot({...value,client_locale:null}))
  need(saved && terms(JSON.parse(saved))===terms(row),'Offer differs from its saved revision. Ask the owner to review it.',409)
- const query = factsQuery(actor,owner,row,plan.policyVersion)
+ const query = factsQuery(actor,owner,row,plan.policyVersion,revised)
  const raw = await db.prepare(query.sql).bind(...query.values).first<string>('facts')
- need(raw,'Check the current grant, owner and folder. Change orders and negotiations require staff.',403)
+ need(raw,'Check the current grant, owner and folder. Change orders and withdrawn offers require staff.',403)
  const facts = JSON.parse(raw)
  need(facts.broken===null,'Ask the owner to repair the sending mailbox before delivery.',409)
  need(!facts.dismissed,'The owner dismissed review of this revision. Ask staff to resolve it.',409)
  need(!facts.suppressed,'Invitation suppressed. Ask the owner to review delivery history and recipient consent.',409)
  need(email(facts.recipient)===facts.recipient && !/[,;<>\r\n]/.test(facts.recipient),'Ask staff to correct the client mailbox.',409)
- need(plan.required ? row.approved_by && row.approved_at!=null && (queued || row.status==='approved') : facts.policy,
+ // The buyer already holds an offer. Only a person's approval replaces it, whatever the workspace policy.
+ need(plan.required || revised ? row.approved_by && row.approved_at!=null && (queued || row.status==='approved') : facts.policy,
   'This grant requires a current human approval. Ask the owner to review the offer and workspace rules.',409)
  const expiry = facts.date ? startOfDate(facts.date,facts.zone) : Number.MAX_SAFE_INTEGER
  const at = await currentTime(db)
@@ -81,20 +94,28 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  const preview = {
   id:row.id, revision:row.revision, version:row.version-(queued?1:0),
   sender:facts.fromAddress??env.MAIL_FROM, ownerId:facts.ownerId, folderId:facts.folderId, clientId:facts.clientId, recipient:facts.recipient,
-  approval:plan.required?'approved':'no_step_required', policyVersion:plan.policyVersion,
+  ...(revised?{replacesRevision:queued?row.previous_sent_revision:row.sentRevision}:{}),
+  approval:plan.required||revised?'approved':'no_step_required', policyVersion:plan.policyVersion,
   expiry:{mode:facts.mode,date:facts.date,days:facts.days,timeZone:facts.zone},
   subject, message:body.trimEnd(), recipientCount:1,
  }
- const digest = await hash(JSON.stringify([env.AUTH_ORIGIN,actor.keyId,raw,preview,snapshot(row),plan.plan,row.approved_by,row.approved_at]))
+ // The policy version is in the preview. A revised offer's approval step is not derivable after it is sent.
+ const digest = await hash(JSON.stringify([env.AUTH_ORIGIN,actor.keyId,raw,preview,snapshot(row),revised?null:plan.plan,row.approved_by,row.approved_at]))
  return { preview:{...preview,digest}, guard:{
-  sql:`(${query.sql}) IS ? AND NOT EXISTS(SELECT 1 FROM p_shares WHERE proposal_id=?)
+  sql:`(${query.sql}) IS ? AND ${revised?`(SELECT COUNT(*)=1 AND SUM(s.slot_id='client' AND s.revision=p.revision AND COALESCE(s.recipient,c.email)=c.email)=1
+     FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE p.id=?)`:'NOT EXISTS(SELECT 1 FROM p_shares WHERE proposal_id=?)'}
     AND ?>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,
   values:[...query.values,raw,row.id,expiry,at],
  }}
 }
 
+export function matchInspection(intent: Awaited<ReturnType<typeof deliveryIntent>>, delivery: {digest:string}) {
+ need(intent.preview.digest===delivery.digest,'Delivery details changed. Inspect this offer and check the exact recipient, folder and approval again.',409)
+}
+
 export async function inspectDelivery(env: Bindings, actor: Actor, input: Record<string,unknown>) {
- const row = await permitted(env.DB,actor,input.id)
+ const offer = await permitted(env.DB,actor,input.id)
+ const row = negotiatedView(offer,await pendingNegotiation(env.DB,offer.id))
  need(row.id===input.id && row.revision===input.revision && row.version===input.version,'Read the exact current revision and version first.',409)
  return (await deliveryIntent(env,actor,row,await approvalPlan(env.DB,row,actor))).preview
 }

@@ -9,7 +9,7 @@ import { documentImportPanel } from './document-import'
 import { variablesPanel } from './variables'
 import { recipientsPanel } from './recipients'
 import { trackingPanel } from './tracking'
-import { collaborationPanel } from './collaboration'
+import { collaborationPanel, dismissSuggestion, waitingSuggestions } from './collaboration'
 import { collectionPolicyPanel } from './collection-policy'
 import { schedulePanel } from './payment-terms'
 import { depositCents, paymentTerms } from '../payment-terms'
@@ -130,13 +130,14 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const withdrawn = p.withdrawals?.some((w: any) => w.revision === p.sentRevision)
   const clientView = owner && p.shareToken && !withdrawn ? `<div class="band-actions"><a class="button-link secondary" href="/p/${encodeURIComponent(p.shareToken)}">Open revision ${escape(p.sentRevision)} as ${escape(p.clientName)} sees it</a></div>` : ''
   const negotiated = p.negotiating ? `<div class="band caution" role="note"><p><strong>Negotiated draft · revision ${escape(p.sentRevision)} is still with ${escape(p.clientName)}.</strong> ${withdrawn ? 'The previous offer remains withdrawn.' : 'Revision ' + escape(p.sentRevision) + ' remains available to the client until'} this revision is approved and sent. If the client accepts it first, this draft cannot be sent.</p>${clientView}</div>` : ''
+  const priced = p.negotiating && p.canSend ? waitingSuggestions(p, 'price', String(p.revision)).map((note: any) => `<div class="band caution" role="note"><p><strong>An agent suggested this price.</strong></p><p class="preserve">${escape(note.text)}</p><p>Approve it below, change it and save a revision, or dismiss it. The client keeps revision ${escape(p.sentRevision)} until you approve and send.</p>${dismissSuggestion(p, note)}</div>`).join('') : ''
   let html = preparedLine(state, p) + discoveryReview(state, p.id)
   if (!frozen && person) {
     const actions = `<a class="button-link secondary" aria-label="Preview client page" href="/app/preview?id=${encodeURIComponent(p.id)}&amp;revision=${encodeURIComponent(p.revision)}">Preview</a><button form="composer-${escape(p.id)}" class="secondary">Save revision</button>`
       + (p.canApprove && ['draft','approved'].includes(p.status) ? form('proposal.approve', path, hidden('id', p.id) + hidden('version', p.version) + hidden('revision', p.revision) + '<button aria-label="Approve this revision"><span>Approve<span class="wide-only"> this revision</span></span></button>') : '')
       + (p.canSend && p.approval?.complete ? `<button form="invitation-${escape(p.id)}" aria-label="${p.approval.required?'Send approved proposal':'Send proposal'}"><span>Send<span class="wide-only"> ${p.approval.required?'approved proposal':'proposal'}</span></span></button>` : '')
     const note = p.approval?.complete&&!p.approval?.required ? 'Approval is not required under the current policy. Sending freezes this revision.' : p.status === 'approved' ? `Approved by ${escape(personName(state, p.approved_by))} · ${date(p.approved_at)}. Sending freezes this offer; saving a revision clears the approval.` : unpriced ? 'Review the document and recipient fields before approving this revision.' : owner ? 'Confirm the scope and exact offered prices before approving this revision. Saving a revision clears any previous approval.' : 'Saving a revision clears any previous approval. An eligible approver reviews the offer before it is sent.'
-    html += `<div class="composer-page">${unpriced ? '' : composerShelf(state)}${composerForm(state, p, 'revise', `composer-${p.id}`)}${negotiated}${exceptionBand(state, p, feedback, `composer-${p.id}`) ?? notices(feedback)}${receipt(sum, actions, note)}</div>`
+    html += `<div class="composer-page">${unpriced ? '' : composerShelf(state)}${composerForm(state, p, 'revise', `composer-${p.id}`)}${negotiated}${priced}${exceptionBand(state, p, feedback, `composer-${p.id}`) ?? notices(feedback)}${receipt(sum, actions, note)}</div>`
   } else {
     const share = owner && p.shareToken && frozen ? `<a class="button-link" href="/p/${encodeURIComponent(p.shareToken)}">Open client proposal</a>` : ''
     const fresh = p.canSend && ['sent', 'expired'].includes(p.status) ? `<button form="invitation-${escape(p.id)}" class="secondary">Send fresh client link</button>` : ''

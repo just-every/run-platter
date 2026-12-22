@@ -29,6 +29,7 @@ const verbs: Record<string, string> = {
  'question.agreement': 'asked a payment question on a signed agreement',
  'question.create': 'asked a question', 'question.answer': 'answered a client question', 'question.email': 'emailed an answer to a client question',
  'question.approve-answer': 'approved a cited answer', 'question.negotiate': 'prepared a revised offer for a client question', 'question.acknowledge': 'acknowledged an answer',
+ 'offer-suggestion.reply': 'sent an agent’s suggested reply on', 'offer-suggestion.dismiss': 'dismissed an agent’s suggestion on',
  'input.request': 'asked the buyer for items on', 'input.replace': 'changed an item asked for on', 'input.withdraw': 'withdrew an item asked for on',
  'input.answer': 'answered an item asked for on', 'input.permission': 'took back permission to use an item on', 'input.check': 'recorded whether an item fits on',
  'input.draft-notice': 'drafted a reminder about items on', 'input.discard-notice': 'discarded a reminder draft on', 'input.send-notice': 'sent a reminder about items on',

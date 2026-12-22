@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { approvalPlan } from './approvals'
 import { unfilledVariables } from './api/variables'
 import { changeOrderRecipient } from './change-orders'
-import { deliveryIntent } from './delivery-intent'
+import { deliveryIntent, matchInspection } from './delivery-intent'
 import { deliveryOperation, type Delivery } from './delivery-receipt'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { documentOf } from './documents/blocks'
@@ -12,6 +12,7 @@ import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
 import { recipientInvitations } from './recipients'
+import { fulfilRequests } from './send-requests'
 import { hasTaxable, optionTax } from './taxes'
 import { missingMerge } from './variables'
 
@@ -27,9 +28,9 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  const db = env.DB, row = await proposal(db,input.id)
  exact(row,input)
  const pending = await pendingNegotiation(db,row.id)
- if (delivery) need(!pending && input.id===row.id && delivery.revision===row.revision,
-  'Read the current proposal and inspect delivery again. Staff handle negotiations.',409)
  const current = negotiatedView(row,pending)
+ if (delivery) need(input.id===row.id && delivery.revision===current.revision,
+  'Read the current proposal and inspect delivery again.',409)
  if (isUnpriced(current)) {
   const doc = documentOf(current)
   need(current.scope || current.terms || doc.fixedPdf || doc.blocks.some(b=>!['field','signature','page_break'].includes(b.type)),
@@ -41,11 +42,11 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  need(!missing.length,'Fill variables before sending: '+missing.join(', '),409)
  assertDiscountDates(offer.options,at)
  const smsOnly = smsOnlyDelivery(env,input,current)
- if (pending) return negotiationCommand(env,actor,'proposal.send',input,row)
+ if (pending) return negotiationCommand(env,actor,'proposal.send',input,row,undefined,undefined,undefined,delivery)
  need(['draft','approved','sent'].includes(row.status),'Only an open proposal can be sent',409)
  const approval = await approvalPlan(db,row,actor)
  const intent = delivery ? await deliveryIntent(env,actor,row,approval) : undefined
- if (intent) need(intent.preview.digest===delivery!.digest,'Delivery details changed. Inspect this offer and check the exact recipient, folder and approval again.',409)
+ if (intent) matchInspection(intent,delivery!)
  need(approval.complete,'Approve this revision before sending',409)
  const token = secret(), shareUrl = env.AUTH_ORIGIN+'/p/'+token
  const invitations = await recipientInvitations(env,actor,input,row,at)
@@ -63,7 +64,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
    ...invitationMail(env,actor,input,row,recipient??client.email,shareUrl,at,smsOnly,delivery?.mailId),
   )
  }
- writes.push(...await expirySendStatements(db,row.id,actor.id,at))
+ writes.push(...await expirySendStatements(db,row.id,actor.id,at),fulfilRequests(db,actor,row.id,row.revision,at))
  if (delivery) writes.push(...delivery.writes(at))
  await commit(db,actor,writes,true,{
   sql:`EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved','sent'))

@@ -1110,6 +1110,7 @@ Core · target · **partial**
 **Acceptance.**
 1. Decline as the client with the reason Budget, see the proposal lost and the HubSpot deal fake moved to Closed lost; mark another sent proposal lost and see each of its recipient links show the withdrawn page; reopen the declined one as a new revision and send.
 2. Read one local week through `platter.proposals.overview`. Signed totals, declined and lost reasons and still-open offers match the records once each. Expired offers stay open, and signed is never reported as paid.
+3. Page through `platter.proposals.changes` one row at a time while a client asks and declines and another offer expires. Each change appears once, a later read returns only new ones, and a key without `changes.read` is refused.
 
 **Evidence.** `tests/platter.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`
 **Gap.** `tests/platter.test.mjs` — “FOLLOW-005 / SEND-010 / FOLLOW-002 verified decline and owner loss close offers, retain reasons and reopen only through fresh approval” (Budget decline, HubSpot Closed lost fake, link revocation, follow-up closure, reopen and reapproval, configured reasons, won override, exact consent and stage-only holds); “FOLLOW-005 / REPORT-001 / FOLLOW-002 / SEND-004 / SEND-010 thirty proposals filter by recorded owner and status and every field, sort and total exact values without changing ownership” (scoped reporting); `tests/site.test.mjs` — “FOLLOW-005 / SEND-010 / FOLLOW-002 desktop and phone withdraw, inspect revoked offer and audit, then approve a new revision” (1440 and 390 screens); `tests/archive.test.mjs` — “TEAM-001 / APPROVE-003 / APPROVE-001 public CLI restores scoped roles, teams, collaborators, policy and exact revision decisions, costs and library items” (exact custody without execution authority)
@@ -1166,6 +1167,7 @@ Core · target · **done** · Rules D-1
 
 **Acceptance.**
 1. Send revision 1, revise the price, approve and send revision 2; the revision 1 link is refused; the client page shows the price change; acceptance records revision 2.
+2. Through the agent door suggest a reply and a price on a sent offer. The client page and mail stay unchanged. Dismiss the price, suggest another, approve it as the owner and send it with a key holding `revisions.deliver`. A key without that scope is refused. The client signs revision 3.
 
 **Evidence.** `src/platter/negotiation.ts`; `tests/platter.test.mjs` — “NEG-001 negotiated offer requires exact approval, preserves the live offer until send, compares changes and accepts revision two”; `tests/site.test.mjs` — “NEG-001 desktop and phone negotiate, approve, send and accept the changed offer with client comparison” (registered through tests/site-lifecycle.mjs); `tests/archive.test.mjs`
 **Gap.** None.

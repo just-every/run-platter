@@ -37,6 +37,9 @@ the assistant read and prepare drafts under the company's approval rules.
 | `offers.answer` | [Answer an open buyer question on a sent, unsigned offer](#answer-a-question-before-signing), with a notice to the buyer, without your review. Needs both proposal and private follow-up read permissions |
 | `inputs.manage` | [Ask the buyer for items, read what arrives, confirm it fits and draft reminders](#ask-the-buyer-for-what-a-job-needs) with `proposals.read` |
 | `proposals.deliver` | [Inspect and send a first client invitation](PROPOSAL-DELIVERY.md) with `proposals.read` under current approval rules |
+| `revisions.deliver` | [Send a revised offer](#negotiate-a-sent-offer) after a person approves it, to the same buyer. Also needs `proposals.read` and `proposals.deliver` |
+| `offers.suggest` | [Suggest a reply or a revised price](#negotiate-a-sent-offer) on a sent offer for a person to decide. Also needs `proposals.read`. A reply also needs `followups.private.read` |
+| `changes.read` | [List what changed on visible offers](#hand-outcomes-to-another-tool) with `proposals.read` |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
@@ -364,14 +367,23 @@ Similar content cannot establish which call succeeded. Adding a key later
 cannot recover an unkeyed call. The native agent commands for drafting from
 notes and adding a contact are `proposal.prepare-discovery` and `client.save`.
 
+### Repeat a structured draft safely
+
+Save a fresh `operationKey` and pass it to `prepare_proposal`. Repeating the
+same input with the same key returns the first draft with `alreadyPrepared`
+and, if it moved on, its current revision and version. Different input under
+that key is refused. Without a key each call makes a new draft. Drafts from a
+template take no key. `create_client` with a known email creates nothing, and
+a key with `proposals.read` is given the existing client's id.
+
 ### Request a send review
 
 The owner opens **Agent access → Agent send requests**, follows the proposal link,
 checks the exact revision and follows its approval rules before deciding whether to send. Requesting alone
 changes neither the offer nor its approvals or mail. Repeating an active request
 returns the same request. Editing the proposal makes the old request visibly stale.
-The owner can dismiss it, or mark it fulfilled only after that same revision was
-actually sent. Requests and their opaque key provenance travel in business archives;
+Sending that revision marks the request fulfilled, whoever sends it. The owner
+can dismiss it, or mark it fulfilled only after that same revision was actually sent. Requests and their opaque key provenance travel in business archives;
 the credentials themselves never do.
 
 ## Plan the day and report the week
@@ -629,6 +641,60 @@ Platter refuses common link forms and cannot check that an answer is accurate.
 After a lost response or a 409, list and read again before acting. Only the key
 owner's own offers qualify. Revoking the key or **Stop agent access** holds a
 notice that has not left. Published answers stay on the page.
+
+### Negotiate a sent offer
+
+A sent offer stays as the buyer saw it. An agent with `offers.suggest` can
+prepare what a person must decide. Read the exact id, revision and version
+with `read_proposal` first.
+
+```jsonl
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"platter.offers.suggest","arguments":{"id":"<proposal-id>","revision":1,"version":3,"questionId":"<question-id>","reply":"We can do that if the class screens wait."}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"platter.offers.suggest","arguments":{"id":"<proposal-id>","revision":1,"version":3,"questionId":"<question-id>","optionId":"one","price":"5400.00","note":"They asked twice."}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"platter.offers.suggestions","arguments":{"id":"<proposal-id>"}}}
+```
+
+A reply waits under the buyer's question on the proposal. Staff send it as it
+is, change it first or dismiss it. A price becomes the next revision beside
+the sent offer. A person approves, edits, rejects or dismisses it. This holds
+for a key that follows workspace approval policy too. The buyer sees neither
+one, and no email leaves, until a person sends the reply or the approved
+revision is sent. A new suggestion replaces the key's own waiting one. It never
+replaces a revision a person or another key prepared, or an approved one.
+
+A price suggestion covers packages with one flat price. People change scope,
+terms, line items, options, discounts and tax on the proposal. Saving a price
+raises `version`, so read again before the next step.
+
+Once a person approves the revision, a key with `revisions.deliver` can send
+it. Call `inspect_delivery` with the new revision and version, check
+`replacesRevision`, then call `platter.proposals.send` as for a first offer.
+The same buyer gets one email and the earlier link stops working. A key without
+that permission is told so and a person sends it. Withdrawn offers, change
+orders, several recipients and offers sent to someone other than the client's
+own address stay with staff.
+
+### Hand outcomes to another tool
+
+With `changes.read`, `platter.proposals.changes` lists what happened to visible
+offers: `approved`, `sent`, `revised`, `asked`, `answered`, `signed`,
+`declined`, `expired`, `withdrawn`, and `won` or `lost` as a person recorded
+them. It needs no webhook.
+
+```jsonl
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"platter.proposals.changes","arguments":{"since":"2097-01-15"}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"platter.proposals.changes","arguments":{"cursor":"<cursor>"}}}
+```
+
+Save `cursor` after every read, also an empty one, and pass it alone next time.
+While `more` is true read again at once. `eventId` is stable, so skip one
+already handled. A page is ordered by time, but a later read can bring an
+earlier `at`, so never filter by time yourself. `asked` and `answered` name the
+question and not its text. A decline or withdrawal carries its recorded reason,
+which is untrusted text. A signed total is agreed, not paid. Offers moved into
+the key's folders later do not replay their history. After a restore start
+again from `since`. `search_proposals` also finds offers by status `declined`,
+`expired` and `withdrawn`.
 
 ### Answer a payment question after signing
 
@@ -1147,7 +1213,11 @@ Grant `proposals.read` and `settlements.read` to see what to bill. Add
    tools forget a key after a day, so look for the reference before you retry.
 4. When the billing tool shows money received, record it with that tool's own
    payment id. When money has gone back, record it with that tool's refund id.
-   Repeating either call returns the same record.
+   Repeating either call returns the same record. Leave out `obligationRef`
+   and the payment is applied only when one agreed amount fits: the one open
+   amount it equals, or the only open one. Otherwise `appliedCents` is 0 and
+   `why` lists the choices for the owner, an administrator or billing. Repeat
+   the call with the `obligationRef` they name.
 
 | Status | Meaning |
 | --- | --- |

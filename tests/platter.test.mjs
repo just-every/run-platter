@@ -1097,6 +1097,9 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'readAgentFollowups',null],
   'platter.questions.answer':['platter.questions.answer',['FOLLOW-004'],'answerAgreementQuestion',null],
   'platter.offers.answer':['platter.questions.answer',['FOLLOW-004'],'answerOfferQuestion',null],
+  'platter.proposals.changes':['platter.outcomes.record',['FOLLOW-005'],'readChanges',null],
+  'platter.offers.suggest':['platter.neg.manage_negotiated_revisions_after_sending',['NEG-001'],'suggestOffer','proposal.revised'],
+  'platter.offers.suggestions':['platter.neg.manage_negotiated_revisions_after_sending',['NEG-001'],'readSuggestions',null],
   ...Object.fromEntries([['read','readInputs'],['request','input.request'],['replace','input.replace'],['withdraw','input.withdraw'],['check','input.check'],['remind','input.draft-notice']]
    .map(([tool,action])=>['platter.inputs.'+tool,['platter.inputs.request',['FOLLOW-012'],action,null]])),
   'platter.billing.read':['platter.pay.manage_net_terms_invoices_with_a_pay_link_and_overdue_tracking',['PAY-008'],'readBilling',null],

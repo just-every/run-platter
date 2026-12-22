@@ -48,10 +48,16 @@ test('PROP-002 / SIGN-001 / FOLLOW-002 with email off an agent finds how the cli
 
  // The owner asks for a report by email while still signed in.
  await h.cmd('report.schedule', { cadence: 'daily', hour: 8, recipients: [h.auth.OWNER_EMAIL] })
+ // Reminders can be saved, but with email off nothing calls that schedule on.
+ await h.cmd('reminder.configure', { id: draft.id, version: 3, enabled: true, consent: true, timeZone: 'America/Los_Angeles' })
+ const reminders = (await h.send('/app/proposal?id=' + draft.id, undefined, h.owner, page)).text
+ assert.match(reminders, /No reminder email will go\. Email is turned off for this installation\.[\s\S]*Schedule: Saved, not sending/)
+ assert.doesNotMatch(reminders, /Schedule: On/)
+ const { version } = (await h.state()).proposals.find(row => row.id === draft.id)
 
  // A code nobody can receive is refused before the owner's session ends.
- assert.match((await h.send('/hosted-signing/start', { id: draft.id, version: 3, requireMailbox: 'yes' }, h.owner)).text, /signers cannot get an emailed code/)
- const device = (await h.send('/hosted-signing/start', { id: draft.id, version: 3, signerName: 'Robin Reed' }, h.owner)).cookie
+ assert.match((await h.send('/hosted-signing/start', { id: draft.id, version, requireMailbox: 'yes' }, h.owner)).text, /signers cannot get an emailed code/)
+ const device = (await h.send('/hosted-signing/start', { id: draft.id, version, signerName: 'Robin Reed' }, h.owner)).cookie
  await h.send('/hosted-signing/next', {}, device)
  const signing = (await h.send('/hosted-signing', undefined, device, page)).text.match(/name="step" value="([^"]+)"/)[1]
  await h.send('/hosted-signing/action?name=accept&optionId=full', { step: signing, optionId: 'full', name: 'Robin Reed', consent: 'yes' }, device)

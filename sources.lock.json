@@ -4574,7 +4574,7 @@
       "executable": false
     },
     "src/platter/ui/reminders.ts": {
-      "sha256": "ed28b9af23deb88d7a382e3197671146595fc54157b85e0ecb8946a4a533b93e",
+      "sha256": "5d31ccf786d03cbf12d907c507cd9395ee19a4cf052e2222f4d558518946d660",
       "executable": false
     },
     "src/platter/ui/renewal-notices.ts": {
@@ -5286,7 +5286,7 @@
       "executable": false
     },
     "tests/sell-without-email.test.mjs": {
-      "sha256": "b3c5fc00c27b06a4ee80c84276dc56dc1e7f1d243a781e02c0a6433979da6a37",
+      "sha256": "cbb5a9a8a86962895ae94613be3bd7ee73dce6cc5e2aa5d08609fd9fb7fbab6d",
       "executable": false
     },
     "tests/sender-notice-archive.mjs": {

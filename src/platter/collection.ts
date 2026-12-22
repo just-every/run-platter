@@ -1,6 +1,6 @@
 import { clientLocale, clientText } from './locales'
-import { recordPaymentFailure, failureHistories } from './payment-failure-notices'
-import { paidCharge, stripeEventDate } from './payment-evidence'
+import { recordCollectionOutcome } from './collection-outcome'
+import { failureHistories } from './payment-failure-notices'
 import { depositRecoveryView } from './deposit-recovery'
 import { depositChanged, depositStandsSql, openRequestSql } from './agreement-change-model'
 import { currentTime } from './expiry-time'
@@ -78,7 +78,7 @@ export async function cancelPaymentRequest(env:Bindings,proposalId:string,revisi
   const credential=await providerCredential(env,'workspace:stripe')
   need(credential.secret.accountId===saved.account_id,'The Stripe account changed',409)
   const intent=await readCollectionIntent(env,credential,saved)
-  if(['succeeded','processing'].includes(intent.status))return {closed:false,why:`The client already ${intent.status==='succeeded'?'paid':'sent'} the old deposit through Stripe, so it cannot be cancelled. It counts here once the payment status is refreshed. A person then decides about any money beyond the new total.`}
+  if(['succeeded','processing'].includes(intent.status))return {closed:false,why:`The client already ${intent.status==='succeeded'?'paid':'sent'} the old deposit through Stripe, so it cannot be cancelled. It counts here by itself once Stripe confirms it. A person then decides about any money beyond the new total.`}
   if(intent.status!=='canceled')need((await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'/cancel',new URLSearchParams())).status==='canceled','Stripe did not cancel this payment',409)
   await db.prepare("UPDATE p_collection_intents SET status='canceled',updated_at=? WHERE id=? AND status!='succeeded'").bind(Date.now(),saved.id).run()
   return {closed:true}
@@ -100,7 +100,7 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
  const {accepted,policy}=await boundClient(env,c,refresh),db=env.DB
  let saved=await db.prepare('SELECT * FROM p_collection_intents WHERE proposal_id=? AND revision=?').bind(accepted.proposal_id,accepted.revision).first<any>()
  if(!refresh&&saved?.status!=='succeeded')need(!await otherReceipt(db,accepted,saved?.id??null),recordedPayment,409)
- const credential=await providerCredential(env,'workspace:stripe'),{secret,connection}=credential
+ const credential=await providerCredential(env,'workspace:stripe'),{secret}=credential
  const method=String(input.method??saved?.method??'card')
  need(policy.methods.includes(method),'This payment method is not offered',400)
  if(saved)need(saved.account_id===secret.accountId&&saved.deposit_cents===accepted.deposit_cents&&saved.currency===accepted.currency&&saved.method===method,'The deposit or Stripe account changed. Contact the firm.',409)
@@ -133,29 +133,7 @@ export async function clientCollection(env:Bindings,c:any,input:Record<string,un
  }
  const intent=await readCollectionIntent(env,credential,saved)
  await boundClient(env,c,refresh||intent.status==='succeeded')
- need(await db.prepare("SELECT 1 FROM p_connections WHERE id='workspace:stripe' AND version=? AND account_id=? AND status='connected' AND broken_at IS NULL").bind(connection.version,saved.account_id).first(),'The Stripe connection changed. Refresh with the firm.',409)
- const mandate=intent.latest_charge?.payment_method_details?.us_bank_account?.mandate
- if(intent.status==='succeeded'){
-  const charge=intent.latest_charge
-  need(paidCharge(charge)&&charge.amount===saved.cents&&charge.currency===saved.currency.toLowerCase()&&(charge.payment_intent===undefined||charge.payment_intent===intent.id),'Stripe has not confirmed the deposit charge',409)
-  const owner=await db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' LIMIT 1").first<{id:string}>();need(owner,'Payment reconciliation requires an active owner',409)
-  const receipt=await db.prepare(`INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,received_on,recorded_by,recorded_at)
-   VALUES(?,?,?,?,?,'stripe',?,?,?,?,?)
-   ON CONFLICT(provider_charge) DO UPDATE SET received_on=COALESCE(p_payment_records.received_on,excluded.received_on)
-   WHERE p_payment_records.method='stripe' AND p_payment_records.reference=excluded.reference
-    AND p_payment_records.proposal_id=excluded.proposal_id AND p_payment_records.revision=excluded.revision
-    AND p_payment_records.currency=excluded.currency AND p_payment_records.cents=excluded.cents
-   RETURNING id`)
-   .bind(saved.id,accepted.proposal_id,accepted.revision,saved.currency,saved.cents,charge.id,saved.account_id,stripeEventDate(charge.created),owner.id,Date.now()).first()
-  need(receipt,'Charge already belongs to a different agreement or account',409)
- }
- await db.prepare('UPDATE p_collection_intents SET status=?,provider_mandate=COALESCE(?,provider_mandate),updated_at=? WHERE id=? AND (status!=\'succeeded\' OR ?=\'succeeded\')').bind(intent.status,typeof mandate==='string'?mandate:null,Date.now(),saved.id,intent.status).run()
- const status=(await db.prepare('SELECT status FROM p_collection_intents WHERE id=?').bind(saved.id).first<{status:string}>())!.status
- if(status!=='succeeded'){
-  await recordPaymentFailure(env,saved,intent,connection.version)
-  await dispatchMail(env,accepted.proposal_id)
- }
- if(status==='succeeded'){await queueReadyCompletionMail(env,accepted.proposal_id);await dispatchMail(env,accepted.proposal_id)}
+ const status=await recordCollectionOutcome(env,credential,saved,intent)
  if(!refresh&&status!=='succeeded')need(!await otherReceipt(db,accepted,saved.id),recordedPayment,409)
  return {quote:{depositCents:saved.deposit_cents,feeCents:saved.fee_cents,cents:saved.cents},status,complete:policy.completion==='due'||status==='succeeded'&&Boolean(saved.authorized_at),...(refresh||status==='succeeded'?{}:{clientSecret:intent.client_secret,publishableKey:secret.publishableKey,methods:policy.methods,method:saved.method}),authorization:saved.authorization}
 }

@@ -14,7 +14,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 6 | HubSpot deal won, QuickBooks invoice paid | `CRM-001` partial; `ACCT-001` missing | partial |
 | 7 | 100% free, open source alternative to PandaDoc, Proposify and Better Proposals; MIT licensed | `MIG-001` partial; `MIG-002` missing; `MIG-003` missing | partial |
 | 8 | Run Platter (the one-line start) | `SITE-001` partial | partial |
-| 9 | Sent, read, back and forth, signed, first payment, per proposal | `SEND-001` partial; `SEND-011` partial; `TRACK-001` partial; `NEG-001` done; `SIGN-003` partial; `PAY-001` partial; `PAY-002` partial; `PAY-004` missing | partial |
+| 9 | Sent, read, back and forth, signed, first payment, per proposal | `SEND-001` partial; `SEND-011` partial; `TRACK-001` partial; `NEG-001` done; `SIGN-003` partial; `PAY-001` partial; `PAY-002` partial; `PAY-004` partial | partial |
 | 10 | The agent drafts a priced proposal from a Zoom call, each line cited | `AGENT-001` partial; `AI-001` partial | partial |
 | 11 | Proposal agents use the company’s class policy for drafting and sending | `ACCESS-001` partial; `PROP-001` partial | partial |
 | 12 | Lines from the catalog; items not in it left out | `CAT-001` partial; `PRICE-001` partial | partial |
@@ -38,7 +38,7 @@ A claim is done when every clause behind it is done, missing when every one is m
 | 30 | Emailed to all, filed to Google Drive, Salesforce Closed Won | `AUTO-002` partial; `CRM-002` missing | partial |
 | 31 | Stripe ACH deposit, fee and payout cleared in QuickBooks Online, balance $0.00 | `PAY-001` partial; `ACCT-001` missing; `ACCT-006` missing | partial |
 | 32 | One invoice per amount, created on its issue day; net 15 | `ACCT-004` partial; `ACCT-007` missing; `PAY-008` missing | partial |
-| 33 | Card declined, the client told why, ACH from the same invoice link | `PAY-004` missing; `PAY-005` partial | partial |
+| 33 | Card declined, the client told why, ACH from the same invoice link | `PAY-004` partial; `PAY-005` partial | partial |
 | 34 | The agent’s exception card carries evidence; money and outbound corrections follow company policy | `AGENT-005` partial; `AGENT-009` partial | partial |
 | 35 | Reconciled: 1 amount, 1 invoice, 2 attempts, 0 mismatches | `ACCT-004` partial | partial |
 | 36 | Out-of-scope request priced as its own change order; the original agreement unchanged | `AGENT-006` partial; `PROP-002` partial | partial |

@@ -85,15 +85,24 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
   returned -= cents
   reopened.set(row.obligationRef, cents)
  }
+ // A payment the bank still works on is not money received, and what it will cover is not late.
+ let sent = agreement.processingCents
+ const onItsWay = new Map<string, number>()
+ for (const row of [...rows].sort((a, b) => earlier(a.dueOn, b.dueOn))) {
+  const cents = Math.min(sent, row.amountCents - covered.get(row.obligationRef)! - reopened.get(row.obligationRef)!)
+  sent -= cents
+  onItsWay.set(row.obligationRef, cents)
+ }
  const result = rows.map(({ reversed, ...row }) => {
-  const remainingCents = row.amountCents - covered.get(row.obligationRef)!, returnedCents = reopened.get(row.obligationRef)!
+  const remainingCents = row.amountCents - covered.get(row.obligationRef)!, returnedCents = reopened.get(row.obligationRef)!, processingCents = onItsWay.get(row.obligationRef)!
   // The event of a cancelled job never comes, so nothing dates what is kept for it.
   const status = !row.amountCents ? 'not_owed' : !remainingCents ? 'paid' : returnedCents === remainingCents ? 'returned'
+   : processingCents && processingCents === remainingCents - returnedCents ? 'processing'
    : !row.issueOn ? 'event' in row && change?.kind !== 'cancelled' ? 'waiting_for_event' : 'no_agreed_date'
    : today < row.issueOn ? 'upcoming' : today <= row.dueOn! ? 'due' : 'late'
-  return { ...row, amount: decimal(row.amountCents), remainingCents, returnedCents, status }
+  return { ...row, amount: decimal(row.amountCents), remainingCents, returnedCents, ...(processingCents ? { processingCents } : {}), status }
  })
- const of = (status: string) => total(result.filter(r => r.status === status).map(r => r.remainingCents - r.returnedCents))
+ const of = (status: string) => total(result.filter(r => r.status === status).map(r => r.remainingCents - r.returnedCents - (r.processingCents ?? 0)))
  const next = result.filter(r => r.status === 'upcoming').sort((a, b) => earlier(a.issueOn, b.issueOn))[0]
  const oldRequest = agreement.openPaymentRequest && change && change.depositCents !== agreement.depositCents
  const limits = [...application.limits, ...(oldRequest ? ['old_payment_request_open'] : [])]
@@ -101,7 +110,7 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
   summary: { id, revision, currency, acceptedOn, totalCents,
    ...(change ? { currentTotalCents: change.totalCents, change: { kind: change.kind, agreedOn: change.agreedOn, agreedBy: change.agreedBy, reason: change.reason } } : {}),
    ...(oldRequest ? { oldPaymentRequestOpen: true } : {}), receivedCents: total(receipts.map(r => r.cents)), returnedCents: total(receipts.map(r => r.refundedCents)),
-   remainingCents: total(result.map(r => r.remainingCents)), dueCents: of('due'), lateCents: of('late'),
+   remainingCents: total(result.map(r => r.remainingCents)), dueCents: of('due'), lateCents: of('late'), ...(agreement.processingCents ? { processingCents: agreement.processingCents } : {}),
    lateSince: result.filter(r => r.status === 'late').map(r => r.dueOn!).sort()[0] ?? null, returnedOpenCents: total(result.map(r => r.returnedCents)), nextIssueOn: next?.issueOn ?? null,
    overpaidCents: spare, disputed: Boolean(terms.disputed),
    review: Boolean(terms.disputed) || limits.some(l => l !== 'no_frozen_schedule') } }
@@ -163,7 +172,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   const { summary } = await view(agreement)
   last = agreement.id
   if (show === 'attention' ? !summary.lateCents && !summary.returnedOpenCents && !summary.overpaidCents && !summary.oldPaymentRequestOpen : show === 'late' ? !summary.lateCents
-   : show === 'open' && !summary.remainingCents && !summary.overpaidCents && !summary.review) continue
+   : show === 'open' && !summary.remainingCents && !summary.overpaidCents && !summary.processingCents && !summary.review) continue
   const { title, clientId, name } = party.get(agreement.id)!
   rows.push({ title, customer: { id: clientId, name }, ...summary })
  }

@@ -1231,6 +1231,7 @@ Grant `proposals.read` and `settlements.read` to see what to bill. Add
 | `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
 | `returned` | The money went back. Ask a person before billing or chasing it again. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
 | `not_owed` | A later change took this amount off. Do not bill it |
+| `processing` | The buyer paid online and the bank has not confirmed it. Do not bill, chase or record it. It reads `paid` once it clears, or `due` or `late` again if it fails |
 | `paid` | Money recorded in Platter covers it |
 
 Dates follow the installation's time zone. An amount is due through its
@@ -1329,6 +1330,8 @@ request with the same confirmed Stripe refund ID appears as `needs_review`.
 Review `uncertainRefundCents` separately. `outstandingCents` is the unpaid agreement
 price after crediting net receipts and excluding card surcharges.
 `depositShortfallCents` shows how much more cash would cover the deposit.
+`processingCents` appears while a deposit the buyer sent online waits for the
+bank. It is not received yet, so do not chase it or record it by hand.
 It does not assign money to an invoice or installment. Overpayments stay with
 their own agreements.
 

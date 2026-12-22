@@ -42,7 +42,7 @@ export async function readDepositGaps(db: D1Database, actor: Actor, { owner, lim
   if (!review && remainingDepositCents === 0 && depositShortfallCents === 0) continue
   rows.push({ id, revision, ownerId, acceptedAt, sentAt, offerDeadlineAt, currency, totalCents, depositCents,
    ...(agreement.change ? { currentTotalCents: agreement.change.totalCents, currentDepositCents: agreement.change.depositCents } : {}), receivedCents, refundedCents, uncertainRefundCents, unappliedCents, remainingDepositCents, depositShortfallCents, outstandingCents,
-   limits, disputed: Boolean(disputed), review })
+   ...(agreement.processingCents ? { processingCents: agreement.processingCents } : {}), limits, disputed: Boolean(disputed), review })
  }
 
  // Bind only the visible ordered results. Hidden changes must not disturb a page.

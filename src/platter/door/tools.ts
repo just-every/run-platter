@@ -387,7 +387,7 @@ const definitions = [
  read('Read balances', doorNames.read_settlements, 'settlements.read', { from: 'read_settlements',
   prepare(args) { revenuePeriods(new URLSearchParams(args)); return args } }),
  read('Find unpaid deposits', 'platter.deposits.gaps', 'settlements.read', { needs: ['proposals.read', 'settlements.read'], clauses: ['FOLLOW-002', 'REPORT-004'],
-  description: 'List signed agreements whose deposit is not covered, or whose evidence is uncertain. Check remainingDepositCents (allocation), depositShortfallCents (credit) and outstandingCents (whole agreement). Review limits and unknowns with finance. Implies no work dates or capacity. Pass nextCursor as cursor with the same filters until null.',
+  description: 'List signed agreements whose deposit is not covered, or whose evidence is uncertain. Check remainingDepositCents (allocation), depositShortfallCents (credit) and outstandingCents (whole agreement). processingCents is a deposit the buyer sent online that the bank has not confirmed: do not chase or record it. Review limits and unknowns with finance. Implies no work dates or capacity. Pass nextCursor as cursor with the same filters until null.',
   input: schema({ owner: fundingSchema.properties.owner, limit: fundingSchema.properties.limit, cursor: fundingSchema.properties.cursor }, []),
   run: (args, { env, actor }) => callTool(env, actor, 'platter.followups.list', { ...args, view: 'depositGaps' }) }),
  read('List renewals', doorNames.read_agreement_renewals, 'reports.read', { from: 'read_agreement_renewals',

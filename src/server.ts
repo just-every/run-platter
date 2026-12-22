@@ -3,6 +3,7 @@ import { runArchives } from './platter/archiving/jobs'
 import { runWebhooks } from './platter/api/webhooks'
 import { purgeTracking } from './platter/tracking'
 import { runSms } from './platter/sms'
+import { watchDeposits } from './platter/collection-watch'
 import { runNotifications } from './platter/notifications/scheduled'
 import { withDemo } from './modules/demo/index.mjs'
 import { platterResponse } from './platter/http'
@@ -64,6 +65,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await purgeTracking(env.DB,controller.scheduledTime)
     await collectRefusedStops(env.DB)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
+    // Before the texts and signed copies below, so what waited for a deposit goes out in the same run.
+    await watchDeposits(runtimeBindings(env), controller.scheduledTime)
     await runReminders(runtimeBindings(env), controller.scheduledTime)
     await runSms(runtimeBindings(env))
     await runDueReports(runtimeBindings(env), controller.scheduledTime)

@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 16 | 112 | 32 | 160 |
+| Core | 16 | 113 | 31 | 160 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 16 | 112 | 36 | 164 |
+| Full target | 16 | 113 | 35 | 164 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1365,15 +1365,15 @@ Core · target · **missing** · Rules D-1
 
 #### PAY-004 — Paid, pending, failed, refunded and disputed states
 
-Core · target · **missing** · Rules D-1
+Core · target · **partial** · Rules D-1
 
 **Requirement.** Each payment shows scheduled, processing, succeeded, failed, refunded, partially refunded or disputed from signed Stripe webhooks, processed once per event ID. ACH payments stay processing until Stripe reports success, typically up to four business days. A payment is paid only on provider evidence, and the owner sees amounts due, paid and overdue per agreement. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#pay-004).
 
 **Acceptance.**
 1. Replay Stripe test events out of order and twice: the state ends correct with one record per event; an ACH payment stays processing until the success event; the agreement shows due, paid and overdue totals.
 
-**Evidence.** None.
-**Gap.** No payment states.
+**Evidence.** `tests/late-deposits.test.mjs` — “PAY-004 a slow deposit nobody returns to is recorded once when it clears, and is owed again when it fails”; “PAY-004 Stripe notices that repeat, race, arrive early or are forged leave one receipt”
+**Gap.** Delivered: an online deposit reads processing until Stripe confirms it, then paid once, or due again after a failure, from signed Stripe notices and a scheduled look, without anyone opening a page. Gap: milestone and recurring charges, automatic refund and dispute states, and bank debits returned after they cleared.
 
 #### PAY-005 — Failed-payment retries and notices
 

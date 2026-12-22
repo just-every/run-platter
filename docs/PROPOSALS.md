@@ -84,6 +84,19 @@ In Settings, an owner or admin connects Stripe with its secret key and matching 
 
 After signing, the verified client chooses an offered method, confirms preparation and selects **Continue to secure payment**. Stripe loads only after that action and collects payment details inside its own secure fields. The client reviews the deposit, any separate card fee and total before paying. **Refresh payment status** reads Stripe's current result; a processing bank debit is not shown as paid.
 
+A bank debit can take several days to clear. Nobody has to open a page for it. Platter records the deposit once when Stripe confirms it, then finishes the agreement and sends the signed copies. Until then the deposit reads as processing, not paid and not late. If the debit fails, the deposit is due again and the client can pay from the same link.
+
+Platter learns the outcome in two ways:
+
+- **It asks Stripe itself.** About once an hour it looks at each deposit that is processing or was authorized in the last three days, and once a day after that. This needs only the Stripe connection.
+- **Stripe tells it.** This is optional and faster. In Stripe, add a webhook endpoint for your Platter address followed by `/api/platter/stripe/events`. Send it `payment_intent.processing`, `payment_intent.succeeded`, `payment_intent.payment_failed` and `payment_intent.canceled`. Copy the endpoint's signing secret into the Stripe connection in Settings.
+
+To take bank debits at all, turn on ACH Direct Debit in Stripe's payment method settings. Reconnecting Stripe replaces the saved signing secret, so enter it again. It also ends the owner's consent for failed-payment notices on open deposits. While Stripe is disconnected nothing is recorded; the first look after you reconnect the same account catches up.
+
+After an update to this version, deposits already in progress are looked at from the first scheduled run, ten at a time. One that cleared earlier is recorded then, and its signed copies go out then.
+
+A deposit is dated the day the client's payment was made at Stripe. A payment whose amount or currency differs from the accepted deposit is not recorded. A bank debit returned after it cleared is a Stripe dispute, and Platter does not reverse the receipt by itself.
+
 Workspace methods are copied into blank proposals. Personal and shared templates retain their method choices, and each proposal can change its copied methods before sending. Owners and admins configure the card fee in Settings after confirming it is permitted. Unknown billing states, states marked prohibited and ACH payments have no card fee. Fee settings do not authorize future charges.
 
 Wallet availability depends on the device, wallet and Stripe account configuration. Current release evidence and outstanding bank verification and wallet proofs are recorded under PAY-001 in [CONTRACT.md](../CONTRACT.md).

@@ -11,6 +11,7 @@ import { readOverview } from './followup/overview'
 import { need, type Actor } from './model'
 import { inputSummary, proposalInputs } from './inputs'
 import { callInputTool, inputTools } from './inputs/tools'
+import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
 import { inspectDelivery } from './delivery-intent'
 import { deliveryOperation } from './delivery-receipt'
 import { requestSend } from './send-requests'
@@ -164,6 +165,7 @@ const tools = [
  { name: 'revise_proposal', description: 'Revise the current draft or approved proposal using its version. This creates a draft revision and clears approval. Sent and accepted offers cannot be edited by an agent.', inputSchema: schema({ ...draftingFields, id: string, version: integer }, [...draftRequired, 'id', 'version']) },
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
  ...inputTools,
+ ...billingTools,
 ]
 
 function describeTool(tool: typeof tools[number], actor: Actor) {
@@ -202,6 +204,7 @@ function validArguments(input: unknown, definition: ReturnType<typeof schema>) {
 
 async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
  if (name.startsWith('platter.inputs.')) return callInputTool(env, actor, name, input)
+ if (isBillingTool(name)) return callBillingTool(env, actor, name, input)
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)

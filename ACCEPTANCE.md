@@ -1409,7 +1409,7 @@ Core · target · **partial** · Rules D-1
 1. As a billing user record a check with its number against a milestone and see it paid, synced to QuickBooks Online, and removed from the overdue list.
 
 **Evidence.** `src/platter/payments.ts`, `tests/platter.test.mjs`, `tests/site.test.mjs`, `tests/archive.test.mjs`
-**Gap.** Owner, admin and billing record received check, wire and ACH credit payments with reference and receipt date; tests/platter.test.mjs — “TEAM-001 billing records received payments and refunds a verified Stripe deposit; sales cannot call Stripe and retries or uncertain outcomes cannot double refund” proves the role boundary and all three methods. The role archive journey preserves exact records. `src/platter/payment-allocations.ts` and `tests/settlement-application.mjs` cover consented deposit and installment allocations on eligible frozen schedules, guarded by receipt version, remaining amount, role and folder. Confirmed returns keep the original allocation and can require review. Gaps remain for broader schedule reconciliation, accounting synchronization, remittance details and overdue removal.
+**Gap.** Owner, admin and billing record received check, wire and ACH credit payments with reference and receipt date; tests/platter.test.mjs — “TEAM-001 billing records received payments and refunds a verified Stripe deposit; sales cannot call Stripe and retries or uncertain outcomes cannot double refund” proves the role boundary and all three methods. The role archive journey preserves exact records. `src/platter/payment-allocations.ts` and `tests/settlement-application.mjs` cover consented deposit and installment allocations on eligible frozen schedules, guarded by receipt version, remaining amount, role and folder. Confirmed returns keep the original allocation and can require review. `src/platter/billing/` and `tests/billing-handoff.test.mjs` — “PAY-007 / PAY-008 an agent bills exactly what was signed and records received and returned money once” cover the owner-granted agent records. Gaps remain for broader schedule reconciliation, accounting synchronization, remittance details and overdue removal.
 
 #### PAY-008 — Net-terms invoices with a pay link and overdue tracking
 
@@ -1424,7 +1424,7 @@ Core · target · **missing** · Rules D-1
 4. Pay by Stripe test ACH from the link: it shows processing, then paid after the success event, the follow-up closes, and exactly one invoice exists locally and in the QuickBooks Online fake.
 
 **Evidence.** None.
-**Gap.** No invoices are sent to the client; the only invoice is the owner's deposit CSV export.
+**Gap.** No invoices are sent to the client; the only invoice is the owner's deposit CSV export. An agent can read each agreed amount's issue and due date and late balance to bill in another tool.
 
 #### PAY-009 — PayPal, Square and Authorize.net collection
 

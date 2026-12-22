@@ -540,11 +540,30 @@ milestone requires recorded owner completion. Confirmed returns preserve
 allocation history and reduce available receipt cash. They never free up
 the original allocation for automatic reuse.
 
+The owner can give an agent key `payments.record`, together with
+`proposals.read` and `settlements.read`. The key records offline money that
+a billing tool or bank already shows as received or returned, on the exact
+accepted revision and currency. The billing tool's own payment or refund id
+is the request id, so a retry or a second key returns the same record. A
+matching amount and date under another id is refused unless the caller
+states that both are real. Allocation follows the rules above, and an event
+milestone still needs the owner's completion. The receipt names the issuing
+owner and the audit entry names the key. No existing key gains the scope.
+Revocation and Stop end it. Nothing is charged, refunded or sent.
+
 ## PAY-008
 
 When a scheduled amount is on net terms (net 15, net 30 or a custom number of days), Platter issues an invoice when its date arrives or its milestone is marked done, with its due date counted from that issue day and never created earlier (`ACCT-007`): an email to the billing contact (`SIGN-007`) with the invoice number, amount, due date, a PDF invoice and a pay link, using the invoice template of `SEND-006`. The pay link opens a page where the client pays by card or ACH (`PAY-001`, `PAY-009`) or reads remittance details for check and wire (`PAY-007`). An unpaid invoice is due through its due date and turns overdue the next day in the firm's time zone: it counts in the agreement's overdue total (`PAY-004`), opens a follow-up in the owner's queue (`FOLLOW-002`) and sends overdue reminders on the owner's schedule. A payment from the link is processing until the provider reports success and paid only on that evidence. When the accounting system is the invoice authority (`ACCT-004`), the invoice sent is the one in QuickBooks Online, Xero or Pantry, never a second one.
 
 Before shipping, extend FOLLOW-002 with overdue-payment reasons, prescribed reason precedence and paid-event closure in its named queue journey.
+
+Until Platter issues these invoices, an agent with both reads can see every
+agreed amount with its issue date, due date and status through
+`platter.billing.read`, and bill it in another tool. An amount is due
+through its due date and late the next day in the installation's time zone.
+A balance signed with no schedule has no date and is never called late.
+Returned money reads as returned, not late, until it is paid again. The read
+issues no invoice, sends no reminder and opens no follow-up.
 
 ## PAY-009
 

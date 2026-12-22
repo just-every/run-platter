@@ -18,7 +18,8 @@ export function accessPage(state: any): string {
     ['clients.write', 'Create client contacts'],
     ['catalog.read', 'Read catalog prices'],
     ['discovery.write', 'Draft from discovery notes'],
-    ['settlements.read', 'Read settlement evidence and, with proposal access, list signed deposit gaps'],
+    ['settlements.read', 'Read settlement evidence and, with proposal access, list signed deposit gaps and what to bill'],
+    ['payments.record', 'Record money my billing tool or bank already shows as received or returned on signed agreements (also select proposal and settlement access). It charges, refunds and messages nobody.'],
   ]
   const options = rights.map(([scope, label]) => `<label class="choice"><input type="checkbox" name="scope:${scope}" value="yes">${label}</label>`).join('')
   const list = keys.length ? `<ul class="records">${keys.map((key: any) => `<li><div><strong>${escape(key.label)}</strong>

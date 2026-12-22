@@ -170,7 +170,7 @@ export async function answerAgreementQuestion(db: D1Database, actor: Actor, inpu
  const { row, detail } = await currentDetail(db, actor, input)
  need(row.ownerId === actor.id, 'Only the assigned sales owner can answer', 403)
  need('acceptedAt' in row, 'This question is on an unsigned offer' + (actor.scopes?.includes('offers.answer') ? '. Use platter.offers.answer.'
-  : ' and this key cannot answer it. Give the sales owner a suggested reply. platter.offers.answer needs a key the owner gave offers.answer.'), 409)
+  : ' and this key cannot answer it. Give the sales owner a suggested reply'+(actor.scopes?.includes('offers.suggest')?' with platter.offers.suggest.':'.')+' platter.offers.answer needs a key the owner gave offers.answer.'), 409)
  need(row.acceptedAt === input.acceptedAt && detail.marker &&
   detail.questions.some(q => q.id === input.questionId && q.revision === input.revision && q.status === 'open'),
   'Read the current agreement and open question before answering.', 409)

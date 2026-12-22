@@ -5,12 +5,18 @@ import { recordAudit } from './audit'
 export async function requestSend(db: D1Database, actor: Actor, input: Record<string, any>) {
  need(actor.role==='agent'&&actor.scopes?.includes('requests.write'),'Request access required',403)
  const current = await permitted(db, actor, input.id)
- need(['draft', 'approved'].includes(current.status) && current.revision === input.revision, 'Request the current draft or approved revision', 409)
+ need(['draft', 'approved'].includes(current.status) && current.revision === input.revision, current.status === 'sent' ? 'The buyer already has this offer. A revised offer is reviewed on the proposal itself.' : 'Request the current draft or approved revision', 409)
  const guard = { sql: "EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND revision=? AND status IN ('draft','approved'))", values: [current.id, input.revision] }
  await commit(db, actor, [db.prepare("INSERT INTO p_send_requests(id,proposal_id,revision,requested_version,owner_id,agent_key_id,requested_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(proposal_id,revision,agent_key_id) WHERE status='pending' DO NOTHING")
   .bind(crypto.randomUUID(), current.id, current.revision, current.version, actor.id, actor.keyId!, Date.now())], false, guard)
  const request = await db.prepare("SELECT * FROM p_send_requests WHERE proposal_id=? AND revision=? AND agent_key_id=? AND status='pending'").bind(current.id, current.revision, actor.keyId!).first()
  return { request, message: 'Queued for owner review. This request grants no approval or sending authority.' }
+}
+
+/** Sending the requested revision answers every request to review it. Part of the send's own transaction. */
+export function fulfilRequests(db: D1Database, actor: Actor, id: string, revision: number, at: number) {
+ return db.prepare("UPDATE p_send_requests SET status='fulfilled',resolved_at=?,resolved_by=? WHERE proposal_id=? AND revision=? AND status='pending'")
+  .bind(at, actor.keyId ? 'agent:' + actor.keyId : actor.id, id, revision)
 }
 
 export async function sendRequests(db: D1Database, actor: Actor) {

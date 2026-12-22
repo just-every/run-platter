@@ -944,6 +944,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 **Acceptance.**
 1. Decline as the client with the reason Budget, see the proposal lost and the HubSpot deal fake moved to Closed lost; mark another sent proposal lost and see each of its recipient links show the withdrawn page; reopen the declined one as a new revision and send.
 2. Read one local week through `platter.proposals.overview`. Signed totals, declined and lost reasons and still-open offers match the records once each. Expired offers stay open, and signed is never reported as paid.
+3. Page through `platter.proposals.changes` one row at a time while a client asks and declines and another offer expires. Each change appears once, a later read returns only new ones, and a key without `changes.read` is refused.
 
 #### FOLLOW-006 — Default reminder schedule and expiry from the workspace and templates
 
@@ -988,6 +989,7 @@ A buyer replacing an incumbent needs the whole job, so the target is the whole j
 
 **Acceptance.**
 1. Send revision 1, revise the price, approve and send revision 2; the revision 1 link is refused; the client page shows the price change; acceptance records revision 2.
+2. Through the agent door suggest a reply and a price on a sent offer. The client page and mail stay unchanged. Dismiss the price, suggest another, approve it as the owner and send it with a key holding `revisions.deliver`. A key without that scope is refused. The client signs revision 3.
 
 #### NEG-002 — Client-suggested text edits
 

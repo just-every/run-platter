@@ -106,7 +106,8 @@ async function evaluateApproval(db:D1Database,row:any,a:Actor|undefined,{policy,
  }
  // Only an explicit issuer choice removes the extra step. Keep earlier
  // review holds across later edits, including human revisions and restores.
- const agent=Boolean(first?.review_agent)
+ // The buyer keeps the offer they have until a person approves an agent's suggestion.
+ const agent=Boolean(first?.review_agent)||Boolean(row.negotiating)&&String(row.prepared_by).startsWith('agent:')
  const discovery=first?.discovery&&!first.prepared_by.startsWith('agent:')
  const steps=selected.map(r=>({id:r.id,name:r.name,approvers:r.approvers as string[],any:false,trigger:trigger(r)}))
  const generated=agent||discovery

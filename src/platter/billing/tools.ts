@@ -25,7 +25,7 @@ export const billingTools = [
   name: 'platter.payments.record', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   description: 'Record on a signed agreement money that the billing tool or bank already shows as received. Never record an invoice, a promise or a pending payment. Moves no money and messages nobody. ' +
    'paymentId is the billing tool’s own payment id: repeating it returns the same receipt. reference is the bank or check reference. obligationRef applies it to that agreed amount, for the whole payment or applyCents of it. ' +
-   'For one payment covering several amounts, repeat with the same details and each obligationRef. For one payment covering several agreements, record each share under paymentId plus a suffix such as -2. appliedCents 0 with why means the receipt is kept but not tied to one amount. ' +
+   'Without obligationRef it is applied only when one agreed amount fits, and why otherwise names the choices and who decides. For one payment covering several amounts, repeat with the same details and each obligationRef. For one payment covering several agreements, record each share under paymentId plus a suffix such as -2. appliedCents 0 with why means the receipt is kept but not tied to one amount. ' +
    'Card payments cannot be recorded here: tell finance.',
   inputSchema: schema({ ...agreement, paymentId: identifier, amountCents: cents, method: { type: 'string', enum: ['check', 'wire', 'ach_credit'] }, reference: string, receivedOn: date,
    obligationRef: string, applyCents: cents, separate }, ['id', 'revision', 'currency', 'paymentId', 'amountCents', 'method', 'reference', 'receivedOn']),

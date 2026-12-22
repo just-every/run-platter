@@ -433,6 +433,8 @@ Marking lost invokes SEND-010 withdrawal with recipient notice off by default; e
 
 Before shipping, extend FOLLOW-002 with declined/lost closure and the named queue assertions, retaining SEND-010 revocation semantics.
 
+With `proposals.read` and `changes.read`, an agent key pages through recorded changes on visible offers from a date or its last cursor: approved, sent, revised, asked, answered, signed, declined, expired, withdrawn, won and lost. Each change has a stable id and appears once per cursor chain. Expiry is recorded from the deadline even when no scheduled run has happened. The list carries no question text, tracking or payment claim. No existing key gains the scope.
+
 ## FOLLOW-006
 
 The owner or an admin sets the workspace defaults (the workspace settings right of `TEAM-001`): a reminder schedule (on or off, days after sending, days before expiry and the cap of `FOLLOW-001`) and an expiry period in days counted from sending, with an optional warning to unsigned signers a set number of days before expiry (`SEND-004`). A fresh installation starts with reminders on at 2, 5 and 9 days after sending and 3 days before expiry with a cap of 3, and an expiry period of 60 days with the warning on 1 day before; a workspace upgraded from the first release gets the same defaults for proposals created after the upgrade. A template (`EDIT-002`) can set its own reminder schedule, expiry period and warning, each overriding the workspace default, or leave either to follow the workspace. Every new proposal copies these settings when it is created: from its template where the template sets them, otherwise from the workspace. That holds whether a member starts it from a template or from blank (`EDIT-002`), creates it in bulk (`RENEW-001`), a visitor submits a public link (`SEND-009`, where the expiry counts from the submission) or it is drafted (`AI-001`); a duplicate (`EDIT-012`) takes the source proposal's settings. Because the settings are copied, a later change to the template or to the workspace defaults never alters a proposal already created. The send screen shows the reminder dates and expiry date the proposal will get, and the sender changes either before sending; anyone who may send the proposal under `APPROVE-003` changes them on a sent proposal, and a changed expiry keeps the reopen rules of `SEND-004`. These are delivery settings, not offer terms: changing them creates no revision and needs no new approval. Every change, with who made it, is on the timeline.
@@ -448,6 +450,8 @@ Outcome synchronization beyond FOLLOW-005’s one exact revision, destination an
 ## NEG-001
 
 After sending, the firm can make a new revision in answer to the client. The revision follows the approval rules and policy again (`APPROVE-001`, `APPROVE-003`); sending it retires the earlier client link, and the client sees what changed since the version they saw. Acceptance always binds the exact current sent revision, and every earlier version stays in history. An unsent negotiation is stored separately from the live offer: the old invitation remains usable until the approved replacement is sent. If the client accepts the live offer first, that agreement wins and the unsent negotiation cannot be sent; its saved revisions remain in history. Editing the negotiated draft creates another revision and clears its approval. The current default approval policy remains owner approval for every negotiated revision; `APPROVE-001` and `APPROVE-003` inherit this path when their rule and role capabilities ship.
+
+With `proposals.read` and `offers.suggest`, an agent key can save a suggested reply to an open question, or a suggested price for one flat-price package, on a sent offer. A suggested price is an unapproved revision prepared by that key. It always needs a person's approval, whatever the workspace policy, and a person can edit, reject or dismiss it. A suggested reply reaches the client only when a person sends it, as written or changed. The key never replaces a person's, another key's or an approved revision. With `proposals.deliver` and `revisions.deliver`, the assigned sales owner's key can send a revision a person approved, once per inspected digest, to the one client who holds the current link. Revocation, Stop, withdrawal, opt-outs, mailbox state and expiry are checked in the send and again before the mail leaves. No existing key gains either scope.
 
 ## NEG-002
 
@@ -554,6 +558,8 @@ states that both are real. Allocation follows the rules above, and an event
 milestone still needs the owner's completion. The receipt names the issuing
 owner and the audit entry names the key. No existing key gains the scope.
 Revocation and Stop end it. Nothing is charged, refunded or sent.
+
+Without a named obligation the key's receipt is applied only where one agreed amount can be meant: the one open amount equal to it, or the only open amount that holds it. An agreement without a schedule still has its signed deposit as one such amount. Otherwise nothing is applied and the answer lists the open amounts and who decides. A recorded card payment always leaves that choice to a person.
 
 ## PAY-008
 

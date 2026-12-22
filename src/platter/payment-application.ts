@@ -17,7 +17,7 @@ export function obligationRef(id: string, revision: number, currency: string, in
  return [id, revision, currency, index ?? 'deposit'].join('/')
 }
 
-export async function allocationEvidence(row: Allocation, receiptCents: number, refundedCents: number) {
+export async function allocationEvidence(row: Omit<Allocation, 'row_index'> & { row_index: number | null }, receiptCents: number, refundedCents: number) {
  return {
   allocationRef: await hash(JSON.stringify(['payment-allocation', row.payment_id, row.id])),
   obligationRef: obligationRef(row.proposal_id, row.revision, row.currency, row.row_index),

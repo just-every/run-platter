@@ -37,11 +37,12 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   const parked = !signed && followup && (followup.closed_at !== null || followup.due_date > today)
   const read = !canReadPrivateFollowups(actor) ? 'This grant cannot read the text. '
    : parked ? 'Its follow-up is closed or saved for later, so agents cannot read the text. ' : 'Read the text with the followupStamp from platter.followups.list. '
+  const suggest = !p.negotiating && has('offers.suggest') ? 'Save it with platter.offers.suggest.' : ''
   const mine = p.sales_owner_id === actor.id && !parked && has(signed ? 'questions.answer' : 'offers.answer')
   return { step: 'answer_question', since: open[0].created_at, why: asked, by: mine ? 'agent' : 'person', how: read + (mine
-   ? signed ? 'Then use platter.questions.answer.' : 'Then use platter.offers.answer. If the answer needs a different price, scope or term, give the sales owner a suggested reply instead.'
+   ? signed ? 'Then use platter.questions.answer.' : 'Then use platter.offers.answer. If the answer needs a different price, scope or term, give the sales owner a suggested reply instead. ' + suggest
    : signed ? 'A person answers on the agreement. Give them a suggested reply.'
-    : 'A person answers on the proposal, or prepares a revised price there. Give them a suggested reply.') }
+    : 'A person answers on the proposal, or prepares a revised price there. Give them a suggested reply. ' + suggest).trim() }
  }
  if (facts.bouncedAt !== null) return { step: 'fix_delivery', since: facts.bouncedAt, why: `An email to the buyer bounced on ${date(facts.bouncedAt)}.`,
   by: 'person', how: 'A person corrects the address on the proposal.' }
@@ -58,7 +59,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   if (p.awaitingApproval) return { step: `approve_${kind}`, since: null, why: `Revision ${p.revision} is waiting for approval.` + replaces, by: 'person',
    how: facts.request?.status === 'pending' ? 'Review is already requested. An approver decides.'
     : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.' }
-  const deliver = !p.negotiating && p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver')
+  const deliver = p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver', ...(p.negotiating ? ['revisions.deliver'] : []))
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
    how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' : 'A person sends it.' }
  }

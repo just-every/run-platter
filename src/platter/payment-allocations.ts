@@ -36,6 +36,20 @@ export function allocationBoundary(agreement: any) {
   ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
+/** Without a schedule the signed deposit is still one exact amount, due on acceptance. */
+export function agreedRows(frozen: any, depositCents: number): ScheduleRow[] | null {
+ return frozenSchedule(frozen, depositCents)?.rows
+  ?? (frozen && !frozen.paymentSchedule && depositCents > 0 ? [{ kind: 'deposit', label: 'Deposit', amountCents: depositCents, event: 'Acceptance', netDays: 0 }] : null)
+}
+
+/** Every amount a received payment can be applied to, under the same limits as a schedule. */
+export function allocatableRows(agreement: any) {
+ const frozen = JSON.parse(agreement.snapshot)
+ if (agreement.collection || frozen.recipient_plan?.length || frozen.selection?.tax || frozen.tax) return null
+ const rows = agreedRows(frozen, agreement.deposit_cents)
+ return rows && { rows, scheduled: Boolean(frozen.paymentSchedule) }
+}
+
 export function requiresCompletion(row: Pick<ScheduleRow, 'kind' | 'date' | 'event'>) {
  return !row.date && !(row.event === 'Acceptance' && ['deposit', 'balance'].includes(row.kind))
 }
@@ -102,7 +116,7 @@ export async function allocatePayment(env: Bindings, actor: Actor, input: Record
  }
  const accepted = await db.prepare('SELECT a.*,EXISTS(SELECT 1 FROM p_collection_policy c WHERE c.proposal_id=a.proposal_id) AS collection FROM p_acceptances a WHERE a.proposal_id=?').bind(proposal.id).first<any>()
  need(accepted && proposal.status === 'accepted' && proposal.revision === revision && accepted.revision === revision && accepted.currency === currency && await hash(accepted.snapshot) === agreementHash, 'The accepted agreement changed. Reload before allocating.', 409)
- const schedule = allocationBoundary(accepted), row = schedule?.rows[rowIndex]
+ const row = allocatableRows(accepted)?.rows[rowIndex]
  need(row && (row.date || row.event) && row.amountCents > 0 && await hash(JSON.stringify(row)) === rowHash, 'Choose a frozen obligation from a tax-free, single-client agreement with collection off', 409)
  const eventRequired = requiresCompletion(row)
  const eventGuard = {sql:'EXISTS(SELECT 1 FROM p_payment_milestone_events WHERE proposal_id=? AND revision=? AND row_index=? AND agreement_hash=? AND row_hash=?)',values:[proposal.id,revision,rowIndex,agreementHash,rowHash]}

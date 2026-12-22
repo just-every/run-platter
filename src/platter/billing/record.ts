@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { localDate, currentTime } from '../expiry-time'
 import { fail, hash, need, type Actor } from '../model'
-import { allocatePayment, allocationBoundary, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
+import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
 import { obligationRef } from '../payment-application'
 import { recordReceipt, recordReversal } from '../payments'
 import { permitted } from '../permissions'
@@ -50,16 +50,45 @@ export async function recordPayment(env: Bindings, actor: Actor, input: Record<s
   id: accepted.proposal_id, revision: input.revision, currency: input.currency, method: input.method, reference: input.reference,
   receivedOn: input.receivedOn, amount: amount(input.amountCents), requestId: paymentId, consent: true,
  }, input.separate ? undefined : { sql: `NOT EXISTS(SELECT 1 ${twin})`, values: twinValues })
- const applied = input.obligationRef ? await apply(env, actor, accepted, receipt.id, input) : { appliedCents: 0, why: 'No obligationRef was given. The money counts toward the whole agreement.' }
+ const applied = input.obligationRef ? await apply(env, actor, accepted, receipt.id, input) : await applyOnlyFit(env, actor, accepted, receipt.id, input)
  return { id: accepted.proposal_id, paymentId, receiptId: receipt.id, recorded: true, alreadyRecorded: Boolean(known), ...applied }
+}
+
+const untied = 'This agreement has no separate amount to apply to (no deposit or schedule, tax, several signers or card collection). The money counts toward the whole agreement.'
+
+/** Without a named amount, apply the payment only where one agreed amount can be meant. Otherwise name the choices and who decides. */
+async function applyOnlyFit(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
+ const db = env.DB, agreed = allocatableRows(accepted), none = (why: string) => ({ appliedCents: 0, why })
+ if (!agreed) return none(untied)
+ const refOf = (index: number) => obligationRef(accepted.proposal_id, accepted.revision, accepted.currency, agreed.scheduled ? index : null)
+ const [mine, all, receipt] = await db.batch<any>([
+  db.prepare('SELECT row_index,cents FROM p_payment_allocations WHERE payment_id=? ORDER BY allocated_at,id').bind(receiptId),
+  db.prepare('SELECT row_index,SUM(cents) AS cents FROM p_payment_allocations WHERE proposal_id=? AND revision=? GROUP BY row_index').bind(accepted.proposal_id, accepted.revision),
+  db.prepare(`SELECT cents-(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=r.id) AS free,
+   EXISTS(SELECT 1 FROM p_payment_records WHERE proposal_id=r.proposal_id AND method='stripe') AS card FROM p_payment_records r WHERE id=?`).bind(receiptId),
+ ])
+ if (mine.results.length) return { ...(mine.results.length === 1 ? { obligationRef: refOf(mine.results[0].row_index) } : {}),
+  appliedCents: mine.results.reduce((sum: number, row: any) => sum + row.cents, 0) }
+ const { free, card } = receipt.results[0]
+ const open = agreed.rows.map((row, index) => ({ ref: refOf(index), label: row.label,
+  cents: (row.date || row.event) ? row.amountCents - (all.results.find((x: any) => x.row_index === index)?.cents ?? 0) : 0 })).filter(row => row.cents > 0)
+ // The balance of an unscheduled agreement has no date and cannot be applied to, but the money may be meant for it.
+ if (!agreed.scheduled && accepted.total_cents > accepted.deposit_cents) open.push({ ref: '', label: 'the undated balance', cents: accepted.total_cents - accepted.deposit_cents })
+ const counts = 'The money already counts toward the whole agreement.'
+ if (!open.some(row => row.ref)) return none(`No agreed amount is open to apply this payment to. ${counts}`)
+ const exact = open.filter(row => row.cents === free), only = exact.length === 1 ? exact[0] : !exact.length && open.length === 1 && free <= open[0].cents ? open[0] : undefined
+ // A card payment may already cover the deposit without an allocation.
+ if (only?.ref && free > 0 && !card) return apply(env, actor, accepted, receiptId, { ...input, obligationRef: only.ref })
+ return none(`More than one use fits, or none exactly: ${open.map(row => `${row.label} ${amount(row.cents)}${row.ref ? ` (${row.ref})` : ''}`).join(', ')}. ` +
+  `Ask the owner, an administrator or billing which one this payment is for. Then repeat this exact call with its obligationRef. ${counts}`)
 }
 
 // The receipt stands even when it cannot be tied to one agreed amount. Say why.
 async function apply(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
- const db = env.DB, ref: string = input.obligationRef, index = Number(ref.split('/').at(-1))
- const schedule = allocationBoundary(accepted), row = schedule?.rows[index]
+ const db = env.DB, ref: string = input.obligationRef, agreed = allocatableRows(accepted), last = ref.split('/').at(-1)!
+ const index = agreed && !agreed.scheduled && last === 'deposit' ? 0 : agreed?.scheduled ? Number(last) : NaN, row = agreed?.rows[index]
  const none = (why: string) => ({ appliedCents: 0, why })
- if (!row || row.amountCents <= 0) return none('This agreement has no separate amount to apply to (no schedule, tax, several signers or card collection). The money counts toward the whole agreement.')
+ if (!row || row.amountCents <= 0) return none(agreed ? 'This amount has no agreed date or event, so a payment cannot be applied to it. The money counts toward the whole agreement.' : untied)
  const requestId = 'bill-' + await hash(JSON.stringify([receiptId, ref]))
  const before = await db.prepare('SELECT cents FROM p_payment_allocations WHERE id=?').bind(requestId).first<{ cents: number }>()
  if (before) {

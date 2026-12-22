@@ -331,7 +331,7 @@ test('AI-003 desktop and phone owners review MCP requests, approve/send explicit
     assert.match(await page.locator('main').innerText(),/Ready for review/);await capture('pending')
     await page.getByRole('link',{name:offer.title,exact:true}).click();assert.equal(await page.getByRole('button',{name:'Approve this revision'}).count(),1)
     await page.getByRole('button',{name:'Approve this revision'}).click();await page.getByRole('button',{name:'Send approved proposal'}).click()
-    await page.getByRole('link',{name:'Agent access',exact:true}).click();await page.getByRole('button',{name:'Mark request fulfilled'}).click();assert.match(await page.locator('main').innerText(),/fulfilled/);await capture('fulfilled')
+    await page.getByRole('link',{name:'Agent access',exact:true}).click();assert.match(await page.locator('main').innerText(),/fulfilled/);assert.equal(await page.getByRole('button',{name:'Mark request fulfilled'}).count(),0);await capture('fulfilled')
     const other=await tool('prepare_proposal',{...offer,title:'Winter campaign concept'});await tool('request_send',{id:other.id,revision:1});await tool('revise_proposal',{...offer,id:other.id,version:1,title:'Winter campaign concept',scope:'A changed draft awaits a new owner review.'})
     await page.reload();assert.match(await page.locator('main').innerText(),/Stale request/);await capture('stale')
     await page.getByRole('button',{name:'Dismiss request',exact:true}).click();assert.match(await page.locator('main').innerText(),/dismissed/);assert.equal(await page.getByRole('button',{name:'Dismiss request',exact:true}).count(),0);await capture('dismissed')

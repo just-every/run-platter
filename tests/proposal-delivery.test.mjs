@@ -71,7 +71,7 @@ test('Built Worker delivery — explicit scope, review only, exact first invitat
  assert.ok(mail[0].from===h.auth.MAIL_FROM && mail[0].subject===preview.subject)
  assert.ok(sent.shareToken && mail[0].text===preview.message+'\n'+h.origin+'/p/'+sent.shareToken)
  assert.ok(history.message===preview.message && history.subject===preview.subject)
- assert.equal((await h.send('/api/platter/send-requests',undefined,h.owner)).value.requests[0].status,'pending')
+ assert.equal((await h.send('/api/platter/send-requests',undefined,h.owner)).value.requests[0].status,'fulfilled')
  assert.equal((await h.send('/api/platter/command',{name:'proposal.send',input:{id,version:2}},h.owner)).status,409)
  await h.cmd('proposal.revise',{...l.fields,id,version:3},h.owner,409)
  await l.event(1,'delivered',true)

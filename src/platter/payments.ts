@@ -32,9 +32,31 @@ function paymentDate(value: unknown) {
  return day
 }
 
+type Guard = { sql: string; values: unknown[] }
+// Receipts name the accountable operator. The audit entry names the key that acted.
+const auditActor = (a: Actor) => a.keyId ? 'agent:' + a.keyId : a.id
+const agentAudit = (db: D1Database, a: Actor, action: string, subject: string) => a.keyId ? [
+ db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)')
+  .bind(crypto.randomUUID(), auditActor(a), a.role, action, subject, Date.now()),
+] : []
+
+export async function recordReceipt(db:D1Database,a:Actor,p:Record<string,unknown>,guard?:Guard){
+ const id=(await permitted(db,a,p.id)).id,accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before recording payment',409)
+ need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)
+ const method=String(p.method);need(['check','wire','ach_credit'].includes(method),'Choose check, wire or ACH credit')
+ const receivedOn=paymentDate(p.receivedOn)
+ const cents=dollars(p.amount,'a payment amount'),reference=text(p.reference,'a payment reference',200),recordId=crypto.randomUUID(),requestId=paymentRequestId(p.requestId)
+ need((p.revision===undefined||Number(p.revision)===accepted.revision)&&(p.currency===undefined||p.currency===accepted.currency),'The accepted agreement changed. Reload before recording.',409)
+ need(p.consent===true||p.consent==='yes','Confirm that the money was received')
+ const previous=await db.prepare('SELECT * FROM p_payment_records WHERE request_id=?').bind(requestId).first<any>()
+ if(previous){need(previous.proposal_id===id&&previous.revision===accepted.revision&&previous.currency===accepted.currency&&previous.cents===cents&&previous.method===method&&previous.reference===reference&&previous.received_on===receivedOn,'This request id already names a different receipt',409);return{id:previous.id,proposalId:id,recorded:true}}
+ await commit(db,a,[...agentAudit(db,a,'payment.record',recordId),db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,method,reference,receivedOn,a.id,Date.now(),requestId)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
+ return {id:recordId,proposalId:id,recorded:true}
+}
+
 // Record an already confirmed return. The original receipt remains the source
 // of the method, agreement and currency. No provider identifier is fabricated.
-async function recordReversal(db: D1Database, actor: Actor, input: Record<string, unknown>) {
+export async function recordReversal(db: D1Database, actor: Actor, input: Record<string, unknown>, guard?: Guard) {
  const proposal = await permitted(db, actor, input.id)
  const id = paymentRequestId(input.requestId), paymentId = text(input.paymentId, 'a received payment')
  need(typeof input.amount === 'string' || typeof input.amount === 'number', 'Enter the amount returned')
@@ -69,12 +91,12 @@ async function recordReversal(db: D1Database, actor: Actor, input: Record<string
    VALUES(?,?,?,?,'succeeded',?,?,?,?)`).bind(id, paymentId, cents, reason, actor.id, now, now, day),
   db.prepare('UPDATE p_payment_records SET version=version+1 WHERE id=?').bind(paymentId),
   db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,'payment.reverse',?,?)")
-   .bind(crypto.randomUUID(), actor.id, actor.role, id, now),
+   .bind(crypto.randomUUID(), auditActor(actor), actor.role, id, now),
  ], false, {
   sql: `EXISTS(SELECT 1 ${binding} AND r.received_on<=?
     AND ?<=${remaining}
-    AND NOT EXISTS(SELECT 1 FROM p_refunds WHERE payment_id=r.id AND refunded_on=? AND cents=? AND reason=?))`,
-  values: [...values, day, cents, day, cents, reason],
+    AND NOT EXISTS(SELECT 1 FROM p_refunds WHERE payment_id=r.id AND refunded_on=? AND cents=? AND reason=?))${guard ? ' AND ' + guard.sql : ''}`,
+  values: [...values, day, cents, day, cents, reason, ...(guard?.values ?? [])],
  })
  return result
 }
@@ -94,19 +116,7 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
  if(name==='payment.milestone-complete')return completePaymentMilestone(env,a,p)
  if(name==='payment.allocate')return allocatePayment(env,a,p)
  if(name==='payment.reverse')return recordReversal(db,a,p)
- if(name==='payment.record'){
-  const id=(await permitted(db,a,p.id)).id,accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before recording payment',409)
-  need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)
-  const method=String(p.method);need(['check','wire','ach_credit'].includes(method),'Choose check, wire or ACH credit')
-  const receivedOn=paymentDate(p.receivedOn)
-  const cents=dollars(p.amount,'a payment amount'),reference=text(p.reference,'a payment reference',200),recordId=crypto.randomUUID(),requestId=paymentRequestId(p.requestId)
-  need((p.revision===undefined||Number(p.revision)===accepted.revision)&&(p.currency===undefined||p.currency===accepted.currency),'The accepted agreement changed. Reload before recording.',409)
-  need(p.consent===true||p.consent==='yes','Confirm that the money was received')
-  const previous=await db.prepare('SELECT * FROM p_payment_records WHERE request_id=?').bind(requestId).first<any>()
-  if(previous){need(previous.proposal_id===id&&previous.revision===accepted.revision&&previous.currency===accepted.currency&&previous.cents===cents&&previous.method===method&&previous.reference===reference&&previous.received_on===receivedOn,'This request id already names a different receipt',409);return{id:previous.id,proposalId:id,recorded:true}}
-  await commit(db,a,[db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,method,reference,receivedOn,a.id,Date.now(),requestId)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)',values:[id,accepted.revision,accepted.currency,accepted.snapshot]})
-  return {id:recordId,proposalId:id,recorded:true}
- }
+ if(name==='payment.record')return recordReceipt(db,a,p)
  if(name==='payment.bind'){
   const id=text(p.id,'a proposal'),accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before linking its deposit',409)
   need(!isUnpriced(JSON.parse(accepted.snapshot)),'This document has no agreed payment',409)

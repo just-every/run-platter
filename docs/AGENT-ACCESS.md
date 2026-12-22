@@ -39,7 +39,8 @@ the assistant read and prepare drafts under the company's approval rules.
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
-| `settlements.read` | Read recorded agreement balances and receipt evidence |
+| `settlements.read` | Read recorded agreement balances and receipt evidence. With `proposals.read`, [see what to bill](#bill-a-signed-agreement) |
+| `payments.record` | [Record money already received or returned](#bill-a-signed-agreement) by check, wire or ACH credit. Also needs `proposals.read` and `settlements.read` |
 
 The original label-only command creates a preparation key with the first three
 permissions and required review. Name scopes explicitly for a customized grant.
@@ -113,8 +114,9 @@ draft missing its original grant also requires review. An empty approval
 plan creates no approval record. The offer remains a draft.
 
 Check the client, scope, prices and deposit before [sending](PROPOSALS.md#approve-the-revision).
-Agents cannot change signers, approve, sign, record payments, refund,
-manage access or export invoices. Only a new explicit delivery grant can
+Agents cannot change signers, approve, sign, charge, refund, manage access
+or export invoices. A separate grant lets one
+[record money already received or returned](#bill-a-signed-agreement). Only a new explicit delivery grant can
 send the first invitation on the issuing owner's priced proposal. See
 [the delivery lab and receipt lookup](PROPOSAL-DELIVERY.md) before granting it.
 A proposal read gives the acceptance decision and amounts without the
@@ -1028,6 +1030,62 @@ absence from this list nor a zero balance proves external payment. This read
 confers no payment authority and establishes no work date, hours, booking or
 capacity. See the [built Worker journey and undo](DEPOSIT-GAPS.md).
 
+## Bill a signed agreement
+
+Whatever tool sends your invoices, use Platter for what the buyer agreed to
+and that tool for the invoice and the money. Neither has to know the other.
+Grant `proposals.read` and `settlements.read` to see what to bill. Add
+`payments.record` to bring received and returned money back.
+
+```jsonl
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"platter.billing.read","arguments":{}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"platter.billing.read","arguments":{"id":"<proposal-id>"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"platter.payments.record","arguments":{"id":"<proposal-id>","revision":1,"currency":"USD","paymentId":"<billing tool payment id>","amountCents":217515,"method":"wire","reference":"WIRE-881","receivedOn":"2097-01-15","obligationRef":"<proposal-id>/1/USD/0"}}}
+{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"platter.payments.return","arguments":{"id":"<proposal-id>","revision":1,"currency":"USD","returnId":"<billing tool refund id>","paymentId":"<billing tool payment id>","amountCents":217515,"reason":"Job cancelled","returnedOn":"2097-01-16"}}}
+```
+
+1. Call `platter.billing.read` with no id for signed agreements with money
+   open. `show: "late"` lists only those with an amount past its agreed date.
+2. Read one by id. Create the customer once, with `customer.id` as the
+   billing tool's external id. Search for that id first.
+3. Bill each obligation whose status is `due`, using its `amount` unchanged.
+   Bill it on `issueOn` and make it payable by `dueOn`. Put `obligationRef`
+   on the charge or invoice line and in the request's idempotency key. Many
+   tools forget a key after a day, so look for the reference before you retry.
+4. When the billing tool shows money received, record it with that tool's own
+   payment id. When money has gone back, record it with that tool's refund id.
+   Repeating either call returns the same record.
+
+| Status | Meaning |
+| --- | --- |
+| `due` | Bill it now. `issueOn` has arrived and `dueOn` has not passed |
+| `upcoming` | Not yet. Bill it on `issueOn` |
+| `late` | `dueOn` has passed and `remainingCents` is still unpaid |
+| `waiting_for_event` | The owner has not recorded that `event` is done |
+| `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
+| `returned` | The money went back. Ask a person before billing or chasing it again |
+| `paid` | Money recorded in Platter covers it |
+
+Dates follow the installation's time zone. An amount is due through its
+`dueOn` and late the next day. `tax.includedCents` is already inside every
+amount, so bill with no added tax and state the included tax. `bought` holds
+the quantities the buyer chose. Status reflects money recorded in Platter
+and proves nothing about another tool or a bank.
+
+`appliedCents` ties a payment to one agreed amount. When it is 0, `why` gives
+the reason and the receipt still counts toward the whole agreement, earliest
+amount first. For one payment covering two amounts, repeat the call with each
+`obligationRef`. For one covering two agreements, record each share and add a
+suffix such as `-2` to the payment id. A record with the same amount and date
+under another id is refused by name, in case a person entered it already.
+Send `separate: true` only once you have checked that both are real.
+
+These tools move no money and message nobody. Platter records check, wire and
+ACH credit payments here. A card payment taken in another tool has no method
+to record it under, so tell finance. A person corrects a wrong record in
+Payments, or you can record its return with a reason. The owner alone records
+that an event milestone is done.
+
 ## Reconcile accepted agreements
 
 After initialization, find `read_settlements` in `tools/list`. Call it with
@@ -1050,7 +1108,8 @@ visibility applies. A scoped REST key cannot call MCP.
 An exported invoice contributes no cash. Each receipt lists its method, amount,
 date and refunds. A [confirmed offline return](PROPOSALS.md#record-a-returned-check-wire-or-ach-credit)
 appears in that receipt's `refunds` with status `succeeded` and its actual date
-in `refundedOn`. Only a human finance operator can record one. Call
+in `refundedOn`. Finance records one, or an agent the owner gave
+[`payments.record`](#bill-a-signed-agreement). Call
 `read_settlements` again with the same proposal ID to check the new balance.
 Only succeeded refunds reduce `netReceivedCents`. A second
 request with the same confirmed Stripe refund ID appears as `needs_review`.

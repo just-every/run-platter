@@ -10,6 +10,8 @@ export const deliveryScopes = ['proposals.read','proposals.deliver'] as const
 export const answerScopes = ['proposals.read','followups.private.read','questions.answer'] as const
 export const inputScopes = ['proposals.read','inputs.manage'] as const
 const inputTool = { requiredScopes: inputScopes, job: 'platter.inputs.request', coreClauses: ['FOLLOW-012'], eventType: null } as const
+export const billingScopes = ['proposals.read','settlements.read'] as const
+const paymentTool = { requiredScopes: [...billingScopes,'payments.record'], job: 'platter.pay.manage_check_wire_and_ach_credit_payments', coreClauses: ['PAY-007'], riskClasses: ['money'], eventType: null } as const
 export const compatibilityTools = {
  read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
  create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
@@ -23,6 +25,9 @@ export const compatibilityTools = {
  'platter.inputs.withdraw': { ...inputTool, nativeAction: 'input.withdraw', riskClasses: ['standard'], result: 'One open item closed. Its answers stay on record.' },
  'platter.inputs.check': { ...inputTool, nativeAction: 'input.check', riskClasses: ['standard'], result: 'An attributed decision on whether one exact answer fits the job.' },
  'platter.inputs.remind': { ...inputTool, nativeAction: 'input.draft-notice', riskClasses: ['standard'], result: 'A saved reminder draft. Only a person can send it.' },
+ 'platter.billing.read': { requiredScopes: billingScopes, job: 'platter.pay.manage_net_terms_invoices_with_a_pay_link_and_overdue_tracking', coreClauses: ['PAY-008'], nativeAction: 'readBilling', eventType: null, result: 'Every agreed amount on signed agreements with its reference, issue and due dates, and what is paid, due or late from money recorded here. Issues no invoice and sends no reminder.' },
+ 'platter.payments.record': { ...paymentTool, nativeAction: 'payment.record', result: 'One receipt per billing tool payment id for money already received by check, wire or ACH credit, applied to one agreed amount where possible. Moves no money.' },
+ 'platter.payments.return': { ...paymentTool, nativeAction: 'payment.reverse', result: 'One record per billing tool refund id for money already returned. Refunds nothing.' },
  search_templates: { scope: 'proposals.read', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'state', result: 'Built-in and key-owner template search projection', eventType: null },
  prepare_from_template: { scope: 'proposals.write', job: 'platter.templates.start', coreClauses: ['EDIT-002'], nativeAction: 'proposal.prepare', result: 'Native draft id, revision and version', eventType: 'proposal.created' },
  read_proposal: { scope: 'proposals.read', job: 'platter.proposals.read', coreClauses: ['HTTP-001', 'AI-003'], nativeAction: 'state', result: 'Native proposal and private booking history without invitation credentials. Optional followupStamp mode requires followups.private.read as well and returns only the due row, saved action and waiting threads. With both reads the assigned sales owner can separately inspect unanswered payment questions closed by changed evidence using closedQuestions.', eventType: null },

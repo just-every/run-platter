@@ -6,6 +6,9 @@ import { allocationEvidence, obligationAmounts, obligationRef, type Allocation }
 import { permitted, scope } from './permissions'
 
 export const financeRoles = ['owner', 'admin', 'billing']
+// An owner can grant the narrower right to record received and returned money.
+export const recordsPayments = (actor: Actor) => financeRoles.includes(actor.role) ||
+ actor.role === 'agent' && Boolean(actor.keyId && actor.scopes?.includes('payments.record'))
 export function paymentRequestId(value: unknown) {
  const id = text(value, 'a payment request id', 100)
  need(/^[A-Za-z0-9_-]+$/.test(id), 'Use an opaque payment request id')
@@ -25,7 +28,7 @@ export function frozenSchedule(frozen: any, depositCents: number): { rows: Sched
   (!index || ['milestone', 'balance', 'recurring', 'retainer'].includes(row.kind))) ? schedule : null
 }
 
-function allocationBoundary(agreement: any) {
+export function allocationBoundary(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
  // Installments already subtract the deposit credit. Keep that separate
  // from an explicit allocation to the deposit itself.
@@ -33,7 +36,7 @@ function allocationBoundary(agreement: any) {
   ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
-function requiresCompletion(row: ScheduleRow) {
+export function requiresCompletion(row: Pick<ScheduleRow, 'kind' | 'date' | 'event'>) {
  return !row.date && !(row.event === 'Acceptance' && ['deposit', 'balance'].includes(row.kind))
 }
 
@@ -82,7 +85,7 @@ export async function allocationState(env: Bindings, actor: Actor) {
 }
 
 export async function allocatePayment(env: Bindings, actor: Actor, input: Record<string, unknown>) {
- need(financeRoles.includes(actor.role), 'Only owner, admins and billing allocate received payments', 403)
+ need(recordsPayments(actor), 'Only owner, admins and billing allocate received payments', 403)
  const db = env.DB, proposal = await permitted(db, actor, input.id)
  const id = paymentRequestId(input.requestId), paymentId = text(input.paymentId, 'a received payment'), currency = text(input.currency, 'the agreement currency', 3)
  const revision = Number(input.revision), rowIndex = Number(input.rowIndex), paymentVersion = Number(input.paymentVersion ?? input['receiptVersion:' + paymentId]), remainingCents = Number(input.remainingCents)

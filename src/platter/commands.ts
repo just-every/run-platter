@@ -1,4 +1,5 @@
 import { heldCallErasure } from '../modules/agent-door/index.ts'
+import { signedNext } from './agreement-change-model'
 import { publicSigningCommand } from './public-signing'
 import { providerSyncCommand } from './crm/provider-sync'
 import { proposalReferenceWrites } from './customization'
@@ -230,7 +231,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  }
  if(name==='proposal.negotiate'||name==='proposal.revise'){
   const current=await proposal(db,p.id),historical=firstRelease(current.currency,workspace)
-  if(a.role==='agent'&&!suggestion&&!['draft','approved'].includes(current.status))need(false,current.status!=='sent'?'This offer is closed and stays as it is. Ask the owner about a new offer or a change order.':
+  if(a.role==='agent'&&!suggestion&&!['draft','approved'].includes(current.status))need(false,current.status==='accepted'?signedNext:current.status!=='sent'?'This offer is closed and stays as it is. Ask the owner about a new offer or a change order.':
    'The buyer has this offer, so it is frozen as sent. '+(a.scopes?.includes('offers.suggest')?'Save a revised price or a reply with platter.offers.suggest. The buyer sees nothing until a person approves it.'
     :'Give the owner the change to prepare as a revised offer on the proposal, or ask for a key with offers.suggest to save it there yourself.'),409)
   if(a.role==='agent')need(p.clientId===current.client_id,'An agent revision must retain the client',403)

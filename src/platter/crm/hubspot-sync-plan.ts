@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { currentTotalSql } from '../agreement-change-model'
 import { workspaceCurrency } from '../currency-setting'
 import { providerCredential, providerJson } from '../connections'
 import { need, text, hash, snapshot, type Actor } from '../model'
@@ -22,7 +23,7 @@ export async function syncProposal(env: Bindings, actor: Actor, id: unknown) {
  return { row, source, connection, secret }
 }
 export async function syncFacts(env: Bindings, row: any) {
- const db = env.DB, accepted = await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=? AND revision=?').bind(row.id, row.revision).first<any>()
+ const db = env.DB, accepted = await db.prepare(`SELECT a.*,${currentTotalSql('a')} AS owed_cents FROM p_acceptances a WHERE a.proposal_id=? AND a.revision=?`).bind(row.id, row.revision).first<any>()
  const events: { kind: string; at: number }[] = []
  const sent = await db.prepare("SELECT MIN(occurred_at) AS at FROM p_webhook_events WHERE proposal_id=? AND revision=? AND type='proposal.sent'").bind(row.id, row.revision).first<any>()
  if (sent?.at) events.push({ kind: 'sent', at: sent.at })
@@ -35,7 +36,7 @@ export async function syncFacts(env: Bindings, row: any) {
  if (accepted) {
   const payments = (await db.prepare('SELECT id,cents,recorded_at FROM p_payment_records WHERE proposal_id=? AND revision=? AND currency=? ORDER BY recorded_at,id').bind(row.id, row.revision, row.currency).all<any>()).results
   const refunds = await db.prepare("SELECT COALESCE(SUM(r.cents),0) AS cents FROM p_refunds r JOIN p_payment_records p ON p.id=r.payment_id WHERE p.proposal_id=? AND p.revision=? AND r.status!='needs_review'").bind(row.id, row.revision).first<any>()
-  if (payments.length && payments.reduce((n, p) => n + p.cents, 0) - (refunds?.cents ?? 0) >= accepted.total_cents) events.push({ kind: 'paid', at: payments.at(-1).recorded_at })
+  if (payments.length && payments.reduce((n, p) => n + p.cents, 0) - (refunds?.cents ?? 0) >= accepted.owed_cents) events.push({ kind: 'paid', at: payments.at(-1).recorded_at })
  }
  const terminal = await db.prepare('SELECT kind,occurred_at AS at FROM (SELECT * FROM p_outcomes UNION ALL SELECT * FROM p_outcome_records) WHERE proposal_id=? AND revision=? ORDER BY occurred_at DESC LIMIT 1').bind(row.id, row.revision).first<any>()
  if (terminal) events.push({ kind: terminal.kind, at: terminal.at })

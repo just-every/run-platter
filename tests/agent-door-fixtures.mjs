@@ -101,6 +101,6 @@ export default async function prepare({ request, origin, cookie, database }) {
   client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), haggle, revised: { id: replaced.id, revision: 2, version: replaced.version + 2 }, agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
   asked: { id: asked.id, logo: item('Logo').itemId, answer: item('Logo').answers.at(-1).answerId, brochure: item('Old brochure').itemId, slogan: item('Slogan').itemId },
   movein: { upload: { size: contacts.length, sha256: createHash('sha256').update(contacts).digest('hex'), base64: contacts.toString('base64') }, reviewed: reviewed.id, fingerprint: reviewed.fingerprint, applied: applied.id, title: kept.title, file: kept.sha256, stop: `stop-${client.id}@example.test` },
-  payment: { id: crypto.randomUUID(), returned: crypto.randomUUID() }, yesterday: day(-1), due: day(20), later: day(30),
+  payment: { id: crypto.randomUUID(), returned: crypto.randomUUID(), changed: crypto.randomUUID() }, today: day(0), yesterday: day(-1), due: day(20), later: day(30),
  } }
 }

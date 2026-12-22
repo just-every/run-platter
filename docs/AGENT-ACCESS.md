@@ -46,6 +46,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
 | `settlements.read` | Read recorded agreement balances and receipt evidence. With `proposals.read`, [see what to bill](#bill-a-signed-agreement) |
 | `payments.record` | [Record money already received or returned](#bill-a-signed-agreement) by check, wire or ACH credit. Also needs `proposals.read` and `settlements.read` |
+| `agreements.change` | [Record a lower price or a cancelled job](#record-a-lower-price-or-a-cancelled-job) agreed after signing. Also needs `proposals.read` and `settlements.read` |
 
 The original label-only command creates a preparation key with the first three
 permissions and required review. Name scopes explicitly for a customized grant.
@@ -1228,7 +1229,8 @@ Grant `proposals.read` and `settlements.read` to see what to bill. Add
 | `late` | `dueOn` has passed and `remainingCents` is still unpaid |
 | `waiting_for_event` | The owner has not recorded that `event` is done |
 | `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
-| `returned` | The money went back. Ask a person before billing or chasing it again |
+| `returned` | The money went back. Ask a person before billing or chasing it again. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
+| `not_owed` | A later change took this amount off. Do not bill it |
 | `paid` | Money recorded in Platter covers it |
 
 Dates follow the installation's time zone. An amount is due through its
@@ -1252,6 +1254,50 @@ Payments, or you can record its return with a reason. The owner alone records
 that an event milestone is done.
 
 Late and returned amounts also appear in [the daily overview](#plan-the-day-and-report-the-week).
+
+## Record a lower price or a cancelled job
+
+When the client and firm agreed after signing that the job costs less, or
+does not go on, record that. Until then every balance still counts the signed
+price. Grant `agreements.change` with `proposals.read` and
+`settlements.read`. No existing key has it.
+
+```json
+{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"platter.agreements.change","arguments":{"id":"<proposal-id>","revision":1,"currency":"USD","changeId":"<your credit note number>","kind":"reduced","currentTotalCents":288000,"newTotalCents":270000,"agreedOn":"2097-01-20","agreedBy":"Avery Buyer and the owner","reason":"Goodwill credit"}}}
+```
+
+| What happened | `kind` | `newTotalCents` |
+| --- | --- | --- |
+| Lower price, credit note or removed line | `reduced` | The whole new price, tax included, counting what is paid |
+| Part of the job cancelled | `reduced` | The price of the part that goes on |
+| Whole job cancelled | `cancelled` | What the firm keeps, or 0 |
+
+`currentTotalCents` is the same field from `platter.billing.read`, or
+`totalCents` when no change exists yet. A price that moved meanwhile is
+refused with the current one. Less comes off the last agreed amounts first,
+or off `obligationRef` if you name one. Repeating `changeId` with the same
+details records nothing twice.
+
+The signed document, its PDF and its hash stay as they are. The change stands
+beside it with its date and who agreed. Balances, bills to raise, reports, the
+overview and the client's page then follow the new total. In
+`platter.billing.read`, `amountCents` is owed now, `signedAmountCents` and
+`totalCents` are as signed, and an amount nobody owes any more reads
+`not_owed`. The client sees the date, who agreed and the amounts, never the
+reason.
+
+- **Money already paid beyond the new total** reads `overpaidCents`, and the
+  overview lists it as `owed_back`. Returning it stays a person's decision.
+  Record the return with `platter.payments.return` once it has left.
+- **An open online request for the old deposit** is cancelled at Stripe when
+  the deposit itself changed. If `paymentRequest.closed` is false, `why` says
+  whether the client already paid or Stripe did not confirm. Repeat the call
+  to try again.
+- **A bill in another tool** is not touched. Change or void it there.
+
+This cannot raise a price: more work needs a change order the client signs. A
+person corrects a mistaken record under **Lower price or cancelled job**, up to
+the signed price and never beyond it.
 
 ## Reconcile accepted agreements
 

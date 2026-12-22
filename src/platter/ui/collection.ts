@@ -8,6 +8,9 @@ export function collectionPanel(view:any,token:string){
  if(!view.acceptance)return panel(ui('Deposit payment'),ui`<p>${ui(c.completion==='required'?'Your signature is retained immediately. Acceptance completes when Stripe confirms the deposit.':'Signing completes acceptance. The deposit remains due until Stripe confirms payment.')}</p><p>Available methods: ${c.methods.map((m:string)=>escape(ui(labels[m]))).join(', ')}.</p>`)
  if(view.acceptance.depositCents===0)return ''
  if(c.otherPaymentRecorded)return '<div id="deposit-payment">'+panel(ui('Deposit payment under review'),ui('<p>A payment is already recorded. Contact the firm before attempting another payment.</p>'))+'</div>'
+ if(c.closed)return '<div id="deposit-payment">'+panel(ui('Deposit no longer due as signed'),'<p>'+ui('The price changed after signing. Nothing can be paid here. See the change to this agreement, and ask the firm how to pay anything still open.')+'</p>'+
+  // A payment already on its way still has to be recorded.
+  (c.payment?ui`<form method="post" action="/p/${encodeURIComponent(token)}/action?name=payment.refresh"><button class="secondary">Refresh payment status</button></form>`:''))+'</div>'
  const fee=c.payment?.fee_cents??0
  const status=paid?'Deposit paid':c.payment?.status==='processing'?'Deposit processing':c.payment?.status==='requires_action'?'Payment authentication required':c.payment?.status==='requires_payment_method'?'Deposit due — retry your payment':'Deposit due'
  const method=c.payment?.method,choices=method?[method]:c.methods,held=['processing','canceled','unavailable'].includes(c.payment?.status)

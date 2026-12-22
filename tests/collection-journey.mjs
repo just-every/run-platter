@@ -125,7 +125,8 @@ export function depositEdge(){
    intents.set(id,intent);return Response.json(intent)
   }
   assert.equal(url.hostname,'api.stripe.com')
-  const id=url.pathname.split('/').at(-1);assert.ok(intents.has(id),'Only an existing deposit is read')
+  const [id,action]=url.pathname.split('/').slice(3);assert.ok(intents.has(id),'Only an existing deposit is read')
+  if(action){assert.equal(action,'cancel');intents.get(id).status='canceled'}
   if(edge.readHook)await edge.readHook(id)
   if(edge.ambiguous)return new Response('Synthetic ambiguous provider result',{status:503})
   return Response.json(intents.get(id))

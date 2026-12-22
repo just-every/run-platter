@@ -148,6 +148,20 @@ const payment: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
    items: [args.returnId ? `Already returned on ${args.returnedOn}: ${args.reason}`.slice(0, 200) : `Already received on ${args.receivedOn}, reference ${args.reference}`.slice(0, 200)] }
  },
 }
+/** What the company gives up by it. Policy and the person approving see that amount and the new total. */
+const lowerPrice: Pick<Extra, 'classes' | 'classify' | 'summary'> = {
+ classes: ['commitment'],
+ async classify(args) {
+  need((currencies as readonly string[]).includes(args.currency), 'currency must be the agreement’s own code, one of ' + currencies.join(', '))
+  need(args.newTotalCents <= args.currentTotalCents, 'This would raise the price. More work needs a change order the client signs.', 409)
+  return [{ class: 'commitment', facts: { measure: args.currentTotalCents - args.newTotalCents, currency: args.currency, counterparty: 'known' } }]
+ },
+ async summary(args, env) {
+  const row = await details(env, args.id), price = (cents: number) => `${args.currency} ${(cents / 100).toFixed(2)}`
+  return { target: { id: args.id, name: row?.title, email: row?.email }, amount: { value: args.currentTotalCents - args.newTotalCents, currency: args.currency },
+   items: [`${args.kind === 'cancelled' ? 'Job cancelled' : 'Lower price'}: ${price(args.currentTotalCents)} becomes ${price(args.newTotalCents)} in all`, `Agreed on ${args.agreedOn} by ${args.agreedBy}`, String(args.reason).slice(0, 200)] }
+ },
+}
 
 /** Rights an overview or queue may use to word its advice and widen its rows: the ones this token was really granted. */
 const granted = (ctx: ToolContext, ...always: string[]) => [...new Set([...always, ...ctx.scopes])]
@@ -361,6 +375,7 @@ const definitions = [
  read('See what to bill', 'platter.billing.read', 'billing.read', { from: 'platter.billing.read' }),
  write('Record money received', 'platter.payments.record', 'payments.record', { from: 'platter.payments.record', ...payment }),
  write('Record money returned', 'platter.payments.return', 'payments.return', { from: 'platter.payments.return', ...payment }),
+ write('Record a lower price or a cancelled job', 'platter.agreements.change', 'agreements.change', { from: 'platter.agreements.change', ...lowerPrice }),
  read('Read balances', doorNames.read_settlements, 'settlements.read', { from: 'read_settlements',
   prepare(args) { revenuePeriods(new URLSearchParams(args)); return args } }),
  read('Find unpaid deposits', 'platter.deposits.gaps', 'settlements.read', { needs: ['proposals.read', 'settlements.read'], clauses: ['FOLLOW-002', 'REPORT-004'],

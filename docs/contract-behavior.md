@@ -567,6 +567,17 @@ Revocation and Stop end it. Nothing is charged, refunded or sent.
 
 Without a named obligation the key's receipt is applied only where one agreed amount can be meant: the one open amount equal to it, or the only open amount that holds it. An agreement without a schedule still has its signed deposit as one such amount. Otherwise nothing is applied and the answer lists the open amounts and who decides. A recorded card payment always leaves that choice to a person.
 
+A lower price or cancellation agreed after signing is recorded beside the
+acceptance with its date, who agreed and a reason. The owner, an admin,
+billing or a key with `agreements.change` can record it. It never changes the
+signed terms, never raises the price and moves no money. Balances, reports,
+the overview and the client's page use the latest change. Money received
+beyond the new total shows as owed back, and a person decides whether to
+return it. An open online request for a deposit that changed is cancelled at
+the provider. Until that is confirmed, Platter no longer offers it and says why
+it may still take money. Only a person corrects a mistaken change, never above
+the signed price.
+
 ## PAY-008
 
 When a scheduled amount is on net terms (net 15, net 30 or a custom number of days), Platter issues an invoice when its date arrives or its milestone is marked done, with its due date counted from that issue day and never created earlier (`ACCT-007`): an email to the billing contact (`SIGN-007`) with the invoice number, amount, due date, a PDF invoice and a pay link, using the invoice template of `SEND-006`. The pay link opens a page where the client pays by card or ACH (`PAY-001`, `PAY-009`) or reads remittance details for check and wire (`PAY-007`). An unpaid invoice is due through its due date and turns overdue the next day in the firm's time zone: it counts in the agreement's overdue total (`PAY-004`), opens a follow-up in the owner's queue (`FOLLOW-002`) and sends overdue reminders on the owner's schedule. A payment from the link is processing until the provider reports success and paid only on that evidence. When the accounting system is the invoice authority (`ACCT-004`), the invoice sent is the one in QuickBooks Online, Xero or Pantry, never a second one.

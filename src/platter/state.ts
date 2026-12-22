@@ -31,6 +31,7 @@ import { disputeState } from './disputes'
 import { catalogState } from './catalog'
 import { changeOrderEditors, changeOrderRecipient, signedScope } from './change-orders'
 import { resourceFolders, proposalFolders } from './folders'
+import { agreementChanges } from './agreement-position'
 import { allocationState } from './payment-allocations'
 import { paymentState } from './payments'
 import { connectionState } from './connections'
@@ -192,7 +193,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const signaturesFor = a.role==='agent' ? undefined : await proposalSignatures(db,proposals)
  const mediaFor = editors.includes(a.role) ? await proposalMedia(db,ids) : undefined
  const suggestionsFor = await proposalSuggestions(db,ids)
- const inputsFor = await proposalInputState(db,a,ids)
+ const inputsFor = await proposalInputState(db,a,ids), changesFor = await agreementChanges(db,ids)
  const smsFor = canWork ? await smsStates(env,a,ids.filter(id => sendIds.has(id))) : undefined
  const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
   .filter(link=>visible.has(link.proposalId))
@@ -230,6 +231,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
    folderVersion:filing.find(f=>f.proposal_id===p.id)?.version??0,folderName:proposalFolderNames.find(f=>f.id===filing.find(f=>f.proposal_id===p.id)?.folder_id)?.name??null,
    documentMedia:mediaFor?.(p.id)??[],
    inputs:inputsFor(p.id),
+   ...(acceptance&&changesFor(p.id).length?{agreementChanges:changesFor(p.id).map(({reason,...change})=>a.role==='agent'?change:{...change,reason})}:{}),
    lockedSections:sectionLocks.filter(l=>l.proposal_id===p.id).map(l=>l.section),
    ...(deliveryDefault?{deliveryDefaults:a.role==='agent'?agentDeliveryDefaults(deliveryDefault):deliveryDefault}:{}),
    ...(costs?{internalPricing:costs}:{}),approvalRequests:approvalRequests.get(p.id)??[],

@@ -507,6 +507,17 @@
    ]
   },
   {
+   "name": "platter.agreements.change",
+   "scope": "agreements.change",
+   "readOnly": false,
+   "classes": [
+    "commitment"
+   ],
+   "clauses": [
+    "PAY-007"
+   ]
+  },
+  {
    "name": "platter.settlements.read",
    "scope": "settlements.read",
    "readOnly": true,
@@ -1692,6 +1703,41 @@
      "class": "money",
      "facts": {
       "measure": 60000,
+      "currency": "USD",
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "agreement-change",
+   "tool": "platter.agreements.change",
+   "args": {
+    "id": {
+     "$fixture": "paid",
+     "pointer": "/id"
+    },
+    "revision": 1,
+    "currency": "USD",
+    "changeId": {
+     "$fixture": "payment",
+     "pointer": "/changed"
+    },
+    "kind": "reduced",
+    "currentTotalCents": 240000,
+    "newTotalCents": 230000,
+    "agreedOn": {
+     "$fixture": "today",
+     "pointer": ""
+    },
+    "agreedBy": "Avery Buyer and the owner",
+    "reason": "Goodwill credit"
+   },
+   "expect": [
+    {
+     "class": "commitment",
+     "facts": {
+      "measure": 10000,
       "currency": "USD",
       "counterparty": "known"
      }

@@ -35,7 +35,7 @@ export async function issueOfflineInvoice(env: Bindings, actor: Actor, input: Re
  if (request.status !== 'prepared') return { id: request.id, proposalId: proposal.id, status: request.status }
  const review = JSON.parse(request.review_json), at = await currentTime(db), today = localDate(at, await installationZone(db))
  const schedule = (await allocationState(env, actor)).paymentSchedules.find(x => x.proposalId === proposal.id), row = schedule?.rows.find(x => x.index === review.rowIndex)
- need(schedule && row && row.ready && row.allocatedCents === 0 && schedule.agreementHash === review.agreementHash && row.rowHash === review.rowHash && (!row.date || row.date <= today), 'The installment is not ready to invoice, or has changed', 409)
+ need(schedule && row && row.ready && row.allocatedCents === 0 && review.payload.Line[0].Amount === row.amountCents / 100 && schedule.agreementHash === review.agreementHash && row.rowHash === review.rowHash && (!row.date || row.date <= today), 'The installment is not ready to invoice, or has changed', 409)
  need(request.prepared_at + 900000 > at && review.payload.TxnDate === today, 'This preview expired. Prepare a fresh invoice.', 409)
  const accepted = await db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(proposal.id).first<any>()
  need(accepted && await hash(accepted.snapshot) === review.agreementHash, 'The accepted agreement changed. Reload.', 409)

@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { depositOff, depositStandsSql } from '../agreement-change-model'
 import { providerCredential } from '../connections'
 import { currentTime } from '../expiry-time'
 import { commit, hash, need, text, type Actor } from '../model'
@@ -8,8 +9,10 @@ import { canonical, xeroRequest, xeroSources } from './xero'
 const connectionId = 'workspace:xero'
 const version = (a: Actor) => a.memberVersion ?? 0
 async function accepted(env: Bindings, id: string) {
- const row = await env.DB.prepare("SELECT a.*,p.client_id FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE a.proposal_id=? AND p.status='accepted'").bind(id).first<any>()
- need(row, 'Select a retained accepted agreement', 409)
+ const found = await env.DB.prepare(`SELECT a.*,p.client_id,${depositStandsSql('a')} AS deposit_stands FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE a.proposal_id=? AND p.status='accepted'`).bind(id).first<any>()
+ need(found, 'Select a retained accepted agreement', 409)
+ const { deposit_stands, ...row } = found
+ need(deposit_stands, depositOff, 409)
  const snap = JSON.parse(row.snapshot)
  need(row.currency === 'USD' && row.deposit_cents > 0 && Number.isSafeInteger(row.deposit_cents) && !snap.selection?.tax && !snap.options?.some((o: any) => o.tax), 'Only positive tax-free USD deposits can be issued in Xero', 409)
  return { row, snap, digest: await hash(canonical(row)) }

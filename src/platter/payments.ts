@@ -1,3 +1,4 @@
+import { changeFromForm } from './agreement-changes'
 import { shareOfflineInvoice } from './offline-invoice-view'
 import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-issue'
 import { offlineAccountingCommand } from './offline-accounting'
@@ -113,6 +114,7 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
  if(name==='payment.invoice-prepare')return prepareOfflineInvoice(env,a,p)
  if(name==='payment.invoice-issue')return issueOfflineInvoice(env,a,p)
  if(['payment.invoice-link','payment.invoice-refresh','payment.accounting-sync'].includes(name))return offlineAccountingCommand(env,a,name,p)
+ if(name==='payment.change')return changeFromForm(env,a,p)
  if(name==='payment.milestone-complete')return completePaymentMilestone(env,a,p)
  if(name==='payment.allocate')return allocatePayment(env,a,p)
  if(name==='payment.reverse')return recordReversal(db,a,p)

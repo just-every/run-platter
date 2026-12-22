@@ -41,7 +41,7 @@ export async function readDepositGaps(db: D1Database, actor: Actor, { owner, lim
   const review = Boolean(disputed) || remainingDepositCents === null || limits.some(l => l !== 'no_frozen_schedule')
   if (!review && remainingDepositCents === 0 && depositShortfallCents === 0) continue
   rows.push({ id, revision, ownerId, acceptedAt, sentAt, offerDeadlineAt, currency, totalCents, depositCents,
-   receivedCents, refundedCents, uncertainRefundCents, unappliedCents, remainingDepositCents, depositShortfallCents, outstandingCents,
+   ...(agreement.change ? { currentTotalCents: agreement.change.totalCents, currentDepositCents: agreement.change.depositCents } : {}), receivedCents, refundedCents, uncertainRefundCents, unappliedCents, remainingDepositCents, depositShortfallCents, outstandingCents,
    limits, disputed: Boolean(disputed), review })
  }
 

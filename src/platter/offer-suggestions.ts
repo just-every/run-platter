@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { signedNext } from './agreement-change-model'
 import { suggestScopes } from './agent-registry'
 import { command } from './commands'
 import { currentTime } from './expiry-time'
@@ -35,7 +36,7 @@ export async function suggestOffer(env: Bindings, actor: Actor, input: Record<st
  granted(actor)
  const db = env.DB, offer = await permitted(db, actor, input.id, 'edit'), pending = await pendingNegotiation(db, offer.id)
  need(!['draft', 'approved'].includes(offer.status), 'The buyer does not have this offer yet. Use revise_proposal.', 409)
- need(offer.status !== 'accepted', 'This offer is signed. Ask the owner about a change order.', 409)
+ need(offer.status !== 'accepted', signedNext, 409)
  need(offer.status === 'sent' && !await db.prepare('SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?').bind(offer.id, offer.revision).first(),
   'This offer was declined or withdrawn. Ask the owner whether to offer again.', 409)
  const mine = pending?.prepared_by === 'agent:' + actor.keyId, current = negotiatedView(offer, pending)

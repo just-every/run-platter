@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { depositStandsSql } from './agreement-change-model'
 import { readCollectionIntent } from './collection'
 import { providerCredential } from './connections'
 import { currentTime } from './expiry-time'
@@ -32,7 +33,7 @@ const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.atte
  LEFT JOIN p_mail m ON m.id=r.mail_id
  WHERE p.id=? AND p.status='accepted' AND i.authorized_at IS NOT NULL
  AND json_extract(a.snapshot,'$.collectionPolicy.enabled')=1 AND COALESCE(json_extract(a.snapshot,'$.recipient_plan'),'[]')='[]'
- AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)`
+ AND ${depositStandsSql('a')} AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)`
 
 const eligible=`status='requires_payment_method' AND received_cents=0 AND invoice_id IS NOT NULL
  AND token IS NOT NULL AND connection_version IS NOT NULL AND provider_intent IS NOT NULL`

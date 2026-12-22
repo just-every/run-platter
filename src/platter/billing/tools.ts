@@ -1,4 +1,5 @@
 import type { Bindings } from '../../auth.server'
+import { recordAgreementChange } from '../agreement-changes'
 import type { Actor } from '../model'
 import { readBilling, shows } from './read'
 import { recordPayment, recordReturn } from './record'
@@ -17,7 +18,8 @@ export const billingTools = [
   description: 'What to bill for signed agreements, and what is paid, due or late. Without id, lists agreements with money open (show: late or all; pass nextAfter as after for more). ' +
    'With id, returns the customer, what the buyer chose, tax already inside the amounts, and every agreed amount with its obligationRef, exact amount, issueOn, dueOn and status. ' +
    'Copy amounts exactly into the billing tool, one charge per obligationRef, and carry the obligationRef there so a retry can be recognised. ' +
-   'due means bill now, upcoming means not yet, late means past the agreed date, waiting_for_event means the owner has not recorded the event, no_agreed_date means ask a person when to bill, returned means the money went back: ask a person before billing or chasing it again. ' +
+   'due means bill now, upcoming means not yet, late means past the agreed date, waiting_for_event means the owner has not recorded the event, no_agreed_date means ask a person when to bill, returned means the money went back: ask a person before billing or chasing it again, not_owed means a later change took it off. ' +
+   'If the client agreed to pay less after signing, or the job was cancelled, these amounts still count as owed until that is recorded with platter.agreements.change. Afterwards amountCents and remainingCents follow the change, signedAmountCents and totalCents stay as signed, currentTotalCents is the whole price now, and overpaidCents is money to give back if a person decides so. ' +
    'Status follows money recorded here. It proves nothing about another tool or a bank. With review true, take limits to finance.',
   inputSchema: schema({ id: string, show: { type: 'string', enum: [...shows], default: 'open' }, after: string }),
  },
@@ -33,9 +35,21 @@ export const billingTools = [
  {
   name: 'platter.payments.return', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   description: 'Record on a signed agreement money that has already gone back to the buyer, such as a refund paid out or a bounced check. Refunds nothing and messages nobody. ' +
-   'returnId is the billing tool’s own refund id: repeating it returns the same record. paymentId is the one used in platter.payments.record. The amount then reads returned, never late: a person decides whether it is owed again.',
+   'returnId is the billing tool’s own refund id: repeating it returns the same record. paymentId is the one used in platter.payments.record. A return alone does not lower the price: the amount then reads returned, never late, and a person decides whether it is owed again. ' +
+   'If the job was cancelled or a lower price was agreed, record that too with platter.agreements.change, before or after the return.',
   inputSchema: schema({ ...agreement, returnId: identifier, paymentId: identifier, amountCents: cents, reason: { type: 'string', minLength: 1, maxLength: 1000 }, returnedOn: date, separate },
    ['id', 'revision', 'currency', 'returnId', 'paymentId', 'amountCents', 'reason', 'returnedOn']),
+ },
+ {
+  name: 'platter.agreements.change', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  description: 'Record that a signed agreement now costs less, or was cancelled: a goodwill credit or credit note, a line taken off, a job cancelled before or after money came in, or cancelled in part. Only what the firm and client already agreed, with the date and who agreed. ' +
+   'newTotalCents is the whole price now, tax included, counting what is already paid. It is not the reduction. Signed 288000 with 18000 taken off is 270000. For kind cancelled it is what the firm keeps for the job, or 0. A job cancelled in part goes on, so use reduced. ' +
+   'The signed document stays as it is and the change stands beside it. Balances, what to bill, reports and the client’s page then follow the new total, and an open online request for the old deposit is closed or the answer says why not. The client sees the date, who agreed and the amounts, but not the reason. ' +
+   'It charges, refunds and messages nobody. Money already paid beyond the new total comes back as owedBackCents: a person decides whether to return it. ' +
+   'currentTotalCents is currentTotalCents from platter.billing.read, or totalCents if there is none. Less comes off the last amounts first, or off obligationRef if you name one. changeId is your own id, such as the credit note number: repeating it records nothing twice and tries again to close the online request. It cannot raise a price: more work needs a change order the client signs, and only a person corrects a mistaken change.',
+  inputSchema: schema({ ...agreement, changeId: identifier, kind: { type: 'string', enum: ['reduced', 'cancelled'] }, currentTotalCents: { ...cents, minimum: 0 }, newTotalCents: { ...cents, minimum: 0 },
+   agreedOn: date, agreedBy: { ...string, description: 'Who agreed on both sides, by name. The client sees it.' }, reason: { type: 'string', minLength: 1, maxLength: 1000 }, obligationRef: string },
+   ['id', 'revision', 'currency', 'changeId', 'kind', 'currentTotalCents', 'newTotalCents', 'agreedOn', 'agreedBy', 'reason']),
  },
 ]
 
@@ -43,5 +57,6 @@ export const isBillingTool = (name: string) => billingTools.some(tool => tool.na
 
 export function callBillingTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
  return name === 'platter.billing.read' ? readBilling(env.DB, actor, input)
-  : name === 'platter.payments.record' ? recordPayment(env, actor, input) : recordReturn(env, actor, input)
+  : name === 'platter.payments.record' ? recordPayment(env, actor, input)
+   : name === 'platter.agreements.change' ? recordAgreementChange(env, actor, input as Parameters<typeof recordAgreementChange>[2]) : recordReturn(env, actor, input)
 }

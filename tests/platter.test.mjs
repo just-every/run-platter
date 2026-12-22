@@ -1103,7 +1103,7 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
   ...Object.fromEntries([['read','readInputs'],['request','input.request'],['replace','input.replace'],['withdraw','input.withdraw'],['check','input.check'],['remind','input.draft-notice']]
    .map(([tool,action])=>['platter.inputs.'+tool,['platter.inputs.request',['FOLLOW-012'],action,null]])),
   'platter.billing.read':['platter.pay.manage_net_terms_invoices_with_a_pay_link_and_overdue_tracking',['PAY-008'],'readBilling',null],
-  ...Object.fromEntries([['record','payment.record'],['return','payment.reverse']].map(([tool,action])=>['platter.payments.'+tool,['platter.pay.manage_check_wire_and_ach_credit_payments',['PAY-007'],action,null]])),
+  ...Object.fromEntries([['payments.record','payment.record'],['payments.return','payment.reverse'],['agreements.change','payment.change']].map(([tool,action])=>['platter.'+tool,['platter.pay.manage_check_wire_and_ach_credit_payments',['PAY-007'],action,null]])),
   search_proposals:['platter.proposals.search',['EDIT-016'],'state',null],
   search_templates:['platter.templates.start',['EDIT-002'],'state',null],
   prepare_from_template:['platter.templates.start',['EDIT-002'],'proposal.prepare','proposal.created'],

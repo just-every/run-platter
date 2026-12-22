@@ -1,3 +1,4 @@
+import { changeOf, latestChange, openRequestSql, type AgreementChange } from '../agreement-change-model'
 import { proposalOrigin } from '../proposal-origin'
 import { actorById } from '../credentials'
 import { agentAuthority, need, type Actor } from '../model'
@@ -20,18 +21,21 @@ export type Agreement = {
  id: string; revision: number; acceptedAt: number; currency: string; totalCents: number; depositCents: number
  invoice: { id: string; number: string; exportedAt: number; amountCents: number; currency: string } | null
  receipts: Receipt[]
+ change: AgreementChange | null
+ openPaymentRequest: boolean
 }
 type EvidenceRow = {
  proposal_id: string; revision: number; accepted_at: number; currency: string; total_cents: number; deposit_cents: number
+ change: string | null; open_request: number
 } & ({ invoice_id: null } | { invoice_id: string; number: string; exported_at: number })
   & ({ payment_id: null } | { payment_id: string; method: string; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null; version: number; recorded_request: number; bound_deposit: number })
   & ({ refund_cents: null } | { refund_cents: number; status: string; refunded_on: string | null; completed_at: number | null; provider_refund: string | null })
 
 // One scoped snapshot, including agreements with no export or receipts. A receipt
 // can have several refund rows. Never count its gross amount more than once.
-function agreementStatement(db: D1Database, actor: Actor, id?: string) {
- const visibility = scope(actor, 'view')
- return db.prepare(`SELECT a.proposal_id, a.revision, a.accepted_at, a.currency, a.total_cents, a.deposit_cents,
+export function agreementStatement(db: D1Database, visibility: { sql: string; values: unknown[] }, id?: string) {
+ return db.prepare(`SELECT a.proposal_id, a.revision, a.accepted_at, a.currency, a.total_cents, a.deposit_cents, ${latestChange('a')} AS change,
+   EXISTS(SELECT 1 FROM p_collection_intents o WHERE o.proposal_id=a.proposal_id AND o.revision=a.revision AND ${openRequestSql('o')}) AS open_request,
    i.id AS invoice_id, i.number, i.exported_at,
    r.id AS payment_id, r.method, r.received_on, r.recorded_at, r.cents, c.fee_cents,
    r.version, r.request_id IS NOT NULL AS recorded_request,
@@ -48,7 +52,7 @@ function agreementStatement(db: D1Database, actor: Actor, id?: string) {
   .bind(...visibility.values, ...(id ? [id] : []))
 }
 
-function agreementEvidence(rows: D1Result, perAgreement = false) {
+export function agreementEvidence(rows: D1Result, perAgreement = false) {
  const agreements = new Map<string, Agreement>(), payments = new Map<string, Receipt>()
  const confirmedRefunds = new Set<string>()
  for (const row of rows.results as EvidenceRow[]) {
@@ -61,7 +65,7 @@ function agreementEvidence(rows: D1Result, perAgreement = false) {
     id: row.proposal_id, revision: row.revision, acceptedAt: row.accepted_at, currency: row.currency,
     totalCents: row.total_cents, depositCents: row.deposit_cents,
     invoice: row.invoice_id ? { id: row.invoice_id, number: row.number, exportedAt: row.exported_at, amountCents: row.deposit_cents, currency: row.currency } : null,
-    receipts: [],
+    receipts: [], change: changeOf(row.change), openPaymentRequest: Boolean(row.open_request),
    }
    agreements.set(agreement.id, agreement)
   }
@@ -120,7 +124,7 @@ function reportedRefunds(receipt: Receipt) {
 export async function recordedRevenue(db: D1Database, actor: Actor) {
  const result = new Map<string, ReturnType<typeof cashTotals> & { exportedDepositCents: number; receipts: CashReceipt[] }>()
  if (!revenueReaders.includes(actor.role)) return result
- for (const { id, invoice, receipts } of agreementEvidence(await agreementStatement(db, actor).all()).values()) {
+ for (const { id, invoice, receipts } of agreementEvidence(await agreementStatement(db, scope(actor, 'view')).all()).values()) {
   if (!invoice && !receipts.length) continue
   result.set(id, {
    ...cashTotals(receipts), exportedDepositCents: invoice?.amountCents ?? 0,
@@ -130,14 +134,17 @@ export async function recordedRevenue(db: D1Database, actor: Actor) {
  return result
 }
 
-export function settlement({ receipts, ...agreement }: Agreement) {
+/** totalCents and depositCents stay as signed. What is owed counts from the change recorded since, if there is one. */
+export function settlement({ receipts, change, openPaymentRequest: _request, ...agreement }: Agreement) {
  // A card surcharge contributes to cash separately from the agreed price.
  const credited = receipts.reduce((n, r) => add(n, Math.max(0, r.cents - r.feeCents - r.refundedCents)), 0)
+ const { totalCents, depositCents } = change ?? agreement
  return {
-  ...agreement, exportedDepositCents: agreement.invoice?.amountCents ?? 0, ...cashTotals(receipts),
-  outstandingCents: Math.max(0, agreement.totalCents - credited),
-  depositShortfallCents: Math.max(0, agreement.depositCents - credited),
-  overpaidCents: Math.max(0, credited - agreement.totalCents),
+  ...agreement, ...(change ? { currentTotalCents: totalCents, change: { kind: change.kind, agreedOn: change.agreedOn } } : {}),
+  exportedDepositCents: agreement.invoice?.amountCents ?? 0, ...cashTotals(receipts),
+  outstandingCents: Math.max(0, totalCents - credited),
+  depositShortfallCents: Math.max(0, depositCents - credited),
+  overpaidCents: Math.max(0, credited - totalCents),
   receipts: receipts.map(r => ({
    id: r.id, method: r.method, currency: agreement.currency, amountCents: r.cents, receivedOn: r.on,
    feeCents: r.feeCents, refundedCents: r.refundedCents, uncertainRefundCents: r.uncertainRefundCents, refunds: reportedRefunds(r),
@@ -168,7 +175,7 @@ export async function prepareSettlements(db: D1Database, actor: Actor, id?: stri
  need(actor.role === 'agent' && actor.keyId && actor.scopes?.includes('settlements.read'), 'Settlement access is required', 403)
  const sponsor = await actorById(db, actor.id)
  need(sponsor && financeRoles.includes(sponsor.role), 'Payment access is required', 403)
- return { statement: agreementStatement(db, actor, id), project: agreementEvidence }
+ return { statement: agreementStatement(db, scope(actor, 'view'), id), project: agreementEvidence }
 }
 
 export async function readSettlements(db: D1Database, actor: Actor, query: SettlementQuery) {
@@ -187,7 +194,8 @@ export async function readSettlements(db: D1Database, actor: Actor, query: Settl
  const totals = currencies.map(currency => {
   const rows = agreements.filter(a => a.currency === currency)
   const sums = Object.fromEntries(settlementAmounts.map(key => [key, rows.reduce((n, row) => add(n, row[key]), 0)]))
-  return { currency, count: rows.length, ...sums }
+  return { currency, count: rows.length, ...sums,
+   ...(rows.some(row => row.change) ? { currentTotalCents: rows.reduce((n, row) => add(n, row.currentTotalCents ?? row.totalCents), 0) } : {}) }
  })
  const period = settlementPeriod(evidence, currencies, query)
  // Keep origin history out of list reads, report exports and the receipt join.

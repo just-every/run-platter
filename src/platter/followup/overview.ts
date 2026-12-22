@@ -89,7 +89,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  if (money?.returnedOpenCents) return { step: 'returned_money', since: null, why: `${price(money.returnedOpenCents)} went back to the buyer and has not been paid again.`,
   by: 'person', how: 'Read platter.billing.read with this id. A person decides whether it is owed again. Do not bill or chase it before then.' + less + review }
  if (money?.overpaidCents) return { step: 'owed_back', since: null, why: `${price(money.overpaidCents)} was received beyond what the buyer owes now.`,
-  by: 'person', how: 'Read platter.billing.read with this id. A person decides whether to send it back. ' + (has('payments.record') || has('payments.return') ? 'Record it with platter.payments.return once the bank or billing tool shows it left.' : 'A person records it once it left.') + review }
+  by: 'person', how: 'Read platter.billing.read with this id. A person decides whether to send it back. ' + (has('payments.record') || has('payments.return') ? 'Once the bank or billing tool shows it left, record a refund on a bill made in the billing tool with platter.billing.sync, otherwise with platter.payments.return.' : 'A person records it once it left.') + review }
  if (!signed) {
   if (p.expiry.expired) return { step: 'decide_expired', since: deadline, why: `The offer expired unsigned on ${date(deadline!)}. The buyer cannot accept it.`,
    by: 'person', how: 'A person extends it, sends a revision or withdraws it.' }

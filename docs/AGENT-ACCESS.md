@@ -1250,7 +1250,8 @@ Platter collects or has invoiced itself are never offered for billing.
 
 1. `show: "to_bill"` returns a complete bill for each signed amount that is
    due and has none. Send each entry of `bills` to the billing tool unchanged.
-   `notBilled` lists what cannot be billed yet, and why.
+   `notBilled` lists what cannot be billed yet, and each bill already handed
+   over that no longer asks what is agreed, with why.
 2. A bill holds the `reference`, the signed revision and stage, the customer,
    the currency, the lines without tax, the tax with its rate and amount, the
    total with tax, and the dates. Amounts are text such as `"2366.67"`. The
@@ -1278,13 +1279,23 @@ Give it to the billing tool to ask what changed since.
 
 Each record is the whole state of one bill, so repeating a call records
 nothing twice. An issued bill's balance decides what is still to come for its
-stage. A credit lowers it. A refund with a credit does not raise it; a refund
-without one reads `returned` until a person decides.
+stage, never more than is agreed now. A credit lowers it. A refund with a
+credit does not raise it; a refund without one reads `returned` until a person
+decides.
+
+After a change [recorded here](#record-a-lower-price-or-a-cancelled-job), a
+bill already handed over is never made again. It reads `billed.differs` until
+a credit or change in the billing tool makes it ask what is agreed. A credit
+for the same cut counts once. `creditedCents` is only what credits took off
+beyond the recorded changes.
 
 `unresolved` lists each record that does not fit, with the reason. Nothing of
 it is recorded. Settle it, then read that `reference` again and send it. If a
-payment looks like one already recorded by hand, answer in `decisions` with
-the id of that record, or `separate`. A payment made by a method Platter does
+payment looks like one already recorded by hand, with the same amount and a
+date within two weeks, answer in `decisions` with the id of that record, or
+`separate`. A deposit the buyer pays online is Platter's own to record: the
+billing tool's payment for it waits while the bank works, and is then tied to
+Platter's receipt through `decisions`. A payment made by a method Platter does
 not know is kept as a wire, with the method in its reference.
 
 Nectar takes the bill at `bills.propose` and returns these records from
@@ -1328,6 +1339,7 @@ the amount out. Never work it out yourself.
 | `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
 | `returned` | The money went back. Ask a person before billing or chasing it again. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
 | `not_owed` | A later change took this amount off. Do not bill it |
+| `credited` | A credit in the billing tool took this amount off. Do not bill it |
 | `processing` | The buyer paid online and the bank has not confirmed it. Do not bill, chase or record it. It reads `paid` once it clears, or `due` or `late` again if it fails |
 | `paid` | Money recorded in Platter covers it |
 
@@ -1342,8 +1354,13 @@ the reason and the receipt still counts toward the whole agreement, earliest
 amount first. For one payment covering two amounts, repeat the call with each
 `obligationRef`. For one covering two agreements, record each share and add a
 suffix such as `-2` to the payment id. A record with the same amount and date
-under another id is refused by name, in case a person entered it already.
-Send `separate: true` only once you have checked that both are real.
+under another id is refused by name, in case a person entered it already. So
+is one with the amount of a billing tool's payment within two weeks of it, and
+a deposit the buyer pays or paid online. Send `separate: true` only once you
+have checked that both are real.
+
+Money and refunds on a bill made in the billing tool come back through
+`platter.billing.sync`, not these two calls.
 
 These tools move no money and message nobody. Platter records check, wire and
 ACH credit payments here. A card payment taken in another tool has no method
@@ -1375,6 +1392,9 @@ price. Grant `agreements.change` with `proposals.read` and
 refused with the current one. Less comes off the last agreed amounts first,
 or off `obligationRef` if you name one. Repeating `changeId` with the same
 details records nothing twice.
+
+A bill already handed to a billing tool is changed, credited or voided there,
+then brought back with `platter.billing.sync`. The same reduction counts once.
 
 The signed document, its PDF and its hash stay as they are. The change stands
 beside it with its date and who agreed. Balances, bills to raise, reports, the

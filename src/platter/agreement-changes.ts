@@ -80,9 +80,9 @@ async function outcome(env: Bindings, accepted: any, changeId: string, alreadyRe
  const paymentRequest = await cancelPaymentRequest(env, accepted.proposal_id, accepted.revision)
  const { signedTotalCents, currentTotalCents, remainingCents, owedBackCents, changes } = (await agreementPosition(env.DB, accepted.proposal_id))!
  const next = [
-  ...(owedBackCents ? [`${money(owedBackCents, accepted.currency)} was received beyond the new total. A person decides whether to send it back. Record it with platter.payments.return only once the bank or billing tool shows it left.`] : []),
+  ...(owedBackCents ? [`${money(owedBackCents, accepted.currency)} was received beyond the new total. A person decides whether to send it back. Record it only once the bank or billing tool shows it left: a refund on a bill made in the billing tool with platter.billing.sync, otherwise with platter.payments.return.`] : []),
   ...(paymentRequest && !paymentRequest.closed ? [paymentRequest.why] : []),
-  'Change or void any bill for the old amount in the billing tool. Platter does not do that.',
+  'Change, credit or void any bill for the old amount in the billing tool. Platter does not do that. For a bill made from platter.billing.read, then bring it back with platter.billing.sync: the same reduction is counted once.',
  ]
  return { id: accepted.proposal_id, changeId, recorded: true, alreadyRecorded, kind: changes.at(-1)!.kind, signedTotalCents, currentTotalCents, remainingCents, owedBackCents,
   ...(paymentRequest ? { paymentRequest } : {}), next }

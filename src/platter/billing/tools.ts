@@ -11,7 +11,7 @@ const date = { type: 'string', format: 'date', minLength: 10, maxLength: 10 }
 const cents = { type: 'integer', minimum: 1, maximum: 1_000_000_000 }
 const schema = (properties: Record<string, any>, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const agreement = { id: string, revision: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, currency: { type: 'string', minLength: 3, maxLength: 3 } }
-const separate = { type: 'boolean', description: 'Only after a refusal names a record with the same amount and date and you have checked that both are real.' }
+const separate = { type: 'boolean', description: 'Only after a refusal names a record this may repeat and you have checked that both are real.' }
 
 export const billingTools = [
  {

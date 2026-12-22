@@ -65,6 +65,10 @@ export async function recordPayment(env: Bindings, actor: Actor, input: Record<s
  if (!known && !input.separate) {
   const same = await db.prepare(`SELECT id,request_id,reference ${twin}`).bind(...twinValues).first<Receipt>()
   if (same) fail(`Already recorded? ${same.request_id ?? same.id} (reference ${same.reference}) has this amount and date. If this is a second payment, send separate: true. Nothing was recorded.`, 409)
+  // A bank and a billing tool often put different days on the same money.
+  const billed = await db.prepare(`SELECT reference,received_on FROM p_payment_records WHERE proposal_id=? AND cents=? AND request_id LIKE 'bill-%' AND received_on BETWEEN date(?3,'-14 days') AND date(?3,'+14 days')`)
+   .bind(accepted.proposal_id, input.amountCents, input.receivedOn).first<{ reference: string; received_on: string }>()
+  if (billed) fail(`Already recorded? The billing tool’s payment of this amount is here, dated ${billed.received_on} (reference ${billed.reference}). If this is a second payment, send separate: true. Nothing was recorded.`, 409)
   // An amount named for a later stage is clearly other money.
   const online = /\/(0|deposit)$/.test(input.obligationRef ?? '/0') ? await onlineDeposit(db, accepted, input.amountCents, input.receivedOn) : null
   if (online) fail(`${online.why} If this is other money, send separate: true. Nothing was recorded.`, 409)

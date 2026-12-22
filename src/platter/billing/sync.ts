@@ -131,9 +131,9 @@ async function syncOne(env: Bindings, actor: Actor, id: string, revision: number
   }
   const collected = decision ? null : online.get(p.id)
   need(!collected || collected.id && taken.has(collected.id), `${collected?.why} Answer with decisions [{"payment":"${p.id}","recordedAs":"${collected?.id ?? 'separate'}"}] ${collected?.id ? 'if it is the same money, or "separate" if both are real' : 'only if it is other money, and otherwise sync again after it clears'}.`, 409)
-  // Someone may have entered it here by hand under another id.
-  const twin = decision ? undefined : receipts.find(r => !taken.has(r.id) && !r.request_id?.startsWith('bill-') && r.cents === p.amount_cents && r.received_on === p.received_on)
-  need(!twin, `Already recorded? ${twin?.request_id ?? twin?.id} (reference ${twin?.reference}) has the amount and date of payment ${p.id}. Repeat with decisions [{"payment":"${p.id}","recordedAs":"${twin?.request_id ?? twin?.id}"}] if it is the same money, or "separate" if both are real.`, 409)
+  // Someone may have entered it here by hand under another id, dated by the bank rather than the billing tool.
+  const twin = decision ? undefined : receipts.find(r => !taken.has(r.id) && !r.request_id?.startsWith('bill-') && r.cents === p.amount_cents && Math.abs(Date.parse(r.received_on ?? '') - Date.parse(p.received_on)) <= 14 * 86400000)
+  need(!twin, `Already recorded? ${twin?.request_id ?? twin?.id} (reference ${twin?.reference}, dated ${twin?.received_on}) has the amount of payment ${p.id}, within two weeks of its date. Repeat with decisions [{"payment":"${p.id}","recordedAs":"${twin?.request_id ?? twin?.id}"}] if it is the same money, or "separate" if both are real.`, 409)
   return { ...p, requestId, receiptId: null as string | null }
  })
  for (const refund of next.refunds) need(plan.some(p => p.payment === refund.payment), `Refund ${refund.id} names a payment this bill does not list`, 409)

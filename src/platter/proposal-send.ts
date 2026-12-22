@@ -11,8 +11,9 @@ import { invitationMail, smsOnlyDelivery } from './invitation-mail'
 import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
-import { recipientInvitations } from './recipients'
+import { recipientInvitations, recipientPlan } from './recipients'
 import { fulfilRequests } from './send-requests'
+import { stopped } from './stops'
 import { hasTaxable, optionTax } from './taxes'
 import { missingMerge } from './variables'
 
@@ -51,12 +52,16 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  const token = secret(), shareUrl = env.AUTH_ORIGIN+'/p/'+token
  const invitations = await recipientInvitations(env,actor,input,row,at)
  const writes = [db.prepare("UPDATE p_proposals SET status='sent',version=version+1 WHERE id=?").bind(row.id)]
- if (invitations) writes.push(...invitations.writes)
+ if (invitations) {
+  for (const person of recipientPlan(row)) need(!person.email || !await stopped(db,person.email),person.email+' asked not to be emailed. Lift that on Clients only if they asked for email again.',409)
+  writes.push(...invitations.writes)
+ }
  else {
   const client = await db.prepare("SELECT c.email,s.recipient FROM p_clients c LEFT JOIN p_shares s ON s.proposal_id=? AND s.slot_id='client' WHERE c.id=?")
    .bind(row.id,row.client_id).first<{email:string;recipient:string|null}>()
   need(client,'Client not found',404)
   const recipient = client.recipient ?? await changeOrderRecipient(db,row.id)
+  need(smsOnly || !await stopped(db,recipient??client.email),'This person asked not to be emailed. Lift that on Clients only if they asked for email again.',409)
   if (intent) need(!recipient && client.email===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
   writes.push(
    db.prepare("INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?) ON CONFLICT(proposal_id,slot_id) DO UPDATE SET token=excluded.token,revision=excluded.revision,recipient=excluded.recipient,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL")

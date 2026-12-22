@@ -14,6 +14,7 @@ export { reminderQuiet } from './reminder-schedule'
 import { dispatchMail, queueMail } from './mail'
 import { mailStatusSql } from './mail-outcome'
 import { deliveryChange } from './delivery-settings'
+import { stopped, stoppedSql } from './stops'
 
 export async function reminderPolicy(db:D1Database){return await db.prepare('SELECT * FROM p_reminder_policy WHERE singleton=1').first<any>()??{quiet_start:20,quiet_end:8,version:0}}
 const audit=(db:D1Database,a:Actor,action:string,id:string,at:number)=>db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),a.id,a.role,action,id,at)
@@ -65,11 +66,12 @@ async function queueReminder(env:Bindings,a:Actor,row:any,input:{subject:string;
  const share=await db.prepare('SELECT s.*,c.email FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE s.proposal_id=? AND s.revision=?').bind(row.id,row.revision).first<any>();need(share,'Send a current invitation first',409)
  const recipient=share.recipient??share.email
  need(!await db.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(row.id,row.revision,recipient).first(),'The recipient opted out of reminders',409)
+ need(!await stopped(db,recipient),'This person asked not to be emailed. The owner can lift that on Clients.',409)
  const prior=kind==='manual'?(await db.prepare("SELECT queued_at FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND kind='manual' AND queued_at>? UNION ALL SELECT resolved_at FROM p_input_notices WHERE proposal_id=? AND recipient=? AND status='sent' AND resolved_at>?").bind(row.id,recipient,at-2*86400000,row.id,recipient,at-2*86400000).all<any>()).results.some(r=>localDate(r.queued_at,input.zone)===localDate(at,input.zone)):await db.prepare('SELECT id FROM p_reminder_runs WHERE proposal_id=? AND revision=? AND recipient=? AND kind=? AND slot=?').bind(row.id,row.revision,recipient,kind,slot).first<any>()
  need(!prior,kind==='manual'?'One manual reminder per recipient calendar day is allowed':'This reminder slot was already claimed',kind==='manual'?429:409)
  const id=crypto.randomUUID(),mailId=crypto.randomUUID(),shareHash=await hash(share.token)
- const sql="EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.revision=? AND p.status='sent' AND s.revision=p.revision AND s.token=? AND "+expiryOpenSql('p')+" AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)) AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?)"
- const values:any[]=[row.id,row.revision,share.token,at,row.id,row.revision,recipient]
+ const sql="EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.revision=? AND p.status='sent' AND s.revision=p.revision AND s.token=? AND "+expiryOpenSql('p')+" AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=p.id)) AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?) AND NOT "+stoppedSql('?')
+ const values:any[]=[row.id,row.revision,share.token,at,row.id,row.revision,recipient,recipient]
  let scheduled=' AND EXISTS(SELECT 1 FROM p_reminder_settings WHERE proposal_id=? AND revision=? AND version=? AND time_zone=? AND recipient=?)'
  values.push(row.id,row.revision,input.settingsVersion,input.zone,recipient)
  if(kind==='scheduled'){

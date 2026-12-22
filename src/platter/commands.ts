@@ -72,6 +72,7 @@ import { suggestionCommand } from './suggestions'
 import { restoreFields } from './history'
 import { negotiationCommand, pendingNegotiation, negotiatedView, questionRevisionInput } from './negotiation'
 import { firstRelease } from './currency'
+import { stopCommand } from './stops'
 import { currencyGuard, saveWorkspaceCurrency, withCurrency, workspaceCurrency } from './currency-setting'
 
 export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot){
@@ -195,7 +196,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='proposal.test-mail')return sendTestMail(env,a,p)
  if(name.startsWith('template.public.'))return publicSigningCommand(env,a,name,p)
  if(name.startsWith('template.'))return templateCommand(env,a,name,p)
- if(name==='proposal.prepare'&&p.templateId!==undefined)return templateCommand(env,a,'template.start',{id:p.templateId,version:p.templateVersion,clientId:p.clientId,proposalReference:p.proposalReference,...(p.title?{title:p.title}:{})})
+ if(name==='proposal.prepare'&&p.templateId!==undefined)return templateCommand(env,a,'template.start',{id:p.templateId,version:p.templateVersion,clientId:p.clientId,proposalReference:p.proposalReference,...(p.title?{title:p.title}:{}),...Object.fromEntries(['depositPercent','scope','price'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]]))})
  if(name.startsWith('followup.'))return followupCommand(env,a,name,p)
  if(name==='proposal.duplicate')return duplicateProposal(env,a,p)
  if(name==='outcome.settings')return saveOutcomeSettings(db,a,p)
@@ -219,6 +220,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   need(!known,a.role==='agent'&&!a.scopes?.includes('proposals.read')?'A client with this email already exists. Ask the owner for its id. Nothing was created.':a.role==='agent'?'This email already belongs to client '+known?.id+'. Use that id. Nothing was created.':'A client with this email already exists. Nothing was created.',409)
   await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),address,JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
  }
+ if(name==='client.stop'||name==='client.unstop')return stopCommand(db,a,name,p)
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');
   const unused=`NOT EXISTS(SELECT 1 FROM p_proposals WHERE client_id=?) AND NOT EXISTS(SELECT 1 FROM p_import_client_revisions WHERE client_id=?)`

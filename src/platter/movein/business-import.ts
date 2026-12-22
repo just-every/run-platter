@@ -1,3 +1,4 @@
+import { attemptKey } from './attempt'
 import {
   planD1Import, createD1ImportJob, applyD1ImportBatches, undoD1Import,
   readD1ImportJob, readD1ImportOriginals, d1RequestContext,
@@ -6,6 +7,7 @@ import {
 import { businessSource } from './business-source.ts'
 import { businessTargets } from './business-targets.ts'
 import { businessDestination, businessNamespace, businessMappingVersion, type BusinessImageInput, type BusinessPayload } from './business-model.ts'
+import { noStops } from '../stops.ts'
 import { fail, requiredText } from './errors.ts'
 import type { Actor } from './index.ts'
 
@@ -18,9 +20,9 @@ async function owner(db: D1Database, who: Actor) {
   if (who.role !== 'owner') fail('owner_required', 403, 'Only an owner can import business records')
   if (!await db.prepare(`SELECT 1 WHERE ${ownerSql}`).bind(who.id).first()) fail('owner_required', 403)
 }
-function context(db: D1Database, who: Actor, undoJob?: string): D1ImportContext {
+function context(db: D1Database, who: Actor, maxBatches: number, undoJob?: string): D1ImportContext {
   return d1RequestContext({ destination: businessDestination, namespace: businessNamespace, mappingVersion: businessMappingVersion,
-    storage: { database: db, targets: businessTargets }, batchSize: 10, maxBatches: 1,
+    storage: { database: db, targets: businessTargets }, batchSize: 10, maxBatches,
     authorization: { principalId: who.id, predicate: action => undoJob && action === 'undo'
       ? { sql: `${ownerSql} AND ${unusedBundleSql}`, params: [who.id, undoJob, businessDestination, who.id] }
       : { sql: ownerSql, params: [who.id] } } })
@@ -49,7 +51,7 @@ export async function businessImportConflicts(db: D1ImportContext['storage']['da
   if(!allowExisting){
     const contacts=plan.entries.flatMap(entry=>entry.effects.filter(effect=>effect.targetKind==='contacts').map(effect=>effect.value as {id:string;email?:string}))
     for(let start=0;start<contacts.length;start+=40){const part=contacts.slice(start,start+40).filter(c=>c.email);if(!part.length)continue
-      const rows=await db.prepare(`SELECT id,json_extract(data_json,'$.email') AS email FROM p_contacts WHERE json_extract(data_json,'$.email') IN (${part.map(()=>'?').join(',')})`).bind(...part.map(c=>c.email!)).all<{id:string;email:string}>()
+      const rows=await db.prepare(`SELECT id,json_extract(data_json,'$.email') AS email FROM p_contacts WHERE ${noStops} AND json_extract(data_json,'$.email') IN (${part.map(()=>'?').join(',')})`).bind(...part.map(c=>c.email!)).all<{id:string;email:string}>()
       for(const row of rows.results)found.push({kind:'contacts',id:row.id,reason:'existing_contact_email'})
     }
   }
@@ -70,15 +72,16 @@ export async function businessImportConflicts(db: D1ImportContext['storage']['da
 
 /** Native authenticated caller only. Image acquisition remains a separate server
  * boundary; exact acquired bytes are reviewed and retained by the real D1 kit. */
-export async function businessImportCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, images: BusinessImageInput = {}) {
+export async function businessImportCommand(db: D1Database, who: Actor, name: string, input: Record<string, unknown>, images: BusinessImageInput = {}, maxBatches = 1) {
   await owner(db, who)
-  const kit = context(db, who)
+  const kit = context(db, who, maxBatches)
   try {
     if (name === 'business-import.preview' || name === 'business-import.apply') {
       const prepared = businessSource(input, images)
       const plan = await planD1Import(prepared.source, mapping, kit)
+      const operationKey = await attemptKey(db, businessDestination, who.id, plan.fingerprint)
       const prior = await kit.storage.database.prepare('SELECT id FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
-        .bind(businessDestination, who.id, plan.fingerprint).first<{ id: string }>()
+        .bind(businessDestination, who.id, operationKey).first<{ id: string }>()
       const existing = await businessImportConflicts(kit.storage.database, plan, Boolean(prior))
       const diagnostics = [...plan.diagnostics, ...existing.map(conflict => ({ severity: 'error' as const, code: conflict.reason,
         message: conflict.reason === 'missing_company' ? `Company ID ${conflict.id} does not exist` : `${conflict.kind} ID ${conflict.id} already exists; records are never merged implicitly`, kind: conflict.kind, sourceId: conflict.id }))]
@@ -92,14 +95,14 @@ export async function businessImportCommand(db: D1Database, who: Actor, name: st
       const reviewedFingerprint = requiredText(input.fingerprint, 'fingerprint')
       if (reviewedFingerprint !== plan.fingerprint) fail('review_fingerprint_mismatch', 409, 'Preview this exact CSV, mapping and image bytes again before applying')
       if (!canApply) fail('business_import_needs_review', 409, 'Resolve the import diagnostics before applying', diagnostics)
-      const job = await createD1ImportJob(plan, { ...kit, reviewedFingerprint })
+      const job = await createD1ImportJob(plan, { ...kit, reviewedFingerprint, operationKey })
       return { job: await applyD1ImportBatches(job.id, kit), fingerprint: plan.fingerprint }
     }
     if (name !== 'business-import.undo' && name !== 'business-import.journal') fail('unknown_import_command', 400)
     const id = requiredText(input.id, 'id')
     if (name === 'business-import.undo') {
       if (!await db.prepare(`SELECT 1 WHERE ${unusedBundleSql}`).bind(id, businessDestination, who.id).first()) fail('import_conflict', 409, 'This import supplies a priced catalog package and cannot be undone.')
-      return { job: await undoD1Import(id, context(db, who, id)) }
+      return { job: await undoD1Import(id, context(db, who, maxBatches, id)) }
     }
     const job = await readD1ImportJob(id, kit), originals = await readD1ImportOriginals(id, kit)
     const batches = (await kit.storage.database.prepare('SELECT action,position,end_position AS endPosition,fence FROM ik_batches WHERE job_id=? ORDER BY rowid').bind(id).all()).results

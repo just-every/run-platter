@@ -10,18 +10,21 @@ import { documentSource, documentNamespace, type UploadedDocument } from './docu
 import { documentDestination, documentTargets } from './document-targets'
 import { betterProposalsExport, betterProposalsReview } from './betterproposals-export'
 import { qwilrPagesExport } from './qwilr-export'
+import { isPandadocReport, pandadocDocuments } from './pandadoc-report'
 import { businessImportConflicts } from './business-import'
 import { fail, requiredText } from './errors'
 import type { Actor } from './index'
 
+/** Contacts and catalog files an agent uploads use the same custody. They become business imports, listed there. */
+export const recordKinds=['pandadoc-contacts','pandadoc-catalog']
 const ownerSql = "EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AND status='active')"
 export async function documentOwner(db: D1Database, actor: Actor) {
  if (actor.role!=='owner' || !await db.prepare('SELECT 1 WHERE '+ownerSql).bind(actor.id).first()) fail('owner_required',403)
 }
 const undoBusinessGuard=" AND NOT EXISTS(SELECT 1 FROM p_document_business_outputs o LEFT JOIN p_contacts c ON o.kind='contacts' AND c.id=o.target_id LEFT JOIN p_companies co ON o.kind='companies' AND co.id=o.target_id LEFT JOIN p_import_business_revisions r ON r.kind=o.kind AND r.target_id=o.target_id WHERE o.movein_id=? AND (o.data_json IS NOT CASE WHEN o.kind='contacts' THEN c.data_json ELSE co.data_json END OR o.revision IS NOT r.revision OR COALESCE(c.version,co.version) IS NOT 1))"
-const context=(db:D1Database,actor:Actor,moveinId?:string):D1ImportContext=>d1RequestContext({
+const context=(db:D1Database,actor:Actor,maxBatches:number,moveinId?:string):D1ImportContext=>d1RequestContext({
  destination:documentDestination,namespace:documentNamespace,mappingVersion:'exported-documents-v1',
- storage:{database:db,targets:documentTargets},batchSize:5,maxBatches:1,
+ storage:{database:db,targets:documentTargets},batchSize:5,maxBatches,
  authorization:{principalId:actor.id,predicate:()=>({sql:ownerSql+(moveinId?" AND NOT EXISTS(SELECT 1 FROM p_imported_document_links l JOIN p_imported_documents d ON d.id=l.document_id WHERE json_extract(d.data_json,'$.moveinId')=?) AND NOT EXISTS(SELECT 1 FROM p_contacts c JOIN p_companies co ON co.id=c.company_id WHERE json_extract(co.data_json,'$.movein_source.moveinId')=? AND COALESCE(json_extract(c.data_json,'$.movein_source.moveinId'),'')!=?)"+undoBusinessGuard:""),params:[actor.id,...(moveinId?[moveinId,moveinId,moveinId,moveinId]:[])]})},
 })
 const mapping:ImportMapping={version:'exported-documents-v1',map(record){
@@ -36,7 +39,7 @@ async function session(db:D1Database,actor:Actor,id:unknown) {
 }
 const assertion=(db:D1Database,actor:Actor,id:string)=>db.prepare("INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN "+ownerSql+" AND EXISTS(SELECT 1 FROM p_document_moveins WHERE id=? AND owner_id=? AND fingerprint IS NULL) THEN 1 ELSE 0 END").bind(actor.id,id,actor.id)
 const otherActiveQwilr = "FROM p_document_moveins m LEFT JOIN ik_jobs j ON j.id=m.job_id WHERE m.owner_id=? AND m.id<>? AND m.provider='qwilr' AND m.fingerprint IS NOT NULL AND (j.state IS NULL OR j.state NOT IN ('completed','undone'))"
-async function uploaded(db:D1Database,id:string):Promise<UploadedDocument[]> {
+export async function uploaded(db:D1Database,id:string):Promise<UploadedDocument[]> {
  const uploads=(await db.prepare('SELECT * FROM p_document_uploads WHERE movein_id=? ORDER BY sha256').bind(id).all<any>()).results
  if (!uploads.length || uploads.some(u=>!u.complete)) fail('incomplete_upload',409,'Finish or resume every upload before previewing')
  return Promise.all(uploads.map(async u=>{
@@ -52,7 +55,7 @@ function choices(input:Record<string,unknown>) {
  if (!value || typeof value!=='object' || Array.isArray(value) || Object.values(value).some(v=>typeof v!=='string')) fail('invalid_report_choice',400)
  return value as Record<string,string>
 }
-export async function documentImportCommand(db:D1Database,actor:Actor,name:string,input:Record<string,unknown>) {
+export async function documentImportCommand(db:D1Database,actor:Actor,name:string,input:Record<string,unknown>,maxBatches=1) {
  await documentOwner(db,actor)
  try {
   if (name==='document-import.create') {
@@ -62,7 +65,7 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if (!label || label.length>150) fail('invalid_input',400,'Name the move-in in 150 characters or fewer')
    const provider=String(input.provider==='betterproposals'?'generic':input.provider??'generic')
    if(!['generic','proposify','qwilr'].includes(provider)||provider==='qwilr'&&sourceKind!=='documents')fail('invalid_import_provider',400)
-   const documentKind=provider!=='qwilr'&&[...contentKinds,'pandadoc-documents'].includes(kind)?kind:'documents'
+   const documentKind=provider!=='qwilr'&&[...contentKinds,...recordKinds,'pandadoc-documents'].includes(kind)?kind:'documents'
    await db.batch([db.prepare('INSERT INTO ik_d1_assertions(ok) SELECT CASE WHEN '+ownerSql+' THEN 1 ELSE 0 END').bind(actor.id),
     db.prepare('INSERT INTO p_document_moveins(id,owner_id,label,provider,source_kind,kind) VALUES(?,?,?,?,?,?)').bind(id,actor.id,label,provider,sourceKind,documentKind)])
    return {id}
@@ -119,7 +122,8 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    return {received:upload.size,complete:true}
   }
   if(contentKinds.includes(movein.kind))return await contentCommand(db,actor,name,input,movein,()=>uploaded(db,id))
-  const kit=context(db,actor)
+  if(recordKinds.includes(movein.kind))fail('unknown_import_command',400)
+  const kit=context(db,actor,maxBatches)
   if(movein.source_kind==='ignition'&&(name==='document-import.preview'||name==='document-import.apply')){
    if(Object.keys(choices(input)).length)fail('invalid_report_choice',400,'Ignition proposal rows do not use PDF matches.')
    return await reviewIgnitionImport(db,movein,name==='document-import.preview',input.fingerprint,()=>uploaded(db,id),mapping,kit)
@@ -141,7 +145,11 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,async ids=>{
     const {results}=await db.prepare("SELECT d.id FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? AND d.id IN (SELECT value FROM json_each(?))").bind(actor.id,id,JSON.stringify(ids)).all<{id:string}>()
     return new Set(results.map(row=>row.id))
-   }):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):await documentSource(files,selected,id,review as ReturnType<typeof proposifyReview> | undefined,movein.kind==='pandadoc-documents'?actor.id:undefined)
+   }):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):!review&&files.some(isPandadocReport)?await pandadocDocuments(files,selected,id,movein.kind==='pandadoc-documents'?actor.id:undefined,
+    // A later export repeats most of an earlier one. Only what changed since is new. This move-in's own rows are not "earlier".
+    (await db.prepare("SELECT d.id,json_extract(d.data_json,'$.sha256')<>'' AS hasFile,json_extract(d.data_json,'$.offer') AS offer FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? ORDER BY d.rowid").bind(actor.id,id).all<{id:string;hasFile:number;offer:string|null}>()).results
+     .map(row=>({...row,offer:row.offer?JSON.parse(row.offer):null}))
+   ):await documentSource(files,selected,id,review as ReturnType<typeof proposifyReview> | undefined,movein.kind==='pandadoc-documents'?actor.id:undefined)
    const plan=await planD1Import(prepared.source,mapping,kit)
    // A second import never replaces an already retained original or its attribution.
    const existing:string[]=[]
@@ -170,14 +178,14 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    const attachJob=db.prepare('UPDATE p_document_moveins SET job_id=? WHERE id=? AND fingerprint=?').bind(job.id,id,plan.fingerprint)
    if(qwilr) {
     await db.batch([attachJob,db.prepare('DELETE FROM p_document_upload_chunks WHERE movein_id=?').bind(id)])
-   } else await attachJob.run()
+   } else await db.batch([attachJob])
    return {id,job:await applyD1ImportBatches(job.id,kit),report:prepared.report}
   }
   if(!movein.job_id)fail('import_job_not_found',404)
   if(name==='document-import.continue')return {id,job:await applyD1ImportBatches(movein.job_id,kit)}
   if(name==='document-import.undo'){
    if(await db.prepare("SELECT 1 FROM p_imported_document_links l JOIN p_imported_documents d ON d.id=l.document_id WHERE json_extract(d.data_json,'$.moveinId')=? UNION ALL SELECT 1 FROM p_proposal_filing f JOIN p_proposal_folders d ON d.id=f.folder_id WHERE d.movein_id=?").bind(id,id).first())fail('import_conflict',409,'Dependent drafts or templates still use these originals. No document was removed. The originals and folders are preserved.')
-   return {id,job:await undoD1Import(movein.job_id,context(db,actor,id))}
+   return {id,job:await undoD1Import(movein.job_id,context(db,actor,maxBatches,id))}
   }
   if(name==='document-import.journal'){
    const job=await readD1ImportJob(movein.job_id,kit),originals=await readD1ImportOriginals(job.id,kit)
@@ -197,7 +205,7 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
 export async function documentMoveinState(db:D1Database,actor:Actor) {
  if(actor.role!=='owner')return {documentMoveins:[],importedDocuments:[]}
  await documentOwner(db,actor)
- const moves=(await db.prepare('SELECT m.*,j.state,j.checkpoint,j.total FROM p_document_moveins m LEFT JOIN ik_jobs j ON j.id=m.job_id WHERE owner_id=? ORDER BY m.rowid DESC').bind(actor.id).all<any>()).results
+ const moves=(await db.prepare('SELECT m.*,j.state,j.checkpoint,j.total FROM p_document_moveins m LEFT JOIN ik_jobs j ON j.id=m.job_id WHERE owner_id=? AND m.kind NOT IN (SELECT value FROM json_each(?)) ORDER BY m.rowid DESC').bind(actor.id,JSON.stringify(recordKinds)).all<any>()).results
  for(const move of moves){if(contentKinds.includes(move.kind)&&move.fingerprint){const status=await db.prepare('SELECT undone FROM p_pandadoc_moves WHERE id=?').bind(move.id).first<any>();move.state=status?.undone?'undone':'completed'}move.applications=(await db.prepare('SELECT id,proposal_id,template_id,source_sha256,reversed_at FROM p_proposify_applications WHERE movein_id=? ORDER BY created_at').bind(move.id).all()).results;move.uploads=(await db.prepare('SELECT sha256,filename,size,received,complete FROM p_document_uploads WHERE movein_id=? ORDER BY rowid').bind(move.id).all()).results}
  const documents=(await db.prepare("SELECT d.data_json,r.proposal_id AS new_draft_id FROM p_imported_documents d LEFT JOIN p_document_reissues r ON r.document_id=d.id JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? ORDER BY d.id").bind(actor.id).all<{data_json:string;new_draft_id?:string}>()).results.map(r=>({...JSON.parse(r.data_json),...(r.new_draft_id?{newDraftId:r.new_draft_id}:{})}))
  return {documentMoveins:moves,importedDocuments:documents}
@@ -209,6 +217,7 @@ export async function importedOriginal(db:D1Database,actor:Actor,query:URLSearch
   const row=await db.prepare("SELECT d.data_json FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE d.id=? AND m.owner_id=? AND m.provider<>'qwilr'").bind(query.get('document'),actor.id).first<any>()
   if(!row)fail('original_not_found',404)
   const data=JSON.parse(row.data_json)
+  if(!data.sha256)fail('original_not_found',404,'This record came from a report row. No PDF was uploaded with it.')
   // Original bytes live once in the import kit's chunked, integrity-checked custody.
   const journal=await documentImportCommand(db,actor,'document-import.journal',{id:data.moveinId}) as any
   const file=journal.originals.find((o:any)=>o.name==='documents/'+data.sha256+'.pdf')

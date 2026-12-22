@@ -7,6 +7,7 @@ import { commit, need, type Actor } from '../model'
 import { senders } from '../permissions'
 import { recipientPlan } from '../recipients'
 import { installationZone } from '../reports/report-state'
+import { stopped } from '../stops'
 import { inputProposal } from './ask'
 import { actorRow, auditInput, isOpen, plain, proposalInputs } from './model'
 
@@ -53,6 +54,7 @@ export async function sendInputNotice(env: Bindings, actor: Actor, input: Record
  need(share, 'Send the proposal first. The buyer has no page to answer on yet.', 409)
  const optedOut = 'SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?', recipient = [row.id, row.revision, share.recipient]
  need(!await db.prepare(optedOut).bind(...recipient).first(), 'The buyer stopped email reminders for this proposal', 409)
+ need(!await stopped(db, share.recipient), 'This person asked not to be emailed. The owner can lift that on Clients.', 409)
  const at = await currentTime(db), zone = await installationZone(db), today = localDate(at, zone)
  const sentToday = "SELECT 1 FROM p_input_notices WHERE proposal_id=? AND status='sent' AND sent_on=?"
  const reminders = (await db.prepare("SELECT queued_at FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND kind='manual' AND queued_at>?")

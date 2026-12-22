@@ -5,12 +5,13 @@ import { need, type Actor } from './model'
 import { businessImportCommand, businessImportJobs, businessImageUrls } from './movein/business-import'
 import { acquireCatalogImages } from './movein/catalog-images'
 import { importCommand } from './movein/index'
+import { noStops } from './stops'
 
 export async function businessRecords(db: D1Database, actor: Actor) {
  if(actor.role!=='owner')return {companies:[],contacts:[],catalog:[]}
  need(await db.prepare("SELECT id FROM oa_operators WHERE id=? AND role='owner' AND status='active'").bind(actor.id).first(),'Owner access required',403)
  const tables={companies:'p_companies',contacts:'p_contacts',catalog:'p_catalog_items'}
- const entries=await Promise.all(Object.entries(tables).map(async([kind,table])=>[kind,(await db.prepare(`SELECT data_json FROM ${table} ORDER BY id`).all<{data_json:string}>()).results.map(r=>JSON.parse(r.data_json))]))
+ const entries=await Promise.all(Object.entries(tables).map(async([kind,table])=>[kind,(await db.prepare(`SELECT data_json FROM ${table}${kind==='contacts'?' WHERE '+noStops:''} ORDER BY id`).all<{data_json:string}>()).results.map(r=>JSON.parse(r.data_json))]))
  return Object.fromEntries(entries)
 }
 export async function businessCommand(env: Bindings, actor: Actor, name: string, input: Record<string,unknown>) {

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { PDFDocument } from 'pdf-lib'
 
 // Fresh records for one conformance phase. Every one is made the way a business makes it: the owner prepares,
 // approves and sends in their own session, and the buyer verifies their mailbox, asks, uploads and signs.
@@ -77,6 +79,20 @@ export default async function prepare({ request, origin, cookie, database }) {
  await command('proposal.negotiate', { ...work, title: 'Exhibition stand', scope: 'Logo only.', id: replaced.id, version: replaced.version })
  await command('proposal.approve', { id: replaced.id, revision: 2, version: replaced.version + 1 })
  const items = (await tool('platter.inputs.read', { id: asked.id })).items, item = name => items.find(entry => entry.name === name)
+ // Three PDFs exported from the old product: one looked at, one brought over and one kept.
+ const exported = async (title, apply) => {
+  const pdf = await PDFDocument.create()
+  pdf.setTitle(title); pdf.addPage()
+  const bytes = Buffer.from(await pdf.save()), sha256 = createHash('sha256').update(bytes).digest('hex'), { id } = await command('document-import.create', { kind: 'pandadoc-documents', label: title })
+  await command('document-import.upload-start', { id, sha256, filename: title + '.pdf', size: bytes.length })
+  await command('document-import.upload-chunk', { id, sha256, position: 0, base64: bytes.toString('base64') })
+  await command('document-import.upload-finish', { id, sha256 })
+  const { fingerprint } = await command('document-import.preview', { id })
+  if (apply) assert.equal((await command('document-import.apply', { id, fingerprint })).job.state, 'completed')
+  return { id, sha256, fingerprint, title }
+ }
+ const [reviewed, applied, kept] = [await exported('Reviewed ' + client.id), await exported('Applied ' + client.id, true), await exported('Kept ' + client.id, true)]
+ const contacts = Buffer.from(`email;first_name;last_name;company;phone;title;street_address;city;postal_code;country;state\nmove-${client.id}@example.test;Zoë;Pereira;;;;;;;;\n`)
  finish = async () => {
   await command('proposal.withdraw', { id: offer.id, version: offer.version + 1, reason: 'Finished' })
   await tool('platter.payments.record', { id: agreement.id, revision: 1, currency: 'USD', paymentId: agreement.id, amountCents: 240000, method: 'wire', reference: agreement.id, receivedOn: day(0) })
@@ -84,6 +100,7 @@ export default async function prepare({ request, origin, cookie, database }) {
  return { values: {
   client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), haggle, revised: { id: replaced.id, revision: 2, version: replaced.version + 2 }, agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
   asked: { id: asked.id, logo: item('Logo').itemId, answer: item('Logo').answers.at(-1).answerId, brochure: item('Old brochure').itemId, slogan: item('Slogan').itemId },
+  movein: { upload: { size: contacts.length, sha256: createHash('sha256').update(contacts).digest('hex'), base64: contacts.toString('base64') }, reviewed: reviewed.id, fingerprint: reviewed.fingerprint, applied: applied.id, title: kept.title, file: kept.sha256, stop: `stop-${client.id}@example.test` },
   payment: { id: crypto.randomUUID(), returned: crypto.randomUUID() }, yesterday: day(-1), due: day(20), later: day(30),
  } }
 }

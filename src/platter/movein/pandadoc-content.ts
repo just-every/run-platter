@@ -17,9 +17,12 @@ const ownerSql="EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND role='owner' AN
 const stable=(hash:string,label:string)=>'pd_'+sha256(hash+':'+label).slice(0,48)
 const note='Roles, signing order, assigned recipients and fields are not reconstructed from a Word download. No URL images are acquired. Bulk PDF retention and reviewed new drafts use the exported-document move-in. Provider enrichment and complete migration qualification remain unavailable.'
 
+/** A move-in holds many files, so a refusal says which one. */
+const named=(filename:string)=>(error:unknown):never=>{const {status,code,message}=error as {status?:number;code?:string;message:string};if(!status)throw error;return fail(code??'invalid_word_document',status,filename+': '+message)}
+
 /** Preview is pure: uploaded bytes, catalog matches and source claims all bind the explicit apply. */
 async function prepare(db:D1Database,move:any,uploads:UploadedDocument[],actor:Actor,input:Record<string,unknown>){
- const mode=move.kind,files:any[]=[],outputs:any[]=[],unmapped:string[]=[],sources:any[]=[],skipped:string[]=[]
+ const currency=await workspaceCurrency(db),mode=move.kind,files:any[]=[],outputs:any[]=[],unmapped:string[]=[],sources:any[]=[],skipped:string[]=[]
  let companyIds=input.companyIds??{}
  if(typeof companyIds==='string'){try{companyIds=JSON.parse(companyIds)}catch{fail('invalid_mapping',400,'Review the company ID mapping')}}
  const catalog=[...(await db.prepare('SELECT id,sku,name,source_id FROM p_priced_catalog').all<any>()).results,...(await db.prepare('SELECT id,data_json FROM p_catalog_items').all<any>()).results.map(r=>({id:r.id,...JSON.parse(r.data_json)}))]
@@ -59,7 +62,7 @@ async function prepare(db:D1Database,move:any,uploads:UploadedDocument[],actor:A
    document={version:1,blocks:[],fixedPdf:{fileId:sourceId,pages:pdf.getPageCount()}}
    report.missing.push('Word download needed for editing')
   }else{
-   const converted=await wordContent(upload.bytes,catalog,optionId,tables,retain,()=>stable(upload.sha256,'block:'+sequence++));report=converted.report
+   const converted=await wordContent(upload.bytes,catalog,optionId,tables,retain,currency,()=>stable(upload.sha256,'block:'+sequence++)).catch(named(upload.filename));report=converted.report
    document={version:1,blocks:converted.parts}
   }
   unmapped.push(...report.unknown.map(t=>upload.filename+': unknown token '+t),...report.unmatched.map(t=>upload.filename+': unmatched quote row '+t),...report.missing.map(t=>upload.filename+': '+t))
@@ -79,10 +82,10 @@ async function prepare(db:D1Database,move:any,uploads:UploadedDocument[],actor:A
    }
   }else{
    // A content-only Word or fixed PDF has no source price. Starting it requires an explicit new price.
-   const options=tables.length?pricedOptions([{id:optionId,label:'Imported quote',cents:1}],tables):[]
+   let options:any[]=[];try{if(tables.length)options=pricedOptions([{id:optionId,label:'Imported quote',cents:1}],tables)}catch(error){named(upload.filename)(error)}
    const merge=variableNames(document).length?{patterns:{},values:{}}:undefined
    document=proposalDocument({...document,importReport:report,...(merge?{merge}:{})},options)
-   const id=stable(upload.sha256,mode),snapshot={importedContent:true,title,scope:'',terms:'',deposit_bps:0,options,document,currency:await workspaceCurrency(db),recipient_plan:[]}
+   const id=stable(upload.sha256,mode),snapshot={importedContent:true,title,scope:'',terms:'',deposit_bps:0,options,document,currency,recipient_plan:[]}
    outputs.push({kind:'template',id,name:title,snapshot,media,fixed:Boolean(document.fixedPdf),needsPrice:options.length===0})
    source.outputIds.push(id)
   }

@@ -1,6 +1,7 @@
 import { currentTime } from '../expiry-time'
 import { need, type Actor } from '../model'
 import { scope } from '../permissions'
+import { firstPrices } from './first-price'
 
 export function utcMidnight(date: string) {
  const at = Date.parse(date + 'T00:00:00Z')
@@ -67,7 +68,7 @@ function offerEvidence(db: D1Database, actor: Actor, period: Period, observedAt:
   ORDER BY h.occurred_at,h.id`).bind(...visibility.values, observedAt, period.startAt, period.endBefore)
 }
 
-function decision(row: Evidence, observedAt: number) {
+function decision(row: Evidence, observedAt: number): 'accepted' | 'unknown' | 'withdrawn' | 'expired' | 'open' {
  if (row.status === 'accepted') {
   return row.accepted_at !== null && row.accepted_at <= observedAt ? 'accepted' : 'unknown'
  }
@@ -87,7 +88,8 @@ export async function prepareProposalCohort(db: D1Database, actor: Actor, period
 
 export async function readProposalCohort(db: D1Database, actor: Actor, period: Period) {
  const query = await prepareProposalCohort(db, actor, period)
- return query.project(await query.statement.all())
+ const cohort = query.project(await query.statement.all())
+ return { ...cohort, firstPrice: await firstPrices(db, cohort.rows, cohort.undated.rows.map(row => row.id)) }
 }
 
 function proposalCohort(evidence: Evidence[], period: Period, observedAt: number) {

@@ -46,6 +46,10 @@ test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and r
  assert.deepEqual(status.paymentDueThere.map(offer => offer.title), [s.deposit.title])
  assert.equal(status.openElsewhere.find(offer => offer.documentId === halfId).note, notes[halfId])
  assert.equal(mail.length, 0)
+ // Nobody knows what these offers first cost, so the count of first prices keeps them apart.
+ const { firstPrice } = await agent({ scopes: ['proposals.read', 'reports.read'] }).call('platter.reports.first_sends', { firstSentFrom: '2020-01-01', firstSentTo: '2030-01-01' })
+ assert.deepEqual([firstPrice.currencies, firstPrice.offers], [[], []])
+ assert.ok(waiting.every(document => firstPrice.imported.documentIds.includes(document.id))); assert.equal(firstPrice.imported.count, firstPrice.imported.documentIds.length)
 
  // A signed agreement stays findable, and its certified PDF is the same bytes.
  const signed = (await call('platter.movein.records', { query: 'goncalves bakery', state: 'signed' })).records.find(record => record.files[0]?.certificate), file = await call('platter.movein.file', { fileId: signed.files[0].fileId })

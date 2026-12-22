@@ -16,6 +16,7 @@ import { publicApi } from './api'
 import { stakeholderResponse } from './tracking/stakeholders'
 import { readingEvent, engagement, attachmentOpen } from './tracking/index'
 import { recordView, senderAlerts } from './tracking'
+import { buyingStep, recordRefusal } from './tracking/refusals'
 import { agreementArtifact } from './documents/agreement'
 import { watcherState } from './notifications/watchers'
 import { smsHistory, smsWebhook } from './sms'
@@ -124,7 +125,15 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    return publicSigningPage(path,JSON.parse(link.snapshot).title)
   }
   if(path.startsWith('/p/copy/'))return await signedCopyResponse(env,request,url,()=>body(request))
-  if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare('SELECT COALESCE(l.client_locale,lang.locale) AS client_locale FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?').bind(match[1]).first();if(replaced)return path.endsWith('.json')?json({error:'This signer invitation was replaced'},410):replacedInvitationPage(clientLocale(replaced));context=await clientContext(env,match[1],request)
+  if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare(`SELECT l.proposal_id AS id,l.revision,COALESCE(l.client_locale,lang.locale) AS client_locale,
+    CASE WHEN p.recipient_plan='[]' AND NOT EXISTS(SELECT 1 FROM p_signer_replacements s WHERE s.proposal_id=l.proposal_id AND s.revision=l.revision) THEN 404 ELSE 410 END AS status
+    FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?`).bind(match[1]).first<{id:string;revision:number;client_locale:string;status:number}>()
+   if(replaced){
+    const told='This signer invitation was replaced'
+    await recordRefusal(env,replaced,'open',false,replaced.status,told).catch(problem=>console.error(problem))
+    return path.endsWith('.json')?json({error:told},replaced.status):replacedInvitationPage(clientLocale(replaced),replaced.status)
+   }
+   context=await clientContext(env,match[1],request)
    if(context.publicSubmission&&!context.verified)need((request.method==='GET'&&!match[2])||
     (request.method==='POST'&&match[2]==='/action'&&['code.request','code.verify'].includes(url.searchParams.get('name')??'')),
     'Verify your mailbox before accessing this proposal',401)
@@ -263,6 +272,9 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   }
   return path.startsWith('/app')?renderMissing():json({error:'Not found'},404)
  }catch(error){const status=Number((error as any)?.status)||500;const message=status<500?(error as Error).message:'The change could not be completed. Reload and try again.';if(status>=500)console.error(error)
+  const step=context&&request.method==='POST'?buyingStep(path,url.searchParams.get('name')):null
+  // The buyer still gets the answer they were owed when the note of it cannot be kept.
+  if(step)await recordRefusal(env,context.row,step,context.verified,status,message).catch(problem=>console.error(problem))
   if(isSigningForm&&status===410)return publicSigningPage(path,'Signing link unavailable',410)
   if(isSigningForm&&status===400)return publicSigningPage(path,'Public signing form',400,message)
   if(isClient&&path.endsWith('.json'))return json({error:context?clientText(message,clientLocale(context.row)):message},status)

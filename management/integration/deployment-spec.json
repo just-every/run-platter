@@ -870,6 +870,12 @@
       "name": "0140_agent_standing_approvals.sql",
       "sha256": "49d58abec9f02597edb30cc138c434c4e6b9275faaccd8d20c0685c35f7ee295",
       "sql": "-- The owner's lasting yes to one kind of customer send. Only adds: one table, one index, one trigger. Safe to run\n-- again and to renumber. A row changes once, when it is taken back.\nCREATE TABLE IF NOT EXISTS agent_door_standing_approvals (\n  id TEXT PRIMARY KEY NOT NULL,\n  business TEXT NOT NULL,\n  installation TEXT NOT NULL,\n  owner TEXT NOT NULL,\n  native_owner TEXT NOT NULL,\n  surface TEXT NOT NULL,\n  rule TEXT NOT NULL,\n  classes TEXT NOT NULL CHECK(json_valid(classes)),\n  granted_at TEXT NOT NULL,\n  granted_by_approval TEXT NOT NULL,\n  revoked_at TEXT,\n  revoked_by TEXT\n) WITHOUT ROWID;\nCREATE UNIQUE INDEX IF NOT EXISTS agent_door_standing_active\n  ON agent_door_standing_approvals(business, installation, surface) WHERE revoked_at IS NULL;\nCREATE TRIGGER IF NOT EXISTS agent_door_standing_revoke_only\n  BEFORE UPDATE ON agent_door_standing_approvals\n  WHEN OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL OR NEW.revoked_by IS NULL\n    OR NEW.id IS NOT OLD.id OR NEW.business IS NOT OLD.business OR NEW.installation IS NOT OLD.installation\n    OR NEW.owner IS NOT OLD.owner OR NEW.native_owner IS NOT OLD.native_owner OR NEW.surface IS NOT OLD.surface\n    OR NEW.rule IS NOT OLD.rule OR NEW.classes IS NOT OLD.classes OR NEW.granted_at IS NOT OLD.granted_at\n    OR NEW.granted_by_approval IS NOT OLD.granted_by_approval\n  BEGIN SELECT RAISE(ABORT,'standing_approval_immutable'); END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0141_refused_steps.sql",
+      "sha256": "2ac69a01b620cf04408ead6d44059645fdb4b0ba798b6c63898ef1490fabc894",
+      "sql": "-- A buyer's step that Platter refused: which offer, which step, why and when. No signature, card detail, message text,\n-- name or address is kept. It is measuring, so src/platter/tracking.ts applies the owner's choice, retention, holds and\n-- erasure to it as it does to p_views. One row for each reason; a repeat moves its time.\n-- Nothing else reads this file's number.\nCREATE TABLE p_refused_steps(\n proposal_id TEXT NOT NULL REFERENCES p_proposals(id), revision INTEGER NOT NULL,\n step TEXT NOT NULL CHECK(step IN ('open','verify','sign','pay')), reason TEXT NOT NULL,\n verified INTEGER NOT NULL CHECK(verified IN (0,1)), refused_at INTEGER NOT NULL,\n PRIMARY KEY(proposal_id,revision,step,reason,verified)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

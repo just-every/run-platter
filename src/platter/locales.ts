@@ -55,6 +55,7 @@ export const spanish: Record<string, string> = {
  'View privacy': 'Privacidad de las visitas',
  'Views of this page are measured. The firm records the invitation recipient, time, device class and approximate city, region and country. A link view is unverified until mailbox verification. No full IP address is stored. Engagement is retained for ': 'Se miden las visitas a esta página. La empresa registra el destinatario de la invitación, la hora, el tipo de dispositivo y la ciudad, región y país aproximados. La visita no está verificada hasta verificar el correo electrónico. No se almacena la dirección IP completa. Los datos de interacción se conservan durante ',
  ' days, unless held, and the firm can erase it.': ' días, salvo retención, y la empresa puede borrarlos.',
+ 'If a signing or payment step is refused here, the firm sees which step, why and when. What you typed is not kept.': 'Si aquí se rechaza un paso de firma o de pago, la empresa ve qué paso fue, por qué y cuándo. No se guarda lo que usted escribió.',
  'View measurement is off for this proposal. No third-party trackers are used.': 'La medición de visitas está desactivada para esta propuesta. No se utilizan rastreadores de terceros.',
  'Scope of work': 'Alcance del trabajo',
  'Offer options': 'Opciones de la oferta',

@@ -12,7 +12,8 @@ export interface LearningResult {
  sources:Source[]
 }
 const owner=(a:Actor)=>need(a.role==='owner','Only the owner reads template learning',403)
-const minimumSample=20
+/** Fewer decided offers than this say nothing. */
+export const minimumSample=20
 function cohort(value:any):Cohort {
  need(value&&typeof value==='object','Select a template version and offered package count')
  const templateId=text(value.templateId,'a template id'),version=Number(value.version),packageCount=Number(value.packageCount)

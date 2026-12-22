@@ -9,6 +9,7 @@ import { assertDiscountDates, discountDeadline } from './discounts'
 import { documentOf } from './documents/blocks'
 import { expirySendStatements } from './expiry'
 import { invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
+import { retireInvitations } from './locales'
 import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
@@ -65,6 +66,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
   if (!smsOnly) await mayEmail(db,recipient??client.email)
   if (intent) need(!recipient && client.email===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
   writes.push(
+   retireInvitations(db,row.id),
    db.prepare("INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?) ON CONFLICT(proposal_id,slot_id) DO UPDATE SET token=excluded.token,revision=excluded.revision,recipient=excluded.recipient,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL")
     .bind(row.id,row.revision,token,intent?.preview.recipient??recipient),
    ...invitationMail(env,actor,input,row,recipient??client.email,shareUrl,at,smsOnly,delivery?.mailId),

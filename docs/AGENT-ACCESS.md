@@ -42,6 +42,7 @@ the assistant read and prepare drafts under the company's approval rules.
 | `revisions.deliver` | [Send a revised offer](#negotiate-a-sent-offer) after a person approves it, to the same buyer. Also needs `proposals.read` and `proposals.deliver` |
 | `offers.suggest` | [Suggest a reply or a revised price](#negotiate-a-sent-offer) on a sent offer for a person to decide. Also needs `proposals.read`. A reply also needs `followups.private.read` |
 | `changes.read` | [List what changed on visible offers](#hand-outcomes-to-another-tool) with `proposals.read` |
+| `engagement.read` | [See how far each buyer got and what stopped them](#find-out-why-a-buyer-is-stuck) with `proposals.read`. Shows openings and refused steps, which the other proposal reads never do. No earlier grant has it |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
@@ -158,12 +159,13 @@ subscription (GET returns 405). See the [MCP transport specification](https://mo
 | `platter.inputs.check` | Records whether the latest answer fits the job. |
 | `platter.inputs.remind` | Drafts a reminder for a person to send. Refused with the reason when none could go. |
 | `platter.buyers.options` | Lists [what can be sent to this buyer or asked of them now](#check-before-you-announce-something), and the reason for what cannot. |
+| `platter.buyers.progress` | Shows [how far each buyer got and what stopped them](#find-out-why-a-buyer-is-stuck). |
 | `search_templates` | Finds built-in starters and the key owner's personal templates. |
 | `prepare_from_template` | Prepares a draft from a selected template and version. |
 | `read_proposal` | Reads the current visible offer without invitation credentials. Optionally require a matching revision and version. Both read grants allow [stamped due detail](#inspect-a-due-question-privately). The assigned owner can also inspect [closed payment questions](#reconcile-closed-payment-questions). |
 | `read_engagement` | Reads recorded mail outcome and acceptance. After signing, `signedCopies` gives each party's [signed copy status and form](PROPOSAL-DELIVERY.md#check-the-signed-copy). Labels view and section analytics unavailable. Provider acceptance never means delivery or reading. |
 | `read_agreement_renewals` | Lists [accepted renewal dates](#find-renewal-dates-after-acceptance), last covered days and dated reviews, including when notices are off. |
-| `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency. |
+| `read_proposal_cohort` | Lists [proposals first sent in a UTC date range](#check-proposals-first-sent-last-month), their current decisions and agreed cents by currency, and [what buyers did with the first price](#read-what-buyers-did-with-the-first-price). |
 | `read_funded_proposal_cohort` | [Counts first sends with recorded money](#count-first-sends-with-recorded-money) through a cutoff and compares current balances. Requires both read grants. |
 | `read_settlements` | Returns lifetime balances and optional [period cash totals](#check-recorded-cash-for-a-period) in cents per currency. An exact ID also shows [where receipts were applied](#check-the-deposit-application). |
 | `prepare_proposal` | Prepares one or more packages for an existing client. |
@@ -466,7 +468,8 @@ a signed-in manager. Filtering by sales owner cannot grant team or folder access
   unassigned work. Use the returned order. Within a date a bounce comes
   before a waiting question, then approaching expiry, renewal review and
   unavailable engagement. A question may have an answer awaiting acknowledgement.
-  Agents have no reading evidence, even when staff have enabled tracking.
+  This list has no reading evidence, even when the owner has enabled tracking.
+  See [why a buyer is stuck](#find-out-why-a-buyer-is-stuck) for that.
   No reason establishes delivery, reading or intent.
 * **Upgrading from 0.1.19?** Remove any reliance on the free-text `action`
   field. Even `{}` now returns only the first page. A client that drops a
@@ -720,6 +723,32 @@ false, `reason` says what stands in the way. While email is off, `accept` says
 how this client can accept [without email](BUSINESS-AGENTS.md#sell-without-email).
 It runs the checks of the acts themselves and sends nothing. Things can change after the read, so say that
 something was sent only once its own tool or status says so.
+
+### Find out why a buyer is stuck
+
+`platter.buyers.progress` needs `proposals.read` and `engagement.read`. Without an `id`
+it lists every offer that is out and every signed one whose deposit is unpaid.
+Stopped buyers come first.
+
+* `reached` is `sent`, `opened`, `signing`, `signed` or `payment`.
+* `stopped` gives the step, the reason in plain words, the time, and whether the
+  buyer or an unverified visitor met it. Examples are a required field left empty,
+  a link that a newer version replaced, an expired offer, a declined card and a
+  payment form left half way. `null` means that Platter refused nothing. It does
+  not mean that nothing is wrong, so ask the buyer.
+* `opened.buyerAt` is an opening after the emailed code was entered.
+  `opened.unverifiedAt` is anybody with the link, a colleague or a mail scanner
+  included. Never report it as the buyer. An opening that was not seen is not the
+  same as not opened.
+* `payment` needs `settlements.read` too. Without it, `paymentsHidden` says so and
+  signed offers are left out of the list.
+
+Openings and refused steps are kept only while the owner measures views, for the
+same number of days, and are erased with them. `tracking` says whether that is on
+and since when. A refused step is kept as the offer, the step, a reason code, the
+time and whether the mailbox was confirmed. What the buyer typed is not kept.
+Codes, signatures and payments are business records and show either way. Steps
+refused while signing in person on the firm's own device are not recorded.
 
 ### Hand outcomes to another tool
 
@@ -1011,6 +1040,30 @@ relative dates and extra parameters give JSON-RPC error `-32602`.
 Use a returned ID with `read_proposal` for the title or `read_engagement`
 for the recorded mail and acceptance facts. Ordinary `search_proposals`
 pages describe current status and can include an unsent revision.
+
+### Read what buyers did with the first price
+
+The same answer has `firstPrice`. For the proposals first sent in the period it
+counts, per currency, what became of the first price that went to the buyer. A
+draft before it does not count. It gives no advice on what to charge.
+
+* `acceptedAtFirstPrice`, `acceptedAfterCut`, `acceptedAfterRise` and
+  `acceptedAfterOtherChange` compare the package and quantities the buyer signed
+  with the same ones in the first version. The last one means that the scope,
+  terms, deposit or package changed too, so its amounts do not compare.
+* `lostOverPrice`, `lostOtherReason` and `lostNoReason` sort recorded losses by
+  the words of the recorded reason. `lostOverPrice` needs a word for price, cost
+  or budget. Read the reason itself in `platter.proposals.overview`.
+* `withdrawnByFirm`, `wonWithoutSignature`, `expired`, `open` and `unknown` hold
+  the rest.
+* Each count has the amounts first asked (`firstFromCents` to `firstToCents`), the
+  agreed amount when signed, and the `ids` behind it. `offers` lists every
+  offer with its own amounts.
+* `enough` is false, with a note, while fewer than 20 offers were signed or lost.
+  Such numbers say nothing about price.
+* `unknownFirstPrice` holds offers without a reliable first send, and `imported`
+  holds offers brought in from another product, both whatever their date. No
+  first price is guessed for them.
 
 ### Reproduce the February example
 

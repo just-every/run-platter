@@ -1,4 +1,4 @@
-import { clientLocale } from './locales'
+import { clientLocale, retireInvitations } from './locales'
 import { scope, senders, permitted } from './permissions'
 import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
@@ -71,7 +71,7 @@ export async function deliveryCommand(env: Bindings, actor: Actor, name: string,
  const statement=queueMail(env,old.id,recipient,...proposalMail(old.title,shareUrl,clientLocale(old)),actor.id,null,crypto.randomUUID(),true)
  await commit(db,actor,[
   db.prepare("UPDATE p_proposals SET version=version+1 WHERE id=?").bind(old.id),
-  db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(old.id),
+  retireInvitations(db,old.id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(old.id),
   db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(old.id,old.revision,token,recipient),
   statement,
   db.prepare("INSERT INTO p_bounce_notice_transport(notice_id,correction_mail_id) VALUES(?,(SELECT id FROM p_mail WHERE proposal_id=? AND sender_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1)) ON CONFLICT(notice_id) DO UPDATE SET correction_mail_id=excluded.correction_mail_id").bind(noticeId,old.id,actor.id),

@@ -77,7 +77,8 @@ export async function teamCommand(db:D1Database,a:Actor,name:string,p:Record<str
   const allowed=['sales','content_editor','viewer'];need(allowed.includes(role)&&allowed.includes(person.product_role),'Managers assign sales, content editors and viewers',403)
   const mine=(await db.prepare('SELECT team_id FROM p_team_members WHERE operator_id=?').bind(a.id).all<any>()).results.map(r=>r.team_id)
   const existing=(await db.prepare('SELECT team_id FROM p_team_members WHERE operator_id=?').bind(id).all<any>()).results.map(r=>r.team_id)
-  need(teams.length&&teams.every((t:string)=>mine.includes(t))&&existing.every(t=>mine.includes(t)),'Managers assign only their own teams',403)
+  need(existing.length&&existing.every(t=>mine.includes(t)),'Managers assign only people in their own teams. Ask an admin to add this person first.',403)
+  need(teams.length&&teams.every((t:string)=>mine.includes(t)),'Managers assign only their own teams',403)
  }
  await commit(db,a,[db.prepare("INSERT INTO p_members(operator_id,role) VALUES(?,?) ON CONFLICT(operator_id) DO UPDATE SET role=excluded.role,version=p_members.version+1").bind(id,role),db.prepare("UPDATE p_member_invitations SET status='accepted',accepted_id=? WHERE email=? AND status='pending'").bind(id,person.email),db.prepare('DELETE FROM p_team_members WHERE operator_id=?').bind(id),...teams.map((t:string)=>db.prepare('INSERT INTO p_team_members(team_id,operator_id) VALUES(?,?)').bind(t,id))],false,{sql:"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status='active' AND role!='owner') AND COALESCE((SELECT version FROM p_members WHERE operator_id=?),0)=?",values:[id,id,person.product_version]})
  return {id}

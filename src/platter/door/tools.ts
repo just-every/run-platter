@@ -336,7 +336,7 @@ const definitions = [
    return args
   } }),
  read('Read a proposal', doorNames.read_proposal, 'proposals.read', { from: 'read_proposal' }),
- read('See what can be asked of or sent to a buyer now', 'platter.buyers.options', 'proposals.read', { from: 'platter.buyers.options', untrusted: false,
+ read('See what can be asked of or sent to a buyer now', 'platter.buyers.options', 'proposals.read', { from: 'platter.buyers.options',
   present: value => ({ ...value, options: value.options.map((option: any) => ({ ...option, ...(option.reason ? { reason: doorWords(option.reason) } : {}),
    ...(option.tools ? { tools: option.act === 'send_revised_offer' ? ['platter.revisions.inspect', 'platter.revisions.send'] : option.tools.map(doorWords) } : {}) })) }) }),
  read('See how far buyers got and what stopped them', 'platter.buyers.progress', 'engagement.read', { from: 'platter.buyers.progress' }),

@@ -10,6 +10,7 @@ Prepare two priced options, send an approved offer, and keep your client's accep
 - [Business agents](BUSINESS-AGENTS.md): let your company's agents sell under its own policy, approvals, Pause and Stop.
 - [Move in your clients](MOVE-IN.md): preview a client CSV, apply it and undo an unused import.
 - [Backup and restore](BACKUP-RESTORE.md): preserve business records and move them into a fresh installation.
+- [Update from an older version](updating.md): what each version changes, what to do first, and whether you can go back.
 
 These guides describe your installed Platter app. Open its own address to use **Proposals**, **Clients**, **Import** and **Agent access**. The public run site at https://run-platter.com contains instructions; it does not hold your proposals or sign you into your installation.
 

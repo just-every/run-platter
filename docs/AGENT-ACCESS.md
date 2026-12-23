@@ -1898,7 +1898,7 @@ Optional, for faster recording: the owner can add a webhook endpoint in Stripe a
 
 Deposits already processing when you update are looked at from the first scheduled run, ten at a time. Any that cleared earlier are recorded then and their signed copies go out, so several may arrive at once.
 
-Tax limits for billing. One national rate per country and date. An offer may mix taxed and untaxed lines, but not a standard and a reduced rate. This does not apply to the United States. Change orders are in US dollars and untaxed. After a price change, a taxed agreement with untaxed lines is not split into bills: finance makes them. In Nectar an unpaid bill can be voided and issued again in any currency, tax included. Once money or a credit is on it, use a credit.
+Tax limits for billing. One national rate per country and date. An offer may mix taxed and untaxed lines, but not a standard and a reduced rate. This does not apply to the United States. A change order is priced in the workspace currency, for agreements signed in it. It carries the company's VAT or GST like any offer, but no US sales tax. After a price change, a taxed agreement with untaxed lines is not split into bills: finance makes them. In Nectar an unpaid bill can be voided and issued again in any currency, tax included. Once money or a credit is on it, use a credit.
 
 The translated wording for processing deposits was not reviewed by a native speaker. Stripe was simulated in tests. No real Stripe account, bank debit or webhook delivery was used.
 

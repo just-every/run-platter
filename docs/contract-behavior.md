@@ -232,7 +232,7 @@ Client reply custody (ct, 22 October 2026, 07:25 UTC): an emailed reply is a rec
 
 ## SEND-002
 
-Each send shows queued, accepted by provider, delivered, deferred, bounced or complained from signed provider webhooks. A bounce notifies the sender and opens a follow-up (`FOLLOW-002`) to correct the address. Provider acceptance is never shown as delivery.
+Each send shows queued, accepted by provider, delivered, deferred, bounced or complained from signed provider webhooks. A bounce notifies the sender and opens a follow-up (`FOLLOW-002`) to correct the address. Provider acceptance is never shown as delivery. A spam complaint, or an unsubscribe the mail service reports, puts that person on the list of people who are not emailed (`FOLLOW-012`), from the time they said so. A yes the owner records afterwards stays.
 
 Today this covers the installation's signed-event providers, Resend and SendGrid. Cloudflare mail displays “Delivery events unavailable with this mail transport”; no signed HTTP event intake is claimed for it. Any transport that gains signed events, including future mailbox, recipient and SMS doors (`SEND-001`, `SEND-003`, `SEND-008`), inherits this obligation before shipping. Delivery means the provider reported recipient mail-server acceptance, never human receipt. Signed callbacks must correlate the provider message (or SendGrid's signed delivery id) and exact recipient; duplicate callbacks do not repeat work, and a terminal state cannot regress to queued, accepted or deferred.
 

@@ -6,6 +6,7 @@ import { deliveryIntake } from './delivery-intake.mjs'
 import { commit, email, need, proposal, secret, text, type Actor } from './model'
 import { mailStatusSql } from './mail-outcome'
 import { signedCopyFacts } from './signed-copy'
+import { stopReported } from './stop-round'
 import { mayEmail } from './stops'
 import { dispatchMail, proposalMail, queueMail } from './mail'
 
@@ -24,7 +25,8 @@ export async function deliveryWebhook(request: Request, env: Bindings) {
   const code = (error as any).code
   need(false, 'Delivery event refused', code === 'event_storage_failed' ? 503 : code === 'event_identity_conflict' ? 409 : 400)
  }
- return Response.json({ received: true }, { headers: { 'cache-control': 'no-store' } })
+ await stopReported(env)
+ return Response.json({ received: true },{ headers: { 'cache-control': 'no-store' } })
 }
 
 export async function deliveryState(env: Bindings, actor: Actor) {

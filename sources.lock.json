@@ -146,7 +146,7 @@
       "executable": false
     },
     "docs/BUSINESS-AGENTS.md": {
-      "sha256": "3736c684f646bf153d4b4b21c0f3381170bb2a849992f0b71390595392ae2156",
+      "sha256": "d6b54821fee17c87777612c118417bd797512be30ce102b4f7bd4ac0bec69cd1",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "6070e19c136e9a81c8b24165a5874145c6879e70b4f4118e0d445d057feb715b",
+      "sha256": "f1d4fe992943dba114fa8fbcea478dd848aed5b264819f5739e1c925bd3c96c6",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -3682,7 +3682,7 @@
       "executable": false
     },
     "src/platter/delivery.ts": {
-      "sha256": "890b7bb9ab9929cba2e441a37e77a9cce6e304caf3d92f4ffab1c3d6cff9795e",
+      "sha256": "260f8a294a4a1046cb8f268bf54bb4e1df6b918cbf956c9cb52a8e0e8d6b0466",
       "executable": false
     },
     "src/platter/demo/bounces.d.mts": {
@@ -4458,7 +4458,7 @@
       "executable": false
     },
     "src/platter/stop-round.ts": {
-      "sha256": "6ef641c7ccf6b8d5608cf0d6b70bdb73be80a28e0646e4eb6466cd7dee7c1abf",
+      "sha256": "43e8d345622ac48ac9ead9c264f2ef596fb76ef949c05085a1e591df9d553018",
       "executable": false
     },
     "src/platter/stops.ts": {
@@ -4610,7 +4610,7 @@
       "executable": false
     },
     "src/platter/ui/delivery.ts": {
-      "sha256": "806b6bb1b860497f9c2a283a606aefeeea646bf97f1c26621ab7cf2a84b6ad5e",
+      "sha256": "24cf18eeb38393f0c71aa9e3cdb00105cb4aa68c192a463b051378404420cb4a",
       "executable": false
     },
     "src/platter/ui/disputes.ts": {
@@ -5338,7 +5338,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "b5a39246d2b78daf7d187765a9d6715c4cc7c1a78246425ecd0f5f7dc0d11b9f",
+      "sha256": "1d8834b01eb73eedd14fddf5cadb57aa19d64676dd9df396fef2fc17330ec395",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

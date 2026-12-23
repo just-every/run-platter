@@ -166,8 +166,27 @@ export async function recordRefusedStop(env: Bindings, address: string, held: st
  await learned(env, address, refusalReason(held)!, !answer ? undefined : 'stopped' in answer ? answer.stopped.get(asked!) : null)
 }
 
+/** Somebody who marks an email as spam, or uses the mail service's own way out, has said stop. The service's signed event says so, and when.
+ * A yes the owner recorded after that stays. */
+export async function stopReported(env: Bindings) {
+ const db = env.DB, { results } = await db.prepare(`SELECT lower(trim(e.recipient)) AS email,MAX(e.occurred_at) AS at,MAX(e.status='complained') AS spam FROM p_delivery_events e
+  JOIN rer_mail_event_receipts r ON r.provider=e.provider AND r.event_id=e.event_id AND r.tenant_id=? AND r.event_namespace='platter-mail-v1'
+  WHERE (e.status='complained' OR json_extract(r.event_json,'$.type') IN ('unsubscribe','group_unsubscribe')) AND NOT ${team('e.recipient')}
+   AND NOT EXISTS(SELECT 1 FROM p_contacts c WHERE c.id='stop:'||lower(trim(e.recipient))
+    AND COALESCE(json_extract(c.data_json,'$.lifted_at'),json_extract(c.data_json,'$.at'),'')>=strftime('%Y-%m-%dT%H:%M:%fZ',e.occurred_at/1000.0,'unixepoch'))
+  GROUP BY 1 LIMIT 500`).bind(env.AUTH_ORIGIN).all<{ email: string; at: number; spam: number }>()
+ if (!results.length) return
+ await placeOlder(env)
+ const now = await currentTime(db)
+ await (await saveStops(db, results.map(({ email, at, spam }) => {
+  const reason = spam ? 'Marked an email as spam' : 'Unsubscribed at the mail service'
+  return { email, reason, said_to: 'The mail service: ' + reason, elsewhere: true, at: new Date(Math.min(at, now)).toISOString(), recordedAt: now }
+ }))).run()
+}
+
 /** The scheduled part: refusals recorded by a release that had no list join it once, and the relay hears what it has not heard. */
 export async function runStops(env: Bindings) {
+ await stopReported(env)
  const { results } = await env.DB.prepare(`SELECT lower(trim(m.recipient)) AS email,m.held_reason AS held,MAX(m.created_at) AS recordedAt FROM p_mail m
   WHERE ${refusedForGoodSql()} AND NOT ${heldByStopSql()} AND NOT ${team('m.recipient')}
    AND NOT EXISTS(SELECT 1 FROM p_contacts c WHERE c.id='stop:'||lower(trim(m.recipient))) GROUP BY 1 LIMIT 500`).all<{ email: string; held: string; recordedAt: number }>()

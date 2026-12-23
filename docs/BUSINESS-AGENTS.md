@@ -272,7 +272,8 @@ A refused message was not sent. The answer gives a `reason` and a `next` step, t
 addresses. See [what the mail service said](PROPOSAL-DELIVERY.md#when-the-mail-service-refuses).
 
 A person who asked not to be emailed is on one list, whoever learned it first: the owner, an agent through
-`platter.clients.stop`, another tool, or the mail service. No letter you send reaches them. Answers to their own
+`platter.clients.stop`, another tool, or the mail service. With Resend or SendGrid, a spam complaint in a signed
+delivery event counts too. No letter you send reaches them. Answers to their own
 questions do. Do not try another route. The refusal says when they asked and where. While email is off a person can
 still make the client link and pass it on, because no letter goes.
 

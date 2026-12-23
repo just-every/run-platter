@@ -476,6 +476,11 @@ test('SEND-006 / SEND-002 / SEND-012 signed provider delivery, durable sender no
   assert.equal((await event(1,'email.complained',base+2000)).status,200)
   assert.equal((await state()).proposals.find(p=>p.id===ids[0]).delivery,'complained')
   assert.match(await page(ids[0]),/Spam complaint reported/)
+  // The person who complained is on the list of people who are not emailed, and a later yes the owner records stays.
+  assert.deepEqual((await state()).stops.map(stop=>[stop.email,stop.reason]),[[recipient,'Marked an email as spam']])
+  assert.match((await h.cmd('proposal.send',{id:ids[0],version:3},h.owner,409)).error,/asked not to be emailed/)
+  await h.cmd('client.unstop',{email:recipient,confirm:'yes'})
+  assert.equal((await event(1,'email.complained',base+2000)).status,200);assert.deepEqual((await state()).stops,[])
   assert.equal((await event(3,'email.bounced',base,{bad:true})).status,400)
   assert.equal((await event(3,'email.bounced',base,{to:['intruder@example.com']})).status,400)
   assert.equal((await event(3,'email.bounced',base,{message:'unrelated-message'})).status,400)

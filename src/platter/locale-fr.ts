@@ -31,7 +31,7 @@ export default {
  "No attachments.": "Aucune pièce jointe.",
  "Offer expiry": "Expiration de l’offre",
  "No expiry date.": "Aucune date d’expiration.",
- "Expires at the start of ": "Expire au début du ",
+ "Last day to accept: ": "Dernier jour pour accepter : ",
  "Expires ": "Expire le ",
  " calendar days after sending.": " jours calendaires après l’envoi.",
  "This proposal has expired": "Cette proposition a expiré",

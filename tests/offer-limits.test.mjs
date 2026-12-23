@@ -163,10 +163,11 @@ test('FOLLOW-012 / PROP-002 an agent learns what cannot be sent or asked before 
  assert.deepEqual((await s.answer('platter.inputs.request', fresh)).pending, held.pending)
  await policy([letsSendsGo, autonomous])
 
- // The buyer asks for no email. Every act that would email them says so before it is tried.
+ // The buyer asks for no email. Every act that would email them says so before it is tried, and a link only a person can pass on.
  await s.call('platter.clients.stop', { emails: [imani.email], ...once() })
  const count = mail.length, stopped = await options(s, id)
- for (const act of ['send_link_again', 'remind_about_items']) assert.match(stopped[act].reason, /asked not to be emailed/)
+ assert.match(stopped.remind_about_items.reason, /asked not to be emailed/)
+ assert.equal(stopped.send_link_again.by, 'person'); assert.match(stopped.send_link_again.note, /asked not to be emailed.*Make the client link without email/)
  assert.equal(stopped.ask_for_items.can, true)
  assert.match((await s.answer('platter.inputs.remind', { id, message: 'Please send the logo.', ...once() })).text, /asked not to be emailed/)
  assert.equal(mail.length, count)

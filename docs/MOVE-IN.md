@@ -45,8 +45,12 @@ need to know who asked not to be emailed, that new offers go from Platter, and n
 
 **From Qwilr.** Upload the Pages CSV again when a page changes there: only the pages that changed come in, and the
 preview shows the status before. The CSV names no buyer until someone accepts, so an open page is matched to a client
-by the name in its title. It says nothing about the monthly part of a retainer, which signed deals still run or what
-was paid. Ask the company, and keep those deals in the books. The owner imports page PDFs under **Import**.
+by the name in its title. A title without the client's name matches nobody, so read each open page yourself. An
+accepted total includes tax, and a page value may not. The CSV says nothing about the monthly part of a retainer,
+which signed deals still run or what was paid. List each running fee with its end and who collects it, from the
+accepted pages and the company's books, and ask about any that is in only one of them, such as a fee paid by card
+through QwilrPay. Bill each in one place only: Platter bills none of them. `notes` are for the other products and are
+refused here. Page links stop working when the Qwilr account closes. The owner imports page PDFs under **Import**.
 
 **A lower price or a cancelled job there.** A moved document is a read-only record, so `platter.agreements.change`
 cannot act on it. Record the change in PandaDoc. Then upload the report to a new move-in and preview it with a note on

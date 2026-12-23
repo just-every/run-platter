@@ -143,8 +143,10 @@ export async function readSuggestions(db: D1Database, actor: Actor, input: Recor
   if (kind === 'reply') {
    const answers = (await db.prepare('SELECT text,source_key FROM p_question_answers WHERE question_id=? ORDER BY created_at,id').bind(subject).all<{ text: string; source_key: string }>()).results
    const key = await hash('app\nsuggestion:' + note.id), sent = answers.find(row => row.source_key === key)
-   suggestions.push({ ...about, questionId: subject, ...(sent && sent.text !== note.text ? { sentText: sent.text } : {}),
-    state: sent ? sent.text === note.text ? 'sent' : 'sent_changed' : note.decision ? 'dismissed' : note.resolved_at ? 'replaced'
+   // A browser posts a text box with other line endings. That is no change of the words.
+   const asWritten = sent?.text.replace(/\r\n/g, '\n') === note.text.replace(/\r\n/g, '\n')
+   suggestions.push({ ...about, questionId: subject, ...(sent && !asWritten ? { sentText: sent.text } : {}),
+    state: sent ? asWritten ? 'sent' : 'sent_changed' : note.decision ? 'dismissed' : note.resolved_at ? 'replaced'
      : answers.length ? 'answered_otherwise' : offer.status === 'sent' ? 'waiting' : 'offer_closed' })
    continue
   }

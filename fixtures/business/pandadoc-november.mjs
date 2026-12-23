@@ -57,7 +57,7 @@ export const byHand = {
   'Ran out with no answer yet': ['1, and 2 more that ran out and were opened again', '3, counting 1 signed there later and 1 opened again there', null],
   'Days from sent to signed': ['4.5 in the middle, from 1 to 41', null, null],
   'Reminder emails, if a person had said yes to them on every offer': [null, '9: 2026-11-04, 2026-11-05, 2026-11-07, 2026-11-08 ×2, 2026-11-10, 2026-11-11, 2026-11-12, 2026-11-15; and 3 automatic expiry warnings: 2026-11-07, 2026-11-08, 2026-11-13', null],
-  'Due after signing, that a bill could be made from': ['€7,183.32 and $700.00 USD in 8 signed offers, 1 of them recorded as paid and 1 in part (€300.00); 1 more with no total that can be read', '€5,183.33 in 6 signed offers; signatures after closing and other currencies are left out', 'old'],
+  'Due after signing, that a bill could be made from': ['€7,183.32 and $700.00 USD in 8 signed offers, 1 of them recorded as paid and 1 in part (€300.00); 1 more with no total that can be read', '€5,183.33 in 6 signed offers; signatures that came too late only here and other currencies are left out', 'old'],
  },
 }
 

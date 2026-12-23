@@ -15,7 +15,7 @@ async function studio(t) {
  let ahead = 0
  const now = () => Date.now() + ahead
  await h.cmd('provider.connect', { provider: 'stripe', version: 0, token: 'synthetic-key', publishableKey: 'synthetic-publishable', webhookSecret: secret, consent: true })
- const key = await h.cmd('agent.create', { label: 'Bookkeeper', scopes: ['proposals.read', 'settlements.read'] })
+ const key = await h.cmd('agent.create', { label: 'Bookkeeper', scopes: ['proposals.read', 'settlements.read', 'payments.record'] })
  const agent = async (name, args) => {
   const { value } = await h.send(endpoint, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, '',
    { authorization: 'Bearer ' + key.token, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' })
@@ -44,8 +44,9 @@ async function studio(t) {
    intent.latest_charge = { id: 'charge-' + p.id, payment_intent: intent.id, amount: 60000, currency: 'usd', status: 'pending', paid: false, created: Math.floor(now() / 1000) }
    return { ...p, intent }
   },
+  bill: p => agent('platter.billing.read', { id: p.id }),
   async read(p) {
-   const bill = await agent('platter.billing.read', { id: p.id }), { open } = await agent('platter.proposals.overview', {})
+   const bill = await agent('platter.billing.read', { id: p.id }),{ open } = await agent('platter.proposals.overview', {})
    const receipts = (await h.db.prepare('SELECT cents,currency FROM p_payment_records WHERE proposal_id=?').bind(p.id).all()).results
    const { copies } = await h.db.prepare("SELECT count(*) copies FROM p_mail WHERE proposal_id=? AND subject LIKE 'Agreement complete%'").bind(p.id).first()
    return { deposit: bill.obligations[0].status, received: bill.receivedCents, late: bill.lateCents, receipts, copies,
@@ -59,7 +60,7 @@ const processing = { deposit: 'processing', received: 0, late: 0, receipts: [], 
 const paid = { deposit: 'paid', received: 60000, late: 0, receipts: [{ cents: 60000, currency: 'USD' }], copies: 2, chased: false }
 
 test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, and is owed again when it fails', { timeout: 180000 }, async t => {
- const { wait, pay, read, edge } = await studio(t)
+ const { wait, pay, read, bill, edge } = await studio(t)
  const cleared = await pay(), failed = await pay(), wrong = await pay()
  for (const time of [2 * hour, 2 * day]) {
   await wait(time)
@@ -72,6 +73,8 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
  Object.assign(failed.intent.latest_charge, { status: 'failed', failure_code: 'insufficient_funds' })
  await wait(2 * day)
  assert.deepEqual(await read(cleared), paid)
+ const [{ stripePaymentId, stripeChargeId, amountCents }] = (await bill(cleared)).payments
+ assert.deepEqual([stripePaymentId, stripeChargeId, amountCents], [cleared.intent.id, cleared.intent.latest_charge.id, 60000], 'The books find this money inside Stripe’s payout by Stripe’s own ids')
  assert.deepEqual(await read(failed), { ...processing, deposit: 'late', late: 60000, chased: true })
  assert.deepEqual((await read(wrong)).receipts, [], 'Another amount than the accepted deposit is never recorded')
  const reads = edge.calls.length

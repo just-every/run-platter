@@ -1455,6 +1455,12 @@ with `methodName` in plain words, such as `Card terminal`, `Cash` or
 own takes one you choose, such as the receipt number. A payment through
 Platter's own Stripe checkout records itself, so never record it here.
 
+For that payment `payments` holds Stripe's own ids: `stripePaymentId`, such as
+`pi_…`, and `stripeChargeId`. Stripe names the same ids inside its payout. Use
+`stripePaymentId` as the payment's reference in the company's books, or the
+payout can be booked there as a second sale. A deposit linked by hand has only
+its charge. `reference` stays the Stripe account that took the money.
+
 Money counts once. Platter asks, says what is already there and saves nothing
 when the same amount is already recorded with the same date, or under another
 method within seven days or with the same reference, or came from a billing

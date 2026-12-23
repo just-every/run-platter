@@ -17,7 +17,7 @@ const pageSize = 200, billPage = 20
 type Terms = { id: string; snapshot: string | null; disputed: number }
 type Party = { id: string; title: string; optionId: string; clientId: string; name: string; email: string }
 type Completion = { proposal_id: string; revision: number; row_index: number; completed_on: string }
-type Payment = { proposal_id: string; receiptId: string; paymentId: string | null; method: string; method_name: string | null; reference: string }
+type Payment = { proposal_id: string; receiptId: string; paymentId: string | null; method: string; method_name: string | null; reference: string; provider_charge: string | null; provider_intent: string | null }
 type Return = { payment_id: string; id: string; cents: number; status: string; refunded_on: string | null; reason: string }
 type Bill = { proposal_id: string; revision: number; row_index: number; realm_id: string; document_number: string; total_cents: number; invoice_json: string }
 type Collected = { proposal_id: string; how: string }
@@ -33,6 +33,8 @@ const companyTaxFacts = (tax: any, changed: boolean) => ({
  note: (tax.charge === 'none' ? `No ${tax.name} is charged, for the reason given. The invoice must print that reason: each ready bill carries it in tax_note.` : `Every obligation amount already includes ${tax.name}. Bill its netCents and taxCents and do not add tax again.`) +
   (changed ? ' The price changed after signing: amounts without netCents have no agreed split, so ask a person how much of them is ' + tax.name + '.' : ''),
 })
+/** Stripe's own ids for its payment. The books find it inside Stripe's payout by these. A deposit linked by hand has only its charge. */
+const stripeIds = (p: Payment) => p.method !== 'stripe' ? {} : { ...(p.provider_intent ? { stripePaymentId: p.provider_intent } : {}), ...(p.provider_charge ? { stripeChargeId: p.provider_charge } : {}) }
 const total = (values: number[]) => values.reduce(add, 0)
 const earlier = (a: string | null, b: string | null) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1
 
@@ -186,7 +188,8 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    UNION ALL SELECT proposal_id,'its deposit invoice was exported here' FROM p_invoices) x JOIN p_proposals p ON p.id=x.proposal_id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT p.id,o.agreement_id AS changes,p.title,p.status FROM p_change_orders o JOIN p_proposals p ON p.id=o.proposal_id WHERE (${visible.sql})${id ? ' AND (p.id=? OR o.agreement_id=?)' : ''} ORDER BY p.id`).bind(...visible.values, ...(id ? [id, id] : [])),
   ...(recorder ? [
-   db.prepare(`SELECT r.proposal_id,r.id AS receiptId,r.request_id AS paymentId,${methodSql} AS method,r.method_name,r.reference FROM p_payment_records r JOIN p_proposals p ON p.id=r.proposal_id WHERE ${where}`).bind(...values),
+   db.prepare(`SELECT r.proposal_id,r.id AS receiptId,r.request_id AS paymentId,${methodSql} AS method,r.method_name,r.reference,r.provider_charge,c.provider_intent FROM p_payment_records r JOIN p_proposals p ON p.id=r.proposal_id
+    LEFT JOIN p_collection_intents c ON c.id=r.id AND c.proposal_id=r.proposal_id WHERE ${where}`).bind(...values),
    db.prepare(`SELECT f.payment_id,f.id,f.cents,f.status,f.refunded_on,f.reason FROM p_refunds f JOIN p_payment_records r ON r.id=f.payment_id JOIN p_proposals p ON p.id=r.proposal_id WHERE ${where} ORDER BY f.requested_at,f.id`).bind(...values),
   ] : []),
  ])
@@ -255,7 +258,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    obligations: rows.map((row, index) => ({ ...row, ...ready[index] })), limits,
    ...(recorder ? { payments: (payments.results as Payment[]).map(p => {
     const receipt = agreement.receipts.find(r => r.id === p.receiptId)
-    return { paymentId: p.paymentId, receiptId: p.receiptId, method: p.method, ...namedMethod(p), reference: p.reference, amountCents: receipt?.cents ?? null, receivedOn: receipt?.on ?? null,
+    return { paymentId: p.paymentId, receiptId: p.receiptId, method: p.method, ...namedMethod(p), reference: p.reference, ...stripeIds(p), amountCents: receipt?.cents ?? null, receivedOn: receipt?.on ?? null,
      returns: (returns.results as Return[]).filter(f => f.payment_id === p.receiptId).map(f => ({ returnId: f.id, amountCents: f.cents, returnedOn: f.refunded_on, status: f.status, reason: f.reason })) }
    }) } : {}),
   }

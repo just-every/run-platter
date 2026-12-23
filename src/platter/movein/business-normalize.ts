@@ -40,7 +40,9 @@ export function normalizeBusinessRecord(kind: 'contacts' | 'catalog', format: st
       value.package = true
     } else if (fields.type?.toLowerCase() === 'bundle') diagnostic('error', 'empty_bundle', 'Bundle has no SKU components', 'bundle_components')
     // Proposify keeps how often a fee is charged in its Type column.
-    if (format === 'proposify' && /^(weekly|monthly|quarterly|annual|yearly)$/i.test(fields.type?.trim() ?? '')) value.billing_frequency = fields.type.trim().toLowerCase().replace('yearly', 'annual')
+    // A fee that comes back but does not say how often keeps its own word, so the price list leaves it out instead of selling it once.
+    const every = format === 'proposify' ? /^(?:(week|month|quarter)ly|(annual|year)(?:ly)?|(recurring))$/i.exec(fields.type?.trim() ?? '') : null
+    if (every) value.billing_frequency = every[1] ? every[1].toLowerCase() + 'ly' : every[2] ? 'annual' : 'recurring'
     value.pricing_status = 'retained-for-review'
   }
   if (fields.tax_exempt) {

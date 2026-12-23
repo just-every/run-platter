@@ -199,9 +199,11 @@ test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr,
  const pdf = async lines => { const doc = await PDFDocument.create(), page = doc.addPage(), font = await doc.embedFont(StandardFonts.Helvetica); lines.forEach((text, i) => page.drawText(text, { x: 40, y: 700 - i * 20, size: 11, font })); return Buffer.from(await doc.save()) }
 
  // The fee file has no SKU, one price written with a comma and one fee charged each month.
- const fees = await upload('catalog', [['fees.csv', 'Name,Price,Quantity,Description,Type,Optional for clients,Adjustable,Tags\nWebsite build,"6,900.00",1,<p>All <b>pages</b></p>,Fixed,No,No,web\nWebsite care,180.00,1,,Monthly,No,No,\n']], from)
+ const fees = await upload('catalog', [['fees.csv', 'Name,Price,Quantity,Description,Type,Optional for clients,Adjustable,Tags\nWebsite build,"6,900.00",1,<p>All <b>pages</b></p>,Fixed,No,No,web\nWebsite care,180.00,1,,Monthly,No,No,\nDomain,96.00,1,,Annually,No,No,\nRetainer,500.00,1,,Recurring,No,No,\n']], from)
  const priced = await call('platter.movein.preview', { id: fees })
- assert.deepEqual(priced.priced.map(({ sku, unitCents, every }) => [sku, unitCents, every]), [['WEBSITE-BUILD', 690000, 'one-off'], ['WEBSITE-CARE', 18000, 'monthly']])
+ assert.deepEqual(priced.priced.map(({ sku, unitCents, every }) => [sku, unitCents, every]), [['WEBSITE-BUILD', 690000, 'one-off'], ['WEBSITE-CARE', 18000, 'monthly'], ['DOMAIN', 9600, 'annual']])
+ // The file does not say how often a fee called Recurring is charged, so it is not sold as if it were charged once.
+ assert.deepEqual(priced.unpriced.map(({ sku }) => sku), ['RETAINER'])
  await apply(fees, priced.fingerprint)
  const people = await upload('contacts', [['book.csv', 'Given,Family,Firm,Mail\nAda,Marsh,Marsh Tiles,ada@example.com\nBen,Cole,Cole Joinery,ben@example.com\n']], from)
  assert.deepEqual((await call('platter.movein.preview', { id: people })).files[0].columns, ['Given', 'Family', 'Firm', 'Mail'])

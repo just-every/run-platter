@@ -206,7 +206,7 @@
       "executable": false
     },
     "docs/SMS-AND-NOTIFICATIONS.md": {
-      "sha256": "f5a542e726ba962e731147cab1baf2fbac8aa160195d401cbf39980aff57e4ed",
+      "sha256": "cc792e1aa03a841ea7b7feadb3e5d3652ad8cf2c4d060a9de10290a47baa735f",
       "executable": false
     },
     "docs/SOURCE.md": {
@@ -4446,7 +4446,7 @@
       "executable": false
     },
     "src/platter/sms.ts": {
-      "sha256": "241edf2b76839f4b1ed3fc68a40c7389042fd5575e42c1b1566ceafc444da09d",
+      "sha256": "36081562a7376f15ac04ada24b43bcfcc74cb521d7fdc2f38acbe5a68826af01",
       "executable": false
     },
     "src/platter/starter-templates.ts": {
@@ -5610,7 +5610,7 @@
       "executable": false
     },
     "tests/sms-reenable-journey.mjs": {
-      "sha256": "c1eaad1ca23a6b4a30b1aadfffb758ce55be7fe63c155d6cca525ee3c0e5fb71",
+      "sha256": "53e79f5216ea641cfd1b84b3064b291f6ba264315c1b7b30fc3928520bda981d",
       "executable": false
     },
     "tests/stop-everywhere.test.mjs": {

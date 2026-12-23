@@ -61,6 +61,10 @@ export async function smsReenableJourney(){
   assert.equal((await h.send(other.path+'/action?name=accept',{name:'Synthetic signer',optionId:'one',consent:true},verified.cookie)).status,401,'an old SMS session stays revoked')
   await h.cmd('sms.send',{id:first.id,message:'Explicitly authorized after new assent',requestId:'synthetic-platter-9916'})
   assert.equal(texts.length,2);assert.equal(texts[1].To,consent.phone)
+  // Someone who asked the company to stop is not texted either, until they agree to texts again or the owner lifts it.
+  await h.cmd('client.stop',{email:recipient})
+  assert.match((await h.cmd('sms.send',{id:first.id,message:'Are you still interested?',requestId:'synthetic-platter-9917'},h.owner,409)).error,/asked not to be emailed/);assert.equal(texts.length,2)
+  await h.cmd('client.unstop',{email:recipient,confirm:'yes'})
   await h.cmd('sms.reenable',fresh,h.owner,409);assert.equal(texts.length,2)
   assert.equal(await callback({Body:'STOP'}),200);assert.equal(await callback(current),200)
   assert.equal((await history(first.id)).reenablement,false)

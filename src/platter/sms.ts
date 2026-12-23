@@ -16,6 +16,7 @@ import { validZone } from './reports/zone'
 import { completionSmsReadySql, queueCompletionSms } from './sms-completion'
 import { recordProviderOptIn, reenableEligibility, reenableStatements } from './sms-reenable'
 import { saysStop } from './stop-words'
+import { saidStop, stopped } from './stops'
 
 const audit=(db:D1Database,a:Actor,action:string,id:string,at:number)=>db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),a.id,a.role,action,id,at)
 
@@ -34,7 +35,7 @@ function phoneNumber(value:unknown){
  return phone
 }
 export async function smsContext(env:Bindings,id:string,purpose:Purpose,completed=false){
- const db=env.DB,c=await db.prepare("SELECT c.*,a.share_hash,a.member_version,a.operator_version,a.assent_id,f.recipient,f.purposes FROM p_sms_consent c JOIN p_sms_authority a ON a.proposal_id=c.proposal_id AND a.revision=c.revision AND a.consented_at=c.consented_at JOIN p_sms_assents f ON f.id=a.assent_id AND f.proposal_id=c.proposal_id AND f.revision=c.revision AND f.phone=c.phone AND f.invitation_hash=a.share_hash AND f.recorded_by=a.actor_id JOIN oa_operators o ON o.id=a.actor_id AND o.status='active' AND o.version=a.operator_version WHERE c.proposal_id=?").bind(id).first<any>()
+ const db=env.DB,c=await db.prepare("SELECT c.*,a.share_hash,a.member_version,a.operator_version,a.assent_id,f.recipient,f.purposes,f.assented_at FROM p_sms_consent c JOIN p_sms_authority a ON a.proposal_id=c.proposal_id AND a.revision=c.revision AND a.consented_at=c.consented_at JOIN p_sms_assents f ON f.id=a.assent_id AND f.proposal_id=c.proposal_id AND f.revision=c.revision AND f.phone=c.phone AND f.invitation_hash=a.share_hash AND f.recorded_by=a.actor_id JOIN oa_operators o ON o.id=a.actor_id AND o.status='active' AND o.version=a.operator_version WHERE c.proposal_id=?").bind(id).first<any>()
  need(c&&validZone(c.time_zone)&&JSON.parse(c.purposes).includes(purpose),'Record fresh SMS assent for this purpose before sending',409)
  const a=await actorById(db,c.actor_id);need(a&&senders.includes(a.role)&&(a.memberVersion??0)===c.member_version,'SMS sender authority changed',409)
  const row=await permitted(db,a,id,'send');need(!recipientPlan(row).length,'Configure mailbox verification for multiple recipients',409)
@@ -42,6 +43,8 @@ export async function smsContext(env:Bindings,id:string,purpose:Purpose,complete
  const recipient=await db.prepare('SELECT email FROM p_clients WHERE id=?').bind(row.client_id).first<any>()
  need((row.status==='sent'||completed&&row.status==='accepted')&&row.revision===c.revision&&!(await expiryFor(db,row,at)).expired&&share&&share.revision===row.revision&&await hash(share.token)===c.share_hash&&c.recipient===(share.recipient||recipient?.email),'SMS invitation is no longer current',409)
  need(!await db.prepare('SELECT 1 FROM p_sms_optouts WHERE phone=?').bind(c.phone).first(),'This number is suppressed for all SMS',409)
+ // Whoever asked the company to stop gets no letter by text either, unless they agreed to texts after that.
+ if(purpose==='invitation'||purpose==='reminder'){const stop=await stopped(db,c.recipient);need(!stop||c.assented_at>Date.parse(stop.at),saidStop(stop)+' No text was sent. Record their new assent to texts, or the owner can lift that on Clients.',409)}
  if(purpose==='completion')need(await db.prepare(`SELECT 1 FROM p_proposals p JOIN p_sms_authority a ON a.proposal_id=p.id WHERE p.id=? AND ${completionSmsReadySql()}`).bind(id).first(),'The agreement is not ready for its authorized completion text',409)
  return {a,c,row,share,at,purpose,completed}
 }

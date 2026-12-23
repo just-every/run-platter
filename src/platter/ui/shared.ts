@@ -59,6 +59,8 @@ export function notices(feedback?: Feedback, focus = false): string {
 export const statusPill = (value: unknown): string => `<span class="status status-${escape(String(value).toLowerCase().replace(/[^a-z]+/g, '-'))}">${escape(value)}</span>`
 /** The VAT or GST inside a package price, or nothing for every other offer. */
 export const taxNote = (option: any, currency?: string): string => { const note = packageTaxNote(option, cents => moneyText(cents, currency || pageCurrency, Boolean(currency)), ui); return note && `<span class="muted">${escape(note)}</span>` }
+/** What is left after the deposit. A price with a repeating fee in it holds every payment of its term, so the label says so. */
+export const balanceLabel = (option: any): string => (option?.tables ?? []).some((table: any) => table.lines?.some((line: any) => line.recurrence)) ? 'Balance after the deposit, with every payment of the repeating fees' : 'Balance after the deposit'
 /** What one option asks for on signing, or nothing. */
 const upFrontNote = (cents: number, total: number, currency?: string): string => cents ? `<span class="muted">${ui(cents === total ? 'Full price due on signing: ' : 'Deposit ')}${money(cents, currency)}</span>` : ''
 export const optionPair =(options: any[], depositBps: number, chosen?: string, currency?: string,terms?:any): string => `<div class="option-pair">${options.map(option => ui`<div class="offer-option${option.id === chosen ? ' chosen' : ''}"><strong>${escape(option.label)}</strong><span class="option-price">${money(packageTotal(option),currency)}</span>${taxNote(option,currency)}${upFrontNote(depositCents(packageTotal(option),depositBps,terms),packageTotal(option),currency)}</div>`).join('')}</div>`

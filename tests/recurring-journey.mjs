@@ -13,6 +13,9 @@ export async function recurringJourney(h,{offer,verified}) {
  const setup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{host:new URL(h.origin).host,origin:h.origin,cookie:h.owner},body:new URLSearchParams({confirm:'yes'}),redirect:'manual'});assert.equal(setup.status,303)
  const summary=html=>{for(const text of ['One-off total: USD 2,500.00','USD 1,200.00 per month','First-year value: USD 16,900.00'])assert.ok(html.includes(text),'Recurring summary '+text)}
  summary((await h.send('/app/preview/client?id='+p.id+'&revision=1&optionId=two',undefined,h.owner)).text)
+ const page=(await h.send('/app/proposal?id='+p.id,undefined,h.owner)).text
+ assert.match(page,/Balance after the deposit, with every payment of the repeating fees<\/dt>/,'The owner is not told that the whole term is due with the balance')
+ assert.match(page,/Balance after the deposit<\/dt>/,'A one-off price keeps the short label')
  const before=await h.state()
  for(const change of [{interval:'daily'},{term:0},{term:1.5},{term:121},{startsOn:'2099-02-30'}]){const f=recurringFixture();Object.assign(f.pricingTables[0].lines[1],change);await h.cmd('proposal.prepare',{...input,...f},h.owner,400)}
  assert.deepEqual((await h.state()).proposals,before.proposals,'Invalid recurrence writes no proposal')

@@ -52,7 +52,7 @@ import { proposalReferenceLabel } from '../customization'
 import { reportSchedulesPanel } from './report-schedules'
 import { composerForm, composerShelf, discoveryComposer, discoveryReview, exceptionBand, preparedLine, receipt, receiptSum } from './composer'
 import { hostedPath } from '../hosted-session'
-import { area, date, empty, escape, field, form, hidden, money, notices, panel, proposalPath, statusPill, taxNote, type Feedback } from './shared'
+import { area, balanceLabel, date, empty, escape, field, form, hidden, money, notices, panel, proposalPath, statusPill, taxNote, type Feedback } from './shared'
 
 export function proposalsPage(state: any, selection = new URLSearchParams(), feedback?: Feedback): string {
   const proposals = state.proposals ?? []
@@ -80,7 +80,7 @@ export function proposalEyebrow(state: any, id: string): string {
 
 function offerCards(p: any): string {
   const chosen = p.acceptance?.optionId, asked = upFront(p)
-  const card = (o: any, i: number) => `<article class="tier${(chosen ? o.id === chosen : i === 1) ? ' raised' : ''}"><p class="tier-legend">${i ? 'Option two' : 'Option one'}${o.id === chosen ? ' · chosen' : ''}</p><h2 class="tier-title">${escape(o.label)}</h2><p class="tier-amount">${money(packageTotal(o), p.currency)}</p>${taxNote(o, p.currency)}${asked==='nothing'?'':`<dl class="tier-lines"><dt>${asked==='full'?'Full price':'Deposit'} at acceptance</dt><dd>${money(depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd>${asked==='full'?'':`<dt>Balance after the deposit</dt><dd>${money(packageTotal(o) - depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd>`}</dl>`}<p class="chip sage"><span class="tick" aria-hidden="true"></span>${asked==='nothing'?'No deposit':asked==='full'?'Paid in full on signing':paymentTerms(p)?.depositFixedCents!=null?'Fixed deposit':escape(Number(p.deposit_bps) / 100)+'% deposit'}${o.id === chosen ? ` · chosen by ${escape(p.acceptance.name)}` : ''}</p></article>`
+  const card = (o: any, i: number) => `<article class="tier${(chosen ? o.id === chosen : i === 1) ? ' raised' : ''}"><p class="tier-legend">${i ? 'Option two' : 'Option one'}${o.id === chosen ? ' · chosen' : ''}</p><h2 class="tier-title">${escape(o.label)}</h2><p class="tier-amount">${money(packageTotal(o), p.currency)}</p>${taxNote(o, p.currency)}${asked==='nothing'?'':`<dl class="tier-lines"><dt>${asked==='full'?'Full price':'Deposit'} at acceptance</dt><dd>${money(depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd>${asked==='full'?'':`<dt>${balanceLabel(o)}</dt><dd>${money(packageTotal(o) - depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd>`}</dl>`}<p class="chip sage"><span class="tick" aria-hidden="true"></span>${asked==='nothing'?'No deposit':asked==='full'?'Paid in full on signing':paymentTerms(p)?.depositFixedCents!=null?'Fixed deposit':escape(Number(p.deposit_bps) / 100)+'% deposit'}${o.id === chosen ? ` · chosen by ${escape(p.acceptance.name)}` : ''}</p></article>`
   return `<div class="tiers">${(p.options ?? []).map(card).join('')}${paymentDaysSentence(p)?`<p>${escape(paymentDaysSentence(p))}</p>`:''}<article class="tier scope-tier"><h2 class="tier-legend">Scope of work</h2><p class="preserve">${escape(p.scope)}</p><h2 class="tier-legend">Terms</h2><p class="preserve">${escape(p.terms || 'No additional terms.')}</p></article></div>`
 }
 

@@ -25,6 +25,9 @@ until later work depends on it. After that the same file can be uploaded and imp
 **What the exports leave out.** Ask the company who asked not to be emailed, who already signed a half-signed
 document, and which deposits are due. `platter.clients.stop` records the first. `notes` on a documents preview
 keep the rest with the document, through later reports, until its status moves on.
+Ask two more things on the first day. Does the company sell in more than one currency? Every new offer here is in
+the workspace currency, so an offer in another one stays in the old product. Who else works in the old product? They
+need to know who asked not to be emailed, that new offers go from Platter, and not to rename a document there.
 
 **From Qwilr.** Upload the Pages CSV again when a page changes there: only the pages that changed come in, and the
 preview shows the status before. The CSV names no buyer until someone accepts, so an open page is matched to a client
@@ -56,10 +59,11 @@ day for an offer that was changed and sent again, so Platter may have closed it 
 PandaDoc's export does not hold the reminders it sent, so that side stays empty. Reading it changes nothing, and the
 imported agreements stay in PandaDoc.
 
-**Going back.** Start new offers in PandaDoc again. An offer sent from Platter stays open, with any reminders a
-person said yes to, until it is signed, closes or is withdrawn. Withdrawing it emails that buyer. Offers signed in
-Platter, with their payments, finish in Platter, so keep it until they are paid. **Import > Download your records**
-gives the owner clients, prices, proposals, payments and signed agreements as CSV and PDF files.
+**Going back.** Start new offers in the old product again, PandaDoc, Proposify or another. An offer sent from Platter
+stays open, with any reminders a person said yes to, until it is signed, closes or is withdrawn. Withdrawing it emails
+that buyer. Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. They do
+not move to the old product. **Import > Download your records** gives the owner clients, prices, proposals, payments
+and signed agreements as CSV and PDF files. The agent does not see that download: `READ-ME.txt` in it names each file.
 
 **Taking people elsewhere.** **Clients > Download people CSV** gives the owner every client and imported contact once,
 with `Do not email` and the reason beside anyone on that list. Bring that list to the next product before it sends
@@ -112,6 +116,9 @@ column, so it knows the client by name.
 Templates and library sections do not come over. Copy their text into templates here. Whether a fee is optional is
 kept in its record, not in the price list. A fee that repeats without saying how often stays a record only: write
 Monthly, Quarterly or Annually beside it in the file to price it.
+
+An offer marked lost there by mistake leaves the open ones in the next table. Put it right there or offer the work
+again from Platter, never both, and say in a note on the old one which offer replaces it.
 
 **When Proposify stops.** Open offers stay valid there and the client's old link keeps working only while the account
 is open. Closing the account deletes its documents. Keep it until no offer is open there, no payment is due there and

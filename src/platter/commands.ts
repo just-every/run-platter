@@ -285,7 +285,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   writes.push(...proposalReferenceWrites(db,id,p.proposalReference))
   writes.push(db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=? WHERE id=?').bind(JSON.stringify(f.section_conditions),JSON.stringify(f.document),f.payment_terms?JSON.stringify(f.payment_terms):null,id))
   writes.push(db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency,discovery_notes) VALUES(?,?,?,?,?,?,?)').bind(id,revision,JSON.stringify(snapshot(row)),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,discovery?JSON.stringify(discovery.sources):null))
-  if(!old)writes.push(...await defaultStatements(db,id))
+  if(!old)writes.push(...await defaultStatements(db,row,Boolean(changeOrder)))
   if(changeOrder)writes.push(db.prepare('INSERT INTO p_change_orders(proposal_id,agreement_id) VALUES(?,?)').bind(id,changeOrder.agreementId),...patchCosts(db,id,revision,changeOrder.costs))
   if(old)writes.push(copyCosts(db,id,costSourceRevision??old.revision,id,revision),...await detachChangedLibraryCopies(db,id,f.document,f.options))
   if(internalCosts)writes.push(...patchCosts(db,id,revision,internalCosts))

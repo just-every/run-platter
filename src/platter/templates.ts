@@ -6,7 +6,7 @@ import { proposalFields } from './commands'
 import { proposalReferenceWrites } from './customization'
 import { packageInputs, pricedOptions } from './pricing'
 import { documentMediaIds } from './documents/media'
-import { methodsInput } from './collection-policy'
+import { methodsInput, startCollection } from './collection-policy'
 import { documentOf, bindDocument } from './documents/blocks'
 import { agentDeliveryDefaults } from './reminder-message-defaults'
 import { assertTemplateLocks } from './section-locks'
@@ -204,6 +204,7 @@ export async function templateDraft(db:D1Database,a:Actor,template:any,content:a
    startTemplateCosts(db,template.id,id),
   ]:[]),
   db.prepare('INSERT INTO p_proposal_defaults(proposal_id,settings) VALUES(?,?)').bind(id,JSON.stringify(resolved.settings)),
+  ...(resolved.settings.paymentMethods?.length?startCollection(db,row,resolved.collection):[]),
   db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id,JSON.stringify(snapshot(row)),preparer,at,currency),
   db.prepare('INSERT INTO p_pdf_settings(proposal_id,enabled) VALUES(?,?)').bind(id,template.pdf_enabled),
   db.prepare('INSERT INTO p_expiry(proposal_id,mode,period_days,expires_on,time_zone,warning_days) VALUES(?,?,?,?,?,?)').bind(id,expiry.mode,expiry.period_days,expiry.expires_on,expiry.time_zone,expiry.warning_days),

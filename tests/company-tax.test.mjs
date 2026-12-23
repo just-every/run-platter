@@ -116,6 +116,17 @@ test('PRICE-005 a US studio’s agent and owner see before an offer goes out tha
  assert.deepEqual([main.netCents, main.taxCents, main.totalCents, main.depositCents, whole.inspected.depositPayment], [600000, 49500, 649500, 324750, { online: true, completion: 'due', methods: ['card'] }])
  assert.ok(!whole.items.some(item => /sales tax|deposit/i.test(item)))
  assert.deepEqual([missing.amount.value, whole.amount.value], [600000, 649500], 'The owner is asked about the amount the client signs, and limits count it')
+ // The owner decides once for all new offers. Earlier drafts keep their choice, and the owner still changes one offer.
+ const before = await a.call('platter.drafts.prepare', { ...job, title: 'Before', ...once() })
+ await h.cmd('workspace.defaults', { version: 0, depositCollection: 'due', paymentMethods: [] }, h.owner, 400)
+ await h.cmd('workspace.defaults', { version: 0, depositCollection: 'due' })
+ await h.cmd('workspace.defaults', { version: 1, expiryDays: 14 })
+ const next = await a.call('platter.drafts.prepare', { ...job, title: 'Next', ...once() }), online = { online: true, completion: 'due', methods: ['card'] }
+ assert.deepEqual([next.depositPayment, (await a.call('platter.proposals.read', { id: before.id })).depositPayment.online], [online, false])
+ const saved = await h.cmd('template.save', { id: next.id, version: next.version, name: 'Brand' }), started = await h.cmd('template.start', { id: saved.id, version: saved.version ?? 1, clientId, title: 'From a template' })
+ assert.deepEqual((await a.call('platter.proposals.read', { id: started.id })).depositPayment, online)
+ await h.cmd('payment.collection', { id: next.id, version: next.version, completion: 'off' })
+ assert.equal((await a.call('platter.proposals.read', { id: next.id })).depositPayment.online, false)
 })
 
 /** Prices entered with GST: the client pays exactly those. */

@@ -31,6 +31,18 @@ export function policyFromSettings(completion: CollectionCompletion | undefined,
  return { enabled: Boolean(completion), completion: completion ?? 'off', methods: methodsInput(settings.paymentMethods ?? []) }
 }
 
+/** What an owner or admin chose for new offers: off, required or due. */
+export function collectionDefault(value: unknown, methods: string[]): CollectionPolicy['completion'] {
+ need(value === 'off' || value === 'required' || value === 'due', 'Choose off, required or due collection')
+ need(value === 'off' || methods.length > 0, 'Choose at least one payment method before enabling collection')
+ return value
+}
+
+/** A new offer starts with the workspace's choice. A signing document has no deposit, and only US dollars are collected. */
+export const startCollection = (db: D1Database, row: { id: string; currency: string }, completion: CollectionPolicy['completion'] | undefined) =>
+ !completion || completion === 'off' || row.currency !== 'USD' || isUnpriced(row) ? []
+  : [db.prepare('INSERT INTO p_collection_policy(proposal_id,completion) VALUES(?,?)').bind(row.id, completion)]
+
 export async function collectionPolicyCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>) {
  need(name === 'payment.collection', 'Unknown collection action', 404)
  need(senders.includes(actor.role), 'Your role cannot configure deposit collection', 403)

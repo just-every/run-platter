@@ -106,6 +106,8 @@ For a sent proposal, the owner can choose **Send fresh client link**. This revok
 
 In Settings, an owner or admin connects Stripe with its secret key and matching publishable key. On a USD draft, open **Deposit collection** and choose **Required** or **Due** before sending. Required retains the signature while acceptance waits for a successful deposit. Due completes acceptance when signed and keeps an unpaid deposit due. A declined payment never changes the signed terms.
 
+To start every new offer with the same choice, an owner or admin sets **Deposit collection on new offers** under **Workspace defaults** in Settings. It applies to drafts made afterwards, also by an agent or from a template. A change order and a document without prices start with it off. Existing drafts keep their own choice.
+
 After signing, the verified client chooses an offered method, confirms preparation and selects **Continue to secure payment**. Stripe loads only after that action and collects payment details inside its own secure fields. The client reviews the deposit, any separate card fee and total before paying. **Refresh payment status** reads Stripe's current result; a processing bank debit is not shown as paid.
 
 A bank debit can take several days to clear. Nobody has to open a page for it. Platter records the deposit once when Stripe confirms it, then finishes the agreement and sends the signed copies. Until then the deposit reads as processing, not paid and not late. If the debit fails, the deposit is due again and the client can pay from the same link.

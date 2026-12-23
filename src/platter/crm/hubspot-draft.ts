@@ -115,7 +115,7 @@ export async function reviewedDraftCommand(env: Bindings, actor: Actor, name: st
   ...(client ? [] : [db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(clientId, source.company.name, source.contact.email, JSON.stringify(copiedContactFields(source.contact, source.company.address)))]),
   db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,terms,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,document,section_conditions) VALUES(?,?,?,?,?,1,1,'draft',?,?,?,?,?,?,?,?,'{}')").bind(id, clientId, row.title, row.scope, row.terms, row.deposit_bps, JSON.stringify(row.options), actor.email, at, row.currency, actor.id, actor.email, JSON.stringify(row.document)),
   db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id, JSON.stringify(snapshot(row)), actor.email, at, row.currency),
-  ...await defaultStatements(db, id),
+  ...await defaultStatements(db, row),
   db.prepare('INSERT INTO p_crm_draft_sources(proposal_id,provider,account_id,connection_version,deal_id,company_id,contact_id,source_json,digest,reviewed_by,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id, provider, review.account_id, review.connection_version, source.dealId, source.company.id, source.contact.id, review.source_json, review.digest, actor.id, review.created_at),
   db.prepare('UPDATE p_crm_draft_reviews SET applied_proposal_id=? WHERE id=?').bind(id, review.id),
  ], true, guard)

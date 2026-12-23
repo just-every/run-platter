@@ -60,8 +60,8 @@ PandaDoc's export does not hold the reminders it sent, so that side stays empty.
 imported agreements stay in PandaDoc.
 
 **Going back.** Start new offers in the old product again, PandaDoc, Proposify or another. An offer sent from Platter
-stays open, with any reminders a person said yes to, until it is signed, closes or is withdrawn. Withdrawing it emails
-that buyer. Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. They do
+stays open, with any reminders a person said yes to, until it is signed, closes or is withdrawn, so a buyer can still
+sign it here after the switch. Withdrawing it emails that buyer. Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. They do
 not move to the old product. **Import > Download your records** gives the owner clients, prices, proposals, payments
 and signed agreements as CSV and PDF files. The agent does not see that download: `READ-ME.txt` in it names each file.
 

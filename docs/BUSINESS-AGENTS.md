@@ -68,7 +68,8 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    signed without them, ask that buyer for something the job needs with `platter.inputs.request` and draft
    the message with `platter.inputs.remind`: a person sends it, and only while something you asked for is
    still open. `closes` says when the offer closes unsigned: 60 days after it is sent, unless a person sets
-   something else.
+   something else on the proposal under **Expiry and reopening**. No tool here sets it, and an approval stands when
+   it changes, so ask for the right day before you ask for the send.
    A sent offer keeps its words. Leave out what another buyer can take first, such as free dates or
    stock, or say in the offer that it can go before this buyer signs.
 2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps

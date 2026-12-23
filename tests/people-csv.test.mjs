@@ -7,7 +7,7 @@ test('MIG-006 the owner takes the whole address book elsewhere, with everyone wh
  const h = await harness()
  t.after(() => h.close())
  const csv = ['company_id,company_name,contact_id,first_name,last_name,email,title,phone,billing_address,service_address,tax_exempt,notes',
-  'acme,Acme,contact-1,Dana,Chen,dana@acme.example,CFO,+1 212 555 0100,,,,', 'lark,"Lark, Yoga",contact-2,Imani,Clarke,imani@lark.example,,,,,,', 'walk,Walk-in,contact-3,Sam,,,,+1 212 555 0177,,,,'].join('\n')
+  'acme,Acme,contact-1,Dana,Chen,dana@acme.example,CFO,+1 212 555 0100,,,,', 'lark,"Lark, Yoga",contact-2,Imani,Clarke,imani@lark.example,,,,,,', 'walk,Walk-in,contact-3,Sam,,,,+1 212 555 0177,,,,Rings on Fridays'].join('\n')
  await applyBusiness(h, { kind: 'contacts', format: 'platter', csv })
  await h.cmd('client.save', { name: 'Acme', email: 'Dana@acme.example' })
  await h.cmd('client.save', { name: 'Books', email: 'ellis@books.example', contactName: 'Ellis Marlow' })
@@ -15,9 +15,9 @@ test('MIG-006 the owner takes the whole address book elsewhere, with everyone wh
  const answer = await h.send('/api/platter/people.csv', undefined, h.owner)
  assert.equal(answer.status, 200)
  const [header, ...rows] = answer.text.trimEnd().split('\r\n')
- assert.equal(header, 'Company,First name,Last name,Email,Phone,Title,Do not email,Reason')
- assert.deepEqual(rows.sort(), ['Acme,Dana,Chen,dana@acme.example,+1 212 555 0100,CFO,,', '"Lark, Yoga",Imani,Clarke,imani@lark.example,,,yes,Phone only',
-  'Books,Ellis Marlow,,ellis@books.example,,,,', ',,,gone@old.example,,,yes,Phone only', 'Walk-in,Sam,,,+1 212 555 0177,,,'].sort())
+ assert.equal(header, 'Company,First name,Last name,Email,Phone,Title,Do not email,Reason,Notes')
+ assert.deepEqual(rows.sort(), ['Acme,Dana,Chen,dana@acme.example,+1 212 555 0100,CFO,,,', '"Lark, Yoga",Imani,Clarke,imani@lark.example,,,yes,Phone only,',
+  'Books,Ellis Marlow,,ellis@books.example,,,,,', ',,,gone@old.example,,,yes,Phone only,', 'Walk-in,Sam,,,+1 212 555 0177,,,,Rings on Fridays'].sort())
  assert.equal((await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })).status, 303)
  assert.ok((await h.send('/app/clients', undefined, h.owner)).text.includes('/api/platter/people.csv'))
  await h.send('/auth/invite', { email: 'admin@studio.example', displayName: 'Admin', role: 'admin', returnTo: '/app' }, h.owner)

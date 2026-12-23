@@ -7,6 +7,7 @@ import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
 import { agentAuthority, email, hash, isUnpriced, need, needKnown, snapshot, type Actor } from './model'
+import { collectionPolicy, type CollectionPolicy } from './collection-policy'
 import { openElsewhere, openElsewhereNote } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailNext,noMailReason, withoutMail } from './no-mail'
@@ -124,6 +125,10 @@ export function matchInspection(intent: Awaited<ReturnType<typeof deliveryIntent
  need(intent.preview.digest===delivery.digest,'Delivery details changed. Inspect this offer and check the exact recipient, folder and approval again.',409)
 }
 
+/** Whether the client can pay the deposit where they sign. Off is easy to miss until a signed client asks how to pay. */
+export const depositWords = (policy: CollectionPolicy) => policy.enabled ? `The client can pay the deposit on the page by ${policy.methods.join(', ')}. ${policy.completion === 'required' ? 'Acceptance completes when it is paid.' : 'They can sign first and pay after.'}`
+ : 'The client cannot pay the deposit on the page. A person turns it on for this offer under Deposit collection before it is sent, or for every new offer under Settings, Workspace defaults.'
+
 export async function inspectDelivery(env: Bindings, actor: Actor, input: Record<string,unknown>) {
  const offer = await permitted(env.DB,actor,input.id)
  const row = negotiatedView(offer,await pendingNegotiation(env.DB,offer.id))
@@ -136,7 +141,8 @@ export async function inspectDelivery(env: Bindings, actor: Actor, input: Record
  const elsewhere = await openElsewhere(env.DB,client!)
  // Beside the digest, never in it: whether later reminders go is not part of the offer.
  const reminders = await reminderOutlook(env,row.id,actor,row.revision)
- return elsewhere.length ? {...preview,reminders,openElsewhere:elsewhere,openElsewhereNote} : {...preview,reminders}
+ const paying = snapshot(row).deposit_bps>0 ? {depositOnThePage:depositWords(await collectionPolicy(env.DB,row.id))} : {}
+ return elsewhere.length ? {...preview,...paying,reminders,openElsewhere:elsewhere,openElsewhereNote} : {...preview,...paying,reminders}
 }
 
 // A pending native invitation can be picked up later by another native action.

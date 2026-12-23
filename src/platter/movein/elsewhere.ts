@@ -1,18 +1,23 @@
+import { products, type Product } from './old-product'
 import type { RetainedOffer } from './pandadoc-report'
 
-export type Retained = { id: string; moveinId: string; sha256: string; filename: string; title: string; disposition: string; offer: RetainedOffer }
+export type Retained = { id: string; product: Product; moveinId: string; sha256: string; filename: string; title: string; disposition: string; offer: RetainedOffer }
+/** Two rows of p_imported_documents AS d are the same offer when one product gave both the same document id. */
+export const sameOffer = "json_extract(d.data_json,'$.provider'),json_extract(d.data_json,'$.offer.documentId')"
+/** What was reported last holds. Rows with one updated date, or none, are told apart by the import they came with. */
+export const newestFirst = "COALESCE(json_extract(d.data_json,'$.offer.updated'),'') DESC,COALESCE(json_extract(d.data_json,'$.offer.later'),0) DESC,d.rowid DESC"
 /** The newest row of each document another product reported. A document keeps every earlier row. */
 export async function currentOffers(db: D1Database, state?: string): Promise<Retained[]> {
- return (await db.prepare(`SELECT id,movein_id AS moveinId,sha256,filename,title,disposition,offer FROM (SELECT d.id,json_extract(d.data_json,'$.moveinId') AS movein_id,json_extract(d.data_json,'$.sha256') AS sha256,
+ return (await db.prepare(`SELECT id,provider,movein_id AS moveinId,sha256,filename,title,disposition,offer FROM (SELECT d.id,json_extract(d.data_json,'$.provider') AS provider,json_extract(d.data_json,'$.moveinId') AS movein_id,json_extract(d.data_json,'$.sha256') AS sha256,
    json_extract(d.data_json,'$.filename') AS filename,json_extract(d.data_json,'$.title') AS title,json_extract(d.data_json,'$.disposition') AS disposition,json_extract(d.data_json,'$.offer') AS offer,
-   ROW_NUMBER() OVER (PARTITION BY json_extract(d.data_json,'$.offer.documentId') ORDER BY COALESCE(json_extract(d.data_json,'$.offer.updated'),'') DESC,COALESCE(json_extract(d.data_json,'$.offer.later'),0) DESC,d.rowid DESC) AS newest
+   ROW_NUMBER() OVER (PARTITION BY ${sameOffer} ORDER BY ${newestFirst}) AS newest
   FROM p_imported_documents d WHERE json_extract(d.data_json,'$.offer.documentId') IS NOT NULL) WHERE newest=1 AND (? IS NULL OR json_extract(offer,'$.state')=?) ORDER BY title,id`)
-  .bind(state ?? null, state ?? null).all<Omit<Retained, 'offer'> & { offer: string }>()).results.map(row => ({ ...row, offer: JSON.parse(row.offer) }))
+  .bind(state ?? null, state ?? null).all<Omit<Retained, 'offer' | 'product'> & { offer: string; provider: string | null }>()).results.map(({ provider, ...row }) => ({ ...row, product: products.find(product => product.toLowerCase() === provider) ?? 'PandaDoc', offer: JSON.parse(row.offer) }))
 }
-export const offerLine = ({ title, offer }: Retained) => ({ documentId: offer.documentId, title, status: offer.status, sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
+export const offerLine = ({ product, title, offer }: Retained) => ({ documentId: offer.documentId, product, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
-export const awaitingPayment = ({ offer }: Retained) => /^waiting/i.test(offer.status) && offer.state === 'signed'
+export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'
 /** Qwilr's export names no buyer until they accept. The page's own title is all there is, so a client named in it is a reason to look. */
 const inTitle = (title: string, names: string[]) => { const words = ` ${plain(title).replace(/[^\p{L}\p{N}&]+/gu, ' ')} `; return names.some(name => name.length > 3 && words.includes(` ${name.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim()} `)) }
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -29,7 +34,7 @@ export const stillOpen = async (db: D1Database) => (await currentOffers(db)).fil
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
  return open.flatMap(entry => {
-  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && names.includes(plain(person.name))) ? 'name'
+  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && [person.name, entry.offer.client ?? ''].some(name => names.includes(plain(name)))) ? 'name'
    : !entry.offer.recipients.length && inTitle(entry.title, names) ? 'title' : null
   return by ? [{ ...offerLine(entry), matchedBy: by }] : []
  })

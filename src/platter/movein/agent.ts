@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { pricedRecord, promoteCatalog } from '../catalog-import'
+import { pricedRecord, promoteCatalog, recordSku } from '../catalog-import'
 import { workspaceCurrency } from '../currency-setting'
 import { localDate } from '../expiry-time'
 import { need, type Actor } from '../model'
@@ -13,6 +13,9 @@ import { chunkBytes, documentImportCommand, importedOriginal, maxFileBytes, uplo
 import { awaitingPayment, currentOffers, offerLine } from './elsewhere'
 import { importCommand } from './index'
 import { offerTotals } from './offer-totals'
+import { parseBusinessCsv } from './business-csv'
+import { products, readingChoices, reportColumns, type DateOrder, type Product, type ReportColumn } from './old-product'
+import { guides } from './steps'
 
 // One path for an agent moving a company in. Each part runs the same reviewed imports the owner has on Import, for the
 // owner this agent works for: preview, exact fingerprint, apply, journal, undo. Nothing here sends, charges or invites.
@@ -20,7 +23,10 @@ const kinds: Record<string, string> = { contacts: 'pandadoc-contacts', catalog: 
 // Qwilr's Pages CSV is told apart by its provider: its rows are kept beside plain exported documents.
 const kindOf = (move: Move) => move.provider === 'qwilr' ? 'qwilr' : Object.keys(kinds).find(kind => kinds[kind] === move.kind)
 type Move = { id: string; provider: string; kind: string; label: string; fingerprint: string | null; choices_json: string; report_json: string; job_id: string | null }
-export type Review = { leaveOut?: number[]; units?: Record<string, string>; leaveUnpriced?: string[]; choices?: Record<string, string>; notes?: Record<string, string> }
+export type Review = { leaveOut?: number[]; units?: Record<string, string>; leaveUnpriced?: string[]; choices?: Record<string, string>; notes?: Record<string, string>
+ columns?: Record<string, string>; dateOrder?: DateOrder; currency?: string }
+/** The label an upload was given names its product. */
+const productOf = (move: Move): Product => products.find(product => move.label.startsWith(product + ' ')) ?? 'PandaDoc'
 const all = Number.MAX_SAFE_INTEGER
 
 const reading = /^\s*SELECT\b/i
@@ -48,22 +54,33 @@ async function moveOf(db: D1Database, actor: Actor, id: string) {
  need(move && kindOf(move), 'Move-in not found. platter.movein.status lists them.', 404)
  return move
 }
-const allowed: Record<string, (keyof Review)[]> = { contacts: ['leaveOut'], catalog: ['leaveOut', 'units', 'leaveUnpriced'], templates: [], documents: ['choices', 'notes'], qwilr: [] }
-function reviewOf(kind: string, given: Review): Review {
+const allowed: Record<string, (keyof Review)[]> = { contacts: ['leaveOut', 'columns'], catalog: ['leaveOut', 'units', 'leaveUnpriced', 'columns'], templates: [], documents: ['choices', 'notes', 'columns', 'dateOrder', 'currency'], qwilr: [] }
+function reviewOf(move: Move, given: Review): Review {
+ const kind = kindOf(move)!, from = productOf(move)
  const used = (Object.keys(given) as (keyof Review)[]).filter(key => given[key] !== undefined), wrong = used.filter(key => !allowed[kind].includes(key))
  need(!wrong.length, `${wrong.join(', ')} does not apply to ${kind}`)
+ const extra = used.filter(key => ['columns', 'dateOrder', 'currency'].includes(key))
+ need(!extra.length || from === 'Proposify' || kind !== 'documents' && from !== 'PandaDoc', `${extra.join(', ')} is for files whose layout is not known, such as a documents table from Proposify or a company’s own address book. ${from}’s own columns are read as they are`)
+ if (kind === 'documents') for (const field of Object.keys(given.columns ?? {})) need((reportColumns as readonly string[]).includes(field), `${field} is not something a documents report is read for. Choose from: ${reportColumns.join(', ')}`)
  return Object.fromEntries(used.map(key => [key, given[key]]))
 }
 
-export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: string; kind?: string; filename: string; size: number; sha256: string; position: number; base64: string }) {
+export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: string; kind?: string; from?: Product; filename: string; size: number; sha256: string; position: number; base64: string }) {
  const guard = guarded(db, actor), owner = ownerOf(actor), bytes = Buffer.from(input.base64, 'base64')
  need(bytes.length > 0 && bytes.length <= maxFileBytes && bytes.toString('base64') === input.base64, 'Send 1 to 5,242,880 bytes of the file as base64')
  need(input.id || input.position === 0, 'Start a file at position 0')
- let id = input.id, kind = input.kind
- if (id) kind = kindOf(await moveOf(db, actor, id))!
+ let id = input.id, kind = input.kind, from: Product = input.from ?? (kind === 'qwilr' ? 'Qwilr' : 'PandaDoc')
+ // Qwilr's Pages CSV is the only report of its documents.
+ if (from === 'Qwilr' && kind === 'documents') kind = 'qwilr'
+ if (id) {
+  const move = await moveOf(db, actor, id)
+  need(!input.from || input.from === productOf(move), 'This move-in is from ' + productOf(move) + '. Start another for files from ' + input.from + '.', 409)
+  kind = kindOf(move)!; from = productOf(move)
+ }
  else {
-  need(kind && (kinds[kind] || kind === 'qwilr'), 'Name the kind of file: ' + [...Object.keys(kinds), 'qwilr'].join(', '))
-  id = (await documentImportCommand(guard, owner, 'document-import.create', kind === 'qwilr' ? { provider: 'qwilr', label: 'Qwilr pages' } : { kind: kinds[kind!], label: 'PandaDoc ' + kind }) as { id: string }).id
+  need(kind && (kinds[kind] || kind === 'qwilr'), 'Name the kind of file: ' + Object.keys(kinds).join(', '))
+  need(kind !== 'qwilr' || from === 'Qwilr', 'Kind qwilr is the Pages CSV from Qwilr. For files from ' + from + ' choose ' + Object.keys(kinds).join(', '))
+  id = (await documentImportCommand(guard, owner, 'document-import.create', kind === 'qwilr' ? { provider: 'qwilr', label: 'Qwilr pages' } : { kind: kinds[kind!], label: from + ' ' + kind }) as { id: string }).id
  }
  need(kind === 'documents' || kind === 'templates' || /\.csv$/i.test(input.filename), kind + ' is one CSV file')
  const file = { id, sha256: input.sha256 }, started = await documentImportCommand(guard, owner, 'document-import.upload-start', { ...file, filename: input.filename, size: input.size }) as { received: number; complete: boolean }
@@ -75,7 +92,7 @@ export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: s
   position = next
  }
  if (received === input.size && !complete) complete = Boolean((await documentImportCommand(guard, owner, 'document-import.upload-finish', file) as { complete: boolean }).complete)
- return { id, kind, filename: input.filename, received, size: input.size, complete, next: complete ? 'Add the other files of this move-in with its id, or preview it.' : 'Send the bytes from ' + received + ' on, with this id.' }
+ return { id, kind, from, filename: input.filename, received, size: input.size, complete, next: complete ? 'Add the other files of this move-in with its id, or preview it.' : 'Send the bytes from ' + received + ' on, with this id.' }
 }
 
 const csvOf = async (db: D1Database, move: Move) => {
@@ -83,8 +100,12 @@ const csvOf = async (db: D1Database, move: Move) => {
  need(files.length === 1, 'This move-in reads one CSV file. Start another for a second file.', 409)
  return Buffer.from(files[0].bytes).toString('utf8')
 }
+const headings = (csv: string) => {
+ const first = csv.replace(/^\uFEFF/, '').split(/\r?\n/)[0], delimiter = [',', ';', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0]
+ return { delimiter, columns: parseBusinessCsv(csv, delimiter).headers }
+}
 async function people(db: D1Database, actor: Actor, move: Move, review: Review) {
- const input = { kind: 'contacts', format: 'pandadoc', csv: await csvOf(db, move), mapping: { companiesByName: true, ...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) } }
+ const csv = await csvOf(db, move), input = { kind: 'contacts', format: review.columns ? 'mapping' : 'pandadoc', csv, mapping: { delimiter: headings(csv).delimiter, ...(review.columns ? { columns: review.columns } : {}), companiesByName: true, ...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) } }
  const preview = await businessImportCommand(db, ownerOf(actor), 'business-import.preview', input) as any, source = businessSource(input).source
  const lines = new Map(source.records.map(record => [record.sourceId, record.location.row])), emails = JSON.stringify(preview.contacts.flatMap((c: any) => c.email ? [c.email.toLowerCase()] : []))
  const prior = Boolean(preview.existingJobId)
@@ -103,14 +124,15 @@ async function people(db: D1Database, actor: Actor, move: Move, review: Review) 
  return { input, preview, parts, fields, clients, alreadyClients: taken.size, suggested: [...suggested].sort((a, b) => a[0] - b[0]).map(([line, reason]) => ({ line, reason })), fingerprint: sha256(canonicalJson({ contacts: preview.fingerprint, parts, fields })) }
 }
 async function prices(db: D1Database, actor: Actor, move: Move, review: Review) {
- const input = { kind: 'catalog', format: 'pandadoc', csv: await csvOf(db, move), ...(review.leaveOut?.length ? { mapping: { leaveOut: review.leaveOut } } : {}) }
+ const csv = await csvOf(db, move), mapping = { delimiter: headings(csv).delimiter, ...(review.columns ? { columns: review.columns } : {}),...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) }
+ const input = { kind: 'catalog', format: productOf(move).toLowerCase(), csv, mapping }
  const preview = await businessImportCommand(db, ownerOf(actor), 'business-import.preview', input, { allowUnfetched: true }) as any
  const currency = await workspaceCurrency(db), byId = new Map<string, any>(preview.catalog.map((record: any) => [record.id, record])), leave = new Set(review.leaveUnpriced ?? [])
  const existing = new Map((await db.prepare('SELECT lower(sku) AS sku,source_id FROM p_priced_catalog').all<{ sku: string; source_id: string | null }>()).results.map(row => [row.sku, row.source_id]))
  const priced: any[] = [], unpriced: { sku: string; name: string; price: string; reason: string }[] = [], seen = new Set<string>()
- for (const sku of [...leave, ...Object.keys(review.units ?? {})]) need(preview.catalog.some((record: any) => record.sku === sku), 'No row of this file has the SKU ' + sku)
+ for (const sku of [...leave, ...Object.keys(review.units ?? {})]) need(preview.catalog.some((record: any) => recordSku(record) === sku), 'No row of this file has the SKU ' + sku)
  for (const record of preview.catalog) {
-  const sku = String(record.sku ?? ''), key = sku.toLowerCase(), skip = (reason: string) => unpriced.push({ sku, name: record.name, price: [record.price, record.currency].filter(Boolean).join(' '), reason })
+  const sku = recordSku(record), key = sku.toLowerCase(), skip = (reason: string) => unpriced.push({ sku, name: record.name, price: [record.price, record.currency].filter(Boolean).join(' '), reason })
   if (leave.has(sku)) { skip('You left it out of the price list'); continue }
   if (seen.has(key)) { skip('Another row of this file has the same SKU'); continue }
   if (existing.has(key) && existing.get(key) !== record.id) { skip('A priced item with this SKU is already here'); continue }
@@ -121,7 +143,7 @@ async function prices(db: D1Database, actor: Actor, move: Move, review: Review) 
  }
  return { input, preview, currency, priced, unpriced, fingerprint: sha256(canonicalJson({ catalog: preview.fingerprint, currency, priced })) }
 }
-const choicesOf = (review: Review) => ({ ...review.choices, ...Object.fromEntries(Object.entries(review.notes ?? {}).map(([id, note]) => ['note:' + id, note])) })
+const choicesOf = (move: Move, review: Review) => ({ ...(productOf(move) === 'Proposify' ? readingChoices({ product: 'Proposify', columns: (review.columns ?? {}) as Partial<Record<ReportColumn, string>>, dateOrder: review.dateOrder, currency: review.currency }) : {}), ...review.choices, ...Object.fromEntries(Object.entries(review.notes ?? {}).map(([id, note]) => ['note:' + id, note])) })
 const messages = (diagnostics: any[], severity: string) => {
  const found = new Map<string, { message: string; lines: number[]; count: number }>()
  for (const entry of diagnostics) if (entry.severity === severity) {
@@ -134,8 +156,14 @@ const messages = (diagnostics: any[], severity: string) => {
 }
 
 export async function moveinPreview(db: D1Database, actor: Actor, id: string, given: Review) {
- const move = await moveOf(db, actor, id), kind = kindOf(move)!, review = reviewOf(kind, given), base = { id, kind }
+ const move = await moveOf(db, actor, id), kind = kindOf(move)!, from = productOf(move), review = reviewOf(move, given), base = { id, kind, from }
  need(!move.fingerprint, 'This move-in was applied, or is part way. platter.movein.status shows it.', 409)
+ // What a column holds is for whoever knows the file to say, so the headings come back first.
+ if (!review.columns && (kind === 'contacts' && from !== 'PandaDoc' || kind === 'documents' && from === 'Proposify')) {
+  const reports = (await uploaded(db, id)).filter(file => /\.csv$/i.test(file.filename))
+  if (reports.length) return { ...base, canApply: false, files: reports.map(file => ({ filename: file.filename, columns: headings(Buffer.from(file.bytes).toString('utf8')).columns })),
+   next: 'Look at the file, then preview again with columns: for each of ' + (kind === 'contacts' ? 'first_name, last_name, email, company_name, phone and title' : reportColumns.join(', ')) + ' that the file has, the exact heading of its column.' + (kind === 'documents' ? ' Give dateOrder for days written in numbers and currency when no column says it.' : '') }
+ }
  if (kind === 'contacts') {
   const { preview, clients, alreadyClients, suggested, fingerprint } = await people(db, actor, move, review)
   return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint } : {}), rows: preview.report.sourceRows, contacts: preview.contacts.length, companies: preview.companies.length,
@@ -145,9 +173,9 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
  if (kind === 'catalog') {
   const { preview, currency, priced, unpriced, fingerprint } = await prices(db, actor, move, review)
   return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint } : {}), rows: preview.report.sourceRows, currency, priced, unpriced, pricedTotalCents: priced.reduce((sum, item) => sum + item.unitCents, 0),
-   problems: messages(preview.diagnostics, 'error'), warnings: messages(preview.diagnostics, 'warning'), note: 'Every row is kept as a record. Only priced rows can go on a new proposal. No image is fetched.' }
+   problems: messages(preview.diagnostics, 'error'), warnings: messages(preview.diagnostics, 'warning'), note: 'Every row is kept as a record. Only priced rows can go on a new proposal. No image is fetched.' + (preview.catalog.some((record: any) => !String(record.sku ?? '').trim()) ? ' A row without a SKU gets one from its name.' : '') + (from === 'Proposify' ? ' Whether a fee is optional or its quantity can be changed is kept in the record. Say it again on each proposal.' : '') }
  }
- const preview = await documentImportCommand(db, ownerOf(actor), 'document-import.preview', { id, choices: choicesOf(review) }) as any, { report } = preview
+ const preview = await documentImportCommand(db, ownerOf(actor), 'document-import.preview', { id, choices: choicesOf(move, review) }) as any, { report } = preview
  if (kind === 'templates') return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), currency: await workspaceCurrency(db), alreadyImported: report.skipped,
   templates: report.outputs.map((output: any) => ({ id: output.id, title: output.title, needsPrice: output.needsPrice, totalCents: output.options[0]?.cents ?? null,
    lines: (output.options[0]?.tables ?? []).flatMap((table: any) => table.lines).map((line: any) => ({ name: line.name, quantity: line.quantity, unitPrice: line.unitPrice, inPriceList: Boolean(line.catalogId) })) })), notCarried: report.unmappedItems, notes: report.notes }
@@ -156,10 +184,13 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
   problems: report.issues.slice(0, 200).map((issue: any) => ({ line: issue.location.row, code: issue.code, message: issue.message })), problemCount: report.issues.length, leftOut: report.omittedColumns, notes: qwilrNotes,
   ...(preview.documents.length ? {} : { next: 'Nothing here is new. Every page was brought over before and no offer changed.' }) }
  const files = new Map(preview.documents.map((document: any) => [document.id, document]))
+ // A note is given by document id, and not every report prints one. These are the offers a note is most often about.
+ const unfinished = preview.documents.filter((document: any) => document.offer && (['open', 'unknown'].includes(document.offer.state) || awaitingPayment(document)))
+  .map(({ title, offer }: any) => ({ documentId: offer.documentId, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.note ? { note: offer.note } : {}) }))
  return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.sourceRows ?? 0, repeatedRows: report.repeatedRows ?? 0, unchangedRows: report.unchangedRows ?? 0, totals: report.totals ?? null, records: preview.documents.length,
-  pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
+  pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, ...(unfinished.length ? { unfinishedThere: unfinished } : {}), problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
   chooseFor: report.rows.filter((row: any) => row.requiresChoice).map((row: any) => ({ rowId: row.id, title: row.title, client: row.client, pdfs: row.candidates.map((pdf: string) => ({ id: pdf, filename: (files.get(pdf) as any)?.filename ?? null })) })), notes: report.notes,
-  ...(report.sourceRows === undefined ? { next: 'Upload PandaDoc’s documents report (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
+  ...(report.sourceRows === undefined ? { next: 'Upload ' + from + '’s documents report (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
 }
 
 type Saved = { review: Review; expected: Record<string, unknown>; jobs: string[] }
@@ -185,7 +216,7 @@ export async function moveinApply(db: D1Database, actor: Actor, id: string, fing
  const stale = 'The file, your choices or the records here changed since the preview. Preview again and look before applying.'
  try {
   if (kind === 'contacts') {
-   const review = saved?.review ?? reviewOf(kind, given), plan = await people(guard, actor, move, review)
+   const review = saved?.review ?? reviewOf(move, given), plan = await people(guard, actor, move, review)
    if (!move.fingerprint) {
     need(plan.fingerprint === fingerprint, stale, 409); need(plan.preview.canApply, 'Resolve the problems in the preview first', 409)
     await freeze(review, { contacts: plan.preview.contacts.length, companies: plan.preview.companies.length, clients: plan.clients.length })
@@ -199,7 +230,7 @@ export async function moveinApply(db: D1Database, actor: Actor, id: string, fing
    // Templates greet a person by first name. The three-column client import has no place for it.
    if (done && plan.fields.length) await guard.batch([guard.prepare("UPDATE p_clients SET variable_fields=(SELECT json_extract(value,'$.fields') FROM json_each(?1) WHERE json_extract(value,'$.id')=p_clients.id) WHERE version=1 AND COALESCE(variable_fields,'{}')='{}' AND id IN (SELECT json_extract(value,'$.id') FROM json_each(?1))").bind(JSON.stringify(plan.fields))])
   } else if (kind === 'catalog') {
-   const review = saved?.review ?? reviewOf(kind, given), plan = await prices(guard, actor, move, review)
+   const review = saved?.review ?? reviewOf(move, given), plan = await prices(guard, actor, move, review)
    if (!move.fingerprint) {
     need(plan.fingerprint === fingerprint, stale, 409); need(plan.preview.canApply, 'Resolve the problems in the preview first', 409)
     await freeze(review, { items: plan.preview.catalog.length, priced: plan.priced.length, pricedTotalCents: plan.priced.reduce((sum, item) => sum + item.unitCents, 0), currency: plan.currency })
@@ -213,7 +244,7 @@ export async function moveinApply(db: D1Database, actor: Actor, id: string, fing
     }
    }
   } else {
-   const choices = move.fingerprint ? JSON.parse(move.choices_json) : choicesOf(reviewOf(kind, given))
+   const choices = move.fingerprint ? JSON.parse(move.choices_json) : choicesOf(move, reviewOf(move, given))
    const { job } = await documentImportCommand(guard, owner, 'document-import.apply', { id, fingerprint, choices }, all) as { job: { state: string } }
    done = job.state === 'completed'
   }
@@ -283,18 +314,7 @@ const offersOf = (documents: any[]) => documents.flatMap(document => document.of
 
 const qwilrNotes = ['A total is what Qwilr calls the page value, or the accepted total. The CSV does not split it into one-time and repeating parts, and gives no acceptance date: read both in the page’s PDF or ask the owner.',
  'The CSV names a buyer only on accepted pages. Compare every open page with the client list yourself before you prepare an offer.', 'No client, price, template or PDF comes with this file.']
-const steps = [
- 'Currency first: the owner sets the workspace currency in Settings before the first price, template or proposal exists. It cannot change after that. Compare it with the Total currency column of the report.',
- 'Ask the company for five exports from PandaDoc: contacts CSV (its support team sends it), catalog CSV, the full documents report CSV, the bulk PDF download of completed and open documents (ZIP), and each template as a Word file. Ask too for what no export holds: who asked not to be emailed, who already signed a half-signed document, deposits due and reminder dates.',
- 'Record who asked not to be emailed with platter.clients.stop before anything can be sent.',
- 'For contacts, catalog, templates (after the catalog) and documents: platter.movein.upload, platter.movein.preview, look, platter.movein.apply. Put what the exports leave out in notes on the documents.',
- 'Read this status again. proof.equal is true when what is here equals what the files held.',
- 'Read platter.movein.compare and show the owner what a past month would have looked like here, beside what PandaDoc recorded.',
- 'Agree the cutover with the owner, then start new offers here.',
- 'Coming from Qwilr instead: the account admin exports Analytics, Export data, Pages as CSV and downloads each accepted page’s PDF, because nothing else holds the wording. Upload the CSV as kind qwilr. Add clients with platter.clients.create from the company’s own address book. Upload a new Pages CSV when an offer changes there, and once more before the account closes.',
-]
-const cutover = 'Offers already with a buyer finish in the old product (PandaDoc or Qwilr), with its links, reminders, signatures and payments. Every new offer goes from Platter only. So nothing is sent, chased or charged twice. Before the first new offer, someone there cancels scheduled documents and leaves drafts unsent. Import the report again when an open offer changes: only changed rows come in. Close that account when no offer is open there, no payment is due there and every PDF is here.'
-export async function moveinStatus(db: D1Database, actor: Actor) {
+export async function moveinStatus(db: D1Database, actor: Actor, input: { from?: Product } = {}) {
  const count = (sql: string) => db.prepare('SELECT COUNT(*) AS n FROM ' + sql).first<number>('n')
  const moves = (await db.prepare("SELECT * FROM p_document_moveins WHERE owner_id=? AND (kind IN (SELECT value FROM json_each(?)) OR provider='qwilr') ORDER BY rowid").bind(actor.id, JSON.stringify(Object.values(kinds))).all<Move>()).results
  const files = (await db.prepare('SELECT movein_id,filename,size,received,complete,sha256 FROM p_document_uploads').all<any>()).results
@@ -302,12 +322,13 @@ export async function moveinStatus(db: D1Database, actor: Actor) {
  for (const move of moves) {
   const kind = kindOf(move)!, gone = Boolean(move.fingerprint) && await undone(db, move)
   const shown = move.fingerprint && !gone ? await proof(db, move) : undefined
-  listed.push({ id: move.id, kind, state: !move.fingerprint ? 'collecting files' : gone ? 'undone' : shown!.equal ? 'complete' : 'not equal yet', files: files.filter(file => file.movein_id === move.id).map(({ filename, size, received, complete, sha256 }) => ({ filename, size, received, complete: Boolean(complete), sha256 })), ...(move.fingerprint ? { fingerprint: move.fingerprint } : {}), ...(shown ? { proof: shown } : {}) })
+  listed.push({ id: move.id, kind, from: productOf(move), state: !move.fingerprint ? 'collecting files' : gone ? 'undone' : shown!.equal ? 'complete' : 'not equal yet', files: files.filter(file => file.movein_id === move.id).map(({ filename, size, received, complete, sha256 }) => ({ filename, size, received, complete: Boolean(complete), sha256 })), ...(move.fingerprint ? { fingerprint: move.fingerprint } : {}), ...(shown ? { proof: shown } : {}) })
  }
+ const from = input.from ?? (moves.length ? productOf(moves.at(-1)!) : 'PandaDoc')
  const offers = await currentOffers(db), open = offers.filter(entry => ['open', 'unknown'].includes(entry.offer.state)), drafts = offers.filter(entry => entry.offer.state === 'draft')
  return { workspaceCurrency: await workspaceCurrency(db), timeZone: await installationZone(db),
   here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await readStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: offerTotals(offers.map(entry => entry.offer)) },
-  moveIns: listed, openElsewhere: open.map(offerLine), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), steps, cutover }
+  moveIns: listed, openElsewhere: open.map(offerLine), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), from, ...guides[from], otherProducts: products.filter(product => product !== from) }
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
@@ -316,11 +337,12 @@ export async function moveinRecords(db: D1Database, actor: Actor, input: { query
  const files = (await db.prepare(`SELECT id,json_extract(data_json,'$.offer.documentId') AS documentId,json_extract(data_json,'$.title') AS title,json_extract(data_json,'$.client') AS client,json_extract(data_json,'$.filename') AS filename,json_array_length(json_extract(data_json,'$.signatureEvidence')) AS certificate,json_extract(data_json,'$.disposition') AS disposition
   FROM p_imported_documents WHERE json_extract(data_json,'$.provider') IS NOT 'qwilr' AND json_extract(data_json,'$.sha256')<>'' ORDER BY certificate>0 DESC,COALESCE(json_extract(data_json,'$.offer.later'),0) DESC,rowid DESC`).all<any>()).results
  const file = (row: any) => ({ fileId: row.id, filename: row.filename.split('/').at(-1), certificate: row.certificate > 0 })
- const day = (at?: string) => at ? { at, on: localDate(Date.parse(at), zone) } : null
- const rows = [...(await currentOffers(db)).map(({ title, offer }) => ({ documentId: offer.documentId as string | null, title, state: offer.state as string, status: offer.status, totalCents: offer.cents, currency: offer.currency, recipients: offer.recipients,
+ // A report that writes only a day already says the day.
+ const day = (at?: string) => !at ? null : at.length === 10 ? { at, on: at } : { at, on: localDate(Date.parse(at), zone) }
+ const rows = [...(await currentOffers(db)).map(({ title, offer }) => ({ documentId: offer.documentId as string | null, title, state: offer.state as string, status: offer.status, totalCents: offer.cents, currency: offer.currency, recipients: offer.recipients, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}),
    sent: day(offer.sent), completed: day(offer.completed), paid: day(offer.paid), closedByHand: offer.manual, note: offer.note ?? null, files: files.filter(row => row.documentId === offer.documentId).map(file) })),
   ...files.filter(row => !row.documentId).map(row => ({ documentId: null, title: row.title, state: row.disposition === 'retained-agreement' ? 'signed' : 'unknown', status: null, recipients: row.client ? [{ name: row.client, email: '' }] : [], files: [file(row)] }))]
-  .filter(row => (!input.state || row.state === input.state) && words.every(word => plain([row.title, row.documentId, ...row.recipients.flatMap(person => [person.name, person.email])].join('\n')).includes(word)))
+  .filter(row => (!input.state || row.state === input.state) && words.every(word => plain([row.title, row.documentId, 'client' in row ? row.client : '', ...row.recipients.flatMap(person => [person.name, person.email])].join('\n')).includes(word)))
  return { timeZone: zone, count: rows.length, records: rows.slice(offset, offset + limit), nextOffset: offset + limit < rows.length ? offset + limit : null }
 }
 export async function moveinFile(db: D1Database, actor: Actor, input: { fileId: string; offset?: number }) {

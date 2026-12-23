@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import test from 'node:test'
-import { depositEdge, signedDeposit } from './collection-journey.mjs'
+import { depositEdge, signedDeposit, signSentDeposit } from './collection-journey.mjs'
 import { endpoint } from './followup-agent-lab.mjs'
 import { harness } from './harness.mjs'
 
@@ -98,4 +98,67 @@ test('PAY-004 Stripe notices that repeat, race, arrive early or are forged leave
  await wait(2 * hour)
  assert.deepEqual(await read(p), paid)
  assert.equal(await notice('payment_intent.succeeded', { id: 'synthetic-other-payment' }), 200, 'Other payments on the account are none of ours')
+})
+
+test('PAY-001 the owner turns deposit collection on once, and each new offer with a deposit can be paid where it is signed', async t => {
+ const { h } = await studio(t)
+ const client = await h.cmd('client.save', { name: 'Marsh Tiles', email: 'ada@marsh.example' })
+ const draft = async title => (await h.cmd('proposal.prepare', { clientId: client.id, title, scope: 'One studio shoot.', optionOne: 'Shoot', priceOne: '1500', optionTwo: 'Campaign', priceTwo: '3000', depositPercent: '40' })).id
+ const policy = async id => (await h.state()).proposals.find(p => p.id === id).collectionPolicy
+ const before = await draft('Before')
+ await h.cmd('workspace.defaults', { version: 0, paymentMethods: ['card'], depositCollection: 'due' })
+ // Changing something else keeps the choice.
+ await h.cmd('workspace.defaults', { version: 1, expiryDays: 30 })
+ const id = await draft('After'), chosen = await policy(id)
+ assert.equal((await policy(before)).completion, 'off')
+ assert.deepEqual([chosen.enabled, chosen.completion, chosen.methods], [true, 'due', ['card']])
+ const template = await h.cmd('template.save', { id: before, version: 1, name: 'Shoot' }), started = await h.cmd('template.start', { id: template.id, version: template.version, clientId: client.id })
+ assert.equal((await policy(started.id)).completion, 'due')
+ // A person can still turn it off for one offer.
+ await h.cmd('payment.collection', { id: started.id, version: 1, completion: 'off' })
+ assert.equal((await policy(started.id)).completion, 'off')
+ await h.cmd('proposal.approve', { id, version: 1, revision: 1 })
+ const share = await h.cmd('proposal.send', { id, version: 2 }), buyer = await signSentDeposit(h, id, new URL(share.shareUrl).pathname, 'due')
+ // The client sends the money to the bank instead. Part of a deposit is not a deposit.
+ const record = (amount, reference) => h.cmd('payment.record', { id, revision: 1, currency: 'USD', amount, method: 'ach_credit', reference, receivedOn: new Date().toISOString().slice(0, 10), requestId: 'transfer-' + reference, consent: true })
+ const page = async () => (await h.send(buyer.path, undefined, buyer.cookie)).text
+ const { deposit_cents } = await h.db.prepare('SELECT deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(id).first()
+ await record('100.00', 'first')
+ assert.match(await page(), /Deposit payment under review/)
+ await record((deposit_cents / 100 - 100).toFixed(2), 'second')
+ assert.match(await page(), /Deposit paid.*The firm recorded your payment/s)
+ assert.doesNotMatch(await page(), /under review/)
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ assert.match((await h.send('/app/proposal?id=' + id, undefined, h.owner)).text, /Deposit paid, recorded under Payments/)
+ assert.equal((await h.send(buyer.path + '/payment.json', { method: 'card', consent: true }, buyer.cookie)).status, 409, 'The same deposit is not taken again')
+})
+
+test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, payments and signed copies in files another service reads', { timeout: 180000 }, async t => {
+ const { h, pay, notice } = await studio(t)
+ const { unzipSync, strFromU8 } = await import('fflate')
+ const p = await pay()
+ clear(p)
+ assert.equal(await notice('payment_intent.succeeded', p.intent), 200)
+ const open = await h.cmd('client.save', { name: 'Marsh, "Tiles"', email: 'ada@marsh.example' })
+ await h.cmd('proposal.prepare', { clientId: open.id, title: '=Tiles', scope: 'Two walls,\nboth white.', optionOne: 'Shoot', priceOne: '1500', optionTwo: 'Campaign', priceTwo: '3000', depositPercent: '40' })
+ await h.cmd('client.stop', { email: 'gone@marsh.example', reason: 'Asked in May' })
+ const download = (query = '', cookie = h.owner) => h.mf.dispatchFetch(h.origin + '/api/platter/company-records.zip' + query, { headers: { cookie } })
+ assert.equal((await download('', '')).status, 401)
+ assert.equal((await download('?part=2')).status, 404)
+ const response = await download()
+ assert.equal(response.status, 200)
+ const files = unzipSync(new Uint8Array(await response.arrayBuffer())), read = name => strFromU8(files[name]).replace(/^\ufeff/, '')
+ const names = Object.keys(files), signed = names.filter(name => name.startsWith('signed/'))
+ assert.deepEqual(names.filter(name => !name.startsWith('signed/')).sort(), ['READ-ME.txt', 'clients.csv', 'payments.csv', 'prices.csv', 'proposal-lines.csv', 'proposals.csv'])
+ assert.deepEqual(signed.map(name => name.split(' - ')[1]).sort(), ['agreement.pdf', 'certificate.pdf'])
+ assert.equal(strFromU8(files[signed[0]].subarray(0, 5)), '%PDF-')
+ assert.match(read('clients.csv'), /"Marsh, ""Tiles""",,,ada@marsh\.example/)
+ assert.match(read('clients.csv'), /gone@marsh\.example,,,yes,Asked in May/)
+ // The deposit is in payments once, beside the agreement it belongs to. A formula in a title stays text.
+ assert.equal(read('payments.csv').match(/Brand photography deposit/g).length, 1)
+ assert.match(read('payments.csv'), new RegExp(`${p.id},USD,600\\.00,0\\.00,0\\.00,ach`))
+ assert.match(read('proposals.csv'), new RegExp(`Platter,${p.id},Brand photography deposit,Northstar Coffee,avery@northstar\\.example,signed,USD,2400\\.00,25,600\\.00`))
+ assert.match(read('proposals.csv'), /'=Tiles,.*,awaiting-approval,USD,3000\.00,40,,/)
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ assert.match((await h.send('/app/import', undefined, h.owner)).text, /company-records\.zip" download>All records/)
 })

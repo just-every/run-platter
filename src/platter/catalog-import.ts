@@ -2,6 +2,7 @@ import { catalogValues, type BundleComponent } from './catalog'
 import { workspaceCurrency } from './currency-setting'
 import { commit, hash, need, text, type Actor } from './model'
 import { businessDestination } from './movein/business-model'
+import { readAmount, signFits } from './movein/amounts'
 
 type CatalogSource={id:string;version:number;data_json:string}
 type SourceComponent={catalog_id:string;sku:string;quantity:string}
@@ -21,6 +22,11 @@ function exactCentAmount(value:unknown,allowZero=false){
 // PandaDoc writes a formatted description as HTML. Buyers would read the tags.
 const plainText=(text:unknown)=>typeof text==='string'&&/<\/?[a-z][^>]*>/i.test(text)?text.replace(/<(br|\/p|\/li|\/div)[^>]*>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&').replace(/[ \t]+/g,' ').replace(/ ?\n ?/g,'\n').trim():text
 
+/** A price list needs a SKU on every line. A file without one gets it from the item's own name. */
+export const recordSku=(record:any)=>String(record.sku??'').trim()||String(record.name??'').normalize('NFKD').replace(/\p{M}/gu,'').toUpperCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'').slice(0,100)
+// Another product may write 1,200.00. A price that can be read two ways stays as written and is refused below.
+const writtenPrice=(price:unknown,currency:string)=>{const read=/^\d+(\.\d+)?$/.test(String(price))?null:readAmount(String(price??''));return read&&signFits(read.sign,currency)?read.amount:price}
+
 /** What one imported record would sell for here. Refuses, with the reason, what has no exact price in this workspace. */
 export function pricedRecord(record:any,componentsById:Map<string,any>,workspace:string,unit:string|undefined,packagePrice:string){
  const bundle=record.package===true
@@ -28,7 +34,7 @@ export function pricedRecord(record:any,componentsById:Map<string,any>,workspace
  need(!record.price_type||['amount','fixed'].includes(record.price_type.toLowerCase()),'Only fixed imported prices can be promoted',409)
  need(!record.min_price&&!record.max_price&&!record.billing_mode,'Variable or provider billing needs explicit native pricing',409)
  const interval=String(record.billing_frequency||'one-off').trim().toLowerCase()
- let components:BundleComponent[]=[],unitPrice=record.price
+ let components:BundleComponent[]=[],unitPrice=writtenPrice(record.price,workspace)
  if(bundle){
   need(['one-off','one-time'].includes(interval),'Catalog packages must have one-time pricing',409)
   need(record.bundle_components?.length,'A catalog package must have resolved SKU components',409)
@@ -40,7 +46,7 @@ export function pricedRecord(record:any,componentsById:Map<string,any>,workspace
   unitPrice=packagePrice||exactCentAmount(record.price)
   need(unitPrice,'Enter a reviewed '+workspace+' package price from 0.01 to 10,000,000 with at most two decimal places')
  }
- const item=catalogValues({name:record.name,sku:record.sku,description:plainText(record.description),unit:bundle?'each':record.unit_name||unit,unitPrice,unitCost:bundle?exactCentAmount(record.cost,true):record.cost??'',defaultRecurrence:bundle?'one-off':interval,taxable:record.tax_exempt===false,taxCode:record.tax_code??'',incomeAccount:record.income_account??''},undefined,components)
+ const item=catalogValues({name:record.name,sku:recordSku(record),description:plainText(record.description),unit:bundle?'each':record.unit_name||unit,unitPrice,unitCost:bundle?exactCentAmount(record.cost,true):record.cost??'',defaultRecurrence:bundle?'one-off':interval,taxable:record.tax_exempt===false,taxCode:record.tax_code??'',incomeAccount:record.income_account??''},undefined,components)
  const bundleReview=bundle?{components,sourcePrice:record.price,retainedCost:item.unitCostCents===null?record.cost:undefined,retainedImages:record.images?.length??0}:null
  return {item,components,bundleReview,...(!bundle&&record.images?.length?{imagesLeft:record.images.length as number}:{})}
 }
@@ -58,7 +64,7 @@ export async function promoteCatalog(db:D1Database,a:Actor,p:Record<string,any>,
  const componentRows=componentIds.length?await sourceRows(db,componentIds):[]
  const componentsById=new Map(componentRows.map(source=>[source.id,JSON.parse(source.data_json)]))
  const workspace=await workspaceCurrency(db)
- const reviewed=records.map(({source,record})=>({source,...pricedRecord(record,componentsById,workspace,p.units?.[record.sku]??p.fallbackUnit,String(p['bundlePrice:'+source.id]??'').trim())}))
+ const reviewed=records.map(({source,record})=>({source,...pricedRecord(record,componentsById,workspace,p.units?.[recordSku(record)]??p.fallbackUnit,String(p['bundlePrice:'+source.id]??'').trim())}))
  need(!await db.prepare('SELECT id FROM p_priced_catalog WHERE source_id IN (SELECT value FROM json_each(?)) OR sku COLLATE NOCASE IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids),JSON.stringify(reviewed.map(r=>r.item.sku))).first(),'This record or SKU already has a priced item',409)
  const fingerprint=await hash(JSON.stringify({owner:a.id,reviewed,componentRows}))
  if(!apply)return {kit:'Catalog promotion',fingerprint,items:reviewed.map(({source,item,bundleReview,imagesLeft})=>({sourceId:source.id,...item,...bundleReview,...(imagesLeft?{retainedImages:imagesLeft}:{})}))}

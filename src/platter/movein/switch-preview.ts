@@ -15,7 +15,7 @@ import { workspaceDefaults } from '../workspace'
 import { readAmount, readCents, signFits } from './amounts'
 import { documentImportCommand } from './document-import'
 import { pdfPages } from './document-source'
-import { currentOffers, type Retained } from './elsewhere'
+import { currentOffers, newestFirst, sameOffer, type Retained } from './elsewhere'
 
 // What Platter would have done with the offers the old product really sent. It runs that history through the rules a live
 // offer here follows: its pricing, closing date, reminder schedule, quiet hours and do-not-email list. It only reads.
@@ -27,7 +27,7 @@ export type Measure = { label: string; old: string | null; new: string | null; b
 export type Example = { at: string; title: string; old: string | null; new: string | null; better: Better; note?: string; url?: string }
 /** One offer. A null time or reason is something the export does not hold. */
 type Total = { cents: number; differs: number } | { reason: string; printed?: number }
-export type SwitchCase = { documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; paid: boolean
+export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; paid: boolean
  cents: number | null; currency: string; total: Total; closesAt: number | null; late: boolean; ranOutHere: boolean; reminders: number[] | null; warning: number | null; afterNo: number[]; noReminders: string | null; stopped: number | null; billable: number | null; url: string }
 
 const count = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
@@ -84,23 +84,23 @@ export function priceAgain(pages: string[], currency: string): { cents: number; 
 
 /** Prices from the retained PDFs of these offers, read from the same checked originals as a download. */
 async function pricesOf(db: D1Database, actor: Actor, offers: Retained[]) {
- const wanted = new Map(offers.map(entry => [entry.offer.documentId, entry])), found = new Map<string, Total>()
- const rows = (await db.prepare(`SELECT m.id AS movein,json_extract(d.data_json,'$.sha256') AS sha256,json_extract(d.data_json,'$.offer.documentId') AS documentId,json_extract(d.data_json,'$.offer.updated') AS updated
-  FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND json_extract(d.data_json,'$.sha256')<>'' AND json_extract(d.data_json,'$.offer.documentId') IN (SELECT value FROM json_each(?))
-  ORDER BY COALESCE(json_extract(d.data_json,'$.offer.updated'),'') DESC,COALESCE(json_extract(d.data_json,'$.offer.later'),0) DESC,d.rowid DESC`)
-  .bind(actor.id, JSON.stringify([...wanted.keys()])).all<{ movein: string; sha256: string; documentId: string; updated: string | null }>()).results
- const newest = [...new Map([...rows].reverse().map(row => [row.documentId, row])).values()].sort((a, b) => (wanted.get(b.documentId)!.offer.sent ?? '').localeCompare(wanted.get(a.documentId)!.offer.sent ?? ''))
+ const wanted = new Map(offers.map(entry => [entry.id, entry])), found = new Map<string, Total>()
+ // The newest PDF of each offer, which may have come with an earlier report than its newest row.
+ const newest = (await db.prepare(`WITH d AS (SELECT rowid,id,data_json,FIRST_VALUE(id) OVER (PARTITION BY ${sameOffer} ORDER BY ${newestFirst}) AS current FROM p_imported_documents d WHERE json_extract(d.data_json,'$.offer.documentId') IS NOT NULL)
+  SELECT * FROM (SELECT m.id AS movein,d.current AS id,json_extract(d.data_json,'$.sha256') AS sha256,json_extract(d.data_json,'$.offer.updated') AS updated,ROW_NUMBER() OVER (PARTITION BY ${sameOffer} ORDER BY ${newestFirst}) AS place
+  FROM d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND json_extract(d.data_json,'$.sha256')<>'' AND d.current IN (SELECT value FROM json_each(?))) WHERE place=1`)
+  .bind(actor.id, JSON.stringify([...wanted.keys()])).all<{ movein: string; id: string; sha256: string; updated: string | null }>()).results.sort((a, b) => (wanted.get(b.id)!.offer.sent ?? '').localeCompare(wanted.get(a.id)!.offer.sent ?? ''))
  const read = newest.slice(0, maxPdfs), moves = [...new Set(read.map(row => row.movein))]
- for (const row of newest) found.set(row.documentId, { reason: 'there were too many PDFs to read at once, so ask for a shorter period' })
+ for (const row of newest) found.set(row.id, { reason: 'there were too many PDFs to read at once, so ask for a shorter period' })
  for (const movein of moves.slice(0, maxFiles)) {
   const { originals } = await documentImportCommand(db, { ...actor, role: 'owner' }, 'document-import.journal', { id: movein }) as unknown as { originals: { name: string; original: { status: string; base64?: string } }[] }
   for (const row of read.filter(row => row.movein === movein)) {
-   const file = originals.find(file => file.name === 'documents/' + row.sha256 + '.pdf')?.original, { offer } = wanted.get(row.documentId)!
-   if (!file?.base64) { found.set(row.documentId, { reason: 'its PDF is not kept here' }); continue }
+   const file = originals.find(file => file.name === 'documents/' + row.sha256 + '.pdf')?.original, { offer } = wanted.get(row.id)!
+   if (!file?.base64) { found.set(row.id, { reason: 'its PDF is not kept here' }); continue }
    const priced = priceAgain(await pdfPages(Buffer.from(file.base64, 'base64')), offer.currency)
-   if ('reason' in priced) { found.set(row.documentId, priced); continue }
+   if ('reason' in priced) { found.set(row.id, priced); continue }
    // Two records of the old product that disagree are no difference between the two products.
-   found.set(row.documentId, priced.printed === offer.cents ? { cents: priced.cents, differs: priced.cents - offer.cents }
+   found.set(row.id, priced.printed === offer.cents ? { cents: priced.cents, differs: priced.cents - offer.cents }
     : row.updated !== (offer.updated ?? null) ? { reason: 'its PDF is older than its row in the report' } : { reason: 'its PDF and the report show different totals', printed: priced.printed })
   }
  }
@@ -127,14 +127,14 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  // An export is a picture of one day. Its newest change is the last moment it is known to describe.
  const known = Math.max(0, ...offers.flatMap(({ offer }) => [offer.created, offer.updated, offer.sent, offer.viewed, offer.completed, offer.paid, offer.expired, offer.declined, offer.removed].flatMap(text => time(text) ?? [])))
  if (!offers.length) return answer('No history from the old service is here yet, so nothing can be said about this period.', [], [], [],
-  ['Nothing was compared: bring in PandaDoc’s documents report first, with its PDFs so that totals can be worked out again.', ...(others ? [`${count(others, 'imported record')} without a row in that report cannot be compared.`] : [])])
+  ['Nothing was compared: bring in the old product’s report of its documents first, with its PDFs so that totals can be worked out again.', ...(others ? [`${count(others, 'imported record')} without a row in that report cannot be compared.`] : [])])
 
  const [defaults, policy, stops, currency] = [await workspaceDefaults(db), await reminderPolicy(db), new Map((await readStops(db)).map(stop => [stop.email, stop.recordedAt])), await workspaceCurrency(db)]
  const horizon = Math.min(end, known + 1), sent = offers.filter(({ offer }) => offer.sent && offer.state !== 'draft'), undated = offers.filter(({ offer }) => !offer.sent && offer.state !== 'draft').length
- const noes = sent.flatMap(({ offer }) => /^declined$/i.test(offer.status) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id: offer.documentId, email: person.email, at: Date.parse(offer.declined!) }] : []) : [])
+ const noes = sent.flatMap(({ id, offer }) => saidNo(offer) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id, email: person.email, at: Date.parse(offer.declined!) }] : []) : [])
  const looked = sent.flatMap(entry => {
   const { offer } = entry, sentAt = Date.parse(offer.sent!), is = (status: string) => offer.status.toLowerCase() === status, signed = offer.state === 'signed'
-  const signedAt = signed ? time(offer.completed) : null, declinedAt = is('declined') ? time(offer.declined) : null, expiredAt = is('expired') ? time(offer.expired) : null, updated = time(offer.updated) ?? known
+  const signedAt = signed ? time(offer.completed) : null, declinedAt = saidNo(offer) ? time(offer.declined) : null, expiredAt = is('expired') ? time(offer.expired) : null, updated = time(offer.updated) ?? known
   // Open and run-out offers had no answer. Any other status without its date ended on a day nobody can name.
   const unanswered = offer.state === 'open' || is('expired'), answeredAt = signedAt ?? declinedAt ?? (is('removed') || is('deleted') ? time(offer.removed) : null), dated = unanswered || answeredAt !== null
   // Sent and last changed inside the period, so whatever happened to it happened there.
@@ -147,20 +147,20 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const warnAt = dated && stop === null && deadlineAt !== null && defaults.warningDays !== null ? warningTime(deadlineAt, defaults.warningDays, zone, policy, sentAt) : null
   const warning = goes(warnAt) ? warnAt : null, ranOutHere = dated && deadlineAt !== null && within(deadlineAt) && deadlineAt < until, last = answeredAt ?? expiredAt ?? (dated ? known : updated)
   if (sentAt >= end || last < start && !ranOutHere && !reminders?.length && warning === null) return []
-  const afterNo = [...reminders ?? [], ...warning === null ? [] : [warning]].filter(at => noes.some(no => no.id !== offer.documentId && no.at <= at && to.includes(no.email))).sort((a, b) => a - b)
-  return [{ entry, value: { documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
+  const afterNo = [...reminders ?? [], ...warning === null ? [] : [warning]].filter(at => noes.some(no => no.id !== entry.id && no.at <= at && to.includes(no.email))).sort((a, b) => a - b)
+  return [{ entry, value: { id: entry.id, documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
    paid: signed && (is('paid') || Boolean(offer.paid)), cents: offer.cents, currency: offer.currency, closesAt: deadlineAt, late: signedAt !== null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
  })
  const priced = await pricesOf(db, actor, looked.filter(({ value }) => value.cents !== null && value.currency === currency).map(({ entry }) => entry))
  const cases: SwitchCase[] = looked.map(({ value }) => {
-  const total: Total = value.cents === null ? { reason: 'the report’s own total cannot be read' } : value.currency !== currency ? { reason: `it is not in ${currency}, the only currency this workspace prices in` } : priced.get(value.documentId) ?? { reason: 'no PDF of it is here' }
+  const total: Total = value.cents === null ? { reason: 'the report holds no total that can be read' } : value.currency !== currency ? { reason: `it is not in ${currency}, the only currency this workspace prices in` } : priced.get(value.id) ?? { reason: 'no PDF of it is here' }
   const cents = 'cents' in total ? total.cents : value.cents
   return { ...value, total, billable: value.signed && !value.late && value.currency === currency && cents !== null && cents > 0 ? cents : null }
  }).sort((a, b) => a.sentAt - b.sentAt || a.documentId.localeCompare(b.documentId))
  const ends = known < end ? [`The newest change in the imported report is from ${utc(known)}, and nothing after that is known.`] : []
  const omitted = [...undated ? [`${count(undated, 'offer')} with no readable sent date`] : [], ...others ? [`${count(others, 'imported record')} without a row in the report`] : []]
  if (!cases.length) return answer(known < start ? `The imported history stops on ${utc(known)}, so nothing is known about the days ${span}.` : `The imported report shows no offer with a buyer ${span}.`, [], known < start ? [] : [{ label: 'Offers looked at', old: '0', new: '0', better: 'same' }], [],
-  ['This covers only what PandaDoc’s documents report holds.', ...ends, ...omitted.length ? [`Left out: ${omitted.join(' and ')}.`] : []])
+  ['This covers only what the old product’s report holds.', ...ends, ...omitted.length ? [`Left out: ${omitted.join(' and ')}.`] : []])
 
  const same = cases.filter(row => 'cents' in row.total && !row.total.differs), differ = cases.filter(row => 'cents' in row.total && row.total.differs), unread = cases.length - same.length - differ.length
  const signed = cases.filter(row => row.signed), late = cases.filter(row => row.late), declined = cases.filter(row => row.declinedAt !== null), expired = cases.filter(row => row.expiredAt !== null), ranOut = cases.filter(row => row.ranOutHere)
@@ -197,14 +197,14 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   cases.filter(row => row.ranOutHere && !row.late).map(row => ({ at: iso(row.closesAt!), title: about(row), old: row.expiredAt !== null ? `Ran out on ${on(row.expiredAt)}` : /^expired$/i.test(row.status) ? 'Ran out on another day' : 'Not run out in the report', new: `Closed on ${on(row.closesAt!)} with no answer`, better: null, url: row.url })),
   cases.filter(row => row.expiredAt !== null && !row.ranOutHere && row.closesAt !== row.expiredAt).map(row => ({ at: iso(row.expiredAt!), title: about(row), old: `Ran out on ${on(row.expiredAt!)}`, new: row.closesAt === null ? 'Would not run out' : `Closed on ${on(row.closesAt)}, ${row.closesAt < row.expiredAt! ? 'earlier' : 'later'}`, better: null, url: row.url })),
   cases.filter(row => row.stopped !== null).map(row => ({ at: iso(row.sentAt), title: about(row) + ', to somebody on your do-not-email list', old: `Sent on ${on(row.sentAt)}`, new: 'Not emailed: the offer, its reminders and its warning are refused', better: row.stopped! <= row.sentAt ? 'new' : null, ...(row.stopped! <= row.sentAt ? {} : { note: 'The list does not say whether they had already asked by that day.' }), url: row.url })),
-  cases.filter(row => row.currency !== currency).map(row => ({ at: iso(row.sentAt), title: about(row), old: 'Sent in that currency', new: `Cannot be made here: this workspace prices in ${currency} only`, better: 'old', url: row.url })),
+  cases.filter(row => row.cents !== null && row.currency !== currency).map(row => ({ at: iso(row.sentAt), title: about(row), old: 'Sent in that currency', new: `Cannot be made here: this workspace prices in ${currency} only`, better: 'old', url: row.url })),
  ]
  // The worst of every kind comes before the second of any.
  const examples = Array.from({ length: 12 }, (_, rank) => kinds.flatMap(kind => kind[rank] ?? [])).flat().slice(0, 12)
 
  const reasons = new Map<string, number>()
  for (const { total } of cases) if ('reason' in total) reasons.set(total.reason, (reasons.get(total.reason) ?? 0) + 1)
- const several = cases.filter(row => row.noReminders === 'several people named').length, open = cases.filter(row => row.reminders === null).length, nameless = cases.filter(row => !row.stopped && row.client && !offersEmail(looked, row.documentId)).length
+ const several = cases.filter(row => row.noReminders === 'several people named').length, open = cases.filter(row => row.reminders === null).length, nameless = cases.filter(row => !row.stopped && row.client && !looked.find(({ entry }) => entry.id === row.id)!.entry.offer.recipients.some(person => person.email)).length
  const closing = defaults.expiryDays === null ? 'offers that never close' : `offers that close ${defaults.expiryDays} days after sending`
  const not_compared = [
   'The export does not hold the reminders the old service sent, and nobody can know whether a different day or email would have changed a buyer’s answer.',
@@ -221,4 +221,5 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const joined = facts.length > 1 ? facts.slice(0, -1).join(', ') + ' and ' + facts.at(-1) : facts[0] ?? 'nothing in the report would have gone differently'
  return answer(`Of ${count(cases.length, 'offer')} with a buyer ${span}, had they gone from Platter, ${joined}.`, cases, measures, examples, not_compared)
 }
-const offersEmail = (looked: { entry: Retained }[], id: string) => looked.find(({ entry }) => entry.offer.documentId === id)!.entry.offer.recipients.some(person => person.email)
+/** A buyer's no, in the words of each product. */
+const saidNo = (offer: Retained['offer']) => /^(declined|lost)$/i.test(offer.status)

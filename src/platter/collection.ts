@@ -18,6 +18,8 @@ type DepositBinding={proposal_id:string;revision:number;currency:string}
 const otherReceiptSql='SELECT 1 FROM p_payment_records WHERE proposal_id=? AND revision=? AND currency=? AND id IS NOT ?'
 const receiptValues=(accepted:DepositBinding,intentId:string|null)=>[accepted.proposal_id,accepted.revision,accepted.currency,intentId] as const
 const otherReceipt=(db:D1Database,accepted:DepositBinding,intentId:string|null)=>db.prepare(otherReceiptSql).bind(...receiptValues(accepted,intentId)).first()
+const recordedCents=async(db:D1Database,accepted:DepositBinding)=>(await db.prepare(`SELECT COALESCE(SUM(r.cents-(SELECT COALESCE(SUM(cents),0) FROM p_refunds WHERE payment_id=r.id)),0) AS cents
+ FROM p_payment_records r WHERE r.proposal_id=? AND r.revision=? AND r.currency=?`).bind(accepted.proposal_id,accepted.revision,accepted.currency).first<{cents:number}>())!.cents
 const recordedPayment='A payment is already recorded. Contact the firm before attempting another payment.'
 
 type CollectionOwner = {env:Bindings;actor:Actor}
@@ -42,10 +44,12 @@ export async function proposalCollections(db:D1Database,ids:string[],showFailure
   const saved=intentsFor(id).find(r=>r.revision===(accepted?.revision??0))
   const {proposal_id,revision,id:intentId,...intent}=saved??{}
   const otherPaymentRecorded=showFailures&&policy.enabled&&accepted?.deposit_cents>0&&saved?.status!=='succeeded'&&Boolean(await otherReceipt(db,accepted,intentId??null))
+  // Money the firm recorded by hand can cover a deposit that was never needed to complete the agreement.
+  const depositRecorded=otherPaymentRecorded&&policy.completion==='due'&&saved?.status!=='processing'&&await recordedCents(db,accepted)>=accepted.deposit_cents
   const complete = !policy.enabled || policy.completion==='due' || accepted?.deposit_cents===0 ||
    intent?.status==='succeeded' && Boolean(intent.authorized_at)
   // The signed deposit is no longer owed after an agreed change, so nobody is asked for it.
-  return {...policy,payment:saved?intent:null,...(policy.enabled&&intent?.status!=='succeeded'&&closed.has(id)?{closed:true}:{}),otherPaymentRecorded,failures:failuresFor?.(id)??[],
+  return {...policy,payment:saved?intent:null,...(policy.enabled&&intent?.status!=='succeeded'&&closed.has(id)?{closed:true}:{}),otherPaymentRecorded,depositRecorded,failures:failuresFor?.(id)??[],
    ...(owner&&saved?{recovery:await depositRecoveryView(owner.env,owner.actor,id)}:{}),
    agreementState:!accepted?'unsigned':complete?'complete':'waiting_for_payment',complete}
  }

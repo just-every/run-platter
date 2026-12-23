@@ -51,6 +51,7 @@ import { readInputForm } from './inputs/upload'
 import { questionReplyResponse } from './question-replies'
 import { clientPdf } from './documents/client-pdf'
 import { businessOriginal, clientOriginal, businessRecords } from './business-records'
+import { businessFiles } from './takeaway'
 import { deliveryWebhook } from './delivery'
 import { stripeNotice } from './collection-watch'
 import { attachmentUpload } from './attachment-commands'
@@ -227,6 +228,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(path==='/api/platter/imported-original')return await importedOriginal(env.DB,actor,url.searchParams)
    if(path==='/api/platter/business-original')return await businessOriginal(env,actor,url.searchParams)
    if(path==='/api/platter/client-original'){const response=await clientOriginal(env,actor,url.searchParams);await recordAudit(env.DB,actor,'import.journal',String(url.searchParams.get('job')));return response}
+   if(path==='/api/platter/company-records.zip'){const response=await businessFiles(env,actor,url.searchParams);await recordAudit(env.DB,actor,'records.export',url.searchParams.get('movein')??'part '+(url.searchParams.get('part')??'1'));return response}
    if(path==='/api/platter/people.csv'){need(actor.role==='owner','Only the owner downloads the address book',403);const csv=await peopleCsv(env.DB,actor);await recordAudit(env.DB,actor,'people.export','clients');return new Response(csv,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="platter-people.csv"'}})}
    if(path==='/api/platter/business-records'){need(actor.role==='owner','Only the owner reads imported business records',403);return json(await businessRecords(env.DB,actor))}
    const attachment=path.match(/^\/api\/platter\/attachments\/([\w-]+)(?:\/([\w-]+))?$/);if(attachment){let files;if(attachment[2]){need(actor.role!=='agent','A person downloads proposal files',403);const row=await permitted(env.DB,actor,attachment[1]),paper=await paperRow(env.DB,row.id);files=[...copyAttachments(snapshot(row).attachments),...(paper?[paperFile(paper)]:[])]}else{need(administrators.includes(actor.role),'Only owner and admins read vendor settings',403);files=await vendorDocuments(env.DB)}const file=files.find(f=>f.id===(attachment[2]??attachment[1]));need(file,'Attachment not found',404);await recordAudit(env.DB,actor,'attachment.download',file.id);return downloadAttachment(env.DB,file)}

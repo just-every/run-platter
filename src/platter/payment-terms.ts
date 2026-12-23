@@ -1,6 +1,9 @@
 import { dollars, need, text } from './model'
 import { drawTax, includedTaxNote, say, taxSplit, type Words } from './company-tax'
 
+/** Who writes a payment schedule. Only the owner issues agent access, and a person approves an agent's draft unless the owner chose otherwise. */
+export const schedulers: readonly string[] = ['owner', 'admin', 'manager', 'agent']
+
 /** Absent terms stay absent, including in historical AUD snapshots. */
 export function paymentTerms(row:any):any {
  const value=row?.payment_terms

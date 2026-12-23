@@ -683,14 +683,25 @@ one, and no email leaves, until a person sends the reply or the approved
 revision is sent. A new suggestion replaces the key's own waiting one. It never
 replaces a revision a person or another key prepared, or an approved one.
 
-Pass `title`, `scope` or both for new words, alone or in one call with
-`optionId` and `price`. `scope` replaces the whole text, so send all of it.
-The person deciding reads the new words beside what the buyer has now, and the
-buyer sees none of them before the approved revision is sent.
+Pass `title`, `scope` or both for new words, alone or in one call with a new
+price. `scope` replaces the whole text, so send all of it. The person deciding
+reads which sentences change beside what the buyer has now, and the buyer sees
+none of them before the approved revision is sent.
 
-A price suggestion covers packages with one flat price. People change terms,
-line items, options, discounts and tax on the proposal. Saving a price or new
-words raises `version`, so read again before the next step.
+`optionId` with `price` gives a package its new full price. On a package with
+price lines the lines stay and a lower price shows as a discount. For more work
+at a higher price, `addition` says what it adds: a line of its own, or a
+paragraph of the scope on a package with one price. To change the lines
+themselves, such as a later first day of a monthly fee, pass every line in
+`pricingTables` in place of `optionId` and `price`. Where the scope or terms
+name what changes, pass the whole new `scope` or `terms` in the same call.
+Platter does not correct them.
+
+Tax is never part of a suggestion. Each line keeps the tax it has, and added
+work takes the tax of its package. Where the lines of a package are taxed in
+different ways, a person adds the work. People also change packages, options and
+payment schedules on the proposal. Saving a price or new words raises
+`version`, so read again before the next step.
 
 Once a person approves the revision, a key with `revisions.deliver` can send
 it. Call `inspect_delivery` with the new revision and version, check
@@ -1335,6 +1346,11 @@ billing once the old online request is closed.
    names the agreement that a change order changes.
 3. `reference` is the `obligationRef`: agreement, revision, currency and row.
    It never changes, so the billing tool can refuse a second bill for it.
+   `show: "by_month"` answers "what comes in each month": what signed offers
+   still bring in by the month it falls due, for two years. Late money and
+   money with no date yet stand beside it in `notInAMonth`, and `repeating`
+   lists each weekly, monthly, quarterly or yearly fee with its end. It is
+   agreed, not received, and a deal signed in another product is not in it.
 4. Read the bills back from the billing tool and pass them, unchanged, as
    `billed` to `platter.billing.sync`: up to 40 a call, for one agreement or
    for all. When there are none, there is nothing to send.
@@ -1443,7 +1459,7 @@ that a later price change altered on a VAT or GST offer, has no ready bill:
 | `late` | `dueOn` has passed and `remainingCents` is still unpaid |
 | `waiting_for_event` | The owner has not recorded that `event` is done |
 | `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
-| `returned` | The money went back. Ask a person before billing or chasing it again. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
+| `returned` | The money went back. Ask a person before billing or chasing it again. A payment made twice and sent back does not mark a later amount, such as the next monthly fee. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
 | `not_owed` | A later change took this amount off. Do not bill it |
 | `credited` | A credit in the billing tool took this amount off. Do not bill it |
 | `processing` | The buyer paid online and the bank has not confirmed it. Do not bill, chase or record it. It reads `paid` once it clears, or `due` or `late` again if it fails |
@@ -1934,7 +1950,7 @@ The email and text that carry a sign-in or signing code now name the company, no
 
 An agent can now move a company in from PandaDoc through the Business connection at /mcp. It uploads the exported contacts, price list, templates, documents report and PDFs, shows what they hold, imports exactly what was reviewed and proves that the counts and amounts match. Undo takes back one move-in until later work depends on it. platter.movein.status lists the steps and says when the old product stops.
 
-Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Platter keeps them read-only and never sends, chases or bills them. Looking before a send names any offer the same buyer still has open there. This informs and does not block.
+Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Platter keeps them read-only and never sends, chases or bills them. Drafting an offer, and looking before a send, names any offer the same buyer still has open there. This informs and does not block.
 
 The owner chooses the workspace currency first, before the first price, template or proposal. It cannot change later. Not brought over: catalog images, comments, attachments, collected files, reading history and reminder settings. The exports do not say who asked not to be emailed, who signed a half-signed document, which deposits are due or when reminders go out, so ask the company. PandaDoc support sends the contacts file. The limits are 5 MiB a file, 20 MiB and 32 files a move-in, and 1,000 rows in a contacts or catalog file. Use several move-ins for more.
 

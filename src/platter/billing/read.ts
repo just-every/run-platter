@@ -9,10 +9,11 @@ import { scope } from '../permissions'
 import { prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
+import { moneyByMonth } from './months'
 import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
 
 export const recordScope = 'payments.record'
-export const shows = ['open', 'late', 'all', 'to_bill'] as const
+export const shows = ['open', 'late', 'all', 'to_bill', 'by_month'] as const
 const pageSize = 200, billPage = 20
 
 type Terms = { id: string; snapshot: string | null; disputed: number }
@@ -125,11 +126,15 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
  // Money that went back is a decision, not a late payment. Mark what was once
  // covered and has not been paid again, on the amount it was applied to if known.
  let returned = returnedCredit({ ...agreement, receipts })
+ // Money never put on an amount cannot reopen one that was not asked for yet when it went back, such as the next
+ // monthly fee after a payment made twice. That amount still falls due on its own day.
+ const wentBackOn = receipts.flatMap(r => r.refunds.filter(f => f.status === 'succeeded').map(f => f.refundedOn ?? localDate(f.completedAt ?? r.recordedAt, zone))).sort().at(-1)
+ const notAskedYet = (row: { kind: string; issueOn: string | null }) => row.issueOn === null ? row.kind !== 'balance' : row.issueOn > wentBackOn!
  const reopened = new Map<string, number>()
  for (const row of [...rows].sort((a, b) => Number(b.reversed) - Number(a.reversed) || earlier(a.dueOn, b.dueOn))) {
   const open = row.amountCents - covered.get(row.obligationRef)!, record = billed.get(row.obligationRef)
   // Money that went back with a credit or a recorded price cut is no longer asked for. Without one a person decides.
-  const cents = record ? Math.min(open, Math.max(0, sum(record.refunds) - sum(record.credits) - Math.max(0, record.total_cents - row.amountCents))) : Math.min(returned, open)
+  const cents = record ? Math.min(open, Math.max(0, sum(record.refunds) - sum(record.credits) - Math.max(0, record.total_cents - row.amountCents))) : !returned || !row.reversed && notAskedYet(row) ? 0 : Math.min(returned, open)
   if (!record) returned -= cents
   reopened.set(row.obligationRef, cents)
  }
@@ -268,6 +273,15 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
      returns: (returns.results as Return[]).filter(f => f.payment_id === p.receiptId).map(f => ({ returnId: f.id, amountCents: f.cents, returnedOn: f.refunded_on, status: f.status, reason: f.reason })) }
    }) } : {}),
   }
+ }
+
+ if (show === 'by_month') {
+  need(!after, 'by_month answers for every agreement at once: leave after out')
+  const signed = await Promise.all(agreements.map(async agreement => {
+   const { frozen, summary, rows } = await view(agreement), { title, clientId, name } = party.get(agreement.id)!
+   return { title, customer: { id: clientId, name }, summary, rows, fees: frozen?.selection?.fees?.recurring ?? [] }
+  }))
+  return { today, timeZone: zone, ...moneyByMonth(signed, today) }
  }
 
  const start = after ? agreements.findIndex(a => a.id === after) + 1 : 0

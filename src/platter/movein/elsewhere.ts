@@ -13,15 +13,24 @@ export const offerLine = ({ title, offer }: Retained) => ({ documentId: offer.do
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^waiting/i.test(offer.status) && offer.state === 'signed'
+/** Qwilr's export names no buyer until they accept. The page's own title is all there is, so a client named in it is a reason to look. */
+const inTitle = (title: string, names: string[]) => { const words = ` ${plain(title).replace(/[^\p{L}\p{N}&]+/gu, ' ')} `; return names.some(name => name.length > 3 && words.includes(` ${name.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim()} `)) }
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
 /** Offers another product still has open with this client. Matched by email, or by name where the export gave no email. */
 type Buyer = { name: string; email: string; variable_fields?: string | null }
 export const openElsewhere = async (db: D1Database, client: Buyer) => sameBuyer(await stillOpen(db), client)
+export const openElsewhereNote = 'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'
+/** The same question about the buyer of one offer here, so that whoever drafts it hears before asking a person for a yes. */
+export async function openElsewhereFor(db: D1Database, proposalId: string) {
+ const buyer = await db.prepare('SELECT c.name,c.email,c.variable_fields FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id=?').bind(proposalId).first<Buyer>()
+ return buyer ? openElsewhere(db, buyer) : []
+}
 export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(entry => ['open', 'unknown'].includes(entry.offer.state))
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
  return open.flatMap(entry => {
-  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && names.includes(plain(person.name))) ? 'name' : null
+  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && names.includes(plain(person.name))) ? 'name'
+   : !entry.offer.recipients.length && inTitle(entry.title, names) ? 'title' : null
   return by ? [{ ...offerLine(entry), matchedBy: by }] : []
  })
 }

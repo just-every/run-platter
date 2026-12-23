@@ -7,7 +7,7 @@ import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
 import { agentAuthority, email, hash, isUnpriced, need, needKnown, snapshot, type Actor } from './model'
-import { openElsewhere } from './movein/elsewhere'
+import { openElsewhere, openElsewhereNote } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailNext,noMailReason, withoutMail } from './no-mail'
 import { permitted, scope } from './permissions'
@@ -136,7 +136,7 @@ export async function inspectDelivery(env: Bindings, actor: Actor, input: Record
  const elsewhere = await openElsewhere(env.DB,client!)
  // Beside the digest, never in it: whether later reminders go is not part of the offer.
  const reminders = await reminderOutlook(env,row.id,actor,row.revision)
- return elsewhere.length ? {...preview,reminders,openElsewhere:elsewhere,openElsewhereNote:'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'} : {...preview,reminders}
+ return elsewhere.length ? {...preview,reminders,openElsewhere:elsewhere,openElsewhereNote} : {...preview,reminders}
 }
 
 // A pending native invitation can be picked up later by another native action.

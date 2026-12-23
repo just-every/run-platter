@@ -11,6 +11,7 @@ import { readOverview } from './followup/overview'
 import { need, type Actor, type Refusal } from './model'
 import { inputSummary, proposalInputs } from './inputs'
 import { offerTax } from './tax-summary'
+import { openElsewhereFor, openElsewhereNote } from './movein/elsewhere'
 import { callInputTool, inputTools } from './inputs/tools'
 import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
 import { inspectDelivery } from './delivery-intent'
@@ -18,11 +19,13 @@ import { deliveryOperation } from './delivery-receipt'
 import { reminderFields, remindersField, scheduleReminders } from './agent-reminders'
 import { requestSend } from './send-requests'
 import { changeCursor, readChanges } from './offer-changes'
-import { answerOffer, oneSuggestion, readSuggestions, suggestOffer } from './offer-suggestions'
+import { answerOffer, readSuggestions, suggestOffer } from './offer-suggestions'
+import { oneSuggestion } from './suggested-lines'
 import { limitsGuide, offerLimits } from './offer-limits'
 import { readBuyerOptions } from './buyer-options'
 import { readBuyerProgress } from './buyer-progress'
 import { recordAudit } from './audit'
+import { agentPaymentTerms } from './agent-payment-terms'
 import { draftClassification } from './agent-classification'
 import { readAgreementRenewals, renewalPeriod } from './reports/agreement-renewals'
 import { firstSendPeriod, readProposalCohort, utcMidnight } from './reports/proposal-cohort'
@@ -55,8 +58,8 @@ const privateProposalSchema = {
   limit: ['closedQuestions'], cursor: ['closedQuestions'] },
  not: { required: ['followupStamp', 'closedQuestions'] },
 }
-const draftRequired=['clientId','title','scope','depositPercent']
-const draftingFields={...fields,paymentDays:{type:['integer','null'],minimum:0,maximum:365,description:'Days the client has to pay each amount after it falls due, for example 14. The client reads and signs this, and late, reminders and billing follow it. Omit on a new offer to take the company default, and on a revision to keep what it has. null for none. A payment schedule states its own netDays for its later amounts.'},terms:{type:'string',maxLength:10000,description:'Contract terms the buyer reads and signs, kept apart from scope. Use wording the firm supplied. Omit on a revision to keep the current terms. Approval rules on terms apply.'},packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. price is one amount for the whole package. For monthly or other recurring fees use pricingTables, or recurrence on an optional item. Prices and optional-item totals are always calculated by the server. discountPercent or discountAmount takes money off the package. Where the company charges VAT or GST, a package without pricingTables and each optional item takes tax: standard, reduced, zero or exempt. None named means standard. Only with a national rate, tax.method, add taxable true and a taxCode such as standard to each taxable package without lines, line and optional item.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group, and tax (standard, reduced, zero or exempt) where the company charges VAT or GST. Server rounds each extended line half up to cents and recomputes totals. For weekly, monthly, quarterly or annual fees add recurrence to the line, for example {"interval":"monthly","term":3,"startsOn":"2027-02-01"}: unitPrice is then the price of one installment, term is how many (1 to 120), and the package total is the whole term. A line without recurrence is charged once.'}},
+const draftRequired=['clientId','title','scope']
+const draftingFields={...fields,depositPercent:{...fields.depositPercent,description:'Share of the whole total due at signing, every recurring installment included. 0 when nothing is paid up front: no deposit is shown or asked for. 100 when the full price is due on signing. Give this, or paymentTerms.depositFixed.'},paymentTerms:agentPaymentTerms,paymentDays:{type:['integer','null'],minimum:0,maximum:365,description:'Days the client has to pay each amount after it falls due, for example 14. The client reads and signs this, and late, reminders and billing follow it. Omit on a new offer to take the company default, and on a revision to keep what it has. null for none. A payment schedule states its own netDays for its later amounts.'},terms:{type:'string',maxLength:10000,description:'Contract terms the buyer reads and signs, kept apart from scope. Use wording the firm supplied. Omit on a revision to keep the current terms. Approval rules on terms apply.'},packages:{type:'array',minItems:1,items:{type:'object',description:'Package id, label, price, optionalItems: id, label, unitPrice, min, max, quantity and editable. price is one amount for the whole package. For monthly or other recurring fees use pricingTables, or recurrence on an optional item. Prices and optional-item totals are always calculated by the server. discountPercent or discountAmount takes money off the package. Where the company charges VAT or GST, a package without pricingTables and each optional item takes tax: standard, reduced, zero or exempt. None named means standard. Only with a national rate, tax.method, add taxable true and a taxCode such as standard to each taxable package without lines, line and optional item.'}},pricingTables:{type:'array',items:{type:'object',description:'Tables with an offered package optionId, name, and lines: name, description, quantity (positive decimal up to 3 places), unit, unitPrice (workspace currency, up to 2 places), group, and tax (standard, reduced, zero or exempt) where the company charges VAT or GST. Server rounds each extended line half up to cents and recomputes totals. For weekly, monthly, quarterly or annual fees add recurrence to the line, for example {"interval":"monthly","term":3,"startsOn":"2027-02-01"}: unitPrice is then the price of one installment, term is how many (1 to 120), and the package total is the whole term. A line without recurrence is charged once.'}},
  tax:{type:'object',properties:{charge:{type:'string',enum:['lines','none']},reason:{type:'string',maxLength:300},pricesIncludeTax:{type:'boolean'},method:{type:'string',enum:['owner','none']},country:{type:'string',minLength:2,maxLength:2}},additionalProperties:true,
   description:'Tax from the owner’s own settings; never work it out yourself. Where the company set up VAT or GST (United Kingdom, Ireland, Australia, New Zealand), a new offer states it without this field. Say pricesIncludeTax when the prices you were given are entered differently from the company’s setting. For a client who is charged none (abroad or a business), give charge none with one of the saved reasons, which is printed on the offer. Which treatment applies is the firm’s decision, never yours to infer from an address: ask when you were not told. The answer’s tax then shows every net, tax, total and deposit, the rates and the saved reasons. Only for another country, where the owner saved a national rate, give {"method":"owner","country":"DE"}: it is added to the price before tax, and only the owner removes it. Omit on a revision to keep what the offer has.'}}
 const operationKey = {...string,maxLength:128,pattern:operationPattern}
@@ -158,11 +161,13 @@ export const tools = [
  },
  {
   name: 'platter.offers.suggest', annotations: { destructiveHint: false },
-  description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or the changed offer: a new title, a new scope (the whole text, as the client will read it), and optionId with price (the full new package price, up to 2 places), any of them together, with an optional questionId and note for the owner. ' +
+  description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or the changed offer: a new title, a new scope (the whole text, as the client will read it), and a new price, any of them together, with an optional questionId and note for the owner. ' +
+   'For a price give optionId and price, the full new package price, up to 2 places. The buyer still sees every line: on a package with pricing lines a lower price shows as a discount. For more work at a higher price say in addition what it adds, in words the buyer will read; it becomes a line, or on a package with one price a paragraph of the scope. ' +
+   'To change the lines themselves, such as the first day of a monthly fee, pass pricingTables in place of optionId and price: every line of the offer as in prepare_proposal, with what changes. If the scope or terms name what changes, pass the whole new scope or terms too: Platter does not correct them. Leave tax out: every line keeps the tax it has, and added work takes the tax of its package. ' +
    'The buyer keeps the offer they have and sees nothing. A person sends a reply as it is, changes it or dismisses it. New words or a new price become an unapproved revision that a person approves, edits, rejects or dismisses. When the work changes with the price, send both, or the revised offer promises the old work for the new price. ' +
    'A new suggestion replaces your waiting one and starts from the offer the buyer has, so repeat what should stay. Read platter.offers.suggestions for the decision, and for limits: the internal floor and what the buyer was last told. If a reply calls a price final, best or lowest, say which with limitPrice.',
-  inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, title: string, scope: { ...string, maxLength: 10000 }, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
-   anyOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }, { required: ['title'] }, { required: ['scope'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
+  inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, addition: string, pricingTables: draftingFields.pricingTables, title: string, scope: fields.scope, terms: draftingFields.terms, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
+   anyOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }, { required: ['pricingTables'] }, { required: ['title'] }, { required: ['scope'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], addition: ['price'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
  },
  {
   name: 'platter.buyers.options', annotations: { readOnlyHint: true },
@@ -341,6 +346,10 @@ export async function withInputs(env: Bindings, actor: Actor, name: string, inpu
  if (value?.id && (wholeOffer || draftingTools.includes(name))) {
   const tax = await offerTax(env.DB, value.id)
   if (tax) value = { ...value, tax }
+ }
+ if (value?.id && draftingTools.includes(name) && actor.scopes?.includes('proposals.read')) {
+  const elsewhere = await openElsewhereFor(env.DB, value.id)
+  if (elsewhere.length) value = { ...value, openElsewhere: elsewhere, openElsewhereNote }
  }
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)

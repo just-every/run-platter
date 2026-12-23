@@ -6,14 +6,15 @@ Bring an existing client list into Platter with a reviewed CSV import. Open
 ## Move in with an agent
 
 An agent with `movein.read`, `movein.manage` and `clients.write` can move a company from PandaDoc's own export
-files. It calls `platter.movein.status` first and follows the steps there.
+files, or its offers from Qwilr's Pages CSV. It calls `platter.movein.status` first and follows the steps there.
 
-| Upload as | PandaDoc file | What arrives |
+| Upload as | File | What arrives |
 | --- | --- | --- |
 | `contacts` | The contacts CSV its support team sends | Contacts, companies and one client for each person with an email |
 | `catalog` | Catalog CSV | Every row as a record, and the price list in the workspace currency |
 | `templates` | One Word file for each template | Your personal templates, with prices linked to the price list |
 | `documents` | The full documents report CSV with the bulk PDF ZIPs | Every report row and PDF, read-only |
+| `qwilr` | Qwilr's Pages CSV, one file | Every page with its status and value, read-only |
 
 For each one the agent uploads the file, previews it, looks, and applies that exact preview.
 `proof.equal` then says whether the counts and money here equal the files. Undo takes one move-in back
@@ -22,6 +23,11 @@ until later work depends on it. After that the same file can be uploaded and imp
 **What the exports leave out.** Ask the company who asked not to be emailed, who already signed a half-signed
 document, and which deposits are due. `platter.clients.stop` records the first. `notes` on a documents preview
 keep the rest with the document, through later reports, until its status moves on.
+
+**From Qwilr.** Upload the Pages CSV again when a page changes there: only the pages that changed come in, and the
+preview shows the status before. The CSV names no buyer until someone accepts, so an open page is matched to a client
+by the name in its title. It says nothing about the monthly part of a retainer, which signed deals still run or what
+was paid. Ask the company, and keep those deals in the books. The owner imports page PDFs under **Import**.
 
 **A lower price or a cancelled job there.** A moved document is a read-only record, so `platter.agreements.change`
 cannot act on it. Record the change in PandaDoc. Then upload the report to a new move-in and preview it with a note on
@@ -44,6 +50,10 @@ A total is worked out again only from a retained PDF whose table reads Name, Pri
 printed. Any other total is counted as not worked out. Up to 200 PDFs from 8 move-ins are read at once, newest first.
 PandaDoc's export does not hold the reminders it sent, so that side stays empty. Reading it changes nothing, and the
 imported agreements stay in PandaDoc.
+
+**Taking people elsewhere.** **Clients > Download people CSV** gives the owner every client and imported contact once,
+with `Do not email` and the reason beside anyone on that list. Bring that list to the next product before it sends
+anything. The full backup from `rer export` can only be put back into Platter.
 
 **When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
@@ -217,10 +227,19 @@ collaborator, download and audit links and any other detected credentials.
 When a value is omitted for this reason, the original CSV is unavailable in
 the journal. Otherwise the journal preserves the exact file.
 
-Repeated Page IDs already in your history are skipped, so overlapping exports
-can add new pages. Finish each reviewed batch before applying the next. Use
-**Undo document move-in** to remove an imported batch. Pages CSV carries
-metadata. Proposal bodies, signed PDFs and payment schedules require separate
+Import a new export whenever something changed in Qwilr. A page whose status,
+title or amount changed gets its newest state, with the status before it. Pages
+that only got more views are skipped, and new pages are added. Finish each
+reviewed batch before applying the next. Use **Undo document move-in** to
+remove an imported batch, which brings the earlier state back.
+
+Pages that are **Live** in Qwilr are still with a buyer there. Before you or an
+agent send an offer here, Platter names any such page for the same buyer. The
+CSV holds no buyer until a page is accepted, so Platter looks for the client's
+name in the page name. A page that does not name the client brings no warning:
+check the **Live** pages yourself. Finish or disable those offers in Qwilr.
+
+Pages CSV carries metadata. Proposal bodies, signed PDFs and payment schedules require separate
 source files or workflows.
 
 [Qwilr export instructions](https://help.qwilr.com/article/882-exporting-your-qwilr-data) ·

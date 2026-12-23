@@ -3,27 +3,20 @@ import { signedNext } from './agreement-change-model'
 import { suggestScopes } from './agent-registry'
 import { answerWaits } from './approvals'
 import { command } from './commands'
-import { isCompanyTax } from './company-tax'
 import { currentTime } from './expiry-time'
 import { answerOfferQuestion, canReadPrivateFollowups, openOfferQuestion } from './followup/agent'
-import { commit, dollars, exact, hash, need, text, type Actor } from './model'
+import { commit, exact, hash, need, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation, questionRevisionInput } from './negotiation'
 import { limitWrite, offerLimits, statedLimit } from './offer-limits'
 import { permitted } from './permissions'
-import { flatQuestionPackages } from './question-drafts'
 import { recordAnswer, type OfferReply } from './questions'
+import { changeNote, sameSuggestion, suggestedKind } from './suggested-lines'
 
 // A suggestion is an internal note on the proposal, written under the key's owner and
 // naming the key. Clients never see it. A suggested price is also a normal unapproved
 // revision beside the sent offer, so the existing approval and send rules decide it.
 // New words for the title or scope travel the same way, alone or with a price, and share the price's key.
 const wordsTitle = 'Suggested wording from an agent'
-export const oneSuggestion = (input: Record<string, any>) => {
- const has = (...names: string[]) => names.some(name => input[name] !== undefined)
- need(has('reply') ? has('questionId') && !has('optionId', 'price', 'note', 'title', 'scope')
-  : (has('optionId') && has('price') || !has('optionId', 'price') && has('title', 'scope')) && !has('limitPrice', 'limitOptionId'),
- 'Pass reply with questionId and any limitPrice, or a changed offer: title, scope, and optionId with price, in one call')
-}
 export const suggestionKey = (block: string) => /^agent:([^:]+):(reply|price):(.+)$/.exec(block)
 type Note = { id: string; proposal_id: string; revision: number; block_id: string; block_title: string; text: string; created_at: number; resolved_at: number | null }
 
@@ -58,15 +51,11 @@ export async function suggestOffer(env: Bindings, actor: Actor, input: Record<st
   need(question, 'Question not found on this proposal', 404)
   need(question.open, 'This question already has an answer. Read the offer again.', 409)
  }
- const changed = input.reply === undefined, kind = input.price === undefined ? 'words' : 'price'
- if (changed) {
-  const saved = (row: any) => (typeof row.options === 'string' ? JSON.parse(row.options) : row.options).find((o: any) => o.id === input.optionId)
-  // The same submission after a lost response finds the suggestion it already saved. What it left out is as the buyer has it.
-  const same = (input.price === undefined || saved(current)?.cents === dollars(input.price)) && (['title', 'scope'] as const).every(field => current[field] === (input[field] === undefined ? offer[field] : String(input[field]).trim()))
-  if (mine && offer.version === input.version + 1 && same && (pending.question_id ?? undefined) === input.questionId) {
-   const note = await db.prepare('SELECT id FROM p_internal_threads WHERE proposal_id=? AND block_id=? AND (block_title=?)=?').bind(offer.id, `${pending.prepared_by}:price:${pending.revision}`, wordsTitle, kind === 'words' ? 1 : 0).first<{ id: string }>()
-   if (note) return { id: offer.id, suggestionId: note.id, kind, revision: pending.revision, version: offer.version, sentRevision: offer.revision, state: 'waiting' }
-  }
+ const changed = input.reply === undefined, kind = suggestedKind(input)
+ // The same submission after a lost response finds the suggestion it already saved. What it left out is as the buyer has it.
+ if (changed && mine && offer.version === input.version + 1 && (pending.question_id ?? undefined) === input.questionId && sameSuggestion(snapshot(offer), current, input)) {
+  const note = await db.prepare('SELECT id FROM p_internal_threads WHERE proposal_id=? AND block_id=? AND (block_title=?)=?').bind(offer.id, `${pending.prepared_by}:price:${pending.revision}`, wordsTitle, kind === 'words' ? 1 : 0).first<{ id: string }>()
+  if (note) return { id: offer.id, suggestionId: note.id, kind, revision: pending.revision, version: offer.version, sentRevision: offer.revision, state: 'waiting' }
  }
  need(input.revision === current.revision && input.version === offer.version, 'Read the exact current revision and version first.', 409)
  if (changed) {
@@ -105,15 +94,11 @@ export async function answerOffer(env: Bindings, actor: Actor, input: OfferReply
 /** Fields and the note for a suggested price or wording. command() then runs them through the ordinary revision checks. */
 export async function priceSuggestion(db: D1Database, actor: Actor, input: Record<string, any>) {
  granted(actor)
- const prepared = await questionRevisionInput(db, actor, { id: input.id, version: input.version, questionId: input.questionId, optionId: input.optionId, price: input.price, title: input.title, scope: input.scope })
+ const prepared = await questionRevisionInput(db, actor, input)
  const offer = await permitted(db, actor, input.id, 'edit'), at = await currentTime(db)
- const option = input.price === undefined ? null : flatQuestionPackages({ options: JSON.parse(offer.options) }).find(o => o.id === input.optionId)!
- const amount = (cents: number) => `${offer.currency} ${(cents / 100).toFixed(2)}`
- // The person deciding reads every new word here, beside what the buyer has now.
- const words = [...(input.title === undefined ? [] : [`New title: “${prepared.fields.title}” instead of “${offer.title}”.`]), ...(input.scope === undefined ? [] : [`New scope:\n${prepared.fields.scope}`])]
- const priced = option && `${option.label}: ${amount(dollars(input.price))} instead of ${amount(option.cents)}${isCompanyTax(option.tax) && option.tax.charge === 'lines' ? `, ${option.tax.pricesIncludeTax ? 'including' : 'before'} ${option.tax.name}` : ''}.`
- const body = [...(priced ? [priced] : []), ...words].join('\n') + (input.note === undefined ? '' : '\n' + text(input.note, 'a note for the owner', 1000))
- return { ...prepared, note: (revision: number) => noteWrites(db, actor, offer.id, revision, 'price:' + revision, option ? 'Suggested price from an agent' : wordsTitle, body, at) }
+ // The person deciding reads every change here, beside what the buyer has now.
+ const body = changeNote(offer, prepared.fields, input) + (input.note === undefined ? '' : '\n' + text(input.note, 'a note for the owner', 1000))
+ return { ...prepared, note: (revision: number) => noteWrites(db, actor, offer.id, revision, 'price:' + revision, suggestedKind(input) === 'price' ? 'Suggested price from an agent' : wordsTitle, body, at) }
 }
 
 /** A person sends a suggested reply, as it is or changed, or dismisses a suggestion. Approving a price is the ordinary approval. */
@@ -165,8 +150,10 @@ export async function readSuggestions(db: D1Database, actor: Actor, input: Recor
   if (kind === 'reply') {
    const answers = (await db.prepare('SELECT text,source_key FROM p_question_answers WHERE question_id=? ORDER BY created_at,id').bind(subject).all<{ text: string; source_key: string }>()).results
    const key = await hash('app\nsuggestion:' + note.id), sent = answers.find(row => row.source_key === key)
-   suggestions.push({ ...about, questionId: subject, ...(sent && sent.text !== note.text ? { sentText: sent.text } : {}),
-    state: sent ? sent.text === note.text ? 'sent' : 'sent_changed' : note.decision ? 'dismissed' : note.resolved_at ? 'replaced'
+   // A browser posts a text box with other line endings. That is no change of the words.
+   const asWritten = sent?.text.replace(/\r\n/g, '\n') === note.text.replace(/\r\n/g, '\n')
+   suggestions.push({ ...about, questionId: subject, ...(sent && !asWritten ? { sentText: sent.text } : {}),
+    state: sent ? asWritten ? 'sent' : 'sent_changed' : note.decision ? 'dismissed' : note.resolved_at ? 'replaced'
      : answers.length ? 'answered_otherwise' : offer.status === 'sent' ? 'waiting' : 'offer_closed' })
    continue
   }

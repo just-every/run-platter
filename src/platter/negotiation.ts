@@ -16,6 +16,7 @@ import { commit, depositColumns, dollars, exact, hash, need, secret, snapshot, t
 import { dispatchMail } from './mail'
 import { permitted, senders } from './permissions'
 import { editableVariableFields } from './variables'
+import { suggestedChange } from './suggested-lines'
 import { flatQuestionPackages, questionTextTarget, type DraftQuestion } from './question-drafts'
 import { clientLocale, clientText, retireInvitations } from './locales'
 import { changeOrderRecipient } from './change-orders'
@@ -36,15 +37,10 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
  need(offer.status==='sent','Only an open proposal can be revised',409)
  const question=questionId?await db.prepare('SELECT section,block_id FROM p_questions WHERE id=? AND proposal_id=? AND revision=?').bind(questionId,offer.id,offer.revision).first<Pick<DraftQuestion,'section'|'block_id'>>():null
  need(!questionId||question,'Question not found on the current sent revision',404)
- const current=snapshot(offer),fields=editableVariableFields(current)
- // An agent proposes the offer's own title and scope, with or without a price. They wait for a person like the price does.
- const words=agent?(['title','scope'] as const).filter(field=>input[field]!==undefined):[]
- for(const field of words){
-  const revised=text(input[field],field==='title'?'a title':'the scope',field==='title'?undefined:10000)
-  need(revised!==current[field],`Enter a change to the ${field}`)
-  fields[field]=revised
- }
- if(!agent&&input.scope!==undefined){
+ const current=snapshot(offer)
+ if(agent)return {questionId,fields:{...suggestedChange(current,input),id:offer.id,version:offer.version}}
+ const fields=editableVariableFields(current)
+ if(input.scope!==undefined){
   const target=question&&questionTextTarget(question,current)
   need(target,'This question has no editable text section')
   const revised=text(input.scope,'the revised section text',10000)
@@ -54,9 +50,9 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
    const document=documentOf(current)
    fields.document={...document,blocks:document.blocks.map(block=>block.id===target.blockId?{...block,text:revised}:block)}
   }
- }else if(!words.length||input.price!==undefined){
+ }else{
   const option=flatQuestionPackages(current).find(item=>item.id===input.optionId)
-  need(option,agent?'Choose the id of a package with one flat price. A person changes line items, options, discounts and tax on the proposal.':'Choose a flat-price package for this revision')
+  need(option,'Choose a flat-price package for this revision')
   const cents=dollars(input.price)
   need(cents!==option.cents,'Enter a change to the package price')
   fields.packages=fields.packages.map(item=>item.id===option.id?{...item,price:(cents/100).toFixed(2)}:item)

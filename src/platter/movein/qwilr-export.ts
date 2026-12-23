@@ -4,6 +4,8 @@ import { canonicalJson, sha256, type Diagnostic, type SourceBundle } from '../..
 import { parseBusinessCsv } from './business-csv.ts'
 import { documentNamespace, type UploadedDocument } from './document-source.ts'
 import { fail } from './errors.ts'
+import { offerTotals } from './offer-totals'
+import { qwilrChanged, qwilrOffer, type EarlierPage } from './qwilr-offer'
 
 export const qwilrPageDisposition = 'retained-qwilr-page'
 const statuses = new Set(['Draft', 'Configure', 'Live', 'Disabled', 'Accepted', 'Declined'])
@@ -17,7 +19,7 @@ function isUtcDate(value: string) {
 }
 
 export async function qwilrPagesExport(files: UploadedDocument[], moveinId: string, ownerId: string,
-  findExisting: (ids: string[]) => Promise<Set<string>>) {
+  findEarlier: (pageIds: string[]) => Promise<Map<string, EarlierPage>>) {
   const [file] = files
   if (files.length !== 1 || !/\.csv$/i.test(file.filename)) {
     fail('invalid_qwilr_export', 400, 'Upload one Qwilr Pages CSV from Analytics → Export data.')
@@ -78,12 +80,20 @@ export async function qwilrPagesExport(files: UploadedDocument[], moveinId: stri
     if (!first) firstById.set(page.id, page)
     else if (page.rowHash !== first.rowHash) conflicts.add(page.id)
   }
-  const existing = await findExisting([...firstById.keys()])
+  const earlier = await findEarlier([...firstById.values()].map(page => page.pageId))
   const documents = pages.flatMap(({ rowHash, line, ...page }) => {
     if (conflicts.has(page.id)) warn(line, 'qwilr_conflicting_page', 'Skipped this row. Multiple rows disagree for this Page ID.')
-    else if (existing.has(page.id)) warn(line, 'qwilr_existing_page', 'Skipped this row. This Page ID is already in your import history.')
-    else if (firstById.get(page.id)!.line !== line) warn(line, 'qwilr_repeated_page', 'Skipped this duplicate Page ID.')
-    else return [{ ...page, line, moveinId, provider: 'qwilr', disposition: qwilrPageDisposition }]
+    else {
+      const before = earlier.get(page.pageId)
+      if (before && !qwilrChanged(before, page)) warn(line, 'qwilr_existing_page', 'Skipped this row. This Page ID is already in your import history and nothing about the offer changed.')
+      else if (firstById.get(page.id)!.line !== line) warn(line, 'qwilr_repeated_page', 'Skipped this duplicate Page ID.')
+      else {
+        // The page's first row keeps its id. A later export adds a row beside it, so undo brings the earlier status back.
+        const later = before ? before.later + 1 : 0, id = later ? 'qwilr_' + sha256(canonicalJson([ownerId, page.pageId, later, rowHash])) : page.id
+        return [{ ...page, id, line, moveinId, provider: 'qwilr', disposition: qwilrPageDisposition,
+          ...(before ? { previousStatus: before.status, later } : {}), ...qwilrOffer(page, id, later) }]
+      }
+    }
     return []
   })
   issues.sort((a, b) => a.location!.row! - b.location!.row!)
@@ -103,6 +113,6 @@ export async function qwilrPagesExport(files: UploadedDocument[], moveinId: stri
       }
     }),
   }
-  const report = { provider: 'qwilr' as const, totalRows: rows.length, retainedPages: documents.length, omittedColumns: [...omittedColumns], issues }
+  const report = { provider: 'qwilr' as const, totals: offerTotals(documents.flatMap(page => page.offer ?? [])), totalRows: rows.length, retainedPages: documents.length, changedPages: documents.filter(page => 'previousStatus' in page).length, omittedColumns: [...omittedColumns], issues }
   return { source, documents, report, canApply: documents.length > 0 }
 }

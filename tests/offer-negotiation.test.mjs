@@ -67,6 +67,15 @@ test('NEG-001 / PROP-002 an agent carries a negotiated price from a suggestion t
  assert.deepEqual(await states(), { [second.suggestionId]: 'waiting', [reply.suggestionId]: 'sent_changed', [price.suggestionId]: 'dismissed' })
 })
 
+test('NEG-001 a reply sent as the agent wrote it is not reported as changed', async t => {
+ const { agent, owner, id, exact, question } = await sent(t), questionId = await question()
+ const { suggestionId } = await agent('platter.offers.suggest', { ...await exact(), questionId, reply: 'Hi Dana,\n\nYes, from 1 February.' })
+ // A browser posts a text box with other line endings.
+ await owner('offer-suggestion.reply', { id, suggestionId, text: 'Hi Dana,\r\n\r\nYes, from 1 February.' })
+ const { suggestions: [reply] } = await agent('platter.offers.suggestions', { id })
+ assert.deepEqual([reply.state, reply.sentText], ['sent', undefined])
+})
+
 test('NEG-001 / PROP-002 only a grant for revised offers sends one, after a person approves it', async t => {
  const s = await sent(t, [...first, 'offers.suggest']), { h, agent, owner, id, exact } = s
  const old = s.link()

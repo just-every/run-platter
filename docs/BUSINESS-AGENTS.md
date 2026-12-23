@@ -127,6 +127,18 @@ offers two choices for three months with a 25 percent deposit:
 The packages total 600.00 and 1,050.00. The deposit is a share of that total, due at acceptance and taken off
 the earliest payments. Platter bills and collects nothing by itself.
 
+When the client pays part of a one-off fee at signing and the rest when the work is done, give `paymentTerms`
+in place of `depositPercent`. This asks 450.00 of a 900.00 set-up at signing and the rest 15 days after a person
+records the event in Platter, with the monthly fee on its own dates:
+
+```json
+{"clientId":"CLIENT","title":"Social media care","scope":"Set-up, then monthly care.","packages":[{"id":"care","label":"Care"}],
+ "pricingTables":[{"optionId":"care","name":"Fees","lines":[
+  {"name":"Set-up","quantity":"1","unit":"project","unitPrice":"900.00"},
+  {"name":"Monthly care","quantity":"1","unit":"month","unitPrice":"450.00","recurrence":{"interval":"monthly","term":6,"startsOn":"2097-02-01"}}]}],
+ "paymentTerms":{"depositFixed":"450.00","netDays":15,"milestones":[{"label":"Second half of set-up","percent":100,"event":"Set-up finished"}]}}
+```
+
 ## Sell without email
 
 A company can sell before its email is connected. Platter then emails nothing, and a client cannot accept by
@@ -167,8 +179,11 @@ and `taxCents`.
 ## Negotiate a sent offer
 
 1. `platter.offers.suggest` saves a reply to an open question, or a changed offer: a new `title`, a new
-   `scope`, a new price, or all in one call. A reply also needs `followups.private.read`. The buyer sees
-   nothing and keeps the offer they have. A suggestion is not an offer.
+   `scope`, a new price, or all in one call. A new package `price` keeps the lines and shows a lower price as a
+   discount; `addition` names the work a higher price adds. `pricingTables` changes the lines themselves, so a
+   monthly fee can start later. Pass the new `scope` or `terms` with it when they name what changes. Tax stays as
+   the offer has it. A reply also needs `followups.private.read`. The buyer sees nothing and keeps the offer they
+   have. A suggestion is not an offer.
 2. A person sends, changes or dismisses the reply, and approves, edits, rejects or dismisses the changed offer,
    on the proposal in Platter. `platter.offers.suggestions` shows what they decided.
 3. After approval, `platter.revisions.inspect` and `platter.revisions.send` replace the buyer's offer.
@@ -228,7 +243,7 @@ What a waiting call carried is deleted once the call is settled: run, declined, 
 request ended by **Stop agent access** or a withdrawal keeps it until someone answers or it expires. The
 decision and its outcome stay.
 
-## Move a company in from PandaDoc
+## Move a company in from PandaDoc or Qwilr
 
 Start with `platter.movein.status`. It lists the steps, compares each upload with what is here, and says when
 the old product stops. [Move in with an agent](MOVE-IN.md#move-in-with-an-agent) has the whole path.

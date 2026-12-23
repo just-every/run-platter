@@ -26,7 +26,7 @@ import { switchPreview } from '../movein/switch-preview'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { mailLeaves } from '../no-mail'
 import { changeCursor } from '../offer-changes'
-import { oneSuggestion } from '../offer-suggestions'
+import { oneSuggestion, suggestedParts } from '../suggested-lines'
 import { offlineMethod } from '../payment-methods'
 import { bookingIdentifier } from '../proposal-origin'
 import { answerMail } from '../questions'
@@ -288,7 +288,7 @@ const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
 const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'choices', 'notes']
 const movein: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.manage'], clauses: ['IMPORT-001', 'MIG-006', 'MIG-007'] }
 const moveinReads: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.read'], clauses: ['MIG-006'] }
-const files = (env: Bindings, args: Args) => env.DB.prepare('SELECT kind,(SELECT group_concat(filename,\', \') FROM p_document_uploads WHERE movein_id=m.id) AS files FROM p_document_moveins m WHERE id=?').bind(args.id ?? '').first<{ kind: string; files: string }>()
+const files = (env: Bindings, args: Args) => env.DB.prepare('SELECT CASE provider WHEN \'qwilr\' THEN \'Qwilr pages\' ELSE kind END AS kind,(SELECT group_concat(filename,\', \') FROM p_document_uploads WHERE movein_id=m.id) AS files FROM p_document_moveins m WHERE id=?').bind(args.id ?? '').first<{ kind: string; files: string }>()
 
 const definitions = [
  read('See what to do next', 'platter.proposals.overview', 'proposals.read', { from: 'platter.proposals.overview',
@@ -326,7 +326,7 @@ const definitions = [
  write('Add a client contact', doorNames.create_client, 'clients.write', { from: 'create_client', also: ['proposals.read'], output: { id: string },
   summary: async args => ({ target: { name: args.name, email: args.email } }) }),
 
- write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
+ write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', also: ['proposals.read'], output: draft,
   description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
   input: withoutKey('prepare_proposal'),
   run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) })),
@@ -408,7 +408,7 @@ const definitions = [
   input: schema(nativeTool('platter.offers.suggest').inputSchema.properties, ['id', 'revision', 'version']),
   prepare(args) { oneSuggestion(args); return args },
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: args.reply ? [String(args.reply).slice(0, 500)]
-   : [...(args.title ? [`New title: ${args.title}`.slice(0, 500)] : []), ...(args.price === undefined ? [] : [`${args.optionId}: ${args.price}`.slice(0, 500)])], ...(args.scope ? { text: `New scope:\n${args.scope}` } : {}) }) }),
+   : suggestedParts(args).map(part => part.slice(0, 500)), ...(args.scope || args.terms ? { text: [...(args.scope ? [`New scope:\n${args.scope}`] : []), ...(args.terms ? [`New terms:\n${args.terms}`] : [])].join('\n\n') } : {}) }) }),
  read('See what became of suggestions', 'platter.offers.suggestions', 'offers.suggest', { from: 'platter.offers.suggestions',
   more: 'Replies are listed only with the followups.private.read permission.' }),
 
@@ -437,11 +437,11 @@ const definitions = [
  write('Draft a reminder for a person to send', 'platter.inputs.remind', 'inputs.manage', { from: 'platter.inputs.remind' }),
 
  read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({}),
-  description: 'Start here to move a company in from PandaDoc. Returns the steps, what each upload held beside what is here now, offers still open with buyers in PandaDoc, and the cutover rule. openElsewhere and paymentDueThere follow PandaDoc’s status and total as last reported, not what the buyer owes now: read each note before acting. A lower price or cancellation agreed since is recorded in PandaDoc, and here with notes on a new preview of the report. Changes nothing.',
+  description: 'Start here to move a company in from PandaDoc or Qwilr. Returns the steps, what each upload held beside what is here now, offers still open with buyers there, and the cutover rule. openElsewhere and paymentDueThere follow the old product’s status and total as last reported, not what the buyer owes now: read each note before acting. A lower price or cancellation agreed since is recorded there, and for PandaDoc also here with notes on a new preview of the report. Changes nothing.',
   run: (_args, { env, actor }) => moveinStatus(env.DB, actor) }),
  write('Upload an exported file', 'platter.movein.upload', 'movein.manage', { ...movein, output: { id: string, received: { type: 'integer' }, complete: { type: 'boolean' } },
-  description: 'Send one PandaDoc export file as base64. One call takes a whole file of up to 5 MiB (5,242,880 bytes before base64). If a person must approve uploads, send parts of up to 1,300,000 bytes, each its own call. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the bulk PDF ZIPs. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',
-  input: schema({ id: moveinId, kind: { type: 'string', enum: ['contacts', 'catalog', 'templates', 'documents'] }, filename: string, size: integer, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'SHA-256 of the whole file' },
+  description: 'Send one PandaDoc export file, or Qwilr’s Pages CSV, as base64. One call takes a whole file of up to 5 MiB (5,242,880 bytes before base64). If a person must approve uploads, send parts of up to 1,300,000 bytes, each its own call. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the bulk PDF ZIPs. qwilr takes one Qwilr Pages CSV of up to 2 MB, and a newer one later brings over what changed. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',
+  input: schema({ id: moveinId, kind: { type: 'string', enum: ['contacts', 'catalog', 'templates', 'documents', 'qwilr'] }, filename: string, size: integer, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'SHA-256 of the whole file' },
    position: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Byte offset of this part. 0 for the first' }, base64: { type: 'string', minLength: 4, maxLength: 6_990_508 } }, ['filename', 'size', 'sha256', 'position', 'base64']),
   summary: async args => ({ target: { name: args.filename } }), run: (args, { env, actor }) => moveinUpload(env.DB, actor, args as Parameters<typeof moveinUpload>[2]) }),
  read('Look before importing', 'platter.movein.preview', 'movein.read', { ...moveinReads, output: { id: string, canApply: { type: 'boolean' } },

@@ -12,13 +12,14 @@ import { businessSource } from './business-source'
 import { chunkBytes, documentImportCommand, importedOriginal, maxFileBytes, uploaded } from './document-import'
 import { awaitingPayment, currentOffers, offerLine } from './elsewhere'
 import { importCommand } from './index'
-import type { pandadocDocuments } from './pandadoc-report'
+import { offerTotals } from './offer-totals'
 
 // One path for an agent moving a company in. Each part runs the same reviewed imports the owner has on Import, for the
 // owner this agent works for: preview, exact fingerprint, apply, journal, undo. Nothing here sends, charges or invites.
 const kinds: Record<string, string> = { contacts: 'pandadoc-contacts', catalog: 'pandadoc-catalog', templates: 'pandadoc-template', documents: 'pandadoc-documents' }
-const kindOf = (move: Move) => Object.keys(kinds).find(kind => kinds[kind] === move.kind)
-type Move = { id: string; kind: string; label: string; fingerprint: string | null; choices_json: string; report_json: string; job_id: string | null }
+// Qwilr's Pages CSV is told apart by its provider: its rows are kept beside plain exported documents.
+const kindOf = (move: Move) => move.provider === 'qwilr' ? 'qwilr' : Object.keys(kinds).find(kind => kinds[kind] === move.kind)
+type Move = { id: string; provider: string; kind: string; label: string; fingerprint: string | null; choices_json: string; report_json: string; job_id: string | null }
 export type Review = { leaveOut?: number[]; units?: Record<string, string>; leaveUnpriced?: string[]; choices?: Record<string, string>; notes?: Record<string, string> }
 const all = Number.MAX_SAFE_INTEGER
 
@@ -47,7 +48,7 @@ async function moveOf(db: D1Database, actor: Actor, id: string) {
  need(move && kindOf(move), 'Move-in not found. platter.movein.status lists them.', 404)
  return move
 }
-const allowed: Record<string, (keyof Review)[]> = { contacts: ['leaveOut'], catalog: ['leaveOut', 'units', 'leaveUnpriced'], templates: [], documents: ['choices', 'notes'] }
+const allowed: Record<string, (keyof Review)[]> = { contacts: ['leaveOut'], catalog: ['leaveOut', 'units', 'leaveUnpriced'], templates: [], documents: ['choices', 'notes'], qwilr: [] }
 function reviewOf(kind: string, given: Review): Review {
  const used = (Object.keys(given) as (keyof Review)[]).filter(key => given[key] !== undefined), wrong = used.filter(key => !allowed[kind].includes(key))
  need(!wrong.length, `${wrong.join(', ')} does not apply to ${kind}`)
@@ -61,8 +62,8 @@ export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: s
  let id = input.id, kind = input.kind
  if (id) kind = kindOf(await moveOf(db, actor, id))!
  else {
-  need(kind && kinds[kind], 'Name the kind of file: ' + Object.keys(kinds).join(', '))
-  id = (await documentImportCommand(guard, owner, 'document-import.create', { kind: kinds[kind!], label: 'PandaDoc ' + kind }) as { id: string }).id
+  need(kind && (kinds[kind] || kind === 'qwilr'), 'Name the kind of file: ' + [...Object.keys(kinds), 'qwilr'].join(', '))
+  id = (await documentImportCommand(guard, owner, 'document-import.create', kind === 'qwilr' ? { provider: 'qwilr', label: 'Qwilr pages' } : { kind: kinds[kind!], label: 'PandaDoc ' + kind }) as { id: string }).id
  }
  need(kind === 'documents' || kind === 'templates' || /\.csv$/i.test(input.filename), kind + ' is one CSV file')
  const file = { id, sha256: input.sha256 }, started = await documentImportCommand(guard, owner, 'document-import.upload-start', { ...file, filename: input.filename, size: input.size }) as { received: number; complete: boolean }
@@ -150,6 +151,10 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
  if (kind === 'templates') return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), currency: await workspaceCurrency(db), alreadyImported: report.skipped,
   templates: report.outputs.map((output: any) => ({ id: output.id, title: output.title, needsPrice: output.needsPrice, totalCents: output.options[0]?.cents ?? null,
    lines: (output.options[0]?.tables ?? []).flatMap((table: any) => table.lines).map((line: any) => ({ name: line.name, quantity: line.quantity, unitPrice: line.unitPrice, inPriceList: Boolean(line.catalogId) })) })), notCarried: report.unmappedItems, notes: report.notes }
+ if (kind === 'qwilr') return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.totalRows, records: preview.documents.length, changed: report.changedPages, totals: offerTotals(offersOf(preview.documents)),
+  pages: preview.documents.map((page: any) => ({ documentId: page.pageId, title: page.title, status: page.status, ...(page.previousStatus ? { before: page.previousStatus } : {}), totalCents: page.offer?.cents ?? null, currency: page.currency, template: !page.offer })),
+  problems: report.issues.slice(0, 200).map((issue: any) => ({ line: issue.location.row, code: issue.code, message: issue.message })), problemCount: report.issues.length, leftOut: report.omittedColumns, notes: qwilrNotes,
+  ...(preview.documents.length ? {} : { next: 'Nothing here is new. Every page was brought over before and no offer changed.' }) }
  const files = new Map(preview.documents.map((document: any) => [document.id, document]))
  return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.sourceRows ?? 0, repeatedRows: report.repeatedRows ?? 0, unchangedRows: report.unchangedRows ?? 0, totals: report.totals ?? null, records: preview.documents.length,
   pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
@@ -261,6 +266,10 @@ async function proof(db: D1Database, move: Move) {
   return equal(expected, { items: await count('catalog', 'p_catalog_items'), priced: priced!.n, pricedTotalCents: priced!.cents, currency: await workspaceCurrency(db) })
  }
  const report = JSON.parse(move.report_json)
+ if (kind === 'qwilr') {
+  const stored = (await db.prepare("SELECT data_json FROM p_imported_documents WHERE json_extract(data_json,'$.moveinId')=?").bind(move.id).all<{ data_json: string }>()).results.map(row => JSON.parse(row.data_json))
+  return equal({ pages: report.retainedPages, totals: report.totals ?? {} }, { pages: stored.length, totals: offerTotals(offersOf(stored)) })
+ }
  if (kind === 'templates') {
   const outputs = report.outputs.filter((output: any) => output.kind === 'template'), rows = (await db.prepare('SELECT snapshot FROM p_personal_templates WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(outputs.map((output: any) => output.id))).all<{ snapshot: string }>()).results.map(row => JSON.parse(row.snapshot))
   const cents = (list: any[]) => list.reduce((sum, entry) => sum + (entry.options[0]?.cents ?? 0), 0)
@@ -268,21 +277,12 @@ async function proof(db: D1Database, move: Move) {
  }
  // Counted again from the stored records, whichever move-in brought each row.
  const stored = (await db.prepare("SELECT json_extract(data_json,'$.offer') AS offer FROM p_imported_documents WHERE json_extract(data_json,'$.offer.rowId') IN (SELECT value FROM json_each(?)) GROUP BY json_extract(data_json,'$.offer.rowId')").bind(JSON.stringify(report.rows.map((row: any) => row.id))).all<{ offer: string }>()).results.map(row => JSON.parse(row.offer))
- return equal(report.totals ?? {}, totalsOf(stored))
+ return equal(report.totals ?? {}, offerTotals(stored))
 }
-type Totals = Awaited<ReturnType<typeof pandadocDocuments>>['report']['totals']
-function totalsOf(offers: { state: string; cents: number | null; currency: string }[]) {
- const totals: Totals = {}
- for (const offer of offers) {
-  const total = totals[offer.state] ??= { documents: 0, withoutTotal: 0, amounts: {} }
-  total.documents++
-  if (offer.cents === null) { total.withoutTotal++; continue }
-  const amount = total.amounts[offer.currency] ??= { documents: 0, cents: 0 }
-  amount.documents++; amount.cents += offer.cents
- }
- return totals
-}
+const offersOf = (documents: any[]) => documents.flatMap(document => document.offer ?? [])
 
+const qwilrNotes = ['A total is what Qwilr calls the page value, or the accepted total. The CSV does not split it into one-time and repeating parts, and gives no acceptance date: read both in the page’s PDF or ask the owner.',
+ 'The CSV names a buyer only on accepted pages. Compare every open page with the client list yourself before you prepare an offer.', 'No client, price, template or PDF comes with this file.']
 const steps = [
  'Currency first: the owner sets the workspace currency in Settings before the first price, template or proposal exists. It cannot change after that. Compare it with the Total currency column of the report.',
  'Ask the company for five exports from PandaDoc: contacts CSV (its support team sends it), catalog CSV, the full documents report CSV, the bulk PDF download of completed and open documents (ZIP), and each template as a Word file. Ask too for what no export holds: who asked not to be emailed, who already signed a half-signed document, deposits due and reminder dates.',
@@ -291,11 +291,12 @@ const steps = [
  'Read this status again. proof.equal is true when what is here equals what the files held.',
  'Read platter.movein.compare and show the owner what a past month would have looked like here, beside what PandaDoc recorded.',
  'Agree the cutover with the owner, then start new offers here.',
+ 'Coming from Qwilr instead: the account admin exports Analytics, Export data, Pages as CSV and downloads each accepted page’s PDF, because nothing else holds the wording. Upload the CSV as kind qwilr. Add clients with platter.clients.create from the company’s own address book. Upload a new Pages CSV when an offer changes there, and once more before the account closes.',
 ]
-const cutover = 'Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Every new offer goes from Platter only. So nothing is sent, chased or charged twice. Before the first new offer, someone in PandaDoc cancels scheduled documents and leaves drafts unsent. Import the report again when an open offer changes: only changed rows come in. Close the PandaDoc account when no offer is open there, no payment is due there and every PDF is here.'
+const cutover = 'Offers already with a buyer finish in the old product (PandaDoc or Qwilr), with its links, reminders, signatures and payments. Every new offer goes from Platter only. So nothing is sent, chased or charged twice. Before the first new offer, someone there cancels scheduled documents and leaves drafts unsent. Import the report again when an open offer changes: only changed rows come in. Close that account when no offer is open there, no payment is due there and every PDF is here.'
 export async function moveinStatus(db: D1Database, actor: Actor) {
  const count = (sql: string) => db.prepare('SELECT COUNT(*) AS n FROM ' + sql).first<number>('n')
- const moves = (await db.prepare('SELECT * FROM p_document_moveins WHERE owner_id=? AND kind IN (SELECT value FROM json_each(?)) ORDER BY rowid').bind(actor.id, JSON.stringify(Object.values(kinds))).all<Move>()).results
+ const moves = (await db.prepare("SELECT * FROM p_document_moveins WHERE owner_id=? AND (kind IN (SELECT value FROM json_each(?)) OR provider='qwilr') ORDER BY rowid").bind(actor.id, JSON.stringify(Object.values(kinds))).all<Move>()).results
  const files = (await db.prepare('SELECT movein_id,filename,size,received,complete,sha256 FROM p_document_uploads').all<any>()).results
  const listed = []
  for (const move of moves) {
@@ -305,7 +306,7 @@ export async function moveinStatus(db: D1Database, actor: Actor) {
  }
  const offers = await currentOffers(db), open = offers.filter(entry => ['open', 'unknown'].includes(entry.offer.state)), drafts = offers.filter(entry => entry.offer.state === 'draft')
  return { workspaceCurrency: await workspaceCurrency(db), timeZone: await installationZone(db),
-  here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await readStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: totalsOf(offers.map(entry => entry.offer)) },
+  here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await readStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: offerTotals(offers.map(entry => entry.offer)) },
   moveIns: listed, openElsewhere: open.map(offerLine), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), steps, cutover }
 }
 

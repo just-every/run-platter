@@ -127,6 +127,10 @@ export async function submitSigningForm(env: Bindings, token: string, input: Rec
  need(new Set(plan.map(r=>r.email)).size===plan.length,'Use a mailbox distinct from the other assigned recipients')
  const prior=await db.prepare('SELECT id FROM p_clients WHERE email=?').bind(mailbox).first<{id:string}>()
  const clientId=prior?.id??crypto.randomUUID(),id=crypto.randomUUID()
+ // Anyone can type a mailbox here, so one that has not signed gets at most three invitations a day from this form.
+ const room={sql:`(SELECT COUNT(*) FROM p_public_signing_submissions s JOIN p_proposals p ON p.id=s.proposal_id
+  WHERE s.review_id=? AND p.client_id=? AND p.status='sent' AND p.created_at>?)<3`,values:[link.review_id,clientId,at-86400000]}
+ need(await db.prepare('SELECT 1 WHERE '+room.sql).bind(...room.values).first(),'This mailbox already has three invitations from today. Open the newest one, or try again tomorrow.',429)
  const draft=await templateDraft(db,actor,template,signer?{...content,recipient_plan:plan}:content,id,clientId,content.title,at)
  const invitation=await recipientInvitations(env,actor,{},draft.row,at,signer?.id)
  const share=secret(),expiry=draft.expiry,deadline=expiryDeadline(expiry.mode,expiry.period_days,expiry.expires_on,at,expiry.time_zone)
@@ -154,8 +158,8 @@ export async function submitSigningForm(env: Bindings, token: string, input: Rec
   await commit(db,actor,writes,true,{
    sql:`EXISTS(SELECT 1 FROM p_public_signing_links l JOIN p_personal_templates t ON t.id=l.template_id
     WHERE l.token=? AND l.template_version=? AND l.review_id=? AND l.review_version=? AND l.signer_slot IS ? AND ${currentPublication})
-    AND ?>=${clock}`,
-   values:[token,link.template_version,link.review_id,link.review_version,link.signer_slot,discountDeadline(content.options)],
+    AND ?>=${clock} AND ${room.sql}`,
+   values:[token,link.template_version,link.review_id,link.review_version,link.signer_slot,discountDeadline(content.options),...room.values],
   })
  }catch(error){
   if((error as {status?:number}).status===409)await openSigningForm(db,token)

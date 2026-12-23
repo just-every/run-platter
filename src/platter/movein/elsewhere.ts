@@ -43,16 +43,23 @@ export const ranOut = ({ status, reason }: { status: string; reason?: string }) 
 /** Qwilr's export names no buyer until they accept. The page's own title is all there is, so a client named in it is a reason to look. */
 const inTitle = (title: string, names: string[]) => { const words = ` ${plain(title).replace(/[^\p{L}\p{N}&]+/gu, ' ')} `; return names.some(name => name.length > 3 && words.includes(` ${name.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim()} `)) }
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
-/** Offers another product still has open with this client. Matched by email, or by the name of the person or company, so an offer to a colleague or to another address counts too. */
 type Buyer = { name: string; email: string; variable_fields?: string | null }
-export const openElsewhere = async (db: D1Database, client: Buyer) => sameBuyer(await stillOpen(db), client)
-export const openElsewhereNote = 'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first. matchedBy name is the same person or company, perhaps at another address: recipients says who has it.'
-/** The same question about the buyer of one offer here, so that whoever drafts it hears before asking a person for a yes. */
-export async function openElsewhereFor(db: D1Database, proposalId: string) {
- const buyer = await db.prepare('SELECT c.name,c.email,c.variable_fields FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id=?').bind(proposalId).first<Buyer>()
- return buyer ? openElsewhere(db, buyer) : []
+const openElsewhereNote = 'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first. matchedBy name is the same person or company, perhaps at another address: recipients says who has it.'
+const signedNote = 'This buyer accepted these in the product you moved from. If this one is for the same work, do not send it: it is agreed already. If it takes the place of one, say so in its scope and end the old one where it is billed.'
+/** What the old product holds of this buyer, for whoever drafts, checks or says yes to an offer here: what is still open there, and what they accepted there, newest first. */
+export async function buyerElsewhere(db: D1Database, client: Buyer) {
+ const all = await currentOffers(db), open = sameBuyer(all.filter(isOpen), client)
+ const signed = sameBuyer(all.filter(entry => entry.offer.state === 'signed').sort((a, b) => (b.offer.sent ?? '').localeCompare(a.offer.sent ?? '')), client)
+ return { ...(open.length ? { openElsewhere: open, openElsewhereNote } : {}), ...(signed.length ? { signedElsewhere: { count: signed.length, offers: signed.slice(0, 5) }, signedElsewhereNote: signedNote } : {}) }
 }
-export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(entry => ['open', 'unknown'].includes(entry.offer.state))
+/** The same about the buyer of one offer here, so that whoever drafts it hears before asking a person for a yes. */
+export async function elsewhereFor(db: D1Database, proposalId: string) {
+ const buyer = await db.prepare('SELECT c.name,c.email,c.variable_fields FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id=?').bind(proposalId).first<Buyer>()
+ return buyer ? buyerElsewhere(db, buyer) : {}
+}
+const isOpen = (entry: Retained) => ['open', 'unknown'].includes(entry.offer.state)
+export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(isOpen)
+/** Which of these offers another product holds for this client. Matched by email, or by the name of the person or company, so an offer to a colleague or to another address counts too. */
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = namesOf(client)
  return open.flatMap(entry => {

@@ -7,7 +7,7 @@ import { currentTime, startOfDate } from './expiry-time'
 import { clientLocale } from './locales'
 import { proposalMail } from './mail'
 import { agentAuthority, email, hash, isUnpriced, need, needKnown, snapshot, type Actor } from './model'
-import { openElsewhere, openElsewhereNote } from './movein/elsewhere'
+import { buyerElsewhere } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailNext,noMailReason, withoutMail } from './no-mail'
 import { clientOffer, heldSql } from './open-offer'
@@ -135,12 +135,12 @@ export async function inspectDelivery(env: Bindings, actor: Actor, input: Record
  const {options} = snapshot(row)
  need(!hasTaxable(options) || optionTax(options) || row.currency==='USD','Lines are marked taxable but this offer carries no VAT or GST, so it cannot be sent. The owner sets it under Settings, VAT or GST, or saves a national rate for another country. Then revise the draft with the tax.',409)
  const client = await env.DB.prepare('SELECT name,email,variable_fields FROM p_clients WHERE id=?').bind(row.client_id).first<{name:string;email:string;variable_fields:string|null}>()
- // An offer the last product still has open with this buyer is a fact for whoever decides, not a refusal: it can be about other work.
- const elsewhere = await openElsewhere(env.DB,client!)
+ // An offer the last product still has open with this buyer, or one they accepted there, is a fact for whoever decides, not a refusal: it can be about other work.
+ const elsewhere = await buyerElsewhere(env.DB,client!)
  // Beside the digest, never in it: whether later reminders go is not part of the offer.
  const reminders = await reminderOutlook(env,row.id,actor,row.revision)
- const has = await clientOffer(env.DB,row.id,actor), facts = {...preview,reminders,...(has?{clientHas:has}:{})}
- return elsewhere.length ? {...facts,openElsewhere:elsewhere,openElsewhereNote} : facts
+ const has = await clientOffer(env.DB,row.id,actor)
+ return {...preview,reminders,...(has?{clientHas:has}:{}),...elsewhere}
 }
 
 // A pending native invitation can be picked up later by another native action.

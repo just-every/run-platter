@@ -211,9 +211,9 @@ cannot go that way, so the ways to accept stay the same.
 ### VAT or GST
 
 Once the owner has saved the company's VAT or GST in Settings, every new priced offer states it. Give a line or
-optional item `tax`: `standard`, `reduced`, `zero` or `exempt`. A line that names none is standard. For a client
-who is not charged, give the offer `tax: {"charge":"none","reason":"<a saved reason>"}`. Ask the firm which
-applies: nothing is worked out from an address, and only the owner writes a new reason.
+optional item `tax`: `standard`, `reduced`, `zero` or `exempt`. A line that names none is standard, so a firm whose usual work is at the reduced rate, such as fitting or
+building in some countries, needs `reduced` on every line. For a client who is not charged, give the offer
+`tax: {"charge":"none","reason":"<a saved reason>"}`. Ask the firm which applies: nothing is worked out from an address, and only the owner writes a new reason.
 
 The `tax` in every draft, read and delivery check gives net, tax, total and deposit for each package, the rates and
 the saved reasons. The client pays `totalCents`. `platter.billing.read` splits each agreed amount into `netCents`
@@ -273,8 +273,9 @@ addresses. See [what the mail service said](PROPOSAL-DELIVERY.md#when-the-mail-s
 
 A person who asked not to be emailed is on one list, whoever learned it first: the owner, an agent through
 `platter.clients.stop`, another tool, or the mail service. No letter you send reaches them. Answers to their own
-questions do. Do not try another route. The refusal says when they asked and where. While email is off a person can
-still make the client link and pass it on, because no letter goes.
+questions do. Do not try another route. The refusal says when they asked and where. A person can still hand them an
+approved offer: **Make the client link without email** on the proposal page sends nothing, and the person passes the
+link on, signs with them in person or uploads a signed copy. `platter.buyers.options` says so for that offer.
 
 ## Carry stops between tools
 

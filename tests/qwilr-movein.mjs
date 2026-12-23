@@ -36,6 +36,8 @@ export async function fromQwilr(t) {
  assert.deepEqual([repeat.openElsewhere, repeat.signedElsewhere.count, repeat.signedElsewhere.offers.map(signed => [signed.documentId, signed.matchedBy])], [undefined, 1, [['harbor-1', 'email']]])
  await h.cmd('proposal.approve', { id: repeat.id, revision: 1, version: repeat.version })
  assert.match((await call('platter.deliveries.inspect', { id: repeat.id, revision: 1, version: repeat.version + 1 })).signedElsewhereNote, /agreed already/)
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ assert.match((await h.send('/app/proposal?id=' + repeat.id, undefined, h.owner)).text, /This buyer already accepted this in the product you moved from[^]*Harbor Bakery social/, 'the owner reads it where the send button is')
  // The same buyer is about to get a second offer from here.
  const { id: clientId } = await call('platter.clients.create', { name: 'Quarry Road Climbing', email: 'sanne@quarry.example', ...once() })
  // A stop recorded here is shown on their open page there, which names them only in its title.

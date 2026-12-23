@@ -170,7 +170,7 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
  const signature = (pdf: { id: string; signatureEvidence: { kind: string }[] }) => reading ? /\bsigned\b|\bsignature\b/i.test(texts.get(pdf.id) ?? '') : certificate(pdf)
  const score = (row: typeof rows[number], id: string) => {
   const text = texts.get(id) ?? '', pdf = prepared.documents.find(pdf => pdf.id === id)!
-  return (text.includes(row.offer.documentId) ? 8 : 0) + (row.offer.recipients.some(person => person.email && text.toLowerCase().includes(person.email)) ? 4 : 0) + (signature(pdf) === (row.offer.state === 'signed' && !row.offer.manual) ? 2 : 0) + (reading?.columns.total && row.fields[reading.columns.total].trim() && text.includes(row.fields[reading.columns.total].trim()) ? 1 : 0)
+  return (text.includes(row.offer.documentId) ? 8 : 0) + (row.offer.recipients.some(person => person.email && text.toLowerCase().includes(person.email)) ? 4 : 0) + (signature(pdf) === (row.offer.state === 'signed' && !row.offer.manual) ? 2 : 0) + (reading && [row.offer.client, row.offer.recipients[0]?.name].some(name => name && text.replace(/\s+/g, ' ').includes(name.replace(/\s+/g, ' '))) ? 4 : 0) + (reading?.columns.total && row.fields[reading.columns.total].trim() && text.includes(row.fields[reading.columns.total].trim()) ? 1 : 0)
  }
  const free = (row: typeof rows[number]) => row.pdf || Object.hasOwn(choices, row.id) ? [] : row.candidates.filter(id => !rows.some(other => other.pdf === id))
  for (let changed = true; changed;) {

@@ -52,6 +52,32 @@ Catalog images, comments, attachments, collected files, reminder settings and
 reading history do not come over. The report's columns and statuses follow PandaDoc's documentation. Dates and the
 recipient column are read in the forms its exports are known to use, and anything unreadable is listed, not guessed.
 
+## Move in from DocuSign, with offers written in Word
+
+DocuSign signs documents. It holds no price list and no amounts, so a move from it has two halves: what DocuSign
+knows, and what the company keeps itself.
+
+| Upload as | File | What arrives |
+| --- | --- | --- |
+| `documents` | **Envelope Report** and **Envelope Recipient Report** (CSV) with the ZIPs of completed and open PDFs, all unchanged in one move-in | Every envelope with its status, who has signed, when it runs out and its PDF, read-only |
+| `contacts` | People from the address book, as a CSV with the headings `platter.movein.status` lists | Contacts and clients |
+| `catalog` | The current prices from the spreadsheet, as a CSV with the headings listed there | The price list |
+
+Before exporting the Envelope Report, set its dates to cover the whole time the account was used and add the columns
+**Status**, **Recipient Email** and **Expiration Date**. Download the PDFs with their certificate of completion.
+A report over 1,000 rows needs more than one export and move-in. The owner can also choose the same files on
+**Import**, as other exported documents.
+
+A PDF finds its envelope by the envelope ID written in it, then by name. Dates are read in the workspace's time
+zone, because the report names none. If nothing in a file says whether the day or the month comes first, its dates stay
+as written and are listed. Amounts stay unknown, never zero. A company that keeps them elsewhere can add the columns
+**Total** and **Total currency** to the Envelope Report, or put them in notes.
+
+**What does not come along.** Amounts, deposits, what is still due, and anything DocuSign never saw: offers sent as a
+PDF by email, signed on paper, or not sent yet. Put these in notes, or write the open ones again as new offers.
+Envelopes already with a buyer finish in DocuSign, which voids them on their expiration date. Void one there before
+offering the same work from Platter. Upload both reports again when something changes: only that comes in.
+
 ## Reviewed PandaDoc move-in (`MIG-001`)
 
 Choose **PandaDoc Word or fixed PDF templates** or **PandaDoc Word library sections**

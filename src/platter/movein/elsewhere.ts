@@ -10,7 +10,7 @@ export async function currentOffers(db: D1Database, state?: string): Promise<Ret
   .bind(state ?? null, state ?? null).all<Omit<Retained, 'offer'> & { offer: string }>()).results.map(row => ({ ...row, offer: JSON.parse(row.offer) }))
 }
 export const offerLine = ({ title, offer }: Retained) => ({ documentId: offer.documentId, title, status: offer.status, sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
- recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
+ recipients: offer.recipients, ...(offer.state === 'open' && offer.expires ? { runsOut: offer.expires } : {}), ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^waiting/i.test(offer.status) && offer.state === 'signed'
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()

@@ -12,7 +12,7 @@ import { businessSource } from './business-source'
 import { chunkBytes, documentImportCommand, importedOriginal, maxFileBytes, uploaded } from './document-import'
 import { awaitingPayment, currentOffers, offerLine } from './elsewhere'
 import { importCommand } from './index'
-import type { pandadocDocuments } from './pandadoc-report'
+import type { reportedDocuments } from './pandadoc-report'
 
 // One path for an agent moving a company in. Each part runs the same reviewed imports the owner has on Import, for the
 // owner this agent works for: preview, exact fingerprint, apply, journal, undo. Nothing here sends, charges or invites.
@@ -62,7 +62,7 @@ export async function moveinUpload(db: D1Database, actor: Actor, input: { id?: s
  if (id) kind = kindOf(await moveOf(db, actor, id))!
  else {
   need(kind && kinds[kind], 'Name the kind of file: ' + Object.keys(kinds).join(', '))
-  id = (await documentImportCommand(guard, owner, 'document-import.create', { kind: kinds[kind!], label: 'PandaDoc ' + kind }) as { id: string }).id
+  id = (await documentImportCommand(guard, owner, 'document-import.create', { kind: kinds[kind!], label: kind === 'documents' ? 'Documents from the old product' : 'PandaDoc ' + kind }) as { id: string }).id
  }
  need(kind === 'documents' || kind === 'templates' || /\.csv$/i.test(input.filename), kind + ' is one CSV file')
  const file = { id, sha256: input.sha256 }, started = await documentImportCommand(guard, owner, 'document-import.upload-start', { ...file, filename: input.filename, size: input.size }) as { received: number; complete: boolean }
@@ -154,7 +154,7 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
  return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.sourceRows ?? 0, repeatedRows: report.repeatedRows ?? 0, unchangedRows: report.unchangedRows ?? 0, totals: report.totals ?? null, records: preview.documents.length,
   pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
   chooseFor: report.rows.filter((row: any) => row.requiresChoice).map((row: any) => ({ rowId: row.id, title: row.title, client: row.client, pdfs: row.candidates.map((pdf: string) => ({ id: pdf, filename: (files.get(pdf) as any)?.filename ?? null })) })), notes: report.notes,
-  ...(report.sourceRows === undefined ? { next: 'Upload PandaDoc’s documents report (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
+  ...(report.sourceRows === undefined ? { next: 'Upload PandaDoc’s documents report or DocuSign’s Envelope Report (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
 }
 
 type Saved = { review: Review; expected: Record<string, unknown>; jobs: string[] }
@@ -270,7 +270,7 @@ async function proof(db: D1Database, move: Move) {
  const stored = (await db.prepare("SELECT json_extract(data_json,'$.offer') AS offer FROM p_imported_documents WHERE json_extract(data_json,'$.offer.rowId') IN (SELECT value FROM json_each(?)) GROUP BY json_extract(data_json,'$.offer.rowId')").bind(JSON.stringify(report.rows.map((row: any) => row.id))).all<{ offer: string }>()).results.map(row => JSON.parse(row.offer))
  return equal(report.totals ?? {}, totalsOf(stored))
 }
-type Totals = Awaited<ReturnType<typeof pandadocDocuments>>['report']['totals']
+type Totals = Awaited<ReturnType<typeof reportedDocuments>>['report']['totals']
 function totalsOf(offers: { state: string; cents: number | null; currency: string }[]) {
  const totals: Totals = {}
  for (const offer of offers) {
@@ -292,6 +292,13 @@ const steps = [
  'Agree the cutover with the owner, then start new offers here.',
 ]
 const cutover = 'Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Every new offer goes from Platter only. So nothing is sent, chased or charged twice. Before the first new offer, someone in PandaDoc cancels scheduled documents and leaves drafts unsent. Import the report again when an open offer changes: only changed rows come in. Close the PandaDoc account when no offer is open there, no payment is due there and every PDF is here.'
+// DocuSign signs documents that were written somewhere else. It holds no price list, no contacts worth moving and no amounts.
+const fromDocuSign = {
+ files: 'From DocuSign, for the whole time the account was used: the Envelope Report with the columns Status, Recipient Email and Expiration Date added, the Envelope Recipient Report, and the PDFs of completed and open envelopes with their certificates (ZIP). Upload all as documents in one move-in, unchanged.',
+ lists: 'People and prices live elsewhere, for example in Outlook and a spreadsheet. Write them as CSV files with these headings and upload them as contacts and catalog. contacts: email, first_name, last_name, company, phone, title, street_address, city, postal_code, country, state, notes. catalog: Name, SKU, Type, SKUs_in_bundle, Category, Price, Cost, Currency, Description, Images, Billing_frequency, with Type product.',
+ ask: 'DocuSign does not know these, so ask for them and put them in notes: amounts, deposits and what is still due, offers only sent by email or signed on paper, and offers never sent.',
+ cutover: 'Envelopes already with a buyer finish in DocuSign. DocuSign voids them on their expiration date, shown as runsOut. To offer the same work from here, first void the envelope there. Upload both reports again to a new move-in when something changes. Close the account when no envelope is open there and every completed PDF is here with its certificate.',
+}
 export async function moveinStatus(db: D1Database, actor: Actor) {
  const count = (sql: string) => db.prepare('SELECT COUNT(*) AS n FROM ' + sql).first<number>('n')
  const moves = (await db.prepare('SELECT * FROM p_document_moveins WHERE owner_id=? AND kind IN (SELECT value FROM json_each(?)) ORDER BY rowid').bind(actor.id, JSON.stringify(Object.values(kinds))).all<Move>()).results
@@ -305,7 +312,7 @@ export async function moveinStatus(db: D1Database, actor: Actor) {
  const offers = await currentOffers(db), open = offers.filter(entry => ['open', 'unknown'].includes(entry.offer.state)), drafts = offers.filter(entry => entry.offer.state === 'draft')
  return { workspaceCurrency: await workspaceCurrency(db), timeZone: await installationZone(db),
   here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await readStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: totalsOf(offers.map(entry => entry.offer)) },
-  moveIns: listed, openElsewhere: open.map(offerLine), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), steps, cutover }
+  moveIns: listed, openElsewhere: open.map(offerLine), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), steps, cutover, fromDocuSign }
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
@@ -316,7 +323,7 @@ export async function moveinRecords(db: D1Database, actor: Actor, input: { query
  const file = (row: any) => ({ fileId: row.id, filename: row.filename.split('/').at(-1), certificate: row.certificate > 0 })
  const day = (at?: string) => at ? { at, on: localDate(Date.parse(at), zone) } : null
  const rows = [...(await currentOffers(db)).map(({ title, offer }) => ({ documentId: offer.documentId as string | null, title, state: offer.state as string, status: offer.status, totalCents: offer.cents, currency: offer.currency, recipients: offer.recipients,
-   sent: day(offer.sent), completed: day(offer.completed), paid: day(offer.paid), closedByHand: offer.manual, note: offer.note ?? null, files: files.filter(row => row.documentId === offer.documentId).map(file) })),
+   sent: day(offer.sent), completed: day(offer.completed), paid: day(offer.paid), closedByHand: offer.manual, ...(offer.provider ? { product: offer.provider } : {}), ...(offer.state === 'open' && offer.expires ? { runsOut: day(offer.expires) } : {}), ...(offer.reason ? { reason: offer.reason } : {}), note: offer.note ?? null, files: files.filter(row => row.documentId === offer.documentId).map(file) })),
   ...files.filter(row => !row.documentId).map(row => ({ documentId: null, title: row.title, state: row.disposition === 'retained-agreement' ? 'signed' : 'unknown', status: null, recipients: row.client ? [{ name: row.client, email: '' }] : [], files: [file(row)] }))]
   .filter(row => (!input.state || row.state === input.state) && words.every(word => plain([row.title, row.documentId, ...row.recipients.flatMap(person => [person.name, person.email])].join('\n')).includes(word)))
  return { timeZone: zone, count: rows.length, records: rows.slice(offset, offset + limit), nextOffset: offset + limit < rows.length ? offset + limit : null }

@@ -2,7 +2,7 @@
 
 ## Take your records to another service
 
-The owner opens **Import** and chooses **All records** under **Download your records**. No command line is needed and the app keeps running. The ZIP holds `clients.csv` (with everyone who asked not to be emailed), `prices.csv`, `proposals.csv`, `proposal-lines.csv`, `payments.csv` and, in `signed/`, the agreement and certificate PDF of each proposal signed in Platter. More than 25 signed proposals come in numbered parts. Files brought in from an earlier service are a separate download for each move-in.
+The owner opens **Import** and chooses **All records** under **Download your records**. No command line is needed and the app keeps running. The ZIP holds `clients.csv` (with everyone who asked not to be emailed), `prices.csv`, `proposals.csv`, `proposal-lines.csv`, `payments.csv` and, in `signed/`, the agreement and certificate PDF of each proposal signed in Platter, or the uploaded copy of one signed on paper. More than 25 signed proposals come in numbered parts. Files brought in from an earlier service are a separate download for each move-in.
 
 An agent cannot download these files. It can tell the owner where they are, and what is not in them: templates and saved sections, page views, questions and answers, approvals, reminders and settings. Client links stay on this installation, so open offers need sending again from the new service, and the old links stop working when Platter is switched off. Stripe keeps its own payment history under your account.
 

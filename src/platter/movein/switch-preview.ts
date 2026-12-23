@@ -9,7 +9,7 @@ import { pricedOptions } from '../pricing'
 import { reminderTimes } from '../reminder-schedule'
 import { reminderPolicy } from '../reminders'
 import { installationZone } from '../reports/report-state'
-import { listStops } from '../stops'
+import { countStops, stoppedAmong } from '../stops'
 import { workspaceDefaults } from '../workspace'
 import { readAmount, readCents, signFits } from './amounts'
 import { documentImportCommand } from './document-import'
@@ -136,7 +136,8 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  if (!offers.length) return answer('No history from the old service is here yet, so nothing can be said about this period.', [], [], [],
   ['Nothing was compared: bring in the old product’s report of its documents first, with its PDFs so that totals can be worked out again.', ...(others ? [`${count(others, 'imported record')} without a row in that report cannot be compared.`] : [])])
 
- const [defaults, policy, stops, currency] = [await workspaceDefaults(db), await reminderPolicy(db), new Map((await listStops(db)).map(stop => [stop.email, Date.parse(stop.at)])), await workspaceCurrency(db)]
+ const [defaults, policy, stopCount, currency] = [await workspaceDefaults(db), await reminderPolicy(db), await countStops(db), await workspaceCurrency(db)]
+ const stops = new Map([...await stoppedAmong(db, offers.flatMap(({ offer }) => offer.recipients.flatMap(person => person.email || [])))].map(([email, stop]) => [email, Date.parse(stop.at)]))
  const horizon = Math.min(end, known + 1), sent = offers.filter(({ offer }) => offer.sent && offer.state !== 'draft'), undated = offers.filter(({ offer }) => !offer.sent && offer.state !== 'draft').length
  const noes = sent.flatMap(({ id, offer }) => saidNo(offer) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id, email: person.email, at: time(offer.declined)! }] : []) : [])
  const looked = sent.flatMap(entry => {
@@ -219,7 +220,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   reopened.filter(row => row.resent).map(row => ({ at: iso(row.reopened!), title: about(row), old: `Ran out on ${on(row.reopened!)} and was sent again on ${on(row.sentAt)}`, new: null, better: null, note: 'The report no longer shows the day it was first sent, so its closing day, reminders and warning here are not known.', url: row.url })),
   cases.filter(row => row.ranOutHere && !row.late && row.reopened === null).map(row => ({ at: iso(row.closesAt!), title: about(row), old: row.expiredAt !== null ? `Ran out on ${on(row.expiredAt)}` : row.undated?.end === 'expired' || /^expired$/i.test(row.status) ? 'Ran out on another day' : 'Not run out in the report', new: `Closed on ${on(row.closesAt!)} with no answer`, better: null, url: row.url })),
   cases.filter(row => row.expiredAt !== null && !row.foreign && !row.ranOutHere && row.closesAt !== row.expiredAt).map(row => ({ at: iso(row.expiredAt!), title: about(row), old: `Ran out on ${on(row.expiredAt!)}`, new: row.closesAt === null ? 'Would not run out' : `Closed on ${on(row.closesAt)}, ${row.closesAt < row.expiredAt! ? 'earlier' : 'later'}`, better: null, url: row.url })),
-  cases.filter(row => row.stopped !== null).map(row => ({ at: iso(row.sentAt), title: about(row) + ', to somebody on your do-not-email list', old: `Sent on ${on(row.sentAt)}`, new: 'Not emailed: the offer, its reminders and its warning are refused', better: row.stopped! <= row.sentAt ? 'new' : null, ...(row.stopped! <= row.sentAt ? {} : { note: 'The list does not say whether they had already asked by that day.' }), url: row.url })),
+  cases.filter(row => row.stopped !== null).map(row => ({ at: iso(row.sentAt), title: about(row) + ', to somebody on your do-not-email list', old: `Sent on ${on(row.sentAt)}`, new: 'Not emailed: the offer, its reminders and its warning are refused', better: row.stopped! <= row.sentAt ? 'new' : null, ...(row.stopped! <= row.sentAt ? {} : { note: `The list has them from ${on(row.stopped!)}, after this offer was sent.` }), url: row.url })),
   cases.filter(row => row.foreign).map(row => ({ at: iso(row.sentAt), title: about(row), old: 'Sent in that currency', new: `Cannot be made here: this workspace prices in ${currency} only`, better: 'old', url: row.url })),
  ]
  // The worst of every kind comes before the second of any.
@@ -232,7 +233,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const not_compared = [
   'Only reminders and expiry warnings are counted. A buyer here also gets the offer, sign-in codes, a signed copy and a withdrawal notice by email. The export does not hold the reminders the old service sent, and nobody can know whether a different day or email would have changed a buyer’s answer.',
   `The replay uses this workspace’s settings of today: ${closing}, and at most ${count(defaults.reminderCap, 'reminder')} for each${defaults.reminderDays.length ? `, ${defaults.reminderDays.join(', ')} days after sending, weekends too` : ''}, on days in ${zone} because the buyer’s own time zone is not recorded; an offer that was changed and sent again starts its closing day and reminders anew here, but is counted from the one sent day the report shows; no reminder here goes without a person’s yes on that offer.`,
-  `Reminders: ${[stops.size ? `the do-not-email list here holds ${count(stops.size, 'address', 'addresses')}, and the export does not say who else asked for no email` : 'nobody is on the do-not-email list here, and the export does not say who asked for no email, so ask the company', ...several ? [`${count(several, 'offer')} naming several people would get none here`] : [], ...open ? [`${count(open, 'offer')} whose answer has no date could not be counted`] : [], ...again ? [`${count(again, 'offer')} sent again there after running out could not be counted`] : [],
+  `Reminders: ${[stopCount ? `the do-not-email list here holds ${count(stopCount, 'person', 'people')}, and the export does not say who else asked for no email` : 'nobody is on the do-not-email list here, and the export does not say who asked for no email, so ask the company', ...several ? [`${count(several, 'offer')} naming several people would get none here`] : [], ...open ? [`${count(open, 'offer')} whose answer has no date could not be counted`] : [], ...again ? [`${count(again, 'offer')} sent again there after running out could not be counted`] : [],
    ...nameless ? [`${count(nameless, 'offer')} with no email address in the report could not be checked against the do-not-email list`] : []].join('; ')}.`,
   ...(unread ? [`${count(unread, 'total')} could not be worked out again: ${[...reasons].map(([reason, n]) => `for ${n}, ${reason}`).join('; ')}.`] : []),
   'The report does not say which deposit was asked, when the rest is due or whether a price changed after signing, so what each buyer owes now is unknown, and these agreements are still billed in the old service, never from here.',

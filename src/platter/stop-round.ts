@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { readStops, RELAY_STOPS, relayStops, STOP_CALLS, STOP_SCOPES, stopAddress, STOPS_AT_ONCE } from './company-stops'
+import { readStops, RELAY_STOPS, relayStops, STOP_CALLS, STOP_ROUND, STOP_SCOPES, stopAddress, STOPS_AT_ONCE } from './company-stops'
 import { currentTime } from './expiry-time'
 import { heldByStop, heldByStopSql, refusalReason, refusedForGoodSql } from './mail-outcome'
 import { mailPurpose } from './mail-purpose'
@@ -16,6 +16,9 @@ export const stopTools = {
   run: (env: Bindings, actor: Actor, input: Record<string, any>) => takeStops(env, actor, input) },
 }
 export const isStopTool = (name: string): name is keyof typeof stopTools => Object.hasOwn(stopTools, name)
+
+/** What an agent reads about stops before it writes to anybody. An agent with an older grant lacks the round's own call. */
+export const stopRound = (env: Bindings) => STOP_ROUND('platter', !!relayStops(env)) + ' Without that call, record it here with platter.clients.stop.'
 
 const relayName = 'The company’s mail relay'
 const relayWords = RELAY_STOPS.map(code => refusalReason('refused:' + code))
@@ -115,7 +118,9 @@ export async function toldBeforeErasure(env: Bindings, address: string) {
  need(problem !== 'unreachable' && problem !== 'wait', 'This person asked not to be emailed, and the company’s mail relay could not be told just now. Nothing was erased. Try again in a few minutes.', 409)
 }
 
+/** `at` is null where the relay names no day. Then nobody knows whether a yes given here is newer, so the yes stays and the relay goes on refusing. */
 async function learned(env: Bindings, address: string, reason: string, at?: string | null) {
+ if (at === null && (await knownStops(env.DB, [address])).get(spelled(address))?.yes_at) return
  const now = await currentTime(env.DB), said = Math.min(at ? Date.parse(at) : now, now)
  await (await saveStops(env.DB, [{ email: address, reason, said_to: relayName, elsewhere: true, at: new Date(said).toISOString(), recordedAt: now, told: await relayId(env) }])).run()
 }
@@ -145,9 +150,7 @@ export async function askRelay(env: Bindings, mail: { id: string; recipient: str
 export async function recordRefusedStop(env: Bindings, address: string, held: string) {
  if (await env.DB.prepare('SELECT 1 WHERE ' + team('?')).bind(address).first()) return
  const asked = stopAddress(address), answer = asked ? await relayStops(env)?.ask([asked]) : undefined
- // Without the day it is not known whether a yes given here is newer. The yes stays, and the relay goes on refusing.
- if (answer && 'problem' in answer && (await knownStops(env.DB, [address])).get(spelled(address))?.yes_at) return
- await learned(env, address, refusalReason(held)!, answer && 'stopped' in answer ? answer.stopped.get(asked!) : null)
+ await learned(env, address, refusalReason(held)!, !answer ? undefined : 'stopped' in answer ? answer.stopped.get(asked!) : null)
 }
 
 /** The scheduled part: refusals recorded by a release that had no list join it once, and the relay hears what it has not heard. */

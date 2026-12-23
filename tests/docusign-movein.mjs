@@ -72,6 +72,13 @@ export async function fromDocuSign(t) {
  await undo(later.id)
  assert.equal((await records('lake'))[0].state, 'open')
 
+ // Ann said stop and her client record was erased. Only a one-way mark is left, and DocuSign's open envelope to her still says so.
+ const { id: ann } = await h.cmd('client.save', { name: 'Ann Lake', email: 'ann@lake.example' })
+ await h.cmd('client.stop', { email: 'ann@lake.example' })
+ await h.cmd('client.erase', { id: ann, confirmName: 'Ann Lake' })
+ const { here: counted, openElsewhere: marked } = await call('platter.movein.status', {})
+ assert.deepEqual([counted.askedNotToBeEmailed, marked.filter(offer => offer.askedNotToBeEmailed).map(offer => offer.title)], [1, ['Lake kitchen']])
+
  // 3/4 could be March or April. With nothing to say which, no date is claimed.
  const unclear = await upload('documents', [['report.csv', csv([['Envelope ID', 'Subject', 'Recipient Name', 'Sent On', 'Status'], [ids.late.replace(/6$/, '7'), 'Gate.docx', 'Flo Hay', '3/4/2026 10:00:00 AM', 'Sent']])]])
  const gate = await call('platter.movein.preview', { id: unclear })

@@ -225,6 +225,10 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  assert.match(JSON.stringify(await h.cmd('proposal.send', second)), /asked for no more mail, so nothing was sent/)
  assert.equal(relay.sent.length, count)
  assert.equal((await h.state()).stops.some(stop => stop.email === dana), false)
+ // The same when the relay names no day: nobody can say that the stop is newer than the yes.
+ relay.stops.set(dana, undefined)
+ assert.match(JSON.stringify(await h.cmd('proposal.send', await prepare(clientId, 'Third'))), /asked for no more mail, so nothing was sent/)
+ assert.equal((await h.state()).stops.some(stop => stop.email === dana), false)
 
  // Without an answer the letter goes on to the relay, which refuses it itself. Others get theirs, and codes always go.
  const eve = 'eve@buyer.example', eveId = await client(eve, 'Eve Stone'), hers = await prepare(eveId, 'Hers')

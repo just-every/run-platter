@@ -38,6 +38,13 @@ export async function stopped(db: D1Database, address: string): Promise<KnownSto
  const stop = (await knownStops(db, [address])).get(spelled(address))
  return stop?.active ? stop : null
 }
+/** Which of these people are stopped, by the address as given. It also finds a person who was erased, whom `listStops` cannot name. */
+export async function stoppedAmong(db: D1Database, addresses: readonly string[]): Promise<Map<string, KnownStop>> {
+ const known = await knownStops(db, addresses)
+ return new Map(addresses.flatMap(address => { const stop = known.get(spelled(address)); return stop?.active ? [[address, stop] as const] : [] }))
+}
+/** How many people are stopped, erased ones too. */
+export const countStops = async (db: D1Database) => await db.prepare(`SELECT COUNT(*) AS n FROM p_contacts c WHERE ${listed('c')} AND ${active('c')}`).first<number>('n') ?? 0
 /** Who said stop, in words for a person or an agent: when, and where they said it. */
 export const saidStop = (stop: Pick<KnownStop, 'at' | 'said_to'> | null, who = 'This person') => stop ? `${who} asked not to be emailed on ${stop.at.slice(0, 10)} (${stop.said_to}).` : ''
 /** Refuses a person's send before anything is saved. The transport checks again. */

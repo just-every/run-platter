@@ -36,9 +36,10 @@ cannot act on it. Record the change in PandaDoc. Then upload the report to a new
 that document. The new note replaces the old one, so say in it anything still to be paid. Lists of open offers and
 payments due show PandaDoc's last status and total, not what the buyer owes now.
 
-**Do not email.** People on this list get no offer, revised offer, reminder, request for items, payment notice,
-withdrawal notice or signed copy by email, from an agent or a person. A signed copy that is held shows the reason, and
-a person downloads it and passes it on. Codes that a person asks for, and answers to their own questions, still go.
+**Do not email.** People on this list get no offer, revised offer, reminder, request for items or withdrawal notice by
+email, from an agent or a person. Codes that a person asks for, answers to their own questions and notices about their
+own payment still go. A signed copy is held after a stop recorded in Platter itself: it shows the reason, and a person
+downloads it and passes it on. It goes after a stop said to another tool or to the mail service.
 Someone the mail service refuses for good joins the same list. The owner sees it on **Clients** and only the owner can
 lift it. Lifting it here does not change the mail service's own list. The list goes into an export and comes back
 with an import.

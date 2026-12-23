@@ -1,7 +1,7 @@
 import { businessRecords } from './business-records'
 import { cell } from './invoices'
 import { type Actor } from './model'
-import { listStops } from './stops'
+import { listStops, spelled, stoppedAmong } from './stops'
 
 type Person = { company: string; first: string; last: string; email: string; phone: string; title: string; notes: string }
 type Contact = { company_id: string | null; company_name?: string; first_name?: string; last_name?: string; email?: string; phone?: string; title?: string; source_fields?: Record<string, string> }
@@ -27,10 +27,11 @@ export async function peopleCsv(db: D1Database, actor: Actor) {
   if (known) people.set(address, { ...known, phone: known.phone || fields.phone || '' })
   else people.set(address, { company: client.name, first: fields.firstName || (fields.lastName ? '' : fields.contactName) || '', last: fields.lastName ?? '', email: client.email, phone: fields.phone ?? '', title: fields.title ?? '', notes: '' })
  }
- const reasons = new Map(stops.map(stop => [stop.email, stop.reason]))
- for (const { email } of stops) if (!people.has(email)) people.set(email, { company: '', first: '', last: '', email, phone: '', title: '', notes: '' })
+ const reasons = new Map(stops.map(stop => [spelled(stop.email), stop.reason])), stopped = await stoppedAmong(db, [...people.keys()]), named = new Set([...stopped.keys()].map(spelled))
+ for (const { email } of stops) if (!named.has(spelled(email))) people.set(email, { company: '', first: '', last: '', email, phone: '', title: '', notes: '' })
  const rows = [...people.values(), ...others].map(person => {
-  const reason = reasons.get(person.email.trim().toLowerCase())
+  // A person who was erased and is a client again is still stopped, without the words they once gave.
+  const address = person.email.trim().toLowerCase(), reason = reasons.get(spelled(address)) ?? (stopped.has(address) ? 'Asked not to be emailed' : undefined)
   return [person.company, person.first, person.last, person.email].map(cell).concat(phone(person.phone), [person.title, reason === undefined ? '' : 'yes', reason ?? '', person.notes].map(cell))
  })
  return [['Company', 'First name', 'Last name', 'Email', 'Phone', 'Title', 'Do not email', 'Reason', 'Notes'], ...rows].map(row => row.join(',')).join('\r\n') + '\r\n'

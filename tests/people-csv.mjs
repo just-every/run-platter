@@ -12,12 +12,17 @@ export async function addressBook(t) {
  await h.cmd('client.save', { name: 'Acme', email: 'Dana@acme.example' })
  await h.cmd('client.save', { name: 'Books', email: 'ellis@books.example', contactName: 'Ellis Marlow' })
  for (const email of ['imani@lark.example', 'gone@old.example']) await h.cmd('client.stop', { email, reason: 'Phone only' })
+ // Erased after saying stop, then a client again: only a one-way mark of the address is left, and it still counts.
+ const { id } = await h.cmd('client.save', { name: 'Reed', email: 'ira@reed.example' })
+ await h.cmd('client.stop', { email: 'ira@reed.example', reason: 'By letter' })
+ await h.cmd('client.erase', { id, confirmName: 'Reed' })
+ await h.cmd('client.save', { name: 'Reed', email: 'ira@reed.example' })
  const answer = await h.send('/api/platter/people.csv', undefined, h.owner)
  assert.equal(answer.status, 200)
  const [header, ...rows] = answer.text.trimEnd().split('\r\n')
  assert.equal(header, 'Company,First name,Last name,Email,Phone,Title,Do not email,Reason,Notes')
  assert.deepEqual(rows.sort(), ['Acme,Dana,Chen,dana@acme.example,+1 212 555 0100,CFO,,,', '"Lark, Yoga",Imani,Clarke,imani@lark.example,,,yes,Phone only,',
-  'Books,Ellis Marlow,,ellis@books.example,,,,,', ',,,gone@old.example,,,yes,Phone only,', 'Walk-in,Sam,,,+1 212 555 0177,,,,Rings on Fridays'].sort())
+  'Books,Ellis Marlow,,ellis@books.example,,,,,', ',,,gone@old.example,,,yes,Phone only,', 'Reed,,,ira@reed.example,,,yes,Asked not to be emailed,', 'Walk-in,Sam,,,+1 212 555 0177,,,,Rings on Fridays'].sort())
  assert.equal((await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })).status, 303)
  assert.ok((await h.send('/app/clients', undefined, h.owner)).text.includes('/api/platter/people.csv'))
  await h.send('/auth/invite', { email: 'admin@studio.example', displayName: 'Admin', role: 'admin', returnTo: '/app' }, h.owner)

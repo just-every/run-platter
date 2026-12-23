@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "360794c94c1ae9a7379c691c99ece3d100166339136ad1d4f3524660555e08f9",
+      "sha256": "dcb1b1895697119221f4c9fa65040bee05bedcdf7ddb04e2fd72035b48c531a3",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -4174,7 +4174,7 @@
       "executable": false
     },
     "src/platter/notifications/dispatch.ts": {
-      "sha256": "7346bd92194ace1189c2c8cc16cdddb0ec2dcaec314430cd96acd8932a7972ac",
+      "sha256": "fc506f0a7c51fc7745e1e590609cc930adde86268d8df5a05ab8cf574096601b",
       "executable": false
     },
     "src/platter/notifications/expiry.ts": {
@@ -5346,7 +5346,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "c77ab878160d28d2c30a72dad22b337a6533c6f4f59bd5b96a9a1bf3e8953723",
+      "sha256": "ec80f01a730f23f5052a5d586e5fe58615bf136c3e09313acb8c1d8bb0d2c1da",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

@@ -1,4 +1,5 @@
 import { catalogLine } from './catalog'
+import { workspaceCurrency } from './currency-setting'
 import { exact, hash, isUnpriced, need, text, type Actor } from './model'
 import { editors, permitted } from './permissions'
 import type { CostPatch } from './internal-pricing'
@@ -31,7 +32,8 @@ export async function changeOrderDraft(db: D1Database, actor: Actor, input: Reco
  const accepted = await db.prepare('SELECT revision,snapshot FROM p_acceptances WHERE proposal_id=?')
   .bind(source.id).first<{ revision: number, snapshot: string }>()
  need(accepted && source.status === 'accepted' && accepted.revision === source.revision, 'Choose a signed agreement', 409)
- need(source.currency === 'USD', 'USD catalog prices cannot be used for an AUD agreement', 409)
+ const currency = await workspaceCurrency(db)
+ need(source.currency === currency, `This agreement is in ${source.currency} and the price list is in ${currency}, so its prices cannot be used here`, 409)
 
  const request = text(input.request, 'the change request', changeRequestLimit)
  const scope = signedScope(accepted)

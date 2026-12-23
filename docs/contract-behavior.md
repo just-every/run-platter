@@ -693,7 +693,7 @@ Signed PDFs, certificates and attachments are filed to Google Drive, Microsoft O
 
 ## AUTO-003
 
-Proposal events, approvals and follow-ups post to Slack, Microsoft Teams or [Nook](https://github.com/just-every/run-nook) channels and direct messages, with links back and approval actions where `APPROVE-002` allows.
+Proposal events, approvals and follow-ups post to Slack, Microsoft Teams or [Nook](https://github.com/just-every/run-nook) channels and direct messages, with links back and approval actions where `APPROVE-002` allows. A name quoted in a notice is shown as written: it makes no link and calls no channel.
 
 ## AUTO-004
 

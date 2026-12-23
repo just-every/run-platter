@@ -15,6 +15,8 @@ export function requestBody(env:Bindings,r:any,a:any,overdue=false){
  const trigger=approvalTrigger(r.trigger_snapshot?JSON.parse(r.trigger_snapshot):null,a)
  return (overdue?'Approval overdue: ':'Approval required: ')+trigger.name+'\nTriggered by: '+trigger.detail+'\nRevision '+r.revision+'\nPreview: '+env.AUTH_ORIGIN+'/app/preview?id='+encodeURIComponent(r.proposal_id)+'&revision='+r.revision+'\nReview and decide: '+env.AUTH_ORIGIN+'/app/proposal?id='+encodeURIComponent(r.proposal_id)+'\nA signed-in approver must explicitly approve or reject with a note. Request id: '+r.id
 }
+/** Slack opens a link or calls a whole channel only between angle brackets. Written so, a name in a notice stays a name. */
+const slackText=(words:string)=>words.replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;')
 export async function activeRequest(env:Bindings,r:any) {
  if(r.revoked_at||!await env.DB.prepare('SELECT 1 FROM p_notification_authority WHERE request_id=?').bind(r.id).first())return false
  const a=await actorById(env.DB,r.approver_id),requester=await actorById(env.DB,r.requester_id)
@@ -65,7 +67,7 @@ export async function flushNotifications(env:Bindings) {
     if(r.provider==='slack'&&r.kind==='direct')destination=(await chatJson(env,credential,'https://slack.com/api/conversations.open',{users:r.destination})).channel?.id
     need(destination,'The direct conversation is unavailable',409)
     if(!await allowed()){await db.prepare("UPDATE p_notification_outbox SET status='withheld' WHERE id=?").bind(row.id).run();continue}
-    await demoEffect(()=>r.provider==='slack'?chatJson(env,credential,'https://slack.com/api/chat.postMessage',{channel:destination,text:row.subject+'\n'+body,unfurl_links:false,unfurl_media:false}):chatJson(env,credential,'https://graph.microsoft.com/v1.0/chats/'+encodeURIComponent(destination)+'/messages',{body:{contentType:'text',content:row.subject+'\n'+body}}),()=>({}))
+    await demoEffect(()=>r.provider==='slack'?chatJson(env,credential,'https://slack.com/api/chat.postMessage',{channel:destination,text:slackText(row.subject+'\n'+body),unfurl_links:false,unfurl_media:false}):chatJson(env,credential,'https://graph.microsoft.com/v1.0/chats/'+encodeURIComponent(destination)+'/messages',{body:{contentType:'text',content:row.subject+'\n'+body}}),()=>({}))
    }else{
     const mail=operatorMail(env);need(mail,'Configure installation mail before sending notifications',409)
     if(!await allowed()){await db.prepare("UPDATE p_notification_outbox SET status='withheld' WHERE id=?").bind(row.id).run();continue}

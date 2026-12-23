@@ -18,10 +18,14 @@ export async function stakeholderResponse(env:Bindings,c:any,p:Record<string,unk
   need(p.consent==='yes'||p.consent===true,'Consent to mailbox verification')
   const address=email(p.email),name=text(p.name,'your name',200)
   need(address!==c.row.clientEmail,'Use the invitation email verification for the named recipient')
-  const recent=await db.prepare('SELECT COUNT(*) AS n,MAX(created_at) AS last FROM p_tracking_challenges WHERE proposal_id=? AND email=?').bind(c.row.id,address).first<any>()
-  need(recent.n<10&&(!recent.last||recent.last<=at-60000),'Wait before requesting another verification code',429)
+  // One code a minute to a mailbox, and ten a day for the whole offer, whichever mailboxes are named.
+  const subject=t('Verify your stakeholder mailbox'),open=`NOT EXISTS(SELECT 1 FROM p_tracking_challenges WHERE proposal_id=? AND email=? AND created_at>?)
+   AND (SELECT COUNT(*) FROM p_mail WHERE proposal_id=? AND subject=? AND created_at>?)<10`,limit=[c.row.id,address,at-60000,c.row.id,subject,Date.now()-86400000]
+  const wait='Wait before requesting another verification code'
+  need(await db.prepare('SELECT 1 WHERE '+open).bind(...limit).first(),wait,429)
   const id=crypto.randomUUID(),bytes=new Uint32Array(1);do crypto.getRandomValues(bytes);while(bytes[0]>=4294000000);const code=String(bytes[0]%1000000).padStart(6,'0')
-  await db.batch([db.prepare('DELETE FROM p_tracking_challenges WHERE proposal_id=? AND email=? AND expires_at<=?').bind(c.row.id,address,at),db.prepare('INSERT INTO p_tracking_challenges(id,proposal_id,revision,name,email,code_hash,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)').bind(id,c.row.id,c.row.revision,name,address,await hash(env.SESSION_SECRET+':'+id+':'+code),at,at+600000),queueMail(env,c.row.id,address,t('Verify your stakeholder mailbox'),t('Your verification code is ')+code+t('. It expires in 10 minutes.')+t(' Identifying yourself shares your name and email with the proposal owner; it does not approve or sign the proposal.'))])
+  try{await db.batch([db.prepare(`INSERT INTO p_guard(ok) VALUES((${open}))`).bind(...limit),db.prepare('DELETE FROM p_tracking_challenges WHERE proposal_id=? AND email=? AND expires_at<=?').bind(c.row.id,address,at),db.prepare('INSERT INTO p_tracking_challenges(id,proposal_id,revision,name,email,code_hash,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)').bind(id,c.row.id,c.row.revision,name,address,await hash(env.SESSION_SECRET+':'+id+':'+code),at,at+600000),queueMail(env,c.row.id,address,subject,t('Your verification code is ')+code+t('. It expires in 10 minutes.')+t(' Identifying yourself shares your name and email with the proposal owner; it does not approve or sign the proposal.')),db.prepare('DELETE FROM p_guard')])}
+  catch(e){need(!String(e).includes('CHECK constraint'),wait,429);throw e}
   await dispatchMail(env,c.row.id)
   return page('Verify your stakeholder mailbox',()=>panel(ui('Check your email'),ui`<p>A code was sent to ${escape(address)}. Verifying shares your name and email with the proposal owner.</p><form method="post" action="/p/${encodeURIComponent(c.token)}/stakeholder">${hidden('challengeId',id)}${field(ui('Stakeholder verification code'),'code','','required inputmode="numeric" autocomplete="one-time-code"')}<button>Verify stakeholder mailbox</button></form>`))
  }

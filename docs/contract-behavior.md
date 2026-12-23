@@ -310,7 +310,7 @@ FOLLOW-002 inherits section-engagement queue reasons and its original seven-prop
 
 ## TRACK-003
 
-When a link is opened by someone other than its recipient (a new device and network after a forward), Platter asks the viewer to identify themselves and verify their mailbox. The sender sees a new stakeholder with name and email, and can add them as a recipient.
+When a link is opened by someone other than its recipient (a new device and network after a forward), Platter asks the viewer to identify themselves and verify their mailbox. The sender sees a new stakeholder with name and email, and can add them as a recipient. One offer sends at most ten of these codes a day.
 
 ## TRACK-004
 

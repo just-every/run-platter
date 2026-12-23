@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { answerScopes, deliveryScopes, inputScopes, offerAnswerScopes, revisionScopes } from './agent-registry'
 import { answerWaits, approvalPlan } from './approvals'
+import { messageScope, messageStanding } from './client-message'
 import { inspectDelivery } from './delivery-intent'
 import { currentTime, localDate } from './expiry-time'
 import { askStanding, buyerPage } from './inputs/ask'
@@ -15,7 +16,7 @@ import { signerMethod } from './signer-methods'
 import { saidStop, stopped } from './stops'
 
 type Option = {
- act: 'send_first_offer' | 'send_revised_offer' | 'send_link_again' | 'answer_question' | 'ask_for_items' | 'remind_about_items'
+ act: 'send_first_offer' | 'send_revised_offer' | 'send_link_again' | 'answer_question' | 'write_message' | 'ask_for_items' | 'remind_about_items'
  /** True only when it can happen now. `by` says who does it. */
  can: boolean; by?: 'agent' | 'person'; tools?: string[]; reason?: string; note?: string
 }
@@ -66,11 +67,18 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
    db.prepare(`SELECT 1 FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE p.id=? AND ${waitingThreadSql} AND NOT EXISTS(SELECT 1 FROM p_question_answers r WHERE r.question_id=q.id) LIMIT 1`).bind(offer.id),
    db.prepare('SELECT 1 FROM p_followups WHERE proposal_id=? AND revision=? AND (closed_at IS NOT NULL OR due_date>?)').bind(offer.id, row.revision, today),
   ])
-  if (!question.results.length) return no('answer_question', 'The buyer has no unanswered question here.', 'Agents cannot start a message to a buyer. A person contacts them.')
+  if (!question.results.length) return no('answer_question', 'The buyer has no unanswered question here.', signed ? 'write_message says whether a plain message can go.' : 'Agents cannot start a message to a buyer who has not signed. A person contacts them.')
   const note = signed ? 'The buyer reads it on their agreement page. No email goes out.' : 'The buyer reads it on their proposal page and is emailed about it.' + (ways ? ' Email is off, so no email goes and the buyer cannot verify to read it there: a person tells them directly.' : '')
   const agent = mine && has(signed ? answerScopes : offerAnswerScopes) && (signed || !parked.results.length)
   const waits = agent && !signed && await answerWaits(db, actor) ? 'A person sends your answer from the proposal page first. ' : ''
   return { act: 'answer_question', can: true, by: agent ? 'agent' : 'person', tools: agent ? [signed ? 'platter.questions.answer' : 'platter.offers.answer'] : undefined, note: waits + note }
+ }
+
+ const write = async (): Promise<Option> => {
+  const ready = await standing(() => messageStanding(env, actor, offer))
+  if (ready.refused !== undefined) return no('write_message', ready.refused)
+  const agent = mine && has([messageScope])
+  return { act: 'write_message', can: true, by: agent ? 'agent' : 'person', tools: agent ? ['platter.clients.message'] : undefined, note: 'A plain email to the person who signed. ' + (agent ? 'The owner’s yes may still hold it.' : 'A person writes it on the proposal page, under Write to the client.') }
  }
 
  const ask = async (): Promise<Option> => {
@@ -94,6 +102,6 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   ? { byLink: true, why: 'Email is off, and this offer asks for a text code instead of an emailed one.' }
   : { byLink: false, why: noMailReason, ways: waysWithoutMail(ways) } : undefined
  return { id: offer.id, revision: row.revision, version: offer.version, status: row.negotiating ? 'negotiating' : offer.status, buyer: { name: client.name, emailStopped }, ...(accept ? { accept } : {}),
-  options: [await send(), link(), await answer(), await ask(), await remind()],
+  options: [await send(), link(), await answer(), await write(), await ask(), await remind()],
   guide: 'Tell the buyer about something only when it is listed here with can true, and as done only once its own tool or status says so. What is not listed, such as an invoice, a payment link or a file, no agent can send from Platter.' }
 }

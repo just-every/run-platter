@@ -281,6 +281,17 @@
    ]
   },
   {
+   "name": "platter.clients.message",
+   "scope": "messages.send",
+   "readOnly": false,
+   "classes": [
+    "external"
+   ],
+   "clauses": [
+    "FOLLOW-004"
+   ]
+  },
+  {
    "name": "platter.offers.suggest",
    "scope": "offers.suggest",
    "readOnly": false,
@@ -1429,6 +1440,27 @@
      "pointer": "/questions/0/id"
     },
     "text": "Yes, it can wait until fitting."
+   },
+   "expect": [
+    {
+     "class": "external",
+     "facts": {
+      "measure": 1,
+      "counterparty": "known"
+     }
+    }
+   ]
+  },
+  {
+   "id": "client-message",
+   "tool": "platter.clients.message",
+   "args": {
+    "id": {
+     "$fixture": "agreement",
+     "pointer": "/id"
+    },
+    "subject": "Your fitting day",
+    "text": "We fit the sign on Monday at 8. Please leave the side gate open."
    },
    "expect": [
     {

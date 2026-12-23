@@ -27,7 +27,7 @@ const verbs: Record<string, string> = {
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
  'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'acceptance.upload': 'recorded the signed paper copy of',
  'code.request': 'asked for a verification code for', 'code.verify': 'verified their email for',
- 'question.agreement': 'asked a payment question on a signed agreement',
+ 'client.message': 'wrote to the client who signed', 'question.agreement': 'asked a payment question on a signed agreement',
  'question.create': 'asked a question', 'question.answer': 'answered a client question', 'question.email': 'emailed an answer to a client question',
  'question.approve-answer': 'approved a cited answer', 'question.negotiate': 'prepared a revised offer for a client question', 'question.acknowledge': 'acknowledged an answer',
  'offer-suggestion.reply': 'sent an agent’s suggested reply on', 'offer-suggestion.dismiss': 'dismissed an agent’s suggestion on', 'offer.floor': 'changed the internal lowest price on',

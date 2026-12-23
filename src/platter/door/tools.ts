@@ -8,6 +8,7 @@ import { reminderScope } from '../reminder-outlook'
 import { recordAudit } from '../audit'
 import { paymentPart } from '../billing/record'
 import { newMoney } from '../billing/sync'
+import { checkMessage, messageScope, messageWords, sendMessage, signerOf } from '../client-message'
 import { currencies } from '../currency'
 import { inspectDelivery } from '../delivery-intent'
 import { deliveryOperation } from '../delivery-receipt'
@@ -422,6 +423,18 @@ const definitions = [
   ...checkedFirst((args, { env, actor }) => openAgreementQuestion(env.DB, actor, args as Parameters<typeof openAgreementQuestion>[2])),
   description: 'Post one plain-text answer to a buyer’s open question on their signed agreement while a balance remains. Pass the identifiers, acceptedAt and followupStamp from platter.followups.list and a question id from platter.followups.inspect. No links, payment instructions or revised terms. No email goes out.',
   stamped: true, summary: async (args, env) => ({ ...await aboutProposal(args, env), text: String(args.text).trim() }) }),
+ write('Write to a client who signed', 'platter.clients.message', messageScope, { needs: ['proposals.read', messageScope], clauses: ['FOLLOW-004'],
+  ...checkedFirst((args, { env, actor }) => checkMessage(env, actor, args)),
+  description: 'Email one plain message to the person who signed an offer, for example with a start date or an access time. They get exactly your subject and text at the address on the signature. Say only what the firm told you. No links and no account details. It changes nothing on the agreement: record an agreed lower price with platter.agreements.change, ask for items with platter.inputs.request and answer their question with platter.questions.answer. Refused before anyone signed, while email is off and for a person who asked not to be emailed. ' +
+   'status accepted means the mail service took it, never that it was read. Read message for what became of it, and do not send the same words again under a new key.',
+  input: schema({ id: string, subject: { type: 'string', minLength: 1, maxLength: 200 }, text: { type: 'string', minLength: 1, maxLength: 5000 } }),
+  standing: { words: { 'platter.clients.messages': 'Agents may email a plain message, in their own words and without links or account details, to a client who has signed. You no longer read each one first.' }, kind: async () => 'platter.clients.messages' },
+  async summary(args, env) {
+   const signer = await signerOf(env.DB, args.id)
+   return { target: { id: args.id, name: signer?.title, email: signer?.email }, recipients: signer ? [signer.email] : [], text: written(messageWords(args, true)),
+    ...(signer && !signer.proved ? { items: ['Nobody proved this address with an emailed code when the offer was signed'] } : {}) }
+  },
+  run: (args, { env, actor, ctx }) => sendMessage(env, actor, args, ctx.idempotencyKey) }),
 
  write('Suggest a reply, new words or a price', 'platter.offers.suggest', 'offers.suggest', { from: 'platter.offers.suggest', also: ['followups.private.read'],
   more: 'A suggestion that names a question also needs the followups.private.read permission.',

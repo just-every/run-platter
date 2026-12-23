@@ -79,6 +79,7 @@ import { restoreFields } from './history'
 import { negotiationCommand, pendingNegotiation, negotiatedView, questionRevisionInput } from './negotiation'
 import { firstRelease } from './currency'
 import { stopHere, toldBeforeErasure } from './stop-round'
+import { sendMessage } from './client-message'
 import { eraseStop } from './stops'
 import { currencyGuard, saveWorkspaceCurrency, withCurrency, workspaceCurrency } from './currency-setting'
 
@@ -243,6 +244,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),address,JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
  }
  if(name==='client.stop'||name==='client.unstop')return stopHere(env,a,name,p)
+ if(name==='client.message')return sendMessage(env,a,p,p.requestId)
  if(name.startsWith('sales.'))return salesConnectionCommand(env,a,name,p)
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');

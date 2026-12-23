@@ -2,6 +2,7 @@ import { inputNoticeAuthority } from './inputs/notice-authority'
 import { failureNoticeAuthority } from './payment-failure-notices'
 import { recoveryMailAuthority } from './deposit-recovery'
 import { completionAuthority } from './completion-mail'
+import { messageAuthority } from './client-message'
 import { mailboxMime, type MailAttachment } from '../mail.server.mjs'
 import { reminderPolicy, reminderQuiet } from './reminders'
 import { currentTime } from './expiry-time'
@@ -99,6 +100,7 @@ export async function sendingActor(env:Bindings,row:any,verifyDeposit=false){
  await failureNoticeAuthority(env,row)
  if(!row.sender_id)return null
  await answerNoticeAuthority(env,row)
+ await messageAuthority(env,row)
  const a=await actorById(env.DB,row.sender_id);need(a&&senders.includes(a.role),'The sender no longer has permission to send',403)
  const proposal=await permitted(env.DB,a,row.proposal_id,'send')
  await stopAuthority(env.DB,row)

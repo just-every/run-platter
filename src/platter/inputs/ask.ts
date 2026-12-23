@@ -24,9 +24,9 @@ function live(row: { status: string }) {
 // How to pay is part of what the buyer signs, so it never arrives as a request for something the job needs.
 const iban = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/gi, number = /\d(?:[ -]?\d){5,}/
 const bank = /\b(?:iban|bic|swift|sort code|routing number|bsb|kontonummer|bankleitzahl|bank account)\b/i
+export const namesAccount = (given: string) => bank.test(given) && number.test(given) || (given.match(iban) ?? []).some(found => found.replace(/\D/g, '').length >= 10)
 function withoutAccount(...parts: string[]) {
- const given = parts.join('\n')
- need(!(bank.test(given) && number.test(given)) && !(given.match(iban) ?? []).some(found => found.replace(/\D/g, '').length >= 10),
+ need(!namesAccount(parts.join('\n')),
   'Take the account details out of this request. How the client pays goes in the offer’s terms, before it goes out. If it is already signed, draft them in a reminder, which a person reviews and sends.')
 }
 

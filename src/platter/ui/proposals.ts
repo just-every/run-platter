@@ -43,6 +43,7 @@ import { bounceInbox, deliveryPanel } from './delivery'
 import { proposalAttachments } from './attachments'
 import { suggestionsPanel } from './suggestions'
 import { inputsToCheck, staffInputs } from './inputs'
+import { clientMessagePanel } from './client-message'
 import { historyPanel } from './history'
 import { acceptanceMethod, paperAcceptanceForm, signedCopyLinks } from './paper'
 import { acceptanceCodePanel, inPersonWithoutMail, ownerWithoutMail } from './no-mail'
@@ -169,6 +170,6 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   if(p.acceptance?.paymentSchedule)dossier.push(schedulePanel(p.acceptance.paymentSchedule,p.currency,p.acceptance.totalCents))
   if (p.acceptance?.selection) dossier.push(selectedSummary(p.acceptance.selection, p.currency))
   if (owner && p.acceptance?.depositCents && !unpriced) dossier.push(panel('Invoice export', form('invoice.export', path, hidden('id', p.id) + '<button>Export invoice CSV</button>') + (p.invoice ? `<p>Invoice ${escape(p.invoice.number)} · Exported ${date(p.invoice.exported_at)}</p><a href="/api/platter/invoices/${encodeURIComponent(p.invoice.id)}.csv">Download deposit invoice CSV</a>` : '')))
-  dossier.push(documentImportPanel(p),variablesPanel(p),recipientsPanel(state,p),signerReplacementPanel(p), invitationComposer(state, p, feedback), invitationTimeline(p), testMailPanel(state, p, feedback), p.changeOrder?'':duplicatePanel(state, p), p.changeOrder?'':savePersonalTemplate(state, p), ownerQuestions(state, p), deliveryPanel(state, p), p.status === 'withdrawn' ? '' : suggestionsPanel(state, p), historyPanel(state, p, selection))
+  dossier.push(clientMessagePanel(p),documentImportPanel(p),variablesPanel(p),recipientsPanel(state,p),signerReplacementPanel(p), invitationComposer(state, p, feedback), invitationTimeline(p), testMailPanel(state, p, feedback), p.changeOrder?'':duplicatePanel(state, p), p.changeOrder?'':savePersonalTemplate(state, p), ownerQuestions(state, p), deliveryPanel(state, p), p.status === 'withdrawn' ? '' : suggestionsPanel(state, p), historyPanel(state, p, selection))
   return html + `<div class="dossier">${dossier.join('')}</div>`
 }

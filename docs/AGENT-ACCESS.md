@@ -745,7 +745,7 @@ about prices named by phone or in other mail.
 ### Check before you announce something
 
 `platter.buyers.options` takes a proposal `id` and lists the first or revised
-offer, a fresh link, an answer, items and a reminder. Each has `can`. When true,
+offer, a fresh link, an answer, a plain message to one who signed, items and a reminder. Each has `can`. When true,
 `by` says whether this key or a person does it, and `tools` names the calls. When
 false, `reason` says what stands in the way. While email is off, `accept` says
 how this client can accept [without email](BUSINESS-AGENTS.md#sell-without-email).

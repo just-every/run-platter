@@ -43,6 +43,7 @@ reviews and the record of every call.
 | `revisions.deliver` | `platter.revisions.send`, for a revised offer a person approved | external and commitment |
 | `followups.private.read` | `platter.followups.inspect`, `platter.questions.closed` | standard |
 | `offers.answer`, `questions.answer` | `platter.offers.answer`, `platter.questions.answer` | external |
+| `messages.send` | `platter.clients.message`, for [a plain message to a client who signed](#write-to-a-client-who-signed) | external |
 | `inputs.read` | `platter.inputs.read`, `platter.inputs.file` | standard |
 | `inputs.manage` | `platter.inputs.request`, `.replace`, `.withdraw`, `.check` | external |
 | `inputs.manage` | `platter.inputs.remind`, which drafts a message for a person to send | standard |
@@ -66,10 +67,8 @@ sums and [what a person does about it](AGENT-ACCESS.md#when-stripe-reports-anoth
    `depositPayment` with `online` false says that they cannot pay the deposit on the page: put how to pay in
    `terms`, account details included, in the firm's words, because an agent's answer to a buyer may not carry payment
    details later. If you were not told them, ask the owner and leave step 2 until they answer. If a buyer
-   signed without them, ask that buyer for something the job needs with `platter.inputs.request` and draft
-   the message with `platter.inputs.remind`: a person sends it, and only while something you asked for is
-   still open. `closes` says when the offer closes unsigned: 60 days after it is sent, unless a person sets
-   something else.
+   signed without them, a person sends them from the proposal page, under **Write to the client**. `closes`
+   says when the offer closes unsigned: 60 days after it is sent, unless a person sets something else.
    A sent offer keeps its words. Leave out what another buyer can take first, such as free dates or
    stock, or say in the offer that it can go before this buyer signs.
 2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps
@@ -109,6 +108,7 @@ so it does not count as this yes.
 | `platter.offers.revised` | `platter.revisions.send` | a revised offer a person approved, in place of the one the client has, with the reminders named in the same request |
 | `platter.offers.reminders` | `platter.reminders.schedule` | reminder emails in the firm's own wording, up to the limit on the offer |
 | `platter.offers.answers` | `platter.offers.answer` | an answer to a question the client asked on an offer |
+| `platter.clients.messages` | `platter.clients.message` | a plain message in the agent's own words to a client who signed, which nobody reads first |
 
 The owner can say yes to this one only, yes to later ones too, or no. After a no nothing is sent and the
 agent gets the reason, if the owner gave one. A lasting yes counts for what is asked after it: each request
@@ -223,6 +223,24 @@ Two reads keep what the agent tells the buyer true:
   reason for what cannot happen. Read it before saying that something is on its way.
 
 A request, answer or reminder that Platter would refuse is refused before a person is asked to approve it.
+
+## Write to a client who signed
+
+`platter.clients.message` emails one plain message, such as a start date, to the person who signed. It takes the
+proposal `id`, a `subject` and `text`, and needs `proposals.read` and `messages.send`. That permission is new, so
+no agent has it until the owner gives it. A private key cannot have it, because nobody could be asked first.
+
+The owner reads the exact subject, words and address before the first one goes. The message goes to the address
+on the signature, also when the client's record changed later. If no emailed code proved that address, as with a
+paper copy, the request says so. Links and account details are refused.
+
+It is also refused before anyone signed, on an offer another person sells, while email is off and for a person who
+asked not to be emailed. Then nobody is asked. An approved message that has not left is held when the
+permission ends. Repeat a call with the same `idempotency_key` and the client still gets one message. `message` in
+the answer says what became of it.
+
+A person writes to the client on the proposal page, under **Write to the client**, which lists every message with its
+words. **Audit log** names who wrote each one. A message changes nothing on the signed agreement.
 
 ## When mail is refused
 

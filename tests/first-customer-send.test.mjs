@@ -130,7 +130,7 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.equal(warnings(film).length, 0)
 })
 
-test('PROP-002 / SEND-004 the owner reads each price as offered beside the most it could come to, and the agent reads what its buyer will meet', async t => {
+test('PROP-002 / SEND-004 / FOLLOW-004 the owner reads each price as offered beside the most it could come to, the agent reads what its buyer will meet, and a plain message reaches the signer once', async t => {
  const lab = await businessLab(t), { h, agent } = lab
  await lab.settings(); await lab.policy([autonomous])
  const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Ash Bakery', email: 'ash@buyer.example', ...once() })
@@ -149,7 +149,7 @@ test('PROP-002 / SEND-004 the owner reads each price as offered beside the most 
  assert.equal((await h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'once' }, h.owner)).status, 200)
  assert.equal((await s.call('platter.proposals.send', input)).submission, 'accepted')
  await lab.policy([letsSendsGo, autonomous])
- await whatTheBuyerMeets(lab)
+ await plainMessages(lab, await whatTheBuyerMeets(lab))
 })
 
 /** PROP-002 / SEND-004: a draft tells the agent what its buyer will meet: no way to pay the deposit, and the day it closes. */
@@ -171,4 +171,47 @@ async function whatTheBuyerMeets({ h, agent }) {
  await s.call('platter.proposals.send', { ...at, digest: inspected.digest, ...once() })
  const sent = await s.call('platter.proposals.read', { id })
  assert.deepEqual([sent.status, sent.closes, sent.depositPayment], ['sent', undefined, undefined])
+ return { id, clientId, email: 'elm@buyer.example' }
+}
+
+/** FOLLOW-004: once the client signed, the owner reads the agent's exact message first, and it reaches the signer once. */
+async function plainMessages({ h, mail, agent, policy }, { id, clientId, email }) {
+ await policy([autonomous])
+ const tool = 'platter.clients.message', s = agent({ scopes: ['proposals.read', 'clients.write', 'messages.send'] }), words = 'We start on Monday at 8. Please leave the side gate open.'
+ const ask = (more = {}) => ({ id, subject: 'Monday', text: words, ...once(), ...more }), got = () => mail.filter(message => message.to.includes(email) && message.subject === 'Monday').map(message => message.text)
+ const link = mail.findLast(message => message.to.includes(email)).text.match(/\/p\/[a-f0-9]{64}/)[0]
+ await s.refused('not_signed', tool, ask())
+ await h.send(link + '/action?name=code.request', {})
+ const { cookie } = await h.send(link + '/action?name=code.verify', { code: mail.at(-1).text.match(/\b\d{6}\b/)[0] })
+ assert.equal((await h.send(link + '/action?name=accept', { optionId: 'one', name: 'Elm Cafe', consent: 'yes' }, cookie)).status, 200)
+
+ await agent({ scopes: ['proposals.read', 'questions.answer', 'offers.answer'] }).refused('insufficient_scope', tool, ask())
+ for (const text of ['Pay at https://pay.example', 'Pay to sort code 12-34-56, account 12345678']) await s.refused('invalid_request', tool, ask({ text }))
+ // A new address on the client's record does not redirect it.
+ const { version } = (await h.state()).clients.find(client => client.id === clientId)
+ await h.cmd('client.save', { id: clientId, version, name: 'Elm Cafe', email: 'new@buyer.example' })
+ const input = ask(), held = await s.answer(tool, input)
+ assert.ok(held.pending, held.text); assert.deepEqual(got(), [])
+ const { summary, revision, summary_sha256 } = (await h.send('/agents/api/approvals/' + held.pending.id, undefined, h.owner)).value.approval
+ assert.deepEqual([summary.text, summary.recipients, summary.items], ['Subject: Monday\n\n' + words, [email], undefined])
+ assert.equal((await h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'standing' }, h.owner)).status, 200)
+ for (let n = 0; n < 2; n++) assert.partialDeepStrictEqual(await s.call(tool, input), { to: email, status: 'accepted' })
+ assert.deepEqual(got(), [words])
+ await s.call(tool, ask({ text: 'We come at 9.' }))
+
+ // A person writes from the app. Pressed twice it goes once, and the page and the log show who wrote what.
+ const requestId = randomUUID(), press = text => h.send('/api/platter/command', { name: 'client.message', input: { id, requestId, subject: 'Monday', text } }, h.owner)
+ assert.deepEqual((await Promise.all([press('See https://studio.example/map'), press('See https://studio.example/map')])).map(answer => answer.status), [200, 200])
+ assert.equal((await press('Other words')).status, 409)
+ assert.deepEqual(got(), [words, 'We come at 9.', 'See https://studio.example/map'])
+ const setup = await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ assert.equal(setup.status, 303)
+ const shown = (await h.send('/app/proposal?id=' + id, undefined, h.owner, { accept: 'text/html' })).text
+ assert.match(shown, /We come at 9\.[\s\S]*Written by an agent/); assert.match(shown, /studio\.example\/map[\s\S]*Written by a person/)
+ assert.deepEqual((await h.db.prepare("SELECT actor_role FROM p_audit WHERE action='client.message' AND subject=? ORDER BY rowid").bind(id).all()).results.map(entry => entry.actor_role), ['agent', 'agent', 'owner'])
+
+ // Whoever asked not to be emailed gets nothing, and nobody is asked to approve it.
+ await s.call('platter.clients.stop', { emails: [email], reason: 'By phone', ...once() })
+ await s.refused('client_stopped_email', tool, ask()); assert.equal((await h.send('/api/platter/command', { name: 'client.message', input: { ...ask(), requestId: randomUUID() } }, h.owner)).status, 409)
+ assert.equal(got().length, 3)
 }

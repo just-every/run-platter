@@ -174,7 +174,7 @@ export const tools = [
  },
  {
   name: 'platter.buyers.options', annotations: { readOnlyHint: true },
-  description: 'See what can be sent to this buyer or asked of them now, by proposal id: the first or a revised offer, a fresh link, an answer, items and a reminder. Each says can, who does it (agent under this grant or person), with which tools, and the reason when it cannot happen. While the firm’s email is off, accept says how this client can accept instead: signing in person, on paper or with a text code. ' +
+  description: 'See what can be sent to this buyer or asked of them now, by proposal id: the first or a revised offer, a fresh link, an answer, a plain message once they signed, items and a reminder. Each says can, who does it (agent under this grant or person), with which tools, and the reason when it cannot happen. While the firm’s email is off, accept says how this client can accept instead: signing in person, on paper or with a text code. ' +
    'Read it before you tell a buyer that anything is coming. It uses the same checks as the acts themselves and sends nothing.',
   inputSchema: schema({ id: string }, ['id']),
  },

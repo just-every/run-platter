@@ -85,7 +85,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    const stop=(error as any)?.held as string|undefined,outcome=stop?'rejected':(error as any)?.status===403?'withheld':notSupported(error)?'rejected':'uncertain'
    await env.DB.batch([env.DB.prepare('UPDATE p_mail SET status=?,provider=?,held_reason=? WHERE id=?').bind('uncertain',route==='installation'?env.MAIL_PROVIDER??null:route,stop??(outcome==='withheld'?'sender_not_authorized':outcome==='rejected'?'mail_not_supported':null),row.id),failureDeliveryStatement(env,row.id,outcome)])
    await recordSender(env,row,route,address,outcome,fallback)
-   if(outcome==='withheld'&&!row.delegated&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=? UNION ALL SELECT 1 FROM p_deposit_recovery WHERE mail_id=? UNION ALL SELECT 1 FROM p_audit WHERE id=? AND actor_role=\'agent\' AND action=\'question.answer\'').bind(row.id,row.id,row.id,row.id).first())throw error
+   if(outcome==='withheld'&&!row.delegated&&!await env.DB.prepare('SELECT 1 FROM p_completion_mail WHERE mail_id=? UNION ALL SELECT 1 FROM p_payment_failure_deliveries WHERE mail_id=? UNION ALL SELECT 1 FROM p_deposit_recovery WHERE mail_id=? UNION ALL SELECT 1 FROM p_audit WHERE id=? AND actor_role=\'agent\' AND action IN (\'question.answer\',\'client.message\')').bind(row.id,row.id,row.id,row.id).first())throw error
   }
  }
 }

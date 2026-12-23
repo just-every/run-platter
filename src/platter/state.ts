@@ -52,6 +52,7 @@ import { installationZone } from './reports/report-state'
 import { workspaceCurrency } from './currency-setting'
 import { questionState, openQuestions } from './questions'
 import { proposalInputState } from './inputs'
+import { clientMessages } from './client-message'
 import { proposalExpiries, currentTime } from './expiry'
 import { pdfState } from './documents/client-pdf'
 import { businessState } from './business-records'
@@ -200,6 +201,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const signaturesFor = a.role==='agent' ? undefined : await proposalSignatures(db,proposals)
  const mediaFor = editors.includes(a.role) ? await proposalMedia(db,ids) : undefined
  const suggestionsFor = await proposalSuggestions(db,ids)
+ const messages = a.role==='agent'?[]:await clientMessages(db,ids)
  const inputsFor = await proposalInputState(db,a,ids), changesFor = await agreementChanges(db,ids)
  const smsFor = canWork ? await smsStates(env,a,ids.filter(id => sendIds.has(id))) : undefined
  const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
@@ -247,7 +249,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
    ...(outlook?{reminders:outlook}:{}),
    ...(costs?{internalPricing:costs}:{}),approvalRequests:approvalRequests.get(p.id)??[],
    canEditExternal:['owner','admin'].includes(a.role),canEdit:editors.includes(a.role),canUnlock:['owner','admin','manager'].includes(a.role)&&sendIds.has(p.id),canApprove:approval.steps.some(s=>s.canApprove),
-   ...(a.role!=='agent'?{signerReplacements:replacements.filter(m=>m.proposal_id===p.id),invitationMessages:invitationMessages.filter(m=>m.proposal_id===p.id)}:{}),
+   ...(a.role!=='agent'?{clientMessages:messages.filter(m=>m.proposal_id===p.id),signerReplacements:replacements.filter(m=>m.proposal_id===p.id),invitationMessages:invitationMessages.filter(m=>m.proposal_id===p.id)}:{}),
    testMail:testMail.filter(t=>t.proposal_id===p.id&&(a.role==='owner'||t.actor_id===a.id)),outcomes:outcomes.filter(o=>o.proposal_id===p.id),withdrawals:withdrawals.filter(w=>w.proposal_id===p.id),
    pdfDownloadsEnabled:pdf.settings.find(r=>r.proposal_id===p.id)?.enabled!==0,pdfDownloads:pdf.downloads.filter(r=>r.proposal_id===p.id),
    attachments:typeof p.attachments==='string'?JSON.parse(p.attachments):p.attachments??[],

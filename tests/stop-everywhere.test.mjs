@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { businessLab, autonomous, once, package_ } from './business-lab.mjs'
+import { businessLab, autonomous, letsSendsGo, once, package_ } from './business-lab.mjs'
 
 // A person who tells one tool of a company to stop is written to by none. The Worker is the real built one. Only the
 // network edge answers for the mail service, and for the company's mail relay with what each of its paths promises.
@@ -29,6 +29,7 @@ function relayEdge() {
   }
   assert.equal(step, 'outside/status')
   relay.asked.push(body.emails)
+  await relay.meanwhile?.()
   const stopped = body.emails.filter(email => relay.stops.has(email))
   return Response.json({ outside: 'on', opted_out: stopped, opt_outs: stopped.map(email => ({ email, at: relay.stops.get(email) })), sends: [] })
  }
@@ -216,7 +217,7 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
   if (url.pathname.endsWith('/settings/sendAs')) return Response.json({ sendAs: [{ sendAsEmail: mailbox, verificationStatus: 'accepted' }] })
   if (url.pathname.endsWith('/messages/send')) { gmail.push(Buffer.from((await request.json()).raw, 'base64url').toString('utf8')); return Response.json({ id: 'gmail-' + gmail.length }) }
  }
- const { h, take, read, cron, client, prepare, act, heldWords } = await lab(t, { provider: 'rer', edge: relay.edge, store: { auth: { MAIL_RELAY_URL: relayUrl, GOOGLE_MAIL_CLIENT_ID: randomUUID(), GOOGLE_MAIL_CLIENT_SECRET: randomUUID() } } })
+ const { h, take, read, cron, client, prepare, act, heldWords, agent, policy, pause } = await lab(t, { provider: 'rer', edge: relay.edge, store: { auth: { MAIL_RELAY_URL: relayUrl, GOOGLE_MAIL_CLIENT_ID: randomUUID(), GOOGLE_MAIL_CLIENT_SECRET: randomUUID() } } })
  const about = email => relay.told.flat().filter(stop => stop.email === email)
 
  // Told right after it is recorded, and never twice.
@@ -273,8 +274,25 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  const asked = relay.asked.length
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
  assert.deepEqual([relay.sent.at(-1).to, relay.sent.at(-1).kind, relay.asked.length], [eve, 'auth', asked])
- assert.equal((await h.send(path + '/action?name=code.verify', { code: relay.sent.at(-1).text.match(/\b\d{6}\b/)[0] })).status, 200)
+ const verified = await h.send(path + '/action?name=code.verify', { code: relay.sent.at(-1).text.match(/\b\d{6}\b/)[0] })
+ assert.equal(verified.status, 200)
  assert.deepEqual(await transport(), ['accepted', 'accepted'])
+ // After she signed, the relay still refuses a person's plain message. An agent's is held when the owner pauses agents while the relay is asked.
+ assert.equal((await h.send(path + '/action?name=accept', { optionId: 'one', name: 'Eve Stone', consent: 'yes' }, verified.cookie)).status, 200)
+ const plain = { id: hers.id, subject: 'Monday', text: 'We start at 8.' }, letters = () => relay.sent.filter(message => message.subject === 'Monday').length
+ relay.up = true
+ await h.cmd('client.unstop', { email: eve, confirm: 'yes' })
+ assert.match((await h.cmd('client.message', { ...plain, requestId: 'one' })).message, /^Not sent\. /)
+ relay.stops.delete(eve)
+ await policy([letsSendsGo, autonomous])
+ const writer = agent({ scopes: [...scopes, 'messages.send'] })
+ await writer.call('platter.clients.message', { ...plain, ...once() }); assert.equal(letters(), 1)
+ relay.meanwhile = () => pause(true)
+ assert.match((await writer.call('platter.clients.message', { ...plain, ...once() })).message, /^Not sent\. The right to send it ended/)
+ relay.meanwhile = undefined; await pause(false)
+ assert.equal((await h.db.prepare('SELECT held_reason FROM p_mail WHERE proposal_id=? ORDER BY rowid DESC').bind(hers.id).first()).held_reason, 'sender_not_authorized')
+ assert.equal((await h.cmd('client.message', { ...plain, requestId: 'two' })).status, 'accepted'); assert.equal(letters(), 2)
+ relay.up = false
 
  // Only a one-way mark is left of an erased person, so the relay has to know first.
  const { id } = await h.cmd('client.save', { name: 'Finn Lake', email: 'finn@example.test' })

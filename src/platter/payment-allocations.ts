@@ -44,10 +44,10 @@ export function allocationBoundary(agreement: any) {
   ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
-/** An agreement with sales tax is billed in a billing tool, so nothing is allocated here. Its event stages still need the owner's word. */
-function taxedBoundary(agreement: any) {
+/** With sales tax or several signers nothing is allocated here. The event stages still need the owner's word before they fall due. */
+function eventBoundary(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
- return !agreement.collection && !frozen.recipient_plan?.length && salesTax(frozen) ? frozenSchedule(frozen, agreement.deposit_cents) : null
+ return !agreement.collection && !takesAllotment(frozen) ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
 /** Without a schedule the signed deposit is still one exact amount, due on acceptance. */
@@ -90,7 +90,7 @@ export async function allocationState(env: Bindings, actor: Actor) {
   .bind(...visibility.values).all<any>()).results
  const paymentSchedules = [], taxedSchedules = []
  for (const a of agreements) {
-  const untaxed = allocationBoundary(a), schedule = untaxed ?? taxedBoundary(a)
+  const untaxed = allocationBoundary(a), schedule = untaxed ?? eventBoundary(a)
   if (!schedule) continue
   const agreementHash = await hash(a.snapshot), rows = [], owed = owedNow(a, schedule.rows)
   let deposit
@@ -115,7 +115,7 @@ export async function allocationState(env: Bindings, actor: Actor) {
   if (!deposit && !rows.length) continue
   const agreed = { proposalId: a.proposal_id, revision: a.revision, currency: a.currency, agreementHash, deposit, rows }
   if (untaxed) paymentSchedules.push(agreed)
-  else taxedSchedules.push(agreed)
+  else taxedSchedules.push({ ...agreed, withTax: salesTax(JSON.parse(a.snapshot)) })
  }
  return { paymentAllocations: allocations, paymentSchedules, taxedSchedules }
 }

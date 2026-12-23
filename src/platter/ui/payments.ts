@@ -65,7 +65,7 @@ function allocationControls(s:any,p:any,back:string,confirm:string){
  const schedule=s.paymentSchedules.find((x:any)=>x.proposalId===p.id)
  if(!schedule){
   const taxed=s.taxedSchedules.find((x:any)=>x.proposalId===p.id),events=taxed?.rows.filter((row:any)=>row.completion||!row.ready)??[]
-  return events.length?'<h3>Stages that wait for an event</h3><p>Record when each is done. Its bill can then be made in your billing tool.</p>'+events.map((row:any)=>'<article data-payment-milestone="'+row.index+'"><h4>'+escape(row.label)+'</h4><p>'+escape(row.event)+' · '+money(row.amountCents,taxed.currency)+' with tax</p>'+completionControl(s,p,taxed,row,back,confirm)+'</article>').join(''):''
+  return events.length?'<h3>Stages that wait for an event</h3><p>Record when each is done. It then falls due, and its bill can be made in your billing tool.</p>'+events.map((row:any)=>'<article data-payment-milestone="'+row.index+'"><h4>'+escape(row.label)+'</h4><p>'+escape(row.event)+' · '+money(row.amountCents,taxed.currency)+(taxed.withTax?' with tax':'')+'</p>'+completionControl(s,p,taxed,row,back,confirm)+'</article>').join(''):''
  }
  const receipts=s.paymentRecords.filter((x:any)=>x.proposal_id===p.id&&x.revision===schedule.revision&&x.currency===schedule.currency&&isOffline(x.method)&&x.unallocatedCents>0)
  const obligations=schedule.deposit?[schedule.deposit,...schedule.rows]:schedule.rows

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
 import { businessLab, letsSendsGo } from './business-lab.mjs'
+import { byHand, november, stopped } from '../fixtures/business/pandadoc-november.mjs'
 import { hash, mover, moverScopes, once } from './pandadoc-mover.mjs'
 
 test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and runs its next week without a second offer', async t => {
@@ -123,4 +124,50 @@ test('MIG-007 PAY-001 a moved document takes no money or price change, and its d
  await bring('documents', [['documents.csv', s.reportAfter({ [document.title]: { status: 'Paid', dates: { paid: Date.now() } } })]])
  const paid = await kept()
  assert.deepEqual([paid.status, paid.note], ['Paid', null])
+})
+
+test('MIG-001 an owner sees what last month would have looked like here, against a table made by hand, and nothing moves', async t => {
+ const { h, settings, policy, agent, mail, origin } = await businessLab(t), files = await november()
+ await settings({ display_name: 'Lark Joinery', timezone: 'Europe/Lisbon' })
+ await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])
+ await h.cmd('workspace.currency', { currency: 'EUR' })
+ await h.cmd('workspace.defaults', { version: 0, expiryDays: 30 })
+ const { call, answer } = agent({ scopes: moverScopes }), month = { from: '2026-11-01', to: '2026-11-30' }
+ const none = await call('platter.movein.compare', month)
+ assert.match(none.headline, /^No history from the old service is here yet/); assert.deepEqual([none.cases, none.measures, none.examples], [0, [], []])
+
+ await call('platter.clients.stop', { emails: [stopped], ...once() })
+ await mover(call).bring('documents', [['documents.csv', files.report], ['documents.zip', files.zip]])
+ // The owner finishes the one-time set-up, so the page opens for them.
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ // Every row of every table, but for the agent door's own log of who called it.
+ const doorLog = ['p_audit', 'agent_door_agents', 'agent_door_audit', 'agent_door_relay', 'agent_door_usage']
+ const rows = async () => {
+  const names = (await h.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all()).results.map(row => row.name).filter(name => !doorLog.includes(name))
+  return Object.fromEntries(await Promise.all(names.map(async name => [name, hash(JSON.stringify((await h.db.prepare(`SELECT * FROM "${name}"`).all()).results))])))
+ }
+ const before = await rows(), shown = await call('platter.movein.compare', month)
+ assert.deepEqual([shown.schema, shown.basis, shown.period, shown.cases], ['rer-switch-preview/1', 'replay', { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T00:00:00.000Z' }, byHand.cases])
+ assert.deepEqual(Object.fromEntries(shown.measures.map(row => [row.label, [row.old, row.new, row.better]])), byHand.measures)
+ const example = name => shown.examples.filter(row => row.url.endsWith('#case-' + files.id(name)))
+ assert.deepEqual(example('staircase').map(row => [row.old, row.new, row.better]), [['Signed on 2026-11-20', 'Closed on 2026-11-09, before the signature', 'old']])
+ assert.match(example('porch')[0].new, /^2 more emails .*2026-11-11, 2026-11-15$/)
+ assert.deepEqual(example('repair').map(row => [row.old, row.new]), [['€83.32', '€83.33']])
+ assert.equal(example('bench')[0].new, 'Closed on 2026-11-14 with no answer')
+ assert.ok(shown.examples.length <= 12 && shown.not_compared.length <= 6)
+ // Nobody is named, and nothing a buyer or the old service wrote is repeated.
+ assert.doesNotMatch(JSON.stringify(shown), /Buyer|@|Job |In limbo|last Tuesday/)
+
+ // The owner's own page shows every offer behind it. Signed out, it asks for a sign-in.
+ const path = shown.url.slice(origin.length), page = await h.send(path, undefined, h.owner)
+ assert.equal(page.status, 200); assert.equal(page.text.match(/id="case-/g).length, byHand.cases); assert.match(page.text, /Job staircase/)
+ assert.doesNotMatch((await h.send(path)).text, /Job staircase/)
+
+ // A month with no offer is not a month without history, and days after the report are unknown.
+ const empty = await call('platter.movein.compare', { from: '2026-05-01', to: '2026-05-31' })
+ assert.deepEqual([empty.cases, empty.headline, empty.measures[0].old], [0, 'The imported report shows no offer with a buyer between 2026-05-01 and 2026-05-31.', '0'])
+ assert.match((await call('platter.movein.compare', { from: '2026-12-15', to: '2026-12-16' })).headline, /stops on 2026-12-10, so nothing is known/)
+ assert.match((await answer('platter.movein.compare', { from: '2026-11-30', to: '2026-11-01' })).text, /from is after to/)
+ assert.deepEqual(await rows(), before)
+ assert.equal(mail.length, 0)
 })

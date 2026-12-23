@@ -28,7 +28,7 @@ reviews and the record of every call.
 | `changes.read` | `platter.proposals.changes` | standard |
 | `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
 | `clients.write` | `platter.clients.create`, `platter.clients.stop` | standard |
-| `movein.read` | `platter.movein.status`, `.preview`, `.records`, `.file` | standard |
+| `movein.read` | `platter.movein.status`, `.preview`, `.records`, `.compare`, `.file` | standard |
 | `movein.manage` | `platter.movein.upload`, `.apply` | standard |
 | `movein.manage` | `platter.movein.undo` | destructive |
 | `proposals.write` | `platter.drafts.prepare`, `.prepare_from_template`, `.revise` | standard |

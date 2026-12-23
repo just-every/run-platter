@@ -35,6 +35,16 @@ Someone the mail service refuses for good joins the same list. The owner sees it
 lift it. Lifting it here does not change the mail service's own list. The list goes into an export and comes back
 with an import.
 
+**What a past month would have looked like here.** Once the documents report is imported, `platter.movein.compare`
+replays the offers in it through this workspace's closing dates, reminder days, quiet hours and
+do-not-email list, and adds up the price lines in their PDFs again. Pass `from` and `to` as UTC days, or neither for last calendar month. The answer puts what PandaDoc
+recorded beside what Platter would have done, names the worst cases without naming a person, says where PandaDoc did
+better, and lists what it cannot show. Its `url` opens **If you had already switched**, where the owner sees every offer.
+A total is worked out again only from a retained PDF whose table reads Name, Price, QTY and Subtotal and adds up as
+printed. Any other total is counted as not worked out. Up to 200 PDFs from 8 move-ins are read at once, newest first.
+PandaDoc's export does not hold the reminders it sent, so that side stays empty. Reading it changes nothing, and the
+imported agreements stay in PandaDoc.
+
 **When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
 brought over. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report

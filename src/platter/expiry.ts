@@ -21,10 +21,14 @@ function warningFrom(deadlineAt: number, days: number, zone: string, policy: Qui
  const [y, m, d] = addDays(localDate(deadlineAt, zone), -days).split('-').map(Number)
  return localHour(y, m, d, policy.quiet_end, zone)
 }
-/** The day it goes if nothing changes. Null when no allowed hour is left before the offer closes. */
-export function warningDay(deadlineAt: number, days: number, zone: string, policy: Quiet, now: number) {
+/** When it goes if nothing changes. Null when no allowed hour is left before the offer closes. */
+export function warningTime(deadlineAt: number, days: number, zone: string, policy: Quiet, now: number) {
  const at = afterQuietHours(Math.max(warningFrom(deadlineAt, days, zone, policy), now), zone, policy)
- return at < deadlineAt ? localDate(at, zone) : null
+ return at < deadlineAt ? at : null
+}
+export function warningDay(deadlineAt: number, days: number, zone: string, policy: Quiet, now: number) {
+ const at = warningTime(deadlineAt, days, zone, policy, now)
+ return at === null ? null : localDate(at, zone)
 }
 /** As for its reminders: a warning on an offer an agent sent waits while that agent has no access or its lasting yes is taken back. */
 const warningAccess = (db: D1Database, row: { owner_id: string; warning_agent?: string | null }) => scheduleAccess(db, row.owner_id, JSON.parse(row.warning_agent ?? '{}'))

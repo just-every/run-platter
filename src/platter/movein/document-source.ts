@@ -13,6 +13,10 @@ const normalized = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCas
 type Pdf = { id: string; sha256: string; filename: string; title: string; client: string; date: string; pages: number;
  signatureEvidence: { kind: string; page: number; text: string }[]; sources: string[]; base64: string }
 type ReportRow = { id: string; source: string; line: number; title: string; client: string; date: string; fields: Record<string,string>; candidates: string[]; selected: string | null; evidence?: Record<string,string>; requiresChoice?: boolean }
+export async function pdfPages(bytes: Uint8Array) {
+ const proxy = await getDocumentProxy(new Uint8Array(bytes))
+ try { return (await extractText(proxy,{mergePages:false})).text } finally { await proxy.destroy() }
+}
 export async function documentSource(uploads: UploadedDocument[], choices: Record<string,string>, moveinId: string, review?: DocumentReview, folderOwner?:string, texts?:Map<string,string>) {
  const artifacts: SourceArtifact[] = [], pdfs = new Map<string,Pdf>(), rows: ReportRow[] = [], seenReports = new Set<string>(), unmapped: string[] = review?[...proposifyOmissions]:[]
  let expanded = 0, duplicateDocuments = 0, mappingRequired = false
@@ -32,15 +36,14 @@ export async function documentSource(uploads: UploadedDocument[], choices: Recor
    // Source evidence only. No certificate is represented as cryptographically validated.
    const signatureEvidence: Pdf['signatureEvidence'] = []
    let text = ''
-   const proxy = await getDocumentProxy(new Uint8Array(bytes))
    try {
-    const pages = await extractText(proxy,{mergePages:false})
-    text = pages.text.join('\n')
-    for (const [i,page] of pages.text.entries()) {
+    const pages = await pdfPages(bytes)
+    text = pages.join('\n')
+    for (const [i,page] of pages.entries()) {
      const match = page.match(/certificate of completion|signature certificate|e.?signature certificate|signature page/i)
      if (match) signatureEvidence.push({kind:/certificate/i.test(match[0])?'certificate':'signature-page',page:i+1,text:match[0]})
     }
-   } catch { fail('invalid_pdf',400,'The PDF text could not be read: '+filename) } finally { await proxy.destroy() }
+   } catch { fail('invalid_pdf',400,'The PDF text could not be read: '+filename) }
 
    const title = pdf.getTitle()?.trim() || filename.split('/').at(-1)!.replace(/\.pdf$/i,'')
    const client = text.match(/Client:\s*([^\r\n]+?)(?=\s+(?:Date|Status|Title|Document):|[\r\n]|$)/i)?.[1]?.trim() || pdf.getSubject()?.trim() || ''

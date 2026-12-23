@@ -476,6 +476,17 @@
    ]
   },
   {
+   "name": "platter.movein.compare",
+   "scope": "movein.read",
+   "readOnly": true,
+   "classes": [
+    "standard"
+   ],
+   "clauses": [
+    "MIG-001"
+   ]
+  },
+  {
    "name": "platter.movein.file",
    "scope": "movein.read",
    "readOnly": true,
@@ -1683,6 +1694,19 @@
      "pointer": "/title"
     }
    },
+   "expect": [
+    {
+     "class": "standard",
+     "facts": {
+      "measure": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "movein-compare",
+   "tool": "platter.movein.compare",
+   "args": {},
    "expect": [
     {
      "class": "standard",

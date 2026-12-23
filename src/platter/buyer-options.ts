@@ -79,7 +79,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
    db.prepare('SELECT 1 FROM p_followups WHERE proposal_id=? AND revision=? AND (closed_at IS NOT NULL OR due_date>?)').bind(offer.id, row.revision, today),
   ])
   if (!question.results.length) return no('answer_question', 'The buyer has no unanswered question here.', signed ? 'write_message says whether a plain message can go.' : 'Agents cannot start a message to a buyer who has not signed. A person contacts them.')
-  const note = signed ? 'The buyer reads it on their agreement page. No email goes out.' : 'The buyer reads it on their proposal page and is emailed about it.' + (ways ? ' Email is off, so no email goes and the buyer cannot verify to read it there: a person tells them directly.' : '')
+  const note = signed ? 'The buyer reads it on their agreement page. No email goes out.' : 'The buyer reads it on their proposal page and is emailed about it.' + (ways ? ' Email is off, so no email goes and the buyer cannot verify to read it there: a person tells them directly.' : emailStopped ? ' They asked not to be emailed, and an answer to their own question is still emailed. If they want no email at all, a person tells them instead.' : '')
   const agent = mine && has(signed ? answerScopes : offerAnswerScopes) && (signed || !parked.results.length)
   const waits = agent && !signed && await answerWaits(db, actor) ? 'A person sends your answer from the proposal page first. ' : ''
   return { act: 'answer_question', can: true, by: agent ? 'agent' : 'person', tools: agent ? [signed ? 'platter.questions.answer' : 'platter.offers.answer'] : undefined, note: waits + note }

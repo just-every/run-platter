@@ -26,8 +26,8 @@ export const offers = {
  bench: { status: 'Sent', to: person(7), total: '800.00', sent: '2026-10-15 09:00:00', lines: [] },
  // On the do-not-email list.
  desk: { status: 'Viewed', to: person(8), total: '300.00', sent: '2026-11-09 09:00:00' },
- // Two people named, so no reminders. A discount of 100.00.
- library: { status: 'Completed', to: person(9) + ', ' + person(10), total: '900.00', sent: '2026-11-12 09:00:00', completed: '2026-11-18 09:00:00', lines: [line('Bookcase', '€500.00', '2', '€1,000.00')], discount: '€100.00' },
+ // Two people named, so no reminders. A discount of 100.00, and a deposit of 300.00 paid there.
+ library: { status: 'Completed', deposit: '300.00', to: person(9) + ', ' + person(10), total: '900.00', sent: '2026-11-12 09:00:00', completed: '2026-11-18 09:00:00', lines: [line('Bookcase', '€500.00', '2', '€1,000.00')], discount: '€100.00' },
  // In another currency, so it cannot be made here and no reminder goes on the 5th.
  export: { status: 'Completed', to: person(11), total: '700.00', currency: 'USD', sent: '2026-11-03 12:00:00', completed: '2026-11-06 13:00:00' },
  // Signed on a day the report does not give. One of its prices comes back every month.
@@ -57,7 +57,7 @@ export const byHand = {
   'Ran out with no answer yet': ['1, and 2 more that ran out and were opened again', '3, counting 1 signed there later and 1 opened again there', null],
   'Days from sent to signed': ['4.5 in the middle, from 1 to 41', null, null],
   'Reminder emails, if a person had said yes to them on every offer': [null, '9: 2026-11-04, 2026-11-05, 2026-11-07, 2026-11-08 ×2, 2026-11-10, 2026-11-11, 2026-11-12, 2026-11-15; and 3 automatic expiry warnings: 2026-11-07, 2026-11-08, 2026-11-13', null],
-  'Due after signing, that a bill could be made from': ['€7,183.32 and $700.00 USD in 8 signed offers, 1 of them recorded as paid; 1 more with no total that can be read', '€5,183.33 in 6 signed offers; signatures after closing and other currencies are left out', 'old'],
+  'Due after signing, that a bill could be made from': ['€7,183.32 and $700.00 USD in 8 signed offers, 1 of them recorded as paid and 1 in part (€300.00); 1 more with no total that can be read', '€5,183.33 in 6 signed offers; signatures after closing and other currencies are left out', 'old'],
  },
 }
 
@@ -66,7 +66,7 @@ export async function november() {
  const row = ([name, offer]) => {
   const updated = offer.updated ?? [offer.sent, offer.completed, offer.paid, offer.expired, offer.declined].filter(text => /^\d/.test(text ?? '')).sort().at(-1) ?? '2026-11-01 08:00:00'
   const cells = { 'Document name': 'Job ' + name, 'Document recipients': offer.to, 'Document status': offer.status, 'Created date (UTC+0)': '2026-08-01 08:00:00', 'Updated date (UTC+0)': updated, 'Sent date (UTC+0)': offer.sent, 'Completed date (UTC+0)': offer.completed,
-   'Paid date (UTC+0)': offer.paid, 'Expired date (UTC+0)': offer.expired, 'Declined date (UTC+0)': offer.declined, Total: offer.total, 'Total currency': offer.currency ?? 'EUR', 'Status changed manually': 'No', 'Document URL': 'https://app.pandadoc.com/a/#/documents/' + id(name) }
+   'Paid date (UTC+0)': offer.paid, 'Expired date (UTC+0)': offer.expired, 'Declined date (UTC+0)': offer.declined, Total: offer.total, Paid: offer.deposit ?? '0.00', 'Total currency': offer.currency ?? 'EUR', 'Status changed manually': 'No', 'Document URL': 'https://app.pandadoc.com/a/#/documents/' + id(name) }
   return reportColumns.map(column => cells[column] ?? '')
  }
  const files = {}

@@ -318,7 +318,7 @@ async function proof(db: D1Database, move: Move) {
 }
 const offersOf = (documents: any[]) => documents.flatMap(document => document.offer ?? [])
 
-const qwilrNotes = ['A total is what Qwilr calls the page value, or the accepted total. The CSV does not split it into one-time and repeating parts, and gives no acceptance date: read both in the page’s PDF or ask the owner.',
+const qwilrNotes = ['A total is what Qwilr calls the page value, or the accepted total. The accepted total includes tax, and a page value may not. The CSV does not split it into one-time and repeating parts, so a sum of totals is neither work sold nor monthly income. It gives no acceptance date either: read these in the page’s PDF or ask the owner.',
  'The CSV names a buyer only on accepted pages. Compare every open page with the client list yourself before you prepare an offer.', 'No client, price, template or PDF comes with this file.']
 export async function moveinStatus(db: D1Database, actor: Actor, input: { from?: Product } = {}) {
  const count = (sql: string) => db.prepare('SELECT COUNT(*) AS n FROM ' + sql).first<number>('n')

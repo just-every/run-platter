@@ -86,7 +86,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   const ready = await standing(() => messageStanding(env, actor, offer))
   if (ready.refused !== undefined) return no('write_message', ready.refused)
   const agent = mine && has([messageScope])
-  return { act: 'write_message', can: true, by: agent ? 'agent' : 'person', tools: agent ? ['platter.clients.message'] : undefined, note: 'A plain email to the person who signed. ' + (agent ? 'The owner’s yes may still hold it.' : 'A person writes it on the proposal page, under Write to the client.') }
+  return { act: 'write_message', can: true, by: agent ? 'agent' : 'person', tools: agent ? ['platter.clients.message'] : undefined, note: (signers ? `A plain email to ${ready.value.name}, who signed first, and to nobody else who signed. ` : 'A plain email to the person who signed. ') + (agent ? 'The owner’s yes may still hold it.' : 'A person writes it on the proposal page, under Write to the client.') }
  }
 
  const ask = async (): Promise<Option> => {

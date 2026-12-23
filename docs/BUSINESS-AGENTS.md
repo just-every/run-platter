@@ -255,9 +255,10 @@ no agent has it until the owner gives it. A private key cannot have it, because 
 
 The owner reads the exact subject, words and address before the first one goes. The message goes to the address
 on the signature, also when the client's record changed later. If no emailed code proved that address, as with a
-paper copy, the request says so. Links and account details are refused.
+paper copy, the request says so. Links and account details are refused. Where several people signed, it goes only to
+the one who signed first, and a person writes to the others.
 
-It is also refused before anyone signed, on an offer another person sells, while email is off and for a person who
+It is also refused before the agreement is complete, on an offer another person sells, while email is off and for a person who
 asked not to be emailed. Then nobody is asked. An approved message that has not left is held when the
 permission ends. Repeat a call with the same `idempotency_key` and the client still gets one message. `message` in
 the answer says what became of it.

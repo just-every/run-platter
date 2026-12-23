@@ -67,9 +67,11 @@ export async function namedSignersThroughDoor({ h, mail, seller, finance, client
  assert.deepEqual([half.status, half.signers.stillToSign, half.signers.people.map(person => Boolean(person.signedAt))], ['sent', ['Blake Partner'], [true, false]])
  assert.match((await next()).why, /Still to sign: Blake Partner\./)
  assert.match((await option('send_link_again')).reason, /already signed/)
+ assert.match((await option('write_message')).reason, /^Not everyone has signed this offer/)
  for (const share of sent.recipients) assert.ok(!JSON.stringify([half, await read()]).includes(new URL(share.shareUrl).pathname.split('/').at(-1)), 'no private link reaches an agent')
  await sign(blake)
  const whole = await status()
+ assert.match((await option('write_message')).note, /^A plain email to Avery Buyer, who signed first, and to nobody else/)
  // One agreement and one set of months, whoever signed.
  const money = async () => (await finance.call('platter.billing.read', { id })).obligations
  assert.deepEqual((await money()).map(row => [row.kind, row.amountCents, row.issueOn]).slice(1), [['recurring', 5000, '2097-02-01'], ['recurring', 20000, '2097-03-01'], ['recurring', 20000, '2097-04-01']])

@@ -35,7 +35,7 @@ export const signerOf = (db: D1Database, id: string) => db.prepare(`SELECT p.tit
 /** Who a message on this offer would reach, or why none can go now. Sending and the list of options ask this. */
 export async function messageStanding(env: Bindings, actor: Actor, row: Signed) {
  const signer = await signerOf(env.DB, row.id)
- needKnown(signer, 'Nobody has signed this offer, and a plain message goes only to the person who signed. Nothing was sent.',
+ needKnown(signer, 'Not everyone has signed this offer, and a plain message goes only to the person who signed a complete agreement. Nothing was sent.',
   { code: 'not_signed', next: 'Read platter.buyers.options with this id for what can go to this buyer now.' })
  needKnown(await mailLeaves(env, actor.id), 'Email is off for this company, so nothing was sent. A person tells the client another way, or the owner turns on email first.',
   { code: 'mail_off', next: 'Do not call again while email is off. Give the person you work for the words, so they can tell the client another way.' })

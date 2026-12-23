@@ -3,6 +3,7 @@ import { recordCollectionOutcome } from './collection-outcome'
 import { failureHistories } from './payment-failure-notices'
 import { depositRecoveryView } from './deposit-recovery'
 import { depositChanged, depositStandsSql, openRequestSql } from './agreement-change-model'
+import { depositMismatches, noteSum, nothingHeld, otherSum, sumText } from './deposit-mismatch'
 import { currentTime } from './expiry-time'
 import { queueReadyCompletionMail } from './completion-mail'
 import { dispatchMail } from './mail'
@@ -57,8 +58,15 @@ export async function proposalCollections(db:D1Database,ids:string[],showFailure
 
 export async function readCollectionIntent(env:Bindings,credential:ProviderCredential,saved:any){
  need(saved.provider_intent,'Payment preparation is held for reconciliation. Contact the firm.',409)
- const intent=await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'?expand[]=latest_charge')
- need(intent.id===saved.provider_intent&&intent.amount===saved.cents&&intent.currency===saved.currency.toLowerCase()&&intent.metadata?.platter_proposal_id===saved.proposal_id&&intent.metadata?.platter_revision===String(saved.revision),'Stripe deposit binding changed. Contact the firm.',409)
+ const asked=Date.now(),intent=await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'?expand[]=latest_charge'),changed='Stripe deposit binding changed. Contact the firm.'
+ need(intent.id===saved.provider_intent&&intent.metadata?.platter_proposal_id===saved.proposal_id&&intent.metadata?.platter_revision===String(saved.revision),changed,409)
+ const other=otherSum(saved,intent)
+ // Another sum that Stripe no longer holds leaves only a request that is over.
+ if(other&&nothingHeld(intent))return {...intent,status:'canceled'}
+ if(other)await noteSum(env.DB,saved.id,other,asked)
+ need(intent.amount===saved.cents&&intent.currency===saved.currency.toLowerCase(),changed,409)
+ need(!other,'Stripe has not confirmed the deposit charge',409)
+ await noteSum(env.DB,saved.id,null,asked)
  return intent
 }
 
@@ -86,7 +94,11 @@ export async function cancelPaymentRequest(env:Bindings,proposalId:string,revisi
   if(intent.status!=='canceled')need((await stripe(env,credential,'payment_intents/'+encodeURIComponent(saved.provider_intent)+'/cancel',new URLSearchParams())).status==='canceled','Stripe did not cancel this payment',409)
   await db.prepare("UPDATE p_collection_intents SET status='canceled',updated_at=? WHERE id=? AND status!='succeeded'").bind(Date.now(),saved.id).run()
   return {closed:true}
- }catch{return {closed:false,why:'Stripe did not confirm that the open request for the old deposit is cancelled. Platter no longer offers it, but a payment page the client already has open may still take the money. Repeat this change with the same id to try again, or cancel the payment in Stripe.'}}
+ }catch{
+  const other=(await depositMismatches(db,[proposalId],true)).get(proposalId)
+  if(other)return {closed:false,why:`Stripe reports ${sumText(other.reportedCents,other.reportedCurrency)} for the old deposit and ${sumText(other.askedCents,other.askedCurrency)} was asked, so Platter neither records nor cancels it. Refund it in full or cancel it in Stripe (${other.stripePaymentId})${other.reportedCurrency===other.askedCurrency?', or record by hand what stays there with that id as the reference':''}. Then repeat this change with the same id.`}
+  return {closed:false,why:'Stripe did not confirm that the open request for the old deposit is cancelled. Platter no longer offers it, but a payment page the client already has open may still take the money. Repeat this change with the same id to try again, or cancel the payment in Stripe.'}
+ }
 }
 
 async function boundClient(env:Bindings,c:any,refresh=false){

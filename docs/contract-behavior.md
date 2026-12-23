@@ -550,6 +550,8 @@ The accepted schedule (`PRICE-007`) is executed: milestones are charged or invoi
 
 Each payment shows scheduled, processing, succeeded, failed, refunded, partially refunded or disputed from signed Stripe webhooks, processed once per event ID. ACH payments stay processing until Stripe reports success, typically up to four business days. A payment is paid only on provider evidence, and the owner sees amounts due, paid and overdue per agreement.
 
+An online deposit whose amount or currency at Stripe differs from the accepted one is never recorded and completes nothing. Its proposal page and the agent's reads of that agreement name both sums and what to do. The notice ends when Stripe reports the accepted sum again, when a person records the money by hand under Stripe's payment id, or when Stripe shows it cancelled or refunded in full. A wrong payment id or other metadata stays a refusal without a notice.
+
 Before this capability ships, it extends the `REPORT-001` dashboard and its named public-door fixture with paid, including filters, sorting, counts and totals under its visibility rules.
 
 ## PAY-005

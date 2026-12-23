@@ -45,6 +45,16 @@ async function studio(t) {
    intent.latest_charge = { id: 'charge-' + p.id, payment_intent: intent.id, amount: 60000, currency: 'usd', status: 'pending', paid: false, created: Math.floor(now() / 1000) }
    return { ...p, intent }
   },
+  /** What each reader names of another sum at Stripe: the list of gaps, the offer an agent reads, its bill and the owner's page. */
+  async mismatch(p) {
+   const { rows } = await agent('platter.followups.list', { view: 'depositGaps' }), found = [rows.find(row => row.id === p.id), await agent('read_proposal', { id: p.id }), await agent('platter.billing.read', { id: p.id })].map(x => x?.depositMismatch)
+   const page = (await h.send('/app/proposal?id=' + p.id, undefined, h.owner)).text.match(/Stripe reports ([\d.]+ \w+) for this deposit, and ([\d.]+ \w+) was accepted and asked/)
+   const sums = found.map(x => x && [x.reportedCents, x.reportedCurrency, x.askedCents, x.askedCurrency].join(' '))
+   assert.equal(new Set(sums).size, 1, 'Every reader names the same')
+   return sums[0] ? [sums[0], ...page.slice(1)] : page
+  },
+  told: async () => (await h.db.prepare("SELECT action FROM p_audit WHERE action LIKE 'payment.m%' ORDER BY occurred_at").all()).results.map(row => row.action),
+  record: (p, amount) => agent('platter.payments.record', { id: p.id, revision: 1, currency: 'USD', paymentId: 'hand-' + p.id, amountCents: amount, method: 'other', methodName: 'Stripe', reference: p.intent.id, receivedOn: new Date(now()).toISOString().slice(0, 10) }),
   bill: p => agent('platter.billing.read', { id: p.id }),
   show: list => agent('platter.billing.read', { show: list }),
   sync: record => agent('platter.billing.sync', { billed: [record] }),
@@ -63,8 +73,9 @@ const processing = { deposit: 'processing', received: 0, late: 0, receipts: [], 
 const paid = { deposit: 'paid', received: 60000, late: 0, receipts: [{ cents: 60000, currency: 'USD' }], copies: 2, chased: false }
 
 test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, and is owed again when it fails', { timeout: 180000 }, async t => {
- const { wait, pay, read, bill, show, sync, edge } = await studio(t)
- const cleared = await pay(), failed = await pay(), wrong = await pay()
+ const { h, wait, pay, read, bill, show, sync, edge, mismatch, told, record } = await studio(t)
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ const cleared = await pay(), failed = await pay(), wrong = await pay(), foreign = await pay()
  for (const time of [2 * hour, 2 * day]) {
   await wait(time)
   assert.deepEqual(await read(cleared), processing, 'A payment the bank still works on is neither paid nor late')
@@ -72,6 +83,8 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
  clear(cleared)
  clear(wrong)
  wrong.intent.latest_charge.amount = 59000
+ clear(foreign)
+ foreign.intent.currency = foreign.intent.latest_charge.currency = 'eur'
  failed.intent.status = 'requires_payment_method'
  Object.assign(failed.intent.latest_charge, { status: 'failed', failure_code: 'insufficient_funds' })
  await wait(2 * day)
@@ -83,6 +96,18 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
  const reads = edge.calls.length
  await wait(2 * hour)
  await wait(2 * day)
+ // Both sums are named wherever the deposit is read, once however often Stripe says it. The buyer is not chased for money that may be there.
+ for (const p of [wrong, foreign]) assert.deepEqual(await read(p), processing)
+ assert.deepEqual([await mismatch(wrong), await mismatch(foreign), await mismatch(cleared), await mismatch(failed)],
+  [['59000 USD 60000 USD', '590.00 USD', '600.00 USD'], ['60000 EUR 60000 USD', '600.00 EUR', '600.00 USD'], null, null])
+ assert.deepEqual((await told()).sort(), ['payment.mismatch.59000.usd', 'payment.mismatch.60000.eur'])
+ // Either way out that the notice names ends it: the money recorded by hand under Stripe's id, or all of it sent back.
+ assert.equal((await record(wrong, 59000)).recorded, true)
+ foreign.intent.latest_charge.refunded = true
+ await wait(2 * day)
+ assert.deepEqual([await mismatch(wrong), await mismatch(foreign)], [null, null])
+ assert.deepEqual(await read(wrong), { ...processing, deposit: 'late', received: 59000, late: 1000, receipts: [{ cents: 59000, currency: 'USD' }], chased: true })
+ assert.deepEqual(await read(foreign), { ...processing, deposit: 'late', late: 60000, chased: true })
  assert.deepEqual(await read(cleared), paid, 'Later runs add nothing')
  assert.ok(!edge.calls.slice(reads).some(call => call.path.endsWith(cleared.intent.id)), 'A settled deposit is not looked up again')
  // No bill for it was ever ready, so the books get the whole sale and its payment here until they say they hold it.
@@ -97,9 +122,16 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
 })
 
 test('PAY-004 Stripe notices that repeat, race, arrive early or are forged leave one receipt', { timeout: 180000 }, async t => {
- const { h, wait, pay, read, notice } = await studio(t)
+ const { h, wait, pay, read, notice, told } = await studio(t)
  const p = await pay()
+ // Another sum is told once by looks that race, and no longer once Stripe states the accepted one again.
+ p.intent.amount = 61000
+ assert.deepEqual(await Promise.all([1, 2, 3].map(() => notice('payment_intent.processing', p.intent))), [409, 409, 409])
+ assert.deepEqual(await told(), ['payment.mismatch.61000.usd'])
+ p.intent.amount = 60000
  assert.equal(await notice('payment_intent.processing', p.intent), 200)
+ assert.deepEqual(await told(), ['payment.mismatch.61000.usd', 'payment.matched'])
+ assert.equal((await h.state()).proposals.find(x => x.id === p.id).depositMismatch, undefined)
  assert.deepEqual(await read(p), processing)
  assert.equal(await notice('payment_intent.succeeded', p.intent), 200)
  assert.deepEqual(await read(p), processing, 'A notice is not proof: Stripe still says processing')

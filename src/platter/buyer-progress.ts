@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { progressScopes } from './agent-registry'
 import { depositStandsSql } from './agreement-change-model'
+import { mismatchOf, mismatchSql } from './deposit-mismatch'
 import { documentOf } from './documents/blocks'
 import { mailStatusSql, notSentSql, refusalReason, unreachedSql } from './mail-outcome'
 import { need, type Actor } from './model'
@@ -12,7 +13,7 @@ import { refusalWords, type Step } from './tracking/refusals'
 
 type Refused = { proposal_id: string; revision: number; step: Step; reason: string; verified: number; refused_at: number }
 type Payment = { deposit_cents: number; currency: string; snapshot: string; accepted_at: number; stands: number; received: number | null; received_at: number | null
- status: string | null; started_at: number | null; authorized_at: number | null; failure: string | null; failed_at: number | null }
+ status: string | null; mismatch: string | null; started_at: number | null; authorized_at: number | null; failure: string | null; failed_at: number | null }
 type Stopped = { step: 'delivery' | Step; reason: string; at: string | null; by?: 'buyer' | 'unverified visitor'; also?: string[] }
 
 const time = (at: number | null | undefined) => at == null ? null : new Date(at).toISOString()
@@ -36,7 +37,8 @@ function payment(row: Payment, refused: Refused[]): { payment: Record<string, un
  if (depositCents === 0) return { payment: { state: 'nothing_due' }, stopped: null }
  if (row.status === 'succeeded' || (row.received ?? 0) >= depositCents) return { payment: { state: 'paid', ...deposit, paidAt: time(row.received_at) }, stopped: null }
  if (!row.stands) return { payment: { state: 'price_changed', ...deposit }, stopped: null }
- if (row.status === 'processing') return { payment: { state: 'processing', ...deposit }, stopped: null }
+ const depositMismatch = mismatchOf(row.mismatch)
+ if (row.status === 'processing' || depositMismatch) return { payment: { state: 'processing', ...deposit, ...(depositMismatch ? { depositMismatch } : {}) }, stopped: null }
  const failed = row.failed_at === null ? null : { at: time(row.failed_at), reason: failureReason(row.failure!) }
  const state = failed ? 'failed' : row.started_at !== null ? 'begun' : 'not_begun'
  const latest = refused.filter(r => r.step === 'pay').sort(later)[0]
@@ -65,7 +67,7 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
   // The newest mail that carries the link the buyer has now.
   db.prepare(`SELECT m.proposal_id,m.created_at AS at,m.held_reason,${mailStatusSql()} AS status,${notSentSql()} AS unsent,(SELECT MIN(created_at) FROM p_bounce_notices b WHERE b.proposal_id=m.proposal_id AND b.closed_at IS NULL) AS bounced
    FROM p_mail m WHERE m.${listed} AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=m.proposal_id AND instr(m.body,s.token)) ORDER BY m.created_at,m.rowid`).bind(ids),
-  db.prepare(`SELECT a.proposal_id,a.deposit_cents,a.currency,a.snapshot,a.accepted_at,${depositStandsSql('a')} AS stands,i.status,i.created_at AS started_at,i.authorized_at,
+  db.prepare(`SELECT a.proposal_id,a.deposit_cents,a.currency,a.snapshot,a.accepted_at,${depositStandsSql('a')} AS stands,i.status,${mismatchSql('i')} AS mismatch,i.created_at AS started_at,i.authorized_at,
     (SELECT SUM(r.cents) FROM p_payment_records r WHERE r.proposal_id=a.proposal_id AND r.revision=a.revision) AS received,
     (SELECT MAX(r.recorded_at) FROM p_payment_records r WHERE r.proposal_id=a.proposal_id AND r.revision=a.revision) AS received_at,
     f.reason AS failure,f.attempted_at AS failed_at

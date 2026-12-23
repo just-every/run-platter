@@ -28,6 +28,7 @@ import { reminderOutlooks } from './reminder-outlook'
 import { expiryDeadline } from './expiry-time'
 import { reminderState } from './reminders'
 import { resendReplyAvailable } from './question-reply-mail'
+import { depositMismatches } from './deposit-mismatch'
 import { recordedRevenue, revenueReaders } from './reports/recorded-revenue'
 import { disputeState } from './disputes'
 import { catalogState } from './catalog'
@@ -184,6 +185,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const completions = new Map<string,CollectionCompletion>(policies.results.map(r => [r.proposal_id,r.completion]))
  const owner = a.role==='owner' ? {env,actor:a} : undefined
  const collectionFor = a.role==='agent' ? undefined : await proposalCollections(db,ids,Boolean(owner),owner)
+ const mismatches = a.role!=='agent'||a.scopes?.includes('settlements.read') ? await depositMismatches(db,ids,a.role!=='agent'||a.scopes!.includes('payments.record')) : undefined
  const testMail=(await db.prepare("SELECT actor_id,subject AS proposal_id,occurred_at FROM p_audit WHERE action='proposal.test-mail' ORDER BY occurred_at DESC,id DESC").all<any>()).results
  const replacements=a.role==='agent'?[]:(await db.prepare('SELECT * FROM p_signer_replacements ORDER BY replaced_at,id').all<any>()).results
  const invitationMessages=a.role==='agent'?[]:(await db.prepare('SELECT * FROM p_invitation_messages ORDER BY queued_at DESC,id DESC').all<any>()).results
@@ -234,6 +236,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
    ...(smsFor&&sendIds.has(p.id)?{sms:await smsFor(p.id)}:{}),
    ...(signaturesFor?{recipientLinks:recipientPlan(p).length&&sendIds.has(p.id)?shares.results.filter(s=>s.proposal_id===p.id):[],recipientSignatures:signaturesFor(p.id)}:{}),
    collaboration:a.role==='agent'?undefined:{threads:collaboration.get(p.id)?.threads??[]},
+   ...(mismatches?.has(p.id)?{depositMismatch:mismatches.get(p.id)}:{}),
    collection,collectionPolicy,collectionPolicyEditable:['owner','admin'].includes(a.role),
    folderVersion:filing.find(f=>f.proposal_id===p.id)?.version??0,folderName:proposalFolderNames.find(f=>f.id===filing.find(f=>f.proposal_id===p.id)?.folder_id)?.name??null,
    documentMedia:mediaFor?.(p.id)??[],

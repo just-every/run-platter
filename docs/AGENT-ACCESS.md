@@ -1323,6 +1323,39 @@ absence from this list nor a zero balance proves external payment. This read
 confers no payment authority and establishes no work date, hours, booking or
 capacity. See the [built Worker journey and undo](DEPOSIT-GAPS.md).
 
+### When Stripe reports another sum
+
+`depositMismatch` names an online deposit whose amount or currency at Stripe is
+not the accepted one: `askedCents` with `askedCurrency` is the accepted total
+that was asked, any card fee included, `reportedCents` with `reportedCurrency`
+is what Stripe reports in that currency's smallest unit, and `seenAt` is when
+Platter first saw it. The row has `review: true`. `read_settlements`,
+`platter.billing.read`, `platter.buyers.progress` and, for a grant with
+`settlements.read`, `read_proposal` carry the same field. The owner reads both
+sums under **Deposit status** on the proposal.
+
+No receipt is recorded, and a sale that waits for its deposit does not
+complete. The deposit counts as `processing` meanwhile, so nobody bills the
+buyer or asks them again for money that may be at Stripe. Where the field
+stands, follow its `next` instead of waiting for the bank. There are two ways
+out, and a person decides:
+
+* **Keep the money.** Record the sum Stripe holds by hand, or with
+  `platter.payments.record`, with method `other` and Stripe's payment id as the
+  reference. The owner's page names that id, and so do `read_proposal` and
+  `platter.billing.read` by `id` for a grant with `payments.record`. This closes
+  the online request and the notice. Only the agreement's own currency can be
+  recorded. If part was refunded in Stripe first, record what is left.
+* **Give it back.** Refund it in full in Stripe, or cancel it there if it is
+  unpaid. Platter sees that at its next look, within a day, and the deposit is
+  owed again.
+
+`payment.bind` refuses such a charge, because it links only the exact accepted
+deposit. The buyer cannot pay this deposit online again. A sale that completes
+only with its online deposit stays waiting after either way out. If Stripe
+reports the accepted sum again, the notice ends by itself and the deposit is
+recorded as usual. A payment with another id or other metadata is not named here.
+
 ## Bill a signed agreement
 
 Whatever tool sends your invoices, use Platter for what the buyer agreed to
@@ -1499,7 +1532,7 @@ that a later price change altered on a VAT or GST offer, has no ready bill:
 | `returned` | The money went back. Ask a person before billing or chasing it again. A payment made twice and sent back does not mark a later amount, such as the next monthly fee. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
 | `not_owed` | A later change took this amount off. Do not bill it |
 | `credited` | A credit in the billing tool took this amount off. Do not bill it |
-| `processing` | The buyer paid online and the bank has not confirmed it. Do not bill, chase or record it. It reads `paid` once it clears, or `due` or `late` again if it fails |
+| `processing` | The buyer paid online and the bank has not confirmed it. Do not bill, chase or record it. It reads `paid` once it clears, or `due` or `late` again if it fails. With `depositMismatch` on the agreement, [Stripe reports another sum](#when-stripe-reports-another-sum) and a person settles it |
 | `paid` | Money recorded in Platter covers it |
 
 Dates follow the installation's time zone. An amount is due through its
@@ -1623,7 +1656,8 @@ Review `uncertainRefundCents` separately. `outstandingCents` is the unpaid agree
 price after crediting net receipts and excluding card surcharges.
 `depositShortfallCents` shows how much more cash would cover the deposit.
 `processingCents` appears while a deposit the buyer sent online waits for the
-bank. It is not received yet, so do not chase it or record it by hand.
+bank. It is not received yet, so do not chase it or record it by hand, unless
+[`depositMismatch`](#when-stripe-reports-another-sum) stands beside it.
 It does not assign money to an invoice or installment. Overpayments stay with
 their own agreements.
 

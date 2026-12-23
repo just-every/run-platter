@@ -1,4 +1,5 @@
 import { changeOf, latestChange, openRequestSql, type AgreementChange } from '../agreement-change-model'
+import { mismatchedSql, mismatchOf, mismatchSql } from '../deposit-mismatch'
 import { proposalOrigin } from '../proposal-origin'
 import { actorById } from '../credentials'
 import { agentAuthority, need, type Actor } from '../model'
@@ -27,6 +28,8 @@ export type Agreement = {
  openPaymentRequest: boolean
  /** The deposit a client sent online that Stripe has not confirmed. It is not received, and nobody owes it again meanwhile. */
  processingCents: number
+ /** Another sum at Stripe than the accepted one. Until a person settles it, the deposit counts as processing. */
+ mismatch: string | null
  /** Credits and write-offs on another tool's bills that go beyond any recorded price cut. Absent when there are none. */
  creditedCents?: number
  /** The part of creditedCents that is off the deposit. */
@@ -35,7 +38,7 @@ export type Agreement = {
 type EvidenceRow = {
  credits: string
  proposal_id: string; revision: number; accepted_at: number; currency: string; total_cents: number; deposit_cents: number
- change: string | null; open_request: number; processing_cents: number | null
+ change: string | null; open_request: number; processing_cents: number | null; mismatch: string | null
 } & ({ invoice_id: null } | { invoice_id: string; number: string; exported_at: number })
   & ({ payment_id: null } | { payment_id: string; method: string; method_name: string | null; received_on: string | null; recorded_at: number; cents: number; fee_cents: number | null; version: number; recorded_request: number; bound_deposit: number })
   & ({ refund_cents: null } | { refund_cents: number; status: string; refunded_on: string | null; completed_at: number | null; provider_refund: string | null })
@@ -45,7 +48,8 @@ type EvidenceRow = {
 export function agreementStatement(db: D1Database, visibility: { sql: string; values: unknown[] }, id?: string) {
  return db.prepare(`SELECT a.proposal_id, a.revision, a.accepted_at, a.currency, a.total_cents, a.deposit_cents, ${latestChange('a')} AS change,
    EXISTS(SELECT 1 FROM p_collection_intents o WHERE o.proposal_id=a.proposal_id AND o.revision=a.revision AND ${openRequestSql('o')}) AS open_request,
-   (SELECT o.deposit_cents FROM p_collection_intents o WHERE o.proposal_id=a.proposal_id AND o.revision=a.revision AND o.currency=a.currency AND o.status='processing') AS processing_cents,
+   (SELECT o.deposit_cents FROM p_collection_intents o WHERE o.proposal_id=a.proposal_id AND o.revision=a.revision AND o.currency=a.currency AND (o.status='processing' OR ${mismatchedSql('o')})) AS processing_cents,
+   (SELECT ${mismatchSql('o')} FROM p_collection_intents o WHERE o.proposal_id=a.proposal_id AND o.revision=a.revision) AS mismatch,
    i.id AS invoice_id, i.number, i.exported_at,
    r.id AS payment_id, ${methodSql} AS method, r.method_name, r.received_on, r.recorded_at, r.cents, c.fee_cents,
    r.version, r.request_id IS NOT NULL AS recorded_request,
@@ -90,7 +94,7 @@ export function agreementEvidence(rows: D1Result, perAgreement = false) {
     id: row.proposal_id, revision: row.revision, acceptedAt: row.accepted_at, currency: row.currency,
     totalCents: row.total_cents, depositCents: row.deposit_cents,
     invoice: row.invoice_id ? { id: row.invoice_id, number: row.number, exportedAt: row.exported_at, amountCents: row.deposit_cents, currency: row.currency } : null,
-    receipts: [], change: changeOf(row.change), openPaymentRequest: Boolean(row.open_request), processingCents: row.processing_cents ?? 0,
+    receipts: [], change: changeOf(row.change), openPaymentRequest: Boolean(row.open_request), processingCents: row.processing_cents ?? 0, mismatch: row.mismatch,
     ...credits(row.credits, changeOf(row.change)),
    }
    agreements.set(agreement.id, agreement)
@@ -161,7 +165,7 @@ export async function recordedRevenue(db: D1Database, actor: Actor) {
 }
 
 /** totalCents and depositCents stay as signed. What is owed counts from the change recorded since, if there is one. */
-export function settlement({ receipts, change, openPaymentRequest: _request, processingCents, creditedDepositCents = 0, ...agreement }: Agreement) {
+export function settlement({ receipts, change, openPaymentRequest: _request, processingCents, mismatch, creditedDepositCents = 0, ...agreement }: Agreement) {
  // A card surcharge contributes to cash separately from the agreed price.
  const credited = receipts.reduce((n, r) => add(n, Math.max(0, r.cents - r.feeCents - r.refundedCents)), 0)
  const { totalCents, depositCents } = change ?? agreement, asked = totalCents - (agreement.creditedCents ?? 0)
@@ -170,7 +174,7 @@ export function settlement({ receipts, change, openPaymentRequest: _request, pro
   exportedDepositCents: agreement.invoice?.amountCents ?? 0, ...cashTotals(receipts),
   outstandingCents: Math.max(0, asked - credited),
   // Nobody is chased for a deposit that a credit took off.
-  depositShortfallCents: Math.max(0, Math.min(depositCents - creditedDepositCents, asked) - credited), ...(processingCents ? { processingCents } : {}),
+  depositShortfallCents: Math.max(0, Math.min(depositCents - creditedDepositCents, asked) - credited), ...(processingCents ? { processingCents } : {}), ...(mismatch ? { depositMismatch: mismatchOf(mismatch)! } : {}),
   overpaidCents: Math.max(0, credited - asked),
   receipts:receipts.map(r => ({
    id: r.id, method: r.method, ...namedMethod(r), currency: agreement.currency, amountCents: r.cents, receivedOn: r.on,

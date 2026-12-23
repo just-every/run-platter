@@ -1,3 +1,4 @@
+import { sumText } from '../deposit-mismatch'
 import { date, escape, field, panel } from './shared'
 
 // Each recorded action reads as a sentence: who did it, what they did and to which proposal, client, key or
@@ -13,7 +14,7 @@ const verbs: Record<string, string> = {
  'workspace.defaults':'changed workspace defaults for','approval.policy':'changed the approval policy for','approval.rule':'saved the approval rule','approval.rule.delete':'removed the approval rule',
  'pricing.cost':'saved private costing for','pricing.export':'downloaded private costing for','provider.connect':'verified the provider connection','provider.disconnect':'disconnected the provider',
  'payment.reverse':'recorded a confirmed offline payment reversal','payment.change':'recorded an agreed lower price or cancellation on',
- 'payment.record':'recorded received money','payment.status':'recorded what Stripe reported about the deposit for','payment.bind':'verified a Stripe deposit','payment.refund':'requested the deposit refund','dispute.import':'verified the Stripe dispute','dispute.submit':'submitted the available dispute evidence','dispute.evidence':'downloaded available dispute evidence for',
+ 'payment.record':'recorded received money','payment.status':'recorded what Stripe reported about the deposit for','payment.matched':'saw the accepted deposit sum at Stripe again for','payment.bind':'verified a Stripe deposit','payment.refund':'requested the deposit refund','dispute.import':'verified the Stripe dispute','dispute.submit':'submitted the available dispute evidence','dispute.evidence':'downloaded available dispute evidence for',
 
  'proposal.origin':'updated the private booking link for', 'api.proposal.origin.read':'read the private booking history of',
  'proposal.data':'read structured proposal data for',
@@ -50,7 +51,7 @@ const verbs: Record<string, string> = {
  'native.auth.magic-link': 'asked for a sign-in link', 'native.auth.confirm': 'signed in', 'native.auth.signout': 'signed out',
  'native.auth.operator.role': 'changed the role of', 'native.auth.operator.status': 'changed the access of', 'native.auth.settings.identity': 'changed the sign-in settings',
 }
-const spoken = (action: string) => verbs[action] ?? (action.startsWith('mcp.') ? `used ${action.slice(4).replaceAll('_', ' ')} through the agent connection on` : action.replace(/^native\./, '').replace(/[._-]+/g, ' '))
+const spoken = (action: string) => verbs[action] ?? (action.startsWith('payment.mismatch.') ? `saw another sum at Stripe (${sumText(Number(action.split('.')[2]), action.split('.')[3].toUpperCase())}) than the accepted deposit of` :action.startsWith('mcp.') ? `used ${action.slice(4).replaceAll('_', ' ')} through the agent connection on` : action.replace(/^native\./, '').replace(/[._-]+/g, ' '))
 
 function actor(row: any, names: AuditNames): string {
  const id = String(row.actor_id ?? '')

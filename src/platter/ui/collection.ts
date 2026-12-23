@@ -1,3 +1,4 @@
+import { sumText } from '../deposit-mismatch'
 import { ui, clientScriptCopy } from '../locales'
 import { date, escape, form, hidden, money, panel } from './shared'
 const labels:Record<string,string>={card:'Card',ach:'ACH bank debit',apple_pay:'Apple Pay',google_pay:'Google Pay'}
@@ -23,6 +24,12 @@ export function collectionPanel(view:any,token:string){
   else body+=ui`<form data-collection data-client-copy="${escape(JSON.stringify(clientScriptCopy(view.clientLocale??'en')))}" action="/p/${encodeURIComponent(token)}/payment.json" method="post"><label>Payment method<select name="method">${choices.map((m:string)=>'<option value="'+escape(m)+'">'+escape(ui(labels[m]))+'</option>').join('')}</select></label><label>Billing state<input name="billingState" value="${escape(c.payment?.billing_state??'')}"${method?' readonly':''} maxlength="2" autocomplete="address-level1" placeholder="Two-letter state code"></label><label class="choice"><input type="checkbox" name="consent" value="yes" required><span>Prepare my one-time deposit of ${money(amount,view.currency)}. I will review the total and any card fee before paying. No future charges are authorized. Stripe collects payment details and any bank debit mandate.</span></label><button>Continue to secure payment</button></form><form data-stripe-payment hidden><div data-payment-element></div><button>Pay deposit</button></form><p data-payment-feedback role="status" tabindex="-1"></p><form method="post" action="/p/${encodeURIComponent(token)}/action?name=payment.refresh">${method?hidden('method',method):''}<button class="secondary">Refresh payment status</button></form><script src="/collection.js" defer></script>`
  }
  return failureHistoryPanel(c)+'<div id="deposit-payment">'+panel(ui(status),body)+'</div>'
+}
+
+/** For the firm: Stripe states another sum than the one accepted, what each is and what to do. */
+export function depositMismatchNotice(p:any){
+ const m=p.depositMismatch
+ return m?`<p role="status"><strong>Stripe reports ${escape(sumText(m.reportedCents,m.reportedCurrency))} for this deposit, and ${escape(sumText(m.askedCents,m.askedCurrency))} was accepted and asked.</strong> Seen ${date(m.seenAt)}. ${escape(m.next)}${p.collection.complete?'':' This agreement completes only with the exact deposit paid online, so it stays waiting for payment either way.'}</p>`:''
 }
 
 // The existing Settings surface owns activation; proposal and client panels show history.

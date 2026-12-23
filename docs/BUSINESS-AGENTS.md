@@ -56,6 +56,8 @@ Commitment is the offer's highest-priced package, in the offer's own currency, w
 before any discount. The request a person answers also names each package at the price the buyer reads.
 For an agreed change it is the amount taken off.
 Recording a payment moves no money: it writes down what a bank or billing tool already shows.
+`depositMismatch` on an agreement means that Stripe reports another sum than the accepted deposit. It names both
+sums and [what a person does about it](AGENT-ACCESS.md#when-stripe-reports-another-sum). Do not chase the buyer meanwhile.
 
 ## Send an offer
 

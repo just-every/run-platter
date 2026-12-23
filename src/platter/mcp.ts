@@ -241,7 +241,7 @@ function describeTool(tool: typeof tools[number], actor: Actor) {
    description: tool.description +
     ' With proposals.read and settlements.read use view depositGaps without period for signed deposit gaps and uncertain evidence. ' +
     'Check remainingDepositCents (allocation), depositShortfallCents (credit) and outstandingCents (whole agreement). ' +
-    'processingCents is a deposit the buyer sent online that the bank has not confirmed: do not chase or record it. Review limits and unknowns with finance. No work dates or capacity implied.' } as typeof tool
+    'processingCents is a deposit the buyer sent online that the bank has not confirmed: do not chase or record it. depositMismatch names both sums where Stripe reports another than the accepted one, and what to do. Review limits and unknowns with finance. No work dates or capacity implied.' } as typeof tool
  }
  if (!canReadPrivateFollowups(actor)) return tool
  if (tool.name === 'platter.followups.list') return { ...tool, description: tool.description +

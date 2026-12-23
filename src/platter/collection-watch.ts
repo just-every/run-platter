@@ -4,6 +4,7 @@ import { recordAudit } from './audit'
 import { readCollectionIntent } from './collection'
 import { recordCollectionOutcome } from './collection-outcome'
 import { providerCredential, type ProviderCredential } from './connections'
+import { mismatchedSql } from './deposit-mismatch'
 import { need } from './model'
 import { boundedBytes } from './question-replies'
 
@@ -57,7 +58,7 @@ export async function watchDeposits(env: Bindings, at: number) {
  const db = env.DB
  const { results } = await db.prepare(`SELECT i.* FROM p_collection_intents i
   JOIN p_connections c ON c.id='workspace:stripe' AND c.account_id=i.account_id AND c.status='connected' AND c.broken_at IS NULL
-  WHERE i.provider_intent IS NOT NULL AND ${openRequestSql('i')} AND (i.status='processing' OR i.authorized_at IS NOT NULL)
+  WHERE i.provider_intent IS NOT NULL AND ${openRequestSql('i')} AND (i.status='processing' OR i.authorized_at IS NOT NULL OR ${mismatchedSql('i')})
    AND i.updated_at<=?-CASE WHEN i.status='processing' OR i.authorized_at>? THEN ? ELSE ? END
   ORDER BY i.updated_at LIMIT 10`).bind(at, at - 3 * day, 50 * minute, day).all<any>()
  if (!results.length) return

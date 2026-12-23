@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { latestChange } from '../agreement-change-model'
 import { agreementPosition } from '../agreement-position'
+import { mismatchedSql } from '../deposit-mismatch'
 import { localDate, currentTime } from '../expiry-time'
 import { fail, hash, need, type Actor } from '../model'
 import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
@@ -47,7 +48,7 @@ export async function notFuture(db: D1Database, day: string) {
 export async function onlineDeposit(db: D1Database, accepted: any, cents: number, receivedOn: string) {
  const found = await db.prepare(`SELECT i.status,r.id,r.received_on FROM p_collection_intents i LEFT JOIN p_payment_records r ON r.id=i.id
   WHERE i.proposal_id=?1 AND i.revision=?2 AND (i.deposit_cents=?3 OR i.cents=?3)
-   AND (i.status='processing' OR i.status='succeeded' AND ?4 BETWEEN r.received_on AND date(r.received_on,'+14 days'))`)
+   AND (i.status='processing' AND NOT ${mismatchedSql('i')} OR i.status='succeeded' AND ?4 BETWEEN r.received_on AND date(r.received_on,'+14 days'))`)
   .bind(accepted.proposal_id, accepted.revision, cents, receivedOn).first<{ status: string; id: string | null; received_on: string | null }>()
  if (!found) return null
  return found.id ? { id: found.id, why: `Already recorded? Platter recorded the online deposit of this amount itself as ${found.id}, charged ${found.received_on}.` }

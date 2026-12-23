@@ -5,6 +5,7 @@ import { offlineAccountingCommand } from './offline-accounting'
 import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequestId } from './payment-allocations'
 import { paidCharge, stripeEventDate } from './payment-evidence'
 import { likelySame, offlineMethod, readMethod, storedMethod, twinColumns, twinWords, type Twin } from './payment-methods'
+import { settledByHand } from './deposit-mismatch'
 import { permitted, scope } from './permissions'
 import { currentTime, localDate } from './expiry-time'
 import { installationZone } from './reports/report-state'
@@ -59,7 +60,7 @@ export async function recordReceipt(db:D1Database,a:Actor,p:Record<string,unknow
   need(!same,(same?twinWords(same):'')+' If this is a second payment, choose “Record it, this is a second payment” and record it again. Nothing was recorded.',409)
   guard={sql:`NOT EXISTS(SELECT 1 ${twin.sql})`,values:twin.values}
  }
- await commit(db,a,[...agentAudit(db,a,'payment.record',recordId),db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,method_name,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,storedMethod(method),methodName,reference,receivedOn,a.id,Date.now(),requestId)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
+ await commit(db,a,[...agentAudit(db,a,'payment.record',recordId),db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,method_name,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,storedMethod(method),methodName,reference,receivedOn,a.id,Date.now(),requestId),settledByHand(db,id,accepted.revision,reference)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
  return {id:recordId,proposalId:id,recorded:true}
 }
 

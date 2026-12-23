@@ -1,5 +1,6 @@
 import { addDays, localDate } from '../expiry-time'
 import { changedSplit, isCompanyTax, type TaxPart, type TaxSplit } from '../company-tax'
+import { mismatchOf } from '../deposit-mismatch'
 import { agentAuthority, need, type Actor } from '../model'
 import { financeRoles, requiresCompletion } from '../payment-allocations'
 import { upFrontLabel } from '../payment-terms'
@@ -65,7 +66,7 @@ function returnedCredit({ receipts, change }: Agreement) {
  * count from acceptance, the agreed date or the recorded completion, in the
  * installation's time zone.
  */
-async function obligations(agreement: Agreement, terms: Terms, completions: Completion[], allocations: Allocation[], bills: Bill[], zone: string, today: string) {
+async function obligations(agreement: Agreement, terms: Terms, completions: Completion[], allocations: Allocation[], bills: Bill[], zone: string, today: string, withPaymentId: boolean) {
  const { id, revision, currency, totalCents, acceptedAt, change } = agreement
  const frozen = terms.snapshot ? JSON.parse(terms.snapshot) : null
  const billOf = (ref: string) => bills.find(b => b.proposal_id === id && b.revision === revision && b.row_index === stageIndex(ref))
@@ -182,6 +183,7 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
    ...(oldRequest ? { oldPaymentRequestOpen: true } : {}), receivedCents: total(agreement.receipts.map(r => r.cents)), returnedCents: total(agreement.receipts.map(r => r.refundedCents)),
    creditedCents, ...(billsNotFitting ? { billsNotFitting } : {}),
    remainingCents: total(result.map(r => r.remainingCents)), dueCents: of('due'), lateCents: of('late'), ...(agreement.processingCents ? { processingCents: agreement.processingCents } : {}),
+   ...(agreement.mismatch ? { depositMismatch: mismatchOf(agreement.mismatch, withPaymentId)! } : {}),
    lateSince: result.filter(r => r.status === 'late').map(r => r.dueOn!).sort()[0] ?? null, returnedOpenCents: total(result.map(r => r.returnedCents)), nextIssueOn: next?.issueOn ?? null,
    overpaidCents: spare, disputed: Boolean(terms.disputed),
    review: Boolean(terms.disputed) || limits.some(l => l !== 'no_frozen_schedule') } }
@@ -217,7 +219,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  const agreements = [...source.project(money, true).values()]
  const party = new Map((parties.results as Party[]).map(p => [p.id, p])), byId = new Map((terms.results as Terms[]).map(t => [t.id, t]))
  const view = (a: Agreement) => obligations(a, byId.get(a.id)!, completions.results as Completion[],
-  (records.results as Allocation[]).filter(x => x.proposal_id === a.id), bills.results as Bill[], zone, today)
+  (records.results as Allocation[]).filter(x => x.proposal_id === a.id), bills.results as Bill[], zone, today, recorder)
  type Row = Awaited<ReturnType<typeof view>>['rows'][number]
  // Once a change moves the deposit, Platter can no longer collect it online, so it is billed like any other amount.
  const depositHere = (a: Agreement, rows: Row[]) => {

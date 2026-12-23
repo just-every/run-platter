@@ -128,7 +128,7 @@ To take bank debits at all, turn on ACH Direct Debit in Stripe's payment method 
 
 After an update to this version, deposits already in progress are looked at from the first scheduled run, ten at a time. One that cleared earlier is recorded then, and its signed copies go out then.
 
-A deposit is dated the day the client's payment was made at Stripe. A payment whose amount or currency differs from the accepted deposit is not recorded. A bank debit returned after it cleared is a Stripe dispute, and Platter does not reverse the receipt by itself.
+A deposit is dated the day the client's payment was made at Stripe. A payment whose amount or currency at Stripe differs from the accepted deposit is not recorded. **Deposit status** on the proposal then names both sums and what to do: record by hand what Stripe holds, under **Other** with Stripe's payment id as the reference, or refund it in full or cancel it in Stripe. The notice ends when you record it, within a day of the refund or cancellation, or when Stripe reports the accepted sum again. The client cannot pay that deposit online again, and an agreement that completes only with its online deposit stays waiting. A bank debit returned after it cleared is a Stripe dispute, and Platter does not reverse the receipt by itself.
 
 Workspace methods are copied into blank proposals. Personal and shared templates retain their method choices, and each proposal can change its copied methods before sending. Owners and admins configure the card fee in Settings after confirming it is permitted. Unknown billing states, states marked prohibited and ACH payments have no card fee. Fee settings do not authorize future charges.
 

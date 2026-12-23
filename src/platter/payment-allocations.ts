@@ -33,11 +33,14 @@ export function frozenSchedule(frozen: any, depositCents: number): { rows: Sched
 /** US sales tax is agreed on the whole selection only. VAT or GST is inside every agreed amount, so those take payments like any other. */
 const salesTax = (frozen: any) => Boolean(frozen.tax || frozen.selection?.tax && !isCompanyTax(frozen.selection.tax))
 
+/** Whether a person can apply received money to one amount of this agreement. */
+export const takesAllotment = (frozen: any) => !frozen.recipient_plan?.length && !salesTax(frozen)
+
 export function allocationBoundary(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
  // Installments already subtract the deposit credit. Keep that separate
  // from an explicit allocation to the deposit itself.
- return !agreement.collection && !frozen.recipient_plan?.length && !salesTax(frozen)
+ return !agreement.collection && takesAllotment(frozen)
   ? frozenSchedule(frozen, agreement.deposit_cents) : null
 }
 
@@ -56,7 +59,7 @@ export function agreedRows(frozen: any, depositCents: number): ScheduleRow[] | n
 /** Every amount a received payment can be applied to, under the same limits as a schedule. */
 export function allocatableRows(agreement: any) {
  const frozen = JSON.parse(agreement.snapshot)
- if (agreement.collection || frozen.recipient_plan?.length || salesTax(frozen)) return null
+ if (agreement.collection || !takesAllotment(frozen)) return null
  const rows = agreedRows(frozen, agreement.deposit_cents)
  return rows && { rows, owed: owedNow(agreement, rows), scheduled: Boolean(frozen.paymentSchedule) }
 }

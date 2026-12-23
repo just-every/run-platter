@@ -104,11 +104,12 @@ export function composerForm(state: any, proposal: any, mode: ComposerMode, id: 
   const clientField = proposal?.changeOrder
     ? hidden('clientId', proposal.client_id) + `<div>Client<p>${escape(proposal.clientName)}</p></div>`
     : `<label>Client<select name="clientId" required>${clients}</select><span class="field-note" data-client-email>${escape(chosen?.email ?? '')}</span></label>`
+  const fixedDeposit = proposal && paymentTerms(proposal)?.depositFixedCents != null
   const details = `<div class="details-row">${clientField}`
     + field('Proposal title', 'title', proposal?.title, 'required maxlength="200"')
-    + field('Deposit percentage', 'depositPercent', proposal ? Number(proposal.deposit_bps) / 100 : '',
-      // A fixed deposit replaces the percentage; platter.js follows a change on the page.
-      (proposal && paymentTerms(proposal)?.depositFixedCents != null ? '' : 'required ') + 'inputmode="decimal" placeholder="25" title="Enter 0 when nothing is paid up front"')
+    // A fixed deposit replaces the percentage, so 100 stands for none given; platter.js follows a change on the page.
+    + field('Deposit percentage', 'depositPercent', proposal && !(fixedDeposit && proposal.deposit_bps === 10000) ? Number(proposal.deposit_bps) / 100 : '',
+      (fixedDeposit ? '' : 'required ') + 'inputmode="decimal" placeholder="25" title="Enter 0 when nothing is paid up front"')
     + field('Days to pay each amount', 'paymentDays', proposal ? proposal.payment_days ?? '' : state.workspaceDefaults?.paymentDays ?? '', 'type="number" min="0" max="365" placeholder="0" title="Empty means each amount is due on its day"')
     + (proposalReferenceLabel && mode !== 'negotiate' && !proposal?.negotiating
       ? field(proposalReferenceLabel, 'proposalReference', proposal?.proposal_reference, `maxlength="${proposalReferenceLimit}"`) : '') + '</div>'

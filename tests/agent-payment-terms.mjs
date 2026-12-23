@@ -28,6 +28,8 @@ export async function splitSetUpFee(t) {
  const now = await saved()
  assert.deepEqual([now.revision, now.payment_terms.depositFixedCents, now.approval.complete], [2, 45000, false])
  await h.cmd('proposal.approve', { id: draft.id, revision: 2, version: now.version })
+ // The page shows the owner the fixed deposit, and no percentage that nobody gave.
+ assert.doesNotMatch((await h.send('/app/proposal?id=' + draft.id, undefined, h.owner)).text, /name="depositPercent" value="100"/)
  const path = new URL((await h.cmd('proposal.send', { id: draft.id, version: (await saved()).version })).shareUrl).pathname
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
  const { body } = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND body LIKE 'Your verification code is %'").bind(draft.id).first()

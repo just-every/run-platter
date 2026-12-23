@@ -3,6 +3,7 @@ import { reminderMessageDefaults } from './reminder-message-defaults'
 import { commit, need, type Actor } from './model'
 import { administrators } from './permissions'
 import { installationZone } from './reports/report-state'
+import { completionInput, startingCollection } from './collection-policy'
 // FOLLOW-006 specifies these defaults for fresh installs and future upgraded drafts.
 const initial=()=>({remindersEnabled:true,reminderDays:[2,5,9],beforeExpiryDays:[3],reminderCap:3,expiryDays:60 as number|null,warningDays:1 as number|null,paymentMethods:['card']})
 export async function workspaceDefaults(db:D1Database){
@@ -30,8 +31,9 @@ export async function workspaceCommand(db:D1Database,a:Actor,p:Record<string,unk
  if(typeof methods==='string'){try{methods=JSON.parse(methods)}catch{need(false,'Choose payment methods')}}
  need(Array.isArray(methods)&&methods.length<=4&&methods.every((m:any)=>['card','ach','apple_pay','google_pay'].includes(m))&&new Set(methods).size===methods.length,'Choose distinct supported payment methods')
  need(p.externalContentEnabled===undefined||[true,false,'yes','no'].includes(p.externalContentEnabled as any),'Choose whether external content is allowed')
+ const depositCollection=completionInput(p.depositCollection,old.depositCollection??'off');need(depositCollection==='off'||methods.length>0,'Choose at least one payment method before enabling collection')
  const external=p.externalContentEnabled===undefined?old.externalContentEnabled:p.externalContentEnabled===true||p.externalContentEnabled==='yes'
- const settings={...(external!==undefined?{externalContentEnabled:external}:{}),remindersEnabled:enabled,reminderDays:dayList(p.reminderDays,old.reminderDays),beforeExpiryDays:dayList(p.beforeExpiryDays,old.beforeExpiryDays),reminderCap:cap,expiryDays:expiry,warningDays:warning,paymentMethods:methods}
+ const settings={...(external!==undefined?{externalContentEnabled:external}:{}),remindersEnabled:enabled,reminderDays:dayList(p.reminderDays,old.reminderDays),beforeExpiryDays:dayList(p.beforeExpiryDays,old.beforeExpiryDays),reminderCap:cap,expiryDays:expiry,warningDays:warning,paymentMethods:methods,depositCollection}
  await commit(db,a,[db.prepare('INSERT INTO p_workspace_defaults(singleton,settings) VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET settings=excluded.settings,version=p_workspace_defaults.version+1').bind(JSON.stringify(settings))],true,{sql:'COALESCE((SELECT version FROM p_workspace_defaults WHERE singleton=1),0)=?',values:[old.version]})
  return {id:'workspace'}
 }
@@ -39,6 +41,7 @@ export async function defaultStatements(db:D1Database,id:string,expiry=true){
  const defaults=await workspaceDefaults(db),writes=[db.prepare('INSERT INTO p_proposal_defaults(proposal_id,settings) VALUES(?,?)').bind(id,JSON.stringify({...delivery(defaults),...await reminderMessageDefaults(db)}))]
  writes.push(...noticeSnapshots(db,id,await workspaceNotices(db)))
  if(expiry&&defaults.expiryDays!==null)writes.push(db.prepare("INSERT INTO p_expiry(proposal_id,mode,period_days,time_zone,warning_days) VALUES(?,'days',?,?,?)").bind(id,defaults.expiryDays,await installationZone(db),defaults.warningDays))
+ writes.push(...startingCollection(db,id,defaults.depositCollection))
  return writes
 }
 export const copyDefaults=(db:D1Database,from:string,to:string)=>db.prepare('INSERT INTO p_proposal_defaults(proposal_id,settings) SELECT ?,settings FROM p_proposal_defaults WHERE proposal_id=?').bind(to,from)

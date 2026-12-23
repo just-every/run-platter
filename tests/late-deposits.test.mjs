@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import test from 'node:test'
-import { depositEdge, signedDeposit } from './collection-journey.mjs'
+import { depositEdge, signedDeposit, signSentDeposit } from './collection-journey.mjs'
 import { endpoint } from './followup-agent-lab.mjs'
 import { harness } from './harness.mjs'
 
@@ -98,4 +98,26 @@ test('PAY-004 Stripe notices that repeat, race, arrive early or are forged leave
  await wait(2 * hour)
  assert.deepEqual(await read(p), paid)
  assert.equal(await notice('payment_intent.succeeded', { id: 'synthetic-other-payment' }), 200, 'Other payments on the account are none of ours')
+})
+
+test('PAY-001 the owner turns deposit collection on once, and each new offer with a deposit can be paid where it is signed', async t => {
+ const { h } = await studio(t)
+ const client = await h.cmd('client.save', { name: 'Marsh Tiles', email: 'ada@marsh.example' })
+ const draft = async title => (await h.cmd('proposal.prepare', { clientId: client.id, title, scope: 'One studio shoot.', optionOne: 'Shoot', priceOne: '1500', optionTwo: 'Campaign', priceTwo: '3000', depositPercent: '40' })).id
+ const policy = async id => (await h.state()).proposals.find(p => p.id === id).collectionPolicy
+ const before = await draft('Before')
+ await h.cmd('workspace.defaults', { version: 0, paymentMethods: ['card'], depositCollection: 'due' })
+ // Changing something else keeps the choice.
+ await h.cmd('workspace.defaults', { version: 1, expiryDays: 30 })
+ const id = await draft('After'), chosen = await policy(id)
+ assert.equal((await policy(before)).completion, 'off')
+ assert.deepEqual([chosen.enabled, chosen.completion, chosen.methods], [true, 'due', ['card']])
+ const template = await h.cmd('template.save', { id: before, version: 1, name: 'Shoot' }), started = await h.cmd('template.start', { id: template.id, version: template.version, clientId: client.id })
+ assert.equal((await policy(started.id)).completion, 'due')
+ // A person can still turn it off for one offer.
+ await h.cmd('payment.collection', { id: started.id, version: 1, completion: 'off' })
+ assert.equal((await policy(started.id)).completion, 'off')
+ await h.cmd('proposal.approve', { id, version: 1, revision: 1 })
+ const share = await h.cmd('proposal.send', { id, version: 2 }), buyer = await signSentDeposit(h, id, new URL(share.shareUrl).pathname, 'due')
+ assert.equal((await h.send(buyer.path + '/payment.json', { method: 'card', consent: true }, buyer.cookie)).status, 200)
 })

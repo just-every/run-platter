@@ -16,6 +16,17 @@ export function methodsInput(value: unknown): CollectionMethod[] {
  return methods as CollectionMethod[]
 }
 
+const completions = ['off', 'required', 'due'] as const
+export function completionInput(value: unknown, fallback: CollectionPolicy['completion']): CollectionPolicy['completion'] {
+ if (value === undefined) return fallback
+ need(completions.includes(value as any), 'Choose off, required or due collection')
+ return value as CollectionPolicy['completion']
+}
+/** A new USD draft that asks for a deposit starts with the collection the owner chose for the workspace. Runs after its rows exist. */
+export const startingCollection = (db: D1Database, id: string, completion: unknown) => completion !== 'required' && completion !== 'due' ? []
+ : [db.prepare(`INSERT INTO p_collection_policy(proposal_id,completion) SELECT p.id,? FROM p_proposals p JOIN p_proposal_defaults d ON d.proposal_id=p.id
+  WHERE p.id=? AND p.currency='USD' AND p.deposit_bps>0 AND json_array_length(p.options)>0 AND json_array_length(d.settings,'$.paymentMethods')>0`).bind(completion, id)]
+
 async function savedSettings(db: D1Database, id: string) {
  const row = await db.prepare('SELECT settings FROM p_proposal_defaults WHERE proposal_id=?').bind(id).first<any>()
  return { settings: row ? JSON.parse(row.settings) as Record<string, any> : {}, serialized: row?.settings ?? null }
@@ -39,8 +50,7 @@ export async function collectionPolicyCommand(env: Bindings, actor: Actor, name:
  need(!isUnpriced(row),'Signing documents do not collect deposits',409)
  need(['draft', 'approved'].includes(row.status), 'Configure collection before sending the proposal', 409)
  const old = await collectionPolicy(db, row.id)
- const completion = input.completion === undefined ? old.completion : input.completion
- need(completion === 'off' || completion === 'required' || completion === 'due', 'Choose off, required or due collection')
+ const completion = completionInput(input.completion, old.completion)
  need(completion === 'off' || row.currency === 'USD', 'Card and ACH deposit collection works for USD proposals only', 409)
  if (completion !== old.completion) need(administrators.includes(actor.role), 'Only owner and admins change the deposit completion policy', 403)
  const { settings, serialized } = await savedSettings(db, row.id), fields = Object.keys(input).filter(k => k.startsWith('method:'))

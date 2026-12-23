@@ -104,7 +104,7 @@ For a sent proposal, the owner can choose **Send fresh client link**. This revok
 
 ## Collect a deposit
 
-In Settings, an owner or admin connects Stripe with its secret key and matching publishable key. On a USD draft, open **Deposit collection** and choose **Required** or **Due** before sending. Required retains the signature while acceptance waits for a successful deposit. Due completes acceptance when signed and keeps an unpaid deposit due. A declined payment never changes the signed terms.
+In Settings, an owner or admin connects Stripe with its secret key and matching publishable key. On a USD draft, open **Deposit collection** and choose **Required** or **Due** before sending. To start every new USD proposal that way, choose **Deposit collection on new USD proposals** once under **Workspace defaults** in Settings. Required retains the signature while acceptance waits for a successful deposit. Due completes acceptance when signed and keeps an unpaid deposit due. A declined payment never changes the signed terms.
 
 After signing, the verified client chooses an offered method, confirms preparation and selects **Continue to secure payment**. Stripe loads only after that action and collects payment details inside its own secure fields. The client reviews the deposit, any separate card fee and total before paying. **Refresh payment status** reads Stripe's current result; a processing bank debit is not shown as paid.
 

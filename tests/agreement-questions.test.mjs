@@ -295,6 +295,13 @@ test('FOLLOW-004 signing closes prior discussion even at a clock tie and isolate
  const ack = { questionId: receipt.questionId, answerId: receipt.answerId }
  assert.equal((await h.send(path('watch') + '/action?name=question.acknowledge', ack, viewer)).status, 409)
  assert.equal((await buyer.send('question.acknowledge', ack)).status, 200)
+ // With several people on the offer money pays the agreement as a whole. The bill says so and gives nobody work.
+ const books = await lab.issue(['proposals.read', 'settlements.read', 'payments.record'])
+ const record = { id, revision: 1, currency: 'USD', paymentId: 'wire-1', amountCents: 10000, method: 'wire', reference: 'W1', receivedOn: new Date(instant).toISOString().slice(0, 10) }
+ await lab.read(record, 'platter.payments.record', books)
+ const [first] = (await lab.read({ id }, 'platter.billing.read', books)).obligations
+ assert.equal(first.unallottedCents, 10000)
+ assert.match(first.note, /pays the agreement as a whole.*nobody has to do that/)
 })
 
 test('AI-003 answer scope is elected independently of delivery, drafts, private reads and settlement', async t => {

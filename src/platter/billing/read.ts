@@ -1,7 +1,7 @@
 import { addDays, localDate } from '../expiry-time'
 import { changedSplit, isCompanyTax, type TaxPart, type TaxSplit } from '../company-tax'
 import { agentAuthority, need, type Actor } from '../model'
-import { financeRoles, requiresCompletion } from '../payment-allocations'
+import { financeRoles, requiresCompletion, takesAllotment } from '../payment-allocations'
 import { upFrontLabel } from '../payment-terms'
 import { add, obligationRef, type Allocation } from '../payment-application'
 import { methodSql, namedMethod } from '../payment-methods'
@@ -164,7 +164,7 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
   const misfit = (billCents: number, credited: number) => billCents < row.amountCents || billCents - credited > row.amountCents
   const differs = (billCents: number) => `The bill is ${decimal(billCents)} and ${change ? `${decimal(row.amountCents)} is agreed now, after the change agreed on ${change.agreedOn}. Do not bill it again: finance changes or credits this bill in the billing tool.` : `the buyer signed ${decimal(row.amountCents)}. Tell finance.`}`
   return { ...row, issueOn, dueOn, amount: decimal(row.amountCents), remainingCents, returnedCents, ...(processingCents ? { processingCents } : {}), status,
-   ...(free ? { unallottedCents: free, note: `${decimal(row.appliedCents!)} of this is allotted. ${decimal(free)} is money received that nobody has allotted to an amount yet, counted here so that nothing reads as late. The owner's page shows it as unallocated, with ${decimal(row.amountCents - row.appliedCents!)} open on this amount. Say both; a person allots it on that page.` } : {}),
+   ...(free ? { unallottedCents: free, note: frozen && !takesAllotment(frozen) ? `${decimal(free)} of the money received is counted here. It pays the agreement as a whole: with several signers or sales tax no payment is allotted to one amount, so nobody has to do that.` : `${decimal(row.appliedCents!)} of this is allotted. ${decimal(free)} is money received that nobody has allotted to an amount yet, counted here so that nothing reads as late. The owner's page shows it as unallocated, with ${decimal(row.amountCents - row.appliedCents!)} open on this amount. Say both; a person allots it on that page.` } : {}),
    ...(record ? { billed: { status: record.status, number: record.invoice?.number ?? null, totalCents: record.total_cents, taxCents: record.tax_cents,
      paidCents: sum(record.payments), returnedCents: sum(record.refunds), creditedCents: record.reduced_cents, balanceCents: record.balance_cents,
      ...(record.status !== 'rejected' && misfit(record.total_cents, record.reduced_cents) ? { differs: differs(record.total_cents) } : {}) } }

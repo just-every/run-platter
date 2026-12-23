@@ -342,6 +342,8 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  const completedPdf=await h.mf.dispatchFetch(h.origin+paths.first+'/certificate.pdf',{headers:{cookie:cookies.first}});assert.equal(completedPdf.status,200)
  const certificateText=(await pdfPages(new Uint8Array(await completedPdf.arrayBuffer()))).join(' ')
  assert.match(certificateText,/Language shown: Spanish \(es\)/);assert.match(certificateText,/Language shown: French \(fr\)/)
+ // The first signer keeps their own time; the time everybody had signed is named as that.
+ assert.match(certificateText,/Complete with every signature at: /);assert.doesNotMatch(certificateText,/Accepted at: /)
  const previousSignatures=(await h.db.prepare('SELECT * FROM p_recipient_signatures WHERE proposal_id=?').bind(multi.id).all()).results
  assert.equal((await decide('second')).status,200)
  assert.deepEqual((await h.db.prepare('SELECT * FROM p_recipient_signatures WHERE proposal_id=?').bind(multi.id).all()).results,previousSignatures)

@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "bbaa9a45bba5b0d7132c09897de6878209879de2872470c4be1df1bcd949d120",
+      "sha256": "c6ab949c59986a99e59c1057f97b4d77bf4cf4f91cd85a69d21d5415c3ec522b",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "ccd4144e9f8d03a3c31b82235bd2200b966ceb810224c62eb0429a7aad3e8f7c",
+      "sha256": "7441dec5aa657ec75d14595c3fac25f9277d3a448cc7bfdea542c0ea9bf2323b",
       "executable": false
     },
     "docs/README.md": {
@@ -3546,7 +3546,7 @@
       "executable": false
     },
     "src/platter/client-mail-replies.ts": {
-      "sha256": "bb3cd3b0db907e9cae2902bf25486fd33a34b2b528fbaae09b6ab0c0365e4120",
+      "sha256": "ceb0b68742826756761101a9808aa2f9d64611425b092c340c2f0738bdd61a50",
       "executable": false
     },
     "src/platter/client-message.ts": {
@@ -4306,7 +4306,7 @@
       "executable": false
     },
     "src/platter/question-replies.ts": {
-      "sha256": "963bacb9fedf759c27e5347bcff65f97d58c2761ff10fd64394c1060a8164fb3",
+      "sha256": "6c30c0aa4d02eda02ff7134e36d55d75ac590f585ea00978a1a3d1de4ac01502",
       "executable": false
     },
     "src/platter/question-reply-mail.ts": {
@@ -5342,7 +5342,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "637214a812af973032edc1b111211d568d74305fa9bbc0c6e91f941a191f562a",
+      "sha256": "c77ab878160d28d2c30a72dad22b337a6533c6f4f59bd5b96a9a1bf3e8953723",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

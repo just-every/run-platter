@@ -24,7 +24,7 @@ export async function prepareClientReply(env:Bindings,a:Actor,row:any){
 
 export async function clientMailReplyResponse(request:Request,env:Bindings){
  try{
-  const {message,token,email,ignored}=await authenticatedReply(request,env,true)
+  const {message,token,email,ignored}=await authenticatedReply(request,env)
   if(ignored)return new Response(null,{status:204,headers:{'cache-control':'no-store'}})
   const keyhash=await hash(token),db=env.DB
   const k=await db.prepare("SELECT k.*,p.client_id,p.status,p.revision AS current_revision,s.token AS current_token,m.status AS mail_status FROM p_mail_reply_keys k JOIN p_proposals p ON p.id=k.proposal_id JOIN p_shares s ON s.proposal_id=p.id AND (s.recipient=k.recipient OR s.recipient IS NULL) JOIN p_mail m ON m.id=k.mail_id WHERE k.keyhash=?").bind(keyhash).first<any>()

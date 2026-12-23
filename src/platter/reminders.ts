@@ -14,7 +14,7 @@ export { reminderQuiet } from './reminder-schedule'
 import { dispatchMail, queueMail } from './mail'
 import { mailStatusSql } from './mail-outcome'
 import { deliveryChange } from './delivery-settings'
-import { stopped, stoppedSql } from './stops'
+import { saidStop, stopped, stoppedSql } from './stops'
 import { scheduleAccess } from './reminder-outlook'
 
 export async function reminderPolicy(db:D1Database){return await db.prepare('SELECT * FROM p_reminder_policy WHERE singleton=1').first<any>()??{quiet_start:20,quiet_end:8,version:0}}
@@ -82,7 +82,7 @@ async function queueReminder(env:Bindings,a:Actor,row:any,input:{subject:string;
  const share=await db.prepare('SELECT s.*,c.email FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE s.proposal_id=? AND s.revision=?').bind(row.id,row.revision).first<any>();need(share,'Send a current invitation first',409)
  const recipient=share.recipient??share.email
  need(!await db.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(row.id,row.revision,recipient).first(),'The recipient opted out of reminders',409)
- need(!await stopped(db,recipient),'This person asked not to be emailed. The owner can lift that on Clients.',409)
+ const stop=await stopped(db,recipient);need(!stop,saidStop(stop)+' Nothing was sent. The owner can lift that on Clients.',409)
  const prior=kind==='manual'?(await db.prepare("SELECT queued_at FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND kind='manual' AND queued_at>? UNION ALL SELECT resolved_at FROM p_input_notices WHERE proposal_id=? AND recipient=? AND status='sent' AND resolved_at>?").bind(row.id,recipient,at-2*86400000,row.id,recipient,at-2*86400000).all<any>()).results.some(r=>localDate(r.queued_at,input.zone)===localDate(at,input.zone)):await db.prepare('SELECT id FROM p_reminder_runs WHERE proposal_id=? AND revision=? AND recipient=? AND kind=? AND slot=?').bind(row.id,row.revision,recipient,kind,slot).first<any>()
  need(!prior,kind==='manual'?'One manual reminder per recipient calendar day is allowed':'This reminder slot was already claimed',kind==='manual'?429:409)
  const id=crypto.randomUUID(),mailId=crypto.randomUUID(),shareHash=await hash(share.token)

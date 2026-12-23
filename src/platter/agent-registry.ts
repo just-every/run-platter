@@ -1,6 +1,8 @@
 // Static product capability metadata. Never load business state or credential values here.
 // Declared risk classes describe the contract; they are not computed policy decisions.
-export const registryUri = 'platter://registry'
+import { STOP_SCOPES } from './company-stops'
+
+export const registryUri ='platter://registry'
 export const registryResource = {
  uri: registryUri, name: 'Platter agent registry', mimeType: 'application/json',
  description: 'Capability metadata only: compatibility mappings and unavailable contract jobs, records, events and specialists.',
@@ -24,6 +26,8 @@ const paymentTool = { requiredScopes: [...billingScopes,'payments.record'], job:
 export const compatibilityTools = {
  read_catalog: { scope: 'catalog.read', job: 'platter.cat.manage_service_and_product_catalog', coreClauses: ['CAT-001'], nativeAction: 'agentCatalog', eventType: null, result: 'Read catalog prices and SKUs for discovery drafts' },
  create_client: { scope: 'clients.write', job: null, coreClauses: ['ACCESS-001'], nativeAction: 'client.save', eventType: null, result: 'Create a proposal contact only. No account or invitation.' },
+ 'platter.stops.read': { scope: STOP_SCOPES.read, job: null, coreClauses: ['FOLLOW-012'], nativeAction: 'stopsSince', eventType: null, result: 'Everyone who said not to be written to, with when and where, in the order recorded here since a mark. People kept only as a one-way mark are counted, never named.' },
+ 'platter.stops.take': { scope: STOP_SCOPES.take, job: null, coreClauses: ['FOLLOW-012'], nativeAction: 'takeStops', eventType: null, result: 'Adds people who said stop to another tool. Holds back every later letter to them, also prepared, approved and queued ones. Never lifts a stop.' },
  prepare_from_notes: { scope: 'discovery.write', job: 'platter.drafts.prepare', coreClauses: ['AI-001'], nativeAction: 'proposal.prepare-discovery', eventType: 'proposal.created', result: 'Catalog draft with timestamped citations and unmatched requests' },
  search_proposals: { scope: 'proposals.read', job: 'platter.proposals.search', coreClauses: ['EDIT-016'], nativeAction: 'state', result: 'Scoped proposal and client search or current integration matches by exact installation and booking IDs', eventType: null },
  'platter.proposals.overview': { scope: 'proposals.read', job: 'platter.followups.list', coreClauses: ['FOLLOW-002', 'FOLLOW-005'], nativeAction: 'readOverview', result: 'Visible open proposals by urgency with one next step, its reason and who acts, and optionally what was signed, lost or withdrawn between two dates. With settlements.read, also late and returned amounts on signed agreements. No question text or tracking.', eventType: null },

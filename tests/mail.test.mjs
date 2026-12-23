@@ -2024,6 +2024,8 @@ test('AGENT-005 owner reviews and sends a failed deposit recovery draft, settlem
   const input={id:p.id,review:draft.review,consent:true}
   await h.cmd('payment.recovery-send',{...input,review:'different-review'},h.owner,409)
   await h.cmd('payment.recovery-send',input,p.cookie,401)
+  // A person who asked for no more letters still hears about the deposit of their own agreement.
+  await h.cmd('client.stop',{email:draft.recipient})
   assert.equal(edge.mail.length,before,'Provider decline, draft review and refused approvals send no mail')
 
   const approvals=await Promise.all([submit(true),submit(true)])
@@ -2134,6 +2136,8 @@ test('PAY-005 confirmed deposit attempts notify both parties once and hold revok
  try{
   await h.cmd('provider.connect',{provider:'stripe',version:0,token:'synthetic-platter-10002',publishableKey:'synthetic-platter-10006',consent:true})
   const p=await preparedNoticeDeposit(h);await p.authorize();edge.fail(p.saved)
+  // The notice about their own payment reaches a person who asked for no more letters.
+  await h.cmd('client.stop',{email:(await h.db.prepare('SELECT email FROM p_acceptances WHERE proposal_id=?').bind(p.id).first()).email})
   let entered
   const arrived=new Promise(resolve=>{entered=resolve}),waiting=new Promise(resolve=>{release=resolve})
   edge.mailHook=async message=>{if(message.to[0]!==h.auth.OWNER_EMAIL){entered();await waiting}}

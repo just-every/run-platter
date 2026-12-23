@@ -12,7 +12,7 @@ import { actorById } from './credentials'
 import { providerCredential, providerJson, sealCredential, openCredential, credentialRefused, rejectCredential, ProviderCredentialRejected, providerFetch, connectedJson, type ProviderCredential } from './connections'
 import { agentAuthority, commit, email, hash, need, secret, text, type Actor } from './model'
 import { permitted, senders } from './permissions'
-import { stopAuthority } from './stops'
+import { stopAuthority } from './stop-round'
 import { scheduleAccess } from './reminder-outlook'
 
 const roles=[...senders,'billing']

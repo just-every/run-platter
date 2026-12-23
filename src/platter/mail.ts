@@ -2,8 +2,8 @@ import { failureDeliveryStatement, holdInterruptedFailureNotices } from './payme
 import { completionAttachments, queueReadyCompletionMail } from './completion-mail'
 import { clientText, type ClientLocale } from './locales'
 import { prepareClientReply } from './client-mail-replies'
-import { cannotCarryFiles, notSupported, refusedForGood, resultReason } from './mail-outcome'
-import { recordRefusedStop } from './stops'
+import { cannotCarryFiles, notSupported, refusedForGood, relaySilent, resultReason } from './mail-outcome'
+import { askRelay, recordRefusedStop } from './stop-round'
 import { mailPurpose } from './mail-purpose'
 import { graphFileBytes, signedCopyLinkBody } from './signed-copy'
 import { sendingActor, memberMailbox, sendMailbox, recordSender } from './mailboxes'
@@ -37,6 +37,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
   ]);if(!claimed.meta.changes)continue
   let route='installation',address=env.MAIL_FROM??'',fallback=false
   try{
+   const asked=await askRelay(env,row)
    let actor=await sendingActor(env,row)
    let attachments=await completionAttachments(env,row)
    const useLink=async()=>{row.body=await signedCopyLinkBody(env,row);attachments=undefined}
@@ -48,6 +49,8 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    const replyTo=sealedReply?await openReplyAddress(env,sealedReply):undefined
    let result:{status:string;providerMessageId:string|null;code?:string;retryAfter?:number;refusal?:{code:string;reason:string|null}}|undefined
    if(mailbox&&!mailbox.broken&&actor){
+    // The relay refuses a stopped person itself, but this message does not pass it.
+    if(!asked)throw Object.assign(new Error('The mail relay gave no answer'),{status:403,held:relaySilent})
     route=mailbox.connection.provider;address=mailbox.connection.mailbox_email
     if(route==='microsoft'&&attachments&&attachments.reduce((n,a)=>n+a.content.length,0)>graphFileBytes)await useLink()
     const outcome=await demoEffect(()=>sendMailbox(env,actor,row,mailbox,replyTo,attachments),()=>({fallback:false as const,status:'accepted' as const,providerMessageId:null}))
@@ -77,7 +80,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
    const status=result?.status==='accepted'?'accepted':'uncertain',held=resultReason(result),shown=held?'rejected':status
    await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status=?,provider=?,provider_message_id=?,held_reason=COALESCE(?,held_reason) WHERE id=?").bind(status,route==='installation'?env.MAIL_PROVIDER??null:route,result?.providerMessageId??null,held,row.id),env.DB.prepare("UPDATE p_bounce_notices SET closed_at=? WHERE closed_at IS NULL AND id IN (SELECT notice_id FROM p_bounce_notice_transport WHERE correction_mail_id=?) AND ?='accepted'").bind(Date.now(),row.id,status),failureDeliveryStatement(env,row.id,shown)])
    await recordSender(env,row,route,address,shown,fallback)
-   if(refusedForGood(held))await recordRefusedStop(env.DB,row.recipient,held!)
+   if(refusedForGood(held))await recordRefusedStop(env,row.recipient,held!)
   }catch(error){
    const stop=(error as any)?.held as string|undefined,outcome=stop?'rejected':(error as any)?.status===403?'withheld':notSupported(error)?'rejected':'uncertain'
    await env.DB.batch([env.DB.prepare('UPDATE p_mail SET status=?,provider=?,held_reason=? WHERE id=?').bind('uncertain',route==='installation'?env.MAIL_PROVIDER??null:route,stop??(outcome==='withheld'?'sender_not_authorized':outcome==='rejected'?'mail_not_supported':null),row.id),failureDeliveryStatement(env,row.id,outcome)])

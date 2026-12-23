@@ -33,7 +33,7 @@ import { renewalPeriod } from '../reports/agreement-renewals'
 import { fundingPeriod } from '../reports/funded-cohort'
 import { firstSendPeriod, utcMidnight } from '../reports/proposal-cohort'
 import { revenuePeriods } from '../reports/recorded-revenue'
-import { stopCommand } from '../stops'
+import { stopHere, stopTools } from '../stop-round'
 import { doorActor } from './identity'
 import { doorNames, doorWords, refusal } from './words'
 
@@ -52,6 +52,8 @@ type Extra = {
  also?: readonly string[]
  clauses?: string[]
  output?: Record<string, any>
+ /** The fields every answer has. Omit when it always has them all. */
+ always?: readonly string[]
  prepare?(args: Args): Args
  run?(args: Args, call: Call): Promise<unknown>
  present?(value: any): unknown
@@ -250,7 +252,7 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
   description: (extra.description ?? doorWords(nativeTool(from!).description)) + (extra.more ? ' ' + extra.more : '')
    + (extra.standing && mailOff(env) ? ' The company’s email is off now: an email that cannot go out is not sent and asks nobody for a yes, whatever the note on the yes says.' : ''),
   inputSchema: input as ToolDefinition['inputSchema'],
-  outputSchema: { type: 'object', properties: extra.output ?? {}, required: Object.keys(extra.output ?? {}) },
+  outputSchema: { type: 'object', properties: extra.output ?? {}, required: [...extra.always ?? Object.keys(extra.output ?? {})] },
   ...(extra.untrusted === false ? {} : { untrusted: true }),
   classify: (args, ctx, completed) => guard(async () => {
    const actor = await acting(ctx, needs)
@@ -276,6 +278,10 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
  })
 }
 
+const stopTool = (name: keyof typeof stopTools): Extra => {
+ const { description, input, output, scope, run } = stopTools[name]
+ return { needs: [scope], clauses: ['FOLLOW-012'], description, input, output: output.properties, always: output.required, run: (args, { env, actor }) => run(env, actor, args) }
+}
 const moveinId = { ...string, description: 'The id platter.movein.upload returned' }
 const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
  leaveOut: { type: 'array', maxItems: 1000, items: { type: 'integer', minimum: 2 }, description: 'contacts, catalog: line numbers of the file that are not records to keep' },
@@ -463,9 +469,12 @@ const definitions = [
   description: 'Read one original PDF by the fileId from platter.movein.records, with its signature certificate pages if it has them. Returns base64 in parts. Pass nextOffset as offset until null, then check sha256.',
   input: schema({ fileId: string, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }, ['fileId']), run: (args, { env, actor }) => moveinFile(env.DB, actor, args as { fileId: string; offset?: number }) }),
  write('Record who asked for no email', 'platter.clients.stop', 'clients.write', { needs: ['clients.write'], clauses: ['FOLLOW-012'],
-  description: 'Record people who asked not to be emailed, whether or not they are clients here. No offer, revised offer, reminder, request for items, payment notice or signed copy is emailed to them after this, by an agent or a person. Codes they ask for and answers to their own questions still are. People the mail service refuses for good join the same list. Only the owner can lift it, on Clients.',
+  description: 'Record people who asked not to be emailed, whether or not they are clients here. No offer, revised offer, reminder, request for items or signed copy is emailed to them after this, by an agent or a person: a person hands over the signed copy. Codes they ask for, answers to their own questions and notices about their own payment still are. People the mail service refuses for good join the same list. Only the owner can lift it, on Clients.',
   input: schema({ emails: { type: 'array', minItems: 1, maxItems: 100, items: string }, reason: { type: 'string', minLength: 1, maxLength: 300 } }, ['emails']),
-  summary: async args => ({ target: { name: 'No email' }, items: args.emails.slice(0, 20).map(String) }), run: (args, { env, actor }) => stopCommand(env.DB, actor, 'client.stop', args) }),
+  summary: async args => ({ target: { name: 'No email' }, items: args.emails.slice(0, 20).map(String) }), run: (args, { env, actor }) => stopHere(env, actor, 'client.stop', args) }),
+ read(stopTools['platter.stops.read'].title, 'platter.stops.read', stopTools['platter.stops.read'].scope, stopTool('platter.stops.read')),
+ write(stopTools['platter.stops.take'].title, 'platter.stops.take', stopTools['platter.stops.take'].scope, { ...stopTool('platter.stops.take'),
+  summary: async args => ({ target: { name: 'No email' }, items: [args.stops.length + ' people who said stop elsewhere'] }) }),
 
  read('See what to bill', 'platter.billing.read', 'billing.read', { from: 'platter.billing.read' }),
  write('Bring billing up to date', 'platter.billing.sync', 'payments.record', { from: 'platter.billing.sync', classes: ['standard', 'money'],

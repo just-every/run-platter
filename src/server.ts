@@ -11,7 +11,7 @@ import { agentDoorResponse } from './platter/door/index'
 import { expireReplayCalls } from './modules/agent-door/index.ts'
 import { runReminders } from './platter/reminders'
 import { runExpiry } from './platter/expiry'
-import { collectRefusedStops } from './platter/stops'
+import { runStops } from './platter/stop-round'
 import { runDueReports } from './platter/reports/schedules'
 import { seedDemo } from './demo'
 import { rejectedResponse } from './base/rejected-response'
@@ -63,7 +63,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       return { error }
     })
     await purgeTracking(env.DB,controller.scheduledTime)
-    await collectRefusedStops(env.DB)
+    await runStops(runtimeBindings(env))
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
     // Before the texts and signed copies below, so what waited for a deposit goes out in the same run.
     await watchDeposits(runtimeBindings(env), controller.scheduledTime)

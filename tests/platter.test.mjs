@@ -1092,6 +1092,8 @@ test('AI-003 MCP client searches, drafts, reads engagement and queues exact revi
  const expectedMappings={
   read_catalog:['platter.cat.manage_service_and_product_catalog',['CAT-001'],'agentCatalog',null],
   create_client:[null,['ACCESS-001'],'client.save',null],
+  'platter.stops.read':[null,['FOLLOW-012'],'stopsSince',null],
+  'platter.stops.take':[null,['FOLLOW-012'],'takeStops',null],
   prepare_from_notes:['platter.drafts.prepare',['AI-001'],'proposal.prepare-discovery','proposal.created'],
   'platter.proposals.overview':['platter.followups.list',['FOLLOW-002','FOLLOW-005'],'readOverview',null],
   'platter.followups.list':['platter.followups.list',['FOLLOW-002'],'readAgentFollowups',null],

@@ -4,7 +4,7 @@ import { workspaceCurrency } from '../currency-setting'
 import { localDate } from '../expiry-time'
 import { need, type Actor } from '../model'
 import { installationZone } from '../reports/report-state'
-import { noStops, readStops } from '../stops'
+import { listStops, noStops } from '../stops'
 import { canonicalJson, sha256, type D1ImportContext } from '../../modules/import-kit/src/d1/index.ts'
 import { limitStatements, requestDatabase } from '../../modules/import-kit/src/d1/budget.ts'
 import { businessImportCommand } from './business-import'
@@ -304,7 +304,7 @@ export async function moveinStatus(db: D1Database, actor: Actor) {
  }
  const offers = await currentOffers(db), open = offers.filter(entry => ['open', 'unknown'].includes(entry.offer.state)), drafts = offers.filter(entry => entry.offer.state === 'draft')
  return { workspaceCurrency: await workspaceCurrency(db), timeZone: await installationZone(db),
-  here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await readStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: totalsOf(offers.map(entry => entry.offer)) },
+  here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await listStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: totalsOf(offers.map(entry => entry.offer)) },
   moveIns: listed, openElsewhere: open.map(offerLine), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), steps, cutover }
 }
 

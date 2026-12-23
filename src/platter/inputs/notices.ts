@@ -7,7 +7,7 @@ import { commit, need, type Actor } from '../model'
 import { senders } from '../permissions'
 import { recipientPlan } from '../recipients'
 import { installationZone } from '../reports/report-state'
-import { stopped } from '../stops'
+import { saidStop, stopped } from '../stops'
 import { inputProposal } from './ask'
 import { actorRow, auditInput, isOpen, plain, proposalInputs } from './model'
 
@@ -29,7 +29,8 @@ export async function reminderStanding(db: D1Database, row: Row) {
   .bind(row.id, signer, signer).first<{ token: string; slot_id: string | null; recipient: string }>()
  need(share, 'Send the proposal first. The buyer has no page to answer on yet.', 409)
  need(!await db.prepare(optedOut).bind(row.id, row.revision, share.recipient).first(), 'The buyer stopped email reminders for this proposal', 409)
- need(!await stopped(db, share.recipient), 'This person asked not to be emailed. The owner can lift that on Clients.', 409)
+ const stop = await stopped(db, share.recipient)
+ need(!stop, saidStop(stop) + ' Nothing was sent. The owner can lift that on Clients.', 409)
  return { owed, share }
 }
 

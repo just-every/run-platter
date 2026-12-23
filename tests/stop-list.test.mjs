@@ -49,10 +49,11 @@ test('FOLLOW-012 nothing a person or an agent sends reaches someone who said sto
  await h.db.prepare("INSERT INTO p_bounce_notices(id,proposal_id,sender_id,recipient,created_at) SELECT 'bounce',proposal_id,sender_id,recipient,1 FROM p_mail WHERE proposal_id=? AND sender_id IS NOT NULL").bind(bounced.id).run()
  await refused('delivery.correct', { noticeId: 'bounce', email: 'new@buyer.example' })
 
- // A withdrawal is still made. Its notice is held with the reason.
+ // A withdrawal is still made. Its notice is held with the reason, and with when and where the person said stop.
  await h.cmd('proposal.withdraw', { id: withdrawn.id, version: await version(withdrawn.id), reason: 'No longer offered' })
  const held = await h.db.prepare("SELECT held_reason FROM p_mail WHERE proposal_id=? ORDER BY rowid DESC").bind(withdrawn.id).first('held_reason')
- assert.equal(held, 'refused:recipient_stopped')
+ const { at } = (await h.state()).stops.find(stop => stop.email === dana)
+ assert.equal(held, `refused:recipient_stopped:${at}:Platter, recorded by an agent: Said so on the phone`)
 
  // The buyer's own code arrives, they sign, and only the company gets its copy by email.
  const signer = await verify(signed.path)

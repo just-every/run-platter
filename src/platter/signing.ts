@@ -42,10 +42,13 @@ import { installationZone } from './reports/report-state'
 const cookieName='platter_client'
 export function sixDigitCode(){const limit=4294000000,v=new Uint32Array(1);do crypto.getRandomValues(v);while(v[0]>=limit);return String(v[0]%1000000).padStart(6,'0')}
 export async function clientContext(env:Bindings,token:string,request:Request,hosted?:HostedSigning){need(/^[a-f0-9]{64}$/.test(token),'Proposal invitation not found',404);const share=await env.DB.prepare('SELECT * FROM p_shares WHERE token=?').bind(token).first<any>();need(share,'Proposal invitation not found',404);const row=askedDeposit(await env.DB.prepare('SELECT p.*,lang.locale AS client_locale,c.name AS clientName,c.email AS clientEmail,pub.name AS publicSignerName,pub.company AS clientCompany FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id LEFT JOIN p_public_signing_submissions pub ON pub.proposal_id=p.id WHERE p.id=?').bind(share.proposal_id).first<any>());need(row&&share.revision===row.revision&&['sent','accepted'].includes(row.status),'This proposal has been replaced',409)
+ const customerEmail=row.clientEmail
  if(share.recipient)row.clientEmail=share.recipient
  if(row.publicSignerName)row.clientName=row.publicSignerName
  row.client_locale=await invitationLocale(env.DB,row,share,request)
  const progress=await recipientProgress(env.DB,row,share.slot_id);need(!recipientPlan(row).length||progress,'This recipient invitation is no longer current',410)
+ // With several signers the agreement still names the customer's own address, whoever signs first.
+ if(progress)row.customerEmail=row.publicSignerName?recipientPlan(row).find(r=>r.id===progress.clientSlot)?.email:customerEmail
  const cookie=request.headers.get('cookie')?.split(';').map(v=>v.trim()).find(v=>v.startsWith(cookieName+'='))?.slice(cookieName.length+1),verified=Boolean(cookie&&share.session_hash&&share.session_expires>await currentTime(env.DB)&&await hash(cookie)===share.session_hash)
  let smsValid=true;if(verified&&share.session_method==='SMS code'){try{await smsCodeContext(env,row.id,false)}catch{smsValid=false}}
  const params=Object.fromEntries(new URL(request.url).searchParams);const embedded=!hosted&&params.embed==='1';need(!embedded||share.embed_origin,'Embedding is not authorized for this invitation',403);const options=JSON.parse(row.options),optionId=progress?.choice?.optionId??params.optionId??options[0]?.id??'',selection=documentSelection(row,optionId,progress?.choice?.items??reviewItems(params));const hostedProof=hosted?.session
@@ -255,6 +258,7 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm your decision')
  const signer=signerName(c,p.name),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
  await nameFirm(env,frozen)
+ if(row.customerEmail)Object.assign(frozen,{clientEmail:row.customerEmail})
  const language=clientLocale(row),consent=electronicConsent(language)+signingDecision(row,recipient.role==='approver')
  const signatureMark=await adoptSignature(p,recipient.role!=='approver')
  const fieldValues=acceptanceFields(frozen.document,p,signer,recipient.id,progress.clientSlot,Boolean(signatureMark))

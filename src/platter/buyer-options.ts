@@ -54,11 +54,11 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   const plan = await approvalPlan(db, row, actor)
   if (plan.rejected) return no(act, `An approver rejected revision ${row.revision}. It needs changes first.`)
   if (!plan.complete || row.negotiating && !row.approved_by) return no(act, `Revision ${row.revision} is not approved yet.`)
-  return emailStopped ? no(act, stoppedReason) : { act, can: true, by: 'person', note: ways ? byHand : 'A person sends it from the proposal page. It has not been sent.' }
+  return emailStopped && !ways ? no(act, stoppedReason) : { act, can: true, by: 'person', note: ways ? byHand : 'A person sends it from the proposal page. It has not been sent.' }
  }
 
  const link = (): Option => offer.status !== 'sent' ? no('send_link_again', offer.status === 'accepted' ? 'This agreement is signed.' : 'The buyer holds no open offer.')
-  : emailStopped ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
+  : emailStopped && !ways ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
 
  const at = await currentTime(db), zone = await installationZone(db), today = localDate(at, zone), signed = offer.status === 'accepted'
  const answer = async (): Promise<Option> => {

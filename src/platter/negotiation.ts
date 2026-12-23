@@ -1,5 +1,6 @@
 import { recipientInvitations, recipientPlan, voidSignatureStatement } from './recipients'
 import { agentSchedule } from './agent-reminders'
+import { mailLeaves } from './no-mail'
 import { mayEmail } from './stops'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { detachChangedLibraryCopies } from './library-links'
@@ -130,7 +131,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  const recipient = invitations ? client.email : await changeOrderRecipient(db,offer.id) ?? client.email
  if(intent)need(recipient===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
  const smsOnly=smsOnlyDelivery(env,input,next)
- if(!smsOnly)for(const address of invitations?recipientPlan(offer).map(person=>person.email):[recipient])if(address)await mayEmail(db,address)
+ if(!smsOnly&&await mailLeaves(env,actor.id))for(const address of invitations?recipientPlan(offer).map(person=>person.email):[recipient])if(address)await mayEmail(db,address)
  const schedule=delivery?.reminders?await agentSchedule(env,actor,{...offer,...next},delivery.reminders,null,at):undefined
  if(schedule){guard.sql+=' AND '+schedule.guard.sql;guard.values.push(...schedule.guard.values)}
  await commit(db, actor, [

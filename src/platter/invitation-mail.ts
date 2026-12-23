@@ -1,6 +1,7 @@
 import { clientLocale, clientText } from './locales'
 import { resendReplyAvailable } from './question-reply-mail'
 import type { Bindings } from '../auth.server'
+import { mailOff } from '../mail.server.mjs'
 import { proposalMail, queueMail } from './mail'
 import { isRefused, refusalNext, refusalReason } from './mail-outcome'
 import { need, text, type Actor } from './model'
@@ -20,7 +21,7 @@ export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:
 export async function linkNotMailed(env:Bindings,id:string,shareUrl:string){
  const held=await env.DB.prepare('SELECT held_reason FROM p_mail WHERE proposal_id=? AND instr(body,?)>0 ORDER BY rowid DESC LIMIT 1').bind(id,shareUrl).first<string>('held_reason')
  if(!isRefused(held))return {}
- return {notMailed:held==='mail_off'
+ return {notMailed:held==='mail_off'||mailOff(env)
   ?'No email was sent, because email is off for this company. Pass this link on to the client yourself. They can read the offer there, but not accept it by the link alone. In-person signing on this proposal page needs no email.'
   :'No email was sent. '+refusalReason(held)+' '+(refusalNext(held)??'Check the recipient and the mail settings before sending again.')}
 }

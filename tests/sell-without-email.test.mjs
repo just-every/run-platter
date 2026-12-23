@@ -95,7 +95,9 @@ async function byOwnerCode(t) {
  const now = async id => (({ version, revision }) => ({ id, version, revision }))((await h.state()).proposals.find(row => row.id === id))
  const send = async id => {
   await h.cmd('proposal.approve', await now(id))
-  return new URL((await h.cmd('proposal.send', await now(id))).shareUrl).pathname
+  const sent = await h.cmd('proposal.send', await now(id))
+  assert.match(sent.notMailed, /because email is off for this company\. Pass this link on/)
+  return new URL(sent.shareUrl).pathname
  }
  const make = async (id, status = 200) => h.cmd('signer.owner-code', await now(id), h.owner, status)
  const enter = (link, code) => h.send(link + '/action?name=code.verify', { code }, '')
@@ -151,6 +153,12 @@ async function byOwnerCode(t) {
   assert.match((await make(id, 409)).error, /A changed offer is waiting/)
   return send(id)
  })
+ // A person who asked for no email still gets a link and a code by hand, because neither is a letter.
+ await h.cmd('client.stop', { email: 'ash@field.example' })
+ await renew()
+ const { buyer, options: [, fresh] } = await seller.call('platter.buyers.options', { id })
+ assert.deepEqual([buyer.emailStopped, fresh.act, fresh.can], [true, 'send_link_again', true])
+ link = new URL((await h.cmd('proposal.send', await now(id))).shareUrl).pathname
  code = (await make(id)).clientCode
 
  // The client uses the code once and accepts in the same browser.

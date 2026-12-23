@@ -152,6 +152,11 @@ test('FOLLOW-012 a stop said elsewhere holds back a letter that is already appro
  const { h, mail, take, cron, client, prepare, act, seller } = await lab(t), dana = 'dana@buyer.example', where = 'Another tool, the stop link in a message'
  const clientId = await client(dana), approved = await prepare(clientId, 'Approved'), out = await prepare(clientId, 'Out')
  const { shareUrl } = await h.cmd('proposal.send', out), path = new URL(shareUrl).pathname
+ // Reminders are on for them and for somebody who said nothing.
+ const remind = async id => h.cmd('reminder.configure', { id, version: (await seller.call('platter.proposals.read', { id })).version, enabled: true, consent: true, timeZone: 'Etc/UTC', afterDays: [1], beforeDays: [], cap: 1 })
+ const kim = await prepare(await client('kim@buyer.example', 'Kim Vale'), 'Kim')
+ await h.cmd('proposal.send', kim)
+ await remind(out.id); await remind(kim.id)
  // This one was queued when its Worker ended, before the mail service was asked.
  const waiting = await prepare(clientId, 'Queued'), sent = await h.cmd('proposal.send', waiting)
  await h.db.prepare("UPDATE p_mail SET status='pending',provider_message_id=NULL WHERE proposal_id=?").bind(waiting.id).run()
@@ -179,6 +184,11 @@ test('FOLLOW-012 a stop said elsewhere holds back a letter that is already appro
  const invited = await act('member.invite', { email: dana, displayName: 'Dana Reed', role: 'sales' }), direct = await h.send('/auth/invite', { email: dana, displayName: 'Dana Reed', role: 'member' }, h.owner)
  assert.deepEqual([invited.status, direct.status], [409, 409]); assert.match(invited.text, words); assert.match(direct.text, words)
  assert.deepEqual(mail.slice(before), [])
+
+ // The reminder of the third day goes to the one who said nothing.
+ const noon = new Date(Date.parse(day(-2) + 'T12:00:00Z'))
+ await (await h.mf.getWorker()).scheduled({ scheduledTime: noon, cron: '*/15 * * * *' })
+ assert.deepEqual(mail.splice(before).map(message => message.to), [['kim@buyer.example']])
 
  // Their own code arrives, and they sign.
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)

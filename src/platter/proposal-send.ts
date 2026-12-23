@@ -13,6 +13,7 @@ import { retireInvitations } from './locales'
 import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
+import { mailLeaves } from './no-mail'
 import { recipientInvitations, recipientPlan } from './recipients'
 import { fulfilRequests } from './send-requests'
 import { mayEmail } from './stops'
@@ -63,7 +64,8 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
    .bind(row.id,row.client_id).first<{email:string;recipient:string|null}>()
   need(client,'Client not found',404)
   const recipient = client.recipient ?? await changeOrderRecipient(db,row.id)
-  if (!smsOnly) await mayEmail(db,recipient??client.email)
+  // With email off nothing is written to them. The sender passes the link on in person.
+  if (!smsOnly && await mailLeaves(env,actor.id)) await mayEmail(db,recipient??client.email)
   if (intent) need(!recipient && client.email===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
   writes.push(
    retireInvitations(db,row.id),

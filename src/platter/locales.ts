@@ -131,6 +131,7 @@ export const spanish: Record<string, string> = {
  'Accepted by': 'Aceptado por',
  'Chosen option': 'Opción elegida',
  'Deposit due': 'Anticipo pendiente',
+ 'What is due on signing goes directly to the firm, not through this page. The terms above say how to pay. If they do not, ask the firm.': 'Lo que vence al firmar se paga directamente a la empresa, no en esta página. Las condiciones de arriba indican cómo pagar. Si no lo indican, pregunte a la empresa.',
  'Accepted at': 'Aceptado el',
  'Acceptance method': 'Método de aceptación',
  'Platter e-signature after ': 'Firma electrónica de Platter tras ',

@@ -177,7 +177,7 @@ async function whatTheBuyerMeets({ h, agent }) {
 /** FOLLOW-004: once the client signed, the owner reads the agent's exact message first, and it reaches the signer once. */
 async function plainMessages({ h, mail, agent, policy }, { id, clientId, email }) {
  await policy([autonomous])
- const tool = 'platter.clients.message', s = agent({ scopes: ['proposals.read', 'clients.write', 'messages.send'] }), words = 'We start on Monday at 8. Please leave the side gate open.'
+ const tool = 'platter.clients.message', s = agent({ scopes: ['proposals.read', 'clients.write', 'messages.send'] }), words = 'We start on Monday at 8. Please leave the side gate open. See plan.pdf, and ring before 5 p.m. and/or write to hello@studio.example. It is 12.50/hour.'
  const ask = (more = {}) => ({ id, subject: 'Monday', text: words, ...once(), ...more }), got = () => mail.filter(message => message.to.includes(email) && message.subject === 'Monday').map(message => message.text)
  const link = mail.findLast(message => message.to.includes(email)).text.match(/\/p\/[a-f0-9]{64}/)[0]
  await s.refused('not_signed', tool, ask())
@@ -186,7 +186,7 @@ async function plainMessages({ h, mail, agent, policy }, { id, clientId, email }
  assert.equal((await h.send(link + '/action?name=accept', { optionId: 'one', name: 'Elm Cafe', consent: 'yes' }, cookie)).status, 200)
 
  await agent({ scopes: ['proposals.read', 'questions.answer', 'offers.answer'] }).refused('insufficient_scope', tool, ask())
- for (const text of ['Pay at https://pay.example', 'Pay to sort code 12-34-56, account 12345678']) await s.refused('invalid_request', tool, ask({ text }))
+ for (const text of ['Pay at https://pay.example', 'Pay at pay.example/now', 'Pay at quick-pay.com today', 'Pay to sort code 12-34-56, account 12345678']) await s.refused('invalid_request', tool, ask({ text }))
  // A new address on the client's record does not redirect it.
  const { version } = (await h.state()).clients.find(client => client.id === clientId)
  await h.cmd('client.save', { id: clientId, version, name: 'Elm Cafe', email: 'new@buyer.example' })

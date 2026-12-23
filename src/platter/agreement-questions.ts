@@ -1,5 +1,6 @@
 import { currentTotalSql } from './agreement-change-model'
 import { answerScopes } from './agent-registry'
+import { carriesLink } from './agent-words'
 import { currentTime } from './expiry-time'
 import { commit, hash, need, text, type Actor } from './model'
 import { scope } from './permissions'
@@ -118,7 +119,8 @@ export async function saveAgreementAnswer(db: D1Database, actor: Actor, input: A
  need(actor.role === 'agent' && actor.keyId && answerScopes.every(s => actor.scopes?.includes(s)), 'No grant for this action', 403)
  const { id, revision, version, acceptedAt, questionId } = input
  const body = text(input.text, 'your answer', 10000)
- need(!/(?::\/\/|www\.|mailto:|\/p\/[a-f0-9]{64})/i.test(body), 'Answer without links')
+ const asked = await db.prepare('SELECT text FROM p_questions WHERE id=? AND proposal_id=?').bind(questionId, id).first<string>('text')
+ need(!carriesLink(body, asked ?? ''), 'Answer without links or website addresses, except a site the client named in the question')
  const visible = scope(actor, 'view'), answerId = crypto.randomUUID(), at = await currentTime(db)
  const guard = {
   sql: `EXISTS(SELECT 1 FROM p_proposals p JOIN p_questions q ON q.proposal_id=p.id

@@ -2,6 +2,7 @@ import { clientLocale, clientText } from './locales'
 import { selectedDocument } from './documents/blocks'
 import { permitted, scope, senders } from './permissions'
 import { currentTime } from './expiry-time'
+import { carriesLink } from './agent-words'
 import type { Bindings } from '../auth.server'
 import { commit, exact, fail, hash, need, text, type Actor } from './model'
 import { dispatchMail, queueMail } from './mail'
@@ -187,10 +188,10 @@ export type OfferReply = { id: string; revision: number; version: number; questi
 export async function checkOfferAnswer(env: Bindings, actor: Actor, input: OfferReply) {
  need(actor.role === 'agent' && actor.keyId && offerAnswerScopes.every(s => actor.scopes?.includes(s)), 'No grant for this action', 403)
  const body = text(input.text, 'your answer', 10000)
- need(!/(?::\/\/|www\.|mailto:|\/p\/[a-f0-9]{64})/i.test(body), 'Answer without links')
  const question = await env.DB.prepare('SELECT q.*,p.title,p.options,p.currency,p.revision AS sent FROM p_questions q JOIN p_proposals p ON p.id=q.proposal_id WHERE q.id=? AND q.proposal_id=?')
   .bind(input.questionId, input.id).first<any>()
  need(question, 'Question not found on this proposal', 404)
+ need(!carriesLink(body, question.text), 'Answer without links or website addresses, except a site the client named in the question')
  return { body, question, limit: statedLimit(question, input) }
 }
 

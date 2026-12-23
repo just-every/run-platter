@@ -63,6 +63,12 @@ export async function fromDocuSign(t) {
  const autumn = await call('platter.movein.compare', { from: '2026-09-01', to: '2026-10-31' })
  assert.deepEqual(['Declined', 'Ran out with no answer yet'].map(label => autumn.measures.find(row => row.label === label).old), ['1 (1 with no day recorded)', '1'])
 
+ // A newer Envelope Report alone does not say who has signed. Ann still has, so nobody asks her again.
+ const newer = envelopes(false).map(row => row[0] === ids.couple ? row.with(5, '12/5/2026 10:00:00 AM') : row), again = await bring('documents', [['Envelope Report.csv', csv(newer)]])
+ assert.match(again.preview.problems.find(problem => problem.code === 'who_signed_unknown').message, /earlier report: Ann Lake/)
+ assert.deepEqual((await records('lake'))[0].recipients, [{ name: 'Ann Lake', email: 'ann@lake.example', signed: true }, { name: 'Bo Lake', email: 'bo@lake.example' }])
+ await undo(again.id)
+
  // Bo signs. The same reports again bring one change and nothing twice.
  const later = await bring('documents', [['Envelope Report.csv', csv(envelopes(true))]])
  assert.deepEqual([later.preview.records, later.preview.unchangedRows], [1, 5])

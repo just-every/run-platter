@@ -1992,6 +1992,14 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
+### Plain messages, several signers and later stops in 0.1.35
+
+`platter.clients.message` is new and needs `messages.send`. That permission is new, no existing key or grant has or gains it, and a private key cannot have it. `platter.drafts.prepare` and `platter.drafts.revise` take `signers`. List the tools again. How to use them is under [write to a client who signed](BUSINESS-AGENTS.md#write-to-a-client-who-signed) and [several people sign](BUSINESS-AGENTS.md#several-people-sign).
+
+`platter.stops.take` now takes a later stop of the same person as new. An online deposit whose sum at Stripe is another one is named as `depositMismatch`, with what to do. A backup of a hosted Platter can be [loaded again](BACKUP-RESTORE.md).
+
+There is no migration, binding or setting. To go back, run v0.1.34 on the same database. It reads a deposit with another sum at Stripe as due and then late, so look in Stripe before anyone asks the buyer. It does not keep a later stop, so give those stops again after going forward.
+
 ### Stops shared between tools, and acceptance without email in 0.1.34
 
 `platter.stops.read` needs `stops:read` and `platter.stops.take` needs `stops:write`. Both permissions are new, and no existing key or grant has or gains them. The owner grants them. List the tools again. How to use them is under [carry stops between tools](BUSINESS-AGENTS.md#carry-stops-between-tools).

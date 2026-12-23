@@ -102,6 +102,10 @@ PDFs are downloaded one at a time there, so put them together in ZIP files. A wo
 is named in the preview. A document without an id is recognised by its title, client, contact and creation day, so do not rename
 documents there between two reports.
 
+An owner who brings the table in on the **Import** page gets the same reading: every row is kept, with or without its
+PDF, and an offer still open there is named before a second one goes to that client. The page does not ask for an email
+column, so it knows the client by name.
+
 Templates and library sections do not come over. Copy their text into templates here. Whether a fee is optional is
 kept in its record, not in the price list.
 

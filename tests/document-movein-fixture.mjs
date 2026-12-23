@@ -162,6 +162,28 @@ export async function proposifyJourney(h) {
  const empty=await h.cmd('document-import.preview',{id:undoable,columns:proposifyMapping})
  await h.cmd('document-import.apply',{id:undoable,columns:proposifyMapping,fingerprint:empty.fingerprint})
  await h.cmd('document-import.undo',{id:undoable})
+ // Every row of the report is kept, with or without its PDF, so an offer still open there is named before a second one goes out.
+ const table='Money,Amount,Stage,Customer,Completed,Proposal,Created\n',openRow='USD,"2,400.00",Viewed,Synthetic open firm,,Synthetic open offer,03/02/2026\n'
+ const {id:rowsOnly}=await h.cmd('document-import.create',{provider:'proposify',label:'Synthetic report without files'}),asWritten={id:rowsOnly,columns:proposifyMapping}
+ await uploadMovein(h,rowsOnly,{filename:'documents.csv',bytes:Buffer.from(table+openRow+'USD,90,Lost,Synthetic closed firm,03/04/2026,Synthetic lost offer,03/02/2026\n')})
+ assert.ok((await h.cmd('document-import.preview',asWritten)).report.issues.some(issue=>issue.code==='date_unreadable'),'a day in numbers is not guessed')
+ const dated={...asWritten,dateOrder:'month-day-year'},rowsPlan=await h.cmd('document-import.preview',dated)
+ assert.deepEqual([rowsPlan.canApply,rowsPlan.report.issues.map(issue=>issue.code)],[true,['no_recipient_email','open_without_pdf']])
+ let rowsDone=await h.cmd('document-import.apply',{...dated,fingerprint:rowsPlan.fingerprint})
+ while(rowsDone.job.state!=='completed')rowsDone=await h.cmd('document-import.continue',{id:rowsOnly})
+ const heldRows=(await h.state()).importedDocuments.filter(d=>d.moveinId===rowsOnly)
+ assert.deepEqual(heldRows.map(d=>[d.title,d.offer.state,d.offer.cents,d.offer.created,d.sha256]).sort(),[['Synthetic lost offer','closed',9000,'2026-03-02',''],['Synthetic open offer','open',240000,'2026-03-02','']])
+ const waiting=await h.cmd('client.save',{name:'Synthetic open firm',email:['synthetic-open-firm','example.invalid'].join('@')})
+ const second=await h.cmd('proposal.prepare',{clientId:waiting.id,title:'Synthetic second offer',scope:'The same work',packages:[{id:'one',label:'One',price:'2400'}],depositPercent:'25'})
+ const warned=async()=>(await h.state()).proposals.find(p=>p.id===second.id).openElsewhere.map(offer=>offer.title)
+ assert.deepEqual(await warned(),['Synthetic open offer'],'the owner is warned before a second offer to this buyer')
+ // The next export holds the same rows. Only the one that moved on is brought over.
+ const {id:nextExport}=await h.cmd('document-import.create',{provider:'proposify',label:'Synthetic later report'}),later={...dated,id:nextExport}
+ await uploadMovein(h,nextExport,{filename:'documents.csv',bytes:Buffer.from(table+openRow.replace('Viewed','Won')+'USD,90,Lost,Synthetic closed firm,03/04/2026,Synthetic lost offer,03/02/2026\n')})
+ const laterPlan=await h.cmd('document-import.preview',later)
+ assert.equal(laterPlan.documents.length,1)
+ await h.cmd('document-import.apply',{...later,fingerprint:laterPlan.fingerprint})
+ assert.deepEqual(await warned(),[])
  const raceFiles=[]
  for(const title of ['Synthetic concurrent source','Synthetic concurrent template']){const pdf=await PDFDocument.create();pdf.setTitle(title);pdf.setCreationDate(new Date('2026-02-01T12:00:00Z'));pdf.addPage().drawText(title);raceFiles.push({filename:raceFiles.length?'template.pdf':'source.pdf',bytes:Buffer.from(await pdf.save())})}
  const race=await h.cmd('document-import.create',{provider:'proposify',label:'Synthetic concurrent output and undo'})
@@ -241,7 +263,7 @@ export async function proposifyBrowser(page,context,app) {
  for(let i=0;i<8&&await section.getByRole('button',{name:'Continue document move-in',exact:true}).count();i++)await section.getByRole('button',{name:'Continue document move-in',exact:true}).click()
  const retained=page.locator('section').filter({has:page.getByRole('heading',{name:'Retained imported originals',exact:true})})
  assert.equal(await retained.getByRole('link',{name:'Download original PDF',exact:true}).count(),31)
- assert.equal(await retained.getByText('Read-only open document; reissue pending',{exact:true}).count(),6)
+ assert.equal(await retained.getByText('Still with the buyer in the old product: Sent',{exact:true}).count(),6)
  for(const original of [fixture.originals[0],fixture.originals[29]]){const r=await context.request.get(app.origin+'/api/platter/imported-original?document='+hash(original));assert.equal(r.status(),200);assert.deepEqual(await r.body(),original)}
  await retained.getByRole('heading',{name:'Synthetic proposal 30',exact:true}).scrollIntoViewIfNeeded();await capture('originals',retained.getByRole('heading',{name:'Synthetic proposal 30',exact:true}))
  await section.getByText('Apply Proposify template pages',{exact:true}).click()

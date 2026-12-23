@@ -5,6 +5,7 @@ import { canonicalJson, sha256, type Json, type SourceArtifact, type SourceBundl
 import { extractText, getDocumentProxy } from 'unpdf'
 import { parseBusinessCsv } from './business-csv'
 import { fail } from './errors'
+import { writtenDay } from './old-product'
 import { mappedProposifyReport, proposifyOmissions, type DocumentReview } from './proposify-export'
 
 export const documentNamespace = 'platter.exported-documents.v1'
@@ -60,7 +61,7 @@ export async function documentSource(uploads: UploadedDocument[], choices: Recor
     if (!mappedProposifyReport(parsed.headers,parsed.rows[0].cells,review)) { mappingRequired=true;unmapped.push(source+': explicitly map every Proposify report column');return }
     for (const [i,row] of parsed.rows.entries()) {
      const evidence=mappedProposifyReport(parsed.headers,row.cells,review)!
-     rows.push({id:sha256(bytes)+':'+(i+1),source,line:row.line,title:evidence.title,client:evidence.client,date:evidence.createdDate,evidence,fields:Object.fromEntries(parsed.headers.map((h,i)=>[h,row.cells[i]])),candidates:[],selected:null})
+     rows.push({id:sha256(bytes)+':'+(i+1),source,line:row.line,title:evidence.title,client:evidence.client,date:writtenDay(evidence.createdDate,review.dateOrder)??evidence.createdDate,evidence,fields:Object.fromEntries(parsed.headers.map((h,i)=>[h,row.cells[i]])),candidates:[],selected:null})
     }
     return
    }
@@ -95,6 +96,9 @@ export async function documentSource(uploads: UploadedDocument[], choices: Recor
   if (Object.hasOwn(choices,row.id) && choices[row.id]!=='unmapped' && !row.candidates.includes(choices[row.id])) fail('invalid_report_choice',409,'Choose a PDF offered for this report row')
   row.selected=choices[row.id]==='unmapped'?null:choices[row.id] || (row.candidates.length===1&&!row.requiresChoice?row.candidates[0]:null)
  }
+ // A row nothing fits asks only while a PDF is still free. Without one it is kept as a row.
+ const taken=new Set(rows.map(row=>row.selected))
+ for (const row of rows) if (row.requiresChoice&&!Object.hasOwn(choices,row.id)) { row.candidates=row.candidates.filter(id=>!taken.has(id));row.requiresChoice=row.candidates.length>0 }
  if (Object.keys(choices).some(key=>!rows.some(row=>row.id===key))) fail('invalid_report_choice',409,'Preview the current report rows again')
  const selected=rows.filter(r=>r.selected).map(r=>r.selected)
  const conflicts=rows.filter(r=>(r.candidates.length>1||r.requiresChoice)&&!Object.hasOwn(choices,r.id))
@@ -112,7 +116,7 @@ export async function documentSource(uploads: UploadedDocument[], choices: Recor
   records:[...(folderRows.length?[{namespace:documentNamespace,kind:'folders',sourceId:moveinId,payload:{value:{folders:folderRows}} as unknown as Json,payloadHash:sha256(canonicalJson({value:{folders:folderRows}})),artifactHash:sha256(canonicalJson({folders:folderRows})),location:{artifact:'reviewed-folders.json'}}]:[]),...documents.map(p=>{
    const {base64,...metadata}=p
    const paths=p.sources.map(s=>s.includes(': ')?s.slice(s.indexOf(': ')+2).split('/').slice(0,-1).join('/'):'').filter(Boolean)
-   const value={...metadata,moveinId,...(folderOwner?{folderIds:[...new Set(paths.map(folderId))]}:{}),provider:review?'proposify':'generic',disposition:p.id===review?.templateDocument?'held-template':p.signatureEvidence.length?'retained-agreement':'held-open-document',report:rows.find(r=>r.selected===p.id)?.fields??null,...(review?{sourceEvidence:rows.find(r=>r.selected===p.id)?.evidence??null}:{})}
+   const value={...metadata,moveinId,...(folderOwner?{folderIds:[...new Set(paths.map(folderId))]}:{}),provider:review?'proposify':'generic',disposition:p.signatureEvidence.length?'retained-agreement':'held-open-document',report:rows.find(r=>r.selected===p.id)?.fields??null}
    const payload={value}
    return {namespace:documentNamespace,kind:'documents',sourceId:p.id,payload:payload as unknown as Json,payloadHash:sha256(canonicalJson(payload)),artifactHash:p.sha256,location:{artifact:'documents/'+p.sha256+'.pdf'}}
   })]}

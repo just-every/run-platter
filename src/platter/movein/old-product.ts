@@ -14,7 +14,7 @@ export type DateOrder = typeof dateOrders[number]
 export type Reading = { product: 'Proposify'; columns: Partial<Record<ReportColumn, string>>; dateOrder?: DateOrder; currency?: string }
 
 export const proposifyStates: Record<string, OfferState> = { draft: 'draft', approval: 'draft', approved: 'draft', sent: 'open', viewed: 'open', 'awaiting signature': 'open',
- won: 'signed', 'awaiting payment': 'signed', lost: 'closed' }
+ won: 'signed', signed: 'signed', 'awaiting payment': 'signed', lost: 'closed' }
 
 const prefix = 'read:'
 /** How to read a report is part of what was reviewed, so it is kept with the choices and frozen with them. */

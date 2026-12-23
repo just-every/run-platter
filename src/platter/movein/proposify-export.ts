@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { workspaceCurrency } from '../currency-setting'
 import { canonicalJson, sha256, readD1ImportOriginals, type D1ImportContext } from '../../modules/import-kit/src/d1/index.ts'
 import { fail } from './errors'
+import { dateOrders, type DateOrder, type Reading } from './old-product'
 import { prepareAttachment } from '../attachments'
 import { documentOf } from '../documents/blocks'
 import { commit, exact, need, proposal, snapshot, text, type Actor } from '../model'
@@ -23,14 +24,19 @@ export const proposifyOmissions = [
  'Templates remain fixed PDF pages: rebuild in the editor with owner-supplied content and prices.',
 ]
 export type ProposifyColumn = keyof typeof proposifyColumns
-export type DocumentReview = { columns: Partial<Record<ProposifyColumn,string>>; templateDocument: string | null }
+export type DocumentReview = { columns: Partial<Record<ProposifyColumn,string>>; templateDocument: string | null; dateOrder?: DateOrder }
+/** The owner's columns, told to the one reader of old products' reports. */
+export const reviewReading = ({columns,dateOrder}:DocumentReview): Reading => ({product:'Proposify',dateOrder,
+ columns:{title:columns.title,status:columns.status,client:columns.client,total:columns.value,currency:columns.currency,created:columns.createdDate,closed:columns.signedDate}})
 export function proposifyReview(input: Record<string,unknown>): DocumentReview {
  let columns: any = input.columns ?? Object.fromEntries(Object.keys(proposifyColumns).map(key=>[key,input['column:'+key]??'']))
  if (typeof columns==='string') { try { columns=JSON.parse(columns) } catch { fail('invalid_report_mapping',400) } }
  if (!columns || typeof columns!=='object' || Array.isArray(columns) || Object.keys(columns).some(key=>!Object.hasOwn(proposifyColumns,key)) || Object.values(columns).some(value=>typeof value!=='string'||value.length>200)) fail('invalid_report_mapping',400,'Choose the source column for each report fact')
  const templateDocument = String(input.templateDocument??'') || null
  if (templateDocument&&!/^[a-f0-9]{64}$/.test(templateDocument)) fail('invalid_template_source',400)
- return {columns,templateDocument}
+ const dateOrder = dateOrders.find(order=>order===input.dateOrder)
+ if (input.dateOrder&&!dateOrder) fail('invalid_report_mapping',400,'Choose how the days are written')
+ return {columns,templateDocument,...(dateOrder?{dateOrder}:{})}
 }
 export function mappedProposifyReport(headers:string[],cells:string[],review:DocumentReview) {
  const chosen=Object.keys(proposifyColumns).map(key=>review.columns[key as ProposifyColumn])

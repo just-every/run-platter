@@ -12,7 +12,8 @@ import { workspaceCurrency } from './currency-setting'
 import { packageTotal } from './taxes'
 import { installationZone } from './reports/report-state'
 import { salesReport } from './state'
-import { agreementsPerPart } from './takeaway-limits'
+import { agreementsPerPart, paperBytesPerPart } from './takeaway-limits'
+import { downloadAttachment, resolveAttachments } from './attachments'
 
 const decimal = (cents: unknown) => cents === null || cents === undefined ? '' : (Number(cents) / 100).toFixed(2)
 // A phone number starts with a plus and is not a formula.
@@ -44,10 +45,19 @@ export async function businessFiles(env: Bindings, actor: Actor, query: URLSearc
  const parts = Math.max(1, Math.ceil(signed.length / agreementsPerPart)), files: Zippable = {}, missing: string[] = []
  need(part <= parts, `There are ${parts} parts`, 404)
  const names = new Set<string>()
+ let paperBytes = 0
  for (const a of signed.slice((part - 1) * agreementsPerPart, part * agreementsPerPart)) {
   let name = `${new Date(a.accepted_at).toISOString().slice(0, 10)} ${safe(a.title)}`
   if (names.has(name.toLowerCase())) name += ' ' + a.proposal_id.slice(0, 8)
   names.add(name.toLowerCase())
+  // An offer signed on paper has no agreement made here: its record is the copy the owner uploaded.
+  const paper = await db.prepare('SELECT file_id FROM p_paper_acceptances WHERE proposal_id=?').bind(a.proposal_id).first<{ file_id: string }>()
+  if (paper) {
+   const [copy] = await resolveAttachments(db, [paper.file_id])
+   if ((paperBytes += copy.size) > paperBytesPerPart) { missing.push(`${a.title}: signed on paper, and too large for this part. Download the uploaded copy on the proposal page.`); paperBytes -= copy.size; continue }
+   files[`signed/${name} - signed on paper${/\.[a-z0-9]{1,5}$/i.exec(copy.filename)?.[0] ?? ''}`] = [new Uint8Array(await (await downloadAttachment(db, copy)).arrayBuffer()), { level: 0 }]
+   continue
+  }
   try {
    for (const kind of ['agreement.pdf', 'certificate.pdf']) files[`signed/${name} - ${kind}`] = [new Uint8Array(await (await agreementArtifact(env, a.proposal_id, kind, { actor })).arrayBuffer()), { level: 0 }]
   } catch (error) {
@@ -87,7 +97,7 @@ export async function businessFiles(env: Bindings, actor: Actor, query: URLSearc
   `Company records, part ${part} of ${parts}.`, '',
   ...part === 1 ? ['clients.csv: every client and contact, with the people who asked not to be emailed. Carry that column over first.', 'prices.csv: the price list.',
    'proposals.csv: every proposal made here, then every one brought in from an earlier service.', 'proposal-lines.csv: what each proposal made here is priced from.', 'payments.csv: money recorded here. A payment taken in an earlier service is not in it.'] : [],
-  `signed/: the agreement and the certificate of each proposal signed here, ${agreementsPerPart} to a part. Keep these as they are.`,
+  `signed/: the agreement and the certificate of each proposal signed here, or the uploaded copy of one signed on paper, ${agreementsPerPart} to a part. Keep these as they are.`,
   'Files brought in from an earlier service are separate downloads on the Import page.', '',
   'Not in these files: templates and saved sections, page views, questions and answers, approvals, reminders, accounting exports and settings. Client links stay on this installation and stop working when it is switched off.',
   ...missing.length ? ['', 'No signed copy in this part for:', ...missing] : []].join('\r\n') + '\r\n')

@@ -101,7 +101,16 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
  assert.deepEqual([await mismatch(wrong), await mismatch(foreign), await mismatch(cleared), await mismatch(failed)],
   [['59000 USD 60000 USD', '590.00 USD', '600.00 USD'], ['60000 EUR 60000 USD', '600.00 EUR', '600.00 USD'], null, null])
  assert.deepEqual((await told()).sort(), ['payment.mismatch.59000.usd', 'payment.mismatch.60000.eur'])
- // Either way out that the notice names ends it: the money recorded by hand under Stripe's id, or all of it sent back.
+ // The sum named is what the firm still holds: without what went back, and nothing while the bank contests it.
+ foreign.intent.latest_charge.amount_refunded = 15000
+ await wait(2 * day)
+ assert.deepEqual(await mismatch(foreign), ['45000 EUR 60000 USD', '450.00 EUR', '600.00 USD'])
+ foreign.intent.latest_charge.disputed = true
+ await wait(2 * day)
+ assert.deepEqual(await mismatch(foreign), ['0 EUR 60000 USD', '0.00 EUR', '600.00 USD'])
+ assert.match((await bill(foreign)).depositMismatch.next, /Do not record it/)
+ assert.deepEqual(await read(foreign), processing)
+ // Either way out that the notice names ends it:the money recorded by hand under Stripe's id, or all of it sent back.
  assert.equal((await record(wrong, 59000)).recorded, true)
  foreign.intent.latest_charge.refunded = true
  await wait(2 * day)

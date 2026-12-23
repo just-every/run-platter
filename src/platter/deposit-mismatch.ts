@@ -1,4 +1,5 @@
 import { openRequestSql } from './agreement-change-model'
+import { heldCharge } from './payment-evidence'
 
 type Sum = { cents: number; currency: string }
 /** The accepted total that was asked online and the other sum Stripe reports for it. Nothing is recorded for either. */
@@ -31,7 +32,8 @@ export function mismatchOf(value: string | null | undefined, withPaymentId = fal
  const { cents, currency, payment, seen } = JSON.parse(value), [reported, unit, at] = seen.slice(other.length).split('.')
  const reportedCurrency = unit.toUpperCase(), id = withPaymentId ? payment : 'its Stripe payment id'
  return { askedCents: cents, askedCurrency: currency, reportedCents: Number(reported), reportedCurrency, seenAt: Number(at), ...(withPaymentId ? { stripePaymentId: payment } : {}),
-  next: `Nothing is recorded. Do not ask the buyer for it again yet. The owner opens this payment in Stripe. ${reportedCurrency === currency
+  next: Number(reported) === 0 ? `Nothing is recorded. The buyer’s bank contests this payment, so the firm does not hold it now. Do not record it, and do not ask the buyer for it again yet. The owner answers the dispute in Stripe. ${reportedCurrency === currency
+   ? `Only if the firm wins, record by hand the sum Stripe then holds, with method other and ${id} as the reference, and this notice ends` : `Money in another currency cannot be recorded here`}. This deposit cannot be paid online again.` : `Nothing is recorded. Do not ask the buyer for it again yet. The owner opens this payment in Stripe. ${reportedCurrency === currency
    ? `To keep the money, record by hand the sum Stripe holds, with method other and ${id} as the reference, and this notice ends. To give it back, refund it` : `Money in another currency cannot be recorded here, so refund it`
   } in full there, or cancel it there if it is unpaid: this notice ends within a day. This deposit cannot be paid online again, so agree another way to pay what is still due.` }
 }
@@ -46,7 +48,10 @@ export function otherSum(saved: { cents: number; currency: string; provider_inte
   charge?.paid === true && (charge.payment_intent ?? intent.id) === intent.id ? sum(charge.amount_captured ?? charge.amount, charge.currency) : null,
   sum(intent.amount_received, intent.currency),
  ]
- return [...taken, sum(intent.amount, intent.currency)].find(x => x && (x.cents !== saved.cents || x.currency !== saved.currency.toLowerCase())) ?? null
+ const found = [...taken, sum(intent.amount, intent.currency)].find(x => x && (x.cents !== saved.cents || x.currency !== saved.currency.toLowerCase())) ?? null
+ // A person records by hand the sum named here, so it is what the firm still holds: without what went back, and nothing while the bank contests it.
+ if (!found || !taken[0] || heldCharge(charge)) return found
+ return { ...taken[0], cents: charge.disputed ? 0 : taken[0].cents - charge.amount_refunded }
 }
 
 /** Stripe has nothing of it any more, and never will: it was cancelled, or all of it went back. */

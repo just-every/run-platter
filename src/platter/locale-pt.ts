@@ -31,7 +31,7 @@ export default {
  "No attachments.": "Nenhum anexo.",
  "Offer expiry": "Vencimento da oferta",
  "No expiry date.": "Sem data de vencimento.",
- "Expires at the start of ": "Vence no início de ",
+ "Last day to accept: ": "Último dia para aceitar: ",
  "Expires ": "Vence em ",
  " calendar days after sending.": " dias corridos após o envio.",
  "This proposal has expired": "Esta proposta venceu",

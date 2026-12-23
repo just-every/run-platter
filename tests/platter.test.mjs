@@ -1812,7 +1812,7 @@ test('SEND-004 / SEND-013 / TEAM-004 calendar expiry warns unsigned only, suppor
  const make=async(title,days,warningDays='')=>{const p=await h.cmd('proposal.prepare',{...offer,clientId:client.id,title});await h.cmd('expiry.set',{id:p.id,version:1,mode:'days',days,warningDays});await h.cmd('proposal.approve',{id:p.id,version:2,revision:1});const shared=await h.cmd('proposal.send',{id:p.id,version:3});return {...p,path:new URL(shared.shareUrl).pathname}}
  const seven=await make('Seven day campaign',7),fourteen=await make('Fourteen day campaign',14,1),signed=await make('Already agreed campaign',14,1),moved=await make('Extended before warning',14,1)
  let row=(await h.state()).proposals.find(p=>p.id===seven.id);assert.equal(row.expiry.date,'2027-03-08');assert.equal(row.expiry.deadlineAt,at('2027-03-08T05:00:00Z'))
- assert.match((await h.send(seven.path)).text,/2027-03-08.*America\/New_York/)
+ assert.match((await h.send(seven.path)).text,/Last day to accept: 2027-03-07 \(America\/New_York\)/)
  const signedCookie=await verified(h,signed.path);assert.equal((await h.send(signed.path+'/action?name=accept',{name:'Avery Chen',optionId:'two',consent:true},signedCookie)).status,200)
  const accepted=await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(signed.id).first()
  row=(await h.state()).proposals.find(p=>p.id===moved.id);await h.cmd('expiry.set',{id:moved.id,version:row.version,mode:'date',date:'2027-03-22',warningDays:1})

@@ -76,7 +76,7 @@ export const spanish: Record<string, string> = {
  'No attachments.': 'No hay archivos adjuntos.',
  'Offer expiry': 'Vencimiento de la oferta',
  'No expiry date.': 'Sin fecha de vencimiento.',
- 'Expires at the start of ': 'Vence al comienzo del ',
+ 'Last day to accept: ': 'Último día para aceptar: ',
  'Expires ': 'Vence ',
  ' calendar days after sending.': ' días naturales después del envío.',
  'This proposal has expired': 'Esta propuesta ha vencido',

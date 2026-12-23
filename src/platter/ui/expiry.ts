@@ -1,10 +1,11 @@
+import { addDays } from '../expiry-time'
 import { ui } from '../locales'
 import { date, escape, field, form, hidden, panel, proposalPath } from './shared'
 
 export function expiryLabel(expiry: any): string {
  if (!expiry || expiry.mode === 'never') return ui('No expiry date.')
  if (!expiry.date) return ui`Expires ${escape(expiry.days)} calendar days after sending.`
- return ui`Expires at the start of ${escape(expiry.date)} (${escape(expiry.timeZone)}).`
+ return ui`Last day to accept: ${escape(addDays(expiry.date, -1))} (${escape(expiry.timeZone)}).`
 }
 
 export function expiryPanel(state: any, p: any): string {

@@ -15,7 +15,8 @@ test('PAY-007 PRICE-003 an agent says what signed retainers still bring in each 
  const now = await months()
  assert.deepEqual(now.months.map(m => [m.month, m.currency, m.openCents, m.repeatingCents, m.agreements.length]), [
   ['2096-03', 'USD', 53000, 0, 2], ['2096-04', 'USD', 115000, 115000, 2], ['2096-05', 'USD', 115000, 115000, 2], ['2096-06', 'USD', 70000, 70000, 1]])
- assert.deepEqual(now.repeating.map(fee => [fee.id, fee.signedCents, fee.payments, fee.from, fee.endsBefore]), [[short.id, 45000, 2, '2096-04-01', '2096-06-01'], [long.id, 70000, 3, '2096-04-01', '2096-07-01']])
+ // Agreements are listed by id, which is random here.
+ assert.deepEqual([...now.repeating].sort((a, b) => a.signedCents - b.signedCents).map(fee => [fee.id, fee.signedCents, fee.payments, fee.from, fee.endsBefore]), [[short.id, 45000, 2, '2096-04-01', '2096-06-01'], [long.id, 70000, 3, '2096-04-01', '2096-07-01']])
  // The rest of each set-up waits for the owner to say it is finished, so no month may promise it.
  assert.deepEqual([now.notInAMonth[0].noDateCents, now.notInAMonth[0].lateCents], [177000, 0])
 

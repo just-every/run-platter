@@ -32,11 +32,16 @@ export async function signingOrderHttp(h){
  assert.equal((await decision(h,sequential.links.owner,cookies.owner)).status,409,'owner waits for client signers')
  assert.equal((await decision(h,sequential.links.ceo,cookies.ceo)).status,200)
  assert.equal((await h.state()).proposals.find(r=>r.id===sequential.id).status,'sent')
+ assert.match((await h.send(sequential.links.ceo,undefined,cookies.ceo)).text,/Waiting for the remaining recipients/)
  assert.equal((await decision(h,sequential.links.cfo,cookies.cfo,'two')).status,409,'different package refused')
  assert.equal((await decision(h,sequential.links.cfo,cookies.cfo)).status,200)
  assert.equal((await h.db.prepare('SELECT count(*) n FROM p_acceptances WHERE proposal_id=?').bind(sequential.id).first()).n,0,'two client signatures do not complete without countersignature')
  assert.equal((await decision(h,sequential.links.owner,cookies.owner)).status,200)
  assert.equal((await h.state()).proposals.find(r=>r.id===sequential.id).status,'accepted')
+ // Once everyone has signed, nobody is told to wait, and the page names every signer.
+ const complete=(await h.send(sequential.links.ceo,undefined,cookies.ceo)).text
+ assert.doesNotMatch(complete,/Waiting for the remaining recipients/)
+ assert.equal(complete.match(/<dt>Accepted by<\/dt><dd>(.*?)<\/dd>/)[1].split('<br>').length,3)
  const mail=(await h.db.prepare("SELECT recipient FROM p_mail WHERE proposal_id=? AND subject LIKE 'Agreement complete:%'").bind(sequential.id).all()).results
  assert.deepEqual(mail.map(r=>r.recipient).sort(),roles(h.auth.OWNER_EMAIL).map(r=>r.email).sort())
  assert.equal((await decision(h,sequential.links.owner,cookies.owner)).status,200)

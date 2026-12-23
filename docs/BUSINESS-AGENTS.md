@@ -69,7 +69,9 @@ sums and [what a person does about it](AGENT-ACCESS.md#when-stripe-reports-anoth
    `terms`, account details included, in the firm's words, because an agent's answer to a buyer may not carry payment
    details later. If you were not told them, ask the owner and leave step 2 until they answer. If a buyer
    signed without them, a person sends them from the proposal page, under **Write to the client**. `closes`
-   says when the offer closes unsigned: 60 days after it is sent, unless a person sets something else.
+   says when the offer closes unsigned: 60 days after it is sent, unless a person sets something else on
+   the proposal under **Expiry and reopening**. No tool here sets it, and an approval stands when it changes, so ask for
+   the right day before you ask for the send.
    A sent offer keeps its words. Leave out what another buyer can take first, such as free dates or
    stock, or say in the offer that it can go before this buyer signs.
 2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps

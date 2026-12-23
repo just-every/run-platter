@@ -41,7 +41,7 @@ Verify the record in the booking system before relying on it.
 
 In the composer, the owner, an admin or a manager of the proposal's team can choose **Include schedule**. Use the deposit percentage or choose a fixed deposit amount in the proposal's currency. A fixed deposit must fit every offered package.
 
-Add milestone labels, their percentages of the balance after the deposit, and a calendar date or named event such as Design approval. Milestone percentages must sum to 100. Choose net 15 or net 30 for milestone and retainer payments. **Days to pay each amount** sets how long the client has for every other amount: 0 means due the day they sign. Set your usual number under Workspace defaults, and change it on a template or an offer. Offers already signed keep what they say. For a job with nothing to pay up front, enter a deposit of 0: the client then sees no deposit line and is not asked for a payment when they sign. An optional monthly retainer uses a percentage of the selected package value, a first date and a month count; it is additional to the package price, and an approval rule on the total counts every one of its payments. Dates such as January 31 become February 28 in a shorter month.
+Add milestone labels, their percentages of the balance after the deposit, and a calendar date or named event such as Design approval. Milestone percentages must sum to 100. Choose net 14, net 15 or net 30 for milestone and retainer payments. **Days to pay each amount** sets how long the client has for every other amount: 0 means due the day they sign. Set your usual number under Workspace defaults, and change it on a template or an offer. Offers already signed keep what they say. For a job with nothing to pay up front, enter a deposit of 0: the client then sees no deposit line and is not asked for a payment when they sign. An optional monthly retainer uses a percentage of the selected package value, a first date and a month count; it is additional to the package price, and an approval rule on the total counts every one of its payments. Dates such as January 31 become February 28 in a shorter month.
 
 An agent that prepares drafts can write the same schedule with `paymentTerms`. You approve it with the rest of the draft, and only a person records that a named event happened.
 
@@ -58,6 +58,8 @@ To change a draft or approved offer, edit **Revise proposal** and choose **Save 
 ## Send the offer
 
 Choose **Send approved proposal** or **Send proposal** when no approval is required. Sending freezes the scope, options and prices. The **Shared offer** section shows the mail status, and **Open client proposal** opens the private invitation.
+
+Set the day the offer closes before you send it, on the proposal under **Expiry and reopening**. A person does this, not an agent, and an approval you already gave stands. The offer closes at the start of that day, so enter the day after the last one on which the client may accept. One automatic warning email goes to the client before it closes, unless you leave **Warning lead days** blank.
 
 On a configured deployment, the client receives mail through your configured sender. **Accepted by provider** means the sender accepted the message; it does not prove delivery to the recipient. An uncertain sending attempt is retained without an automatic retry.
 

@@ -21,6 +21,52 @@ rer export --output "$HOME/platter-backup.rer"
 
 If you ran preview, stop it with `rer preview --stop` too. Keep the archive in a private, backed-up location outside served folders. It contains client and agreement data. Choose a new filename when keeping another dated copy.
 
+## Back up a deployed installation
+
+`rer export` saves the copy on your computer, not the deployed one. Do this before you update a deployed installation. Run the commands from the checkout that deployed it, with the same `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in your private environment.
+
+The deployed database is called `platter-production-db`. With `rer deploy --environment NAME` it is `platter-NAME-db`; `rer deploy --dry-run` prints the name after **D1 database**.
+
+**A quick way back.** Note the restore point Cloudflare holds right now:
+
+```sh
+npx wrangler d1 time-travel info platter-production-db
+```
+
+It prints a bookmark and the command that takes the database back to it. This is a restore point, not a copy to keep: it stays inside Cloudflare and lasts a limited time. Going back also drops everything saved after that point.
+
+**A copy to keep.** Pick a quiet moment, because Platter answers nothing while the export runs. Choose a file outside the checkout:
+
+```sh
+npx wrangler d1 export platter-production-db --remote --output "$HOME/platter-2026-12-23.sql"
+```
+
+Keep the file private, and any download link Cloudflare shows while it works. It holds everything in the database: client and agreement data, and also sign-in sessions, working client links and queued mail, which the archives above leave out. A file or restore point from before a client erasure still holds that client.
+
+Attachments, pictures and signed PDFs are in the database, so they are in the file. Platter keeps nothing in object storage. Your deployment settings and secrets are not in it: `OWNER_EMAIL`, `SESSION_SECRET`, `SETUP_TOKEN`, `MAIL_API_KEY` and any other keys you supplied. Keep `.rer/deploy/production.secrets.env` privately as well. Connected accounts in the file can only be read with the same `SESSION_SECRET`.
+
+### Put the file back
+
+The file goes into an empty database only; one that already has tables refuses it. To check a file, load it into a new, empty folder on your computer, then count some records and look for broken links between them:
+
+```sh
+npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --file "$HOME/platter-2026-12-23.sql"
+npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --command "SELECT count(*) FROM p_proposals"
+npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --command "PRAGMA foreign_key_check"
+```
+
+`foundation` is the database's name on your computer. The last command should list no results. Delete the folder afterwards; it holds the same private data.
+
+**Large files stop this.** One record over 100,000 bytes makes the whole load fail with `statement too long: SQLITE_TOOBIG`, and nothing is loaded. A signed PDF or a logo over about 49 KB is enough. This counts the lines that are too long, so `0` is what you want:
+
+```sh
+LC_ALL=C awk 'length > 100000' "$HOME/platter-2026-12-23.sql" | wc -l
+```
+
+If it is not `0`, the file is still complete, and an ordinary SQLite program can read it, but wrangler cannot load it. Note the restore point too, and do not count on the file alone to bring the installation back.
+
+These steps were tried between databases on one computer. Loading the file into a hosted database, and running an installation from it, were not.
+
 ## What travels
 
 Archives preserve owner identities, clients, proposals, revisions, recorded approvals, immutable acceptances, retained invoice CSVs, import journals, erasure history, and requested items with their answers, checks and files. Workspace and template delivery defaults, independent inheritance choices, shared reminder-message templates and choices, proposal snapshots and link-free delivery-settings/reminder history also travel. Scheduled-reminder authorizations and invitation transport do not; after restoring, a sender must explicitly authorize each schedule again with the recipient’s IANA time zone.
@@ -70,4 +116,4 @@ Remove the temporary journal only after the restore finishes. Keep the original 
 
 For each restored sent proposal, open it as the owner and choose **Send fresh client link**. This issues new access while keeping its frozen terms. Create replacement credentials in **Agent access** for agents that still need them. Connect [the tool that keeps your deals](PROPOSALS.md#show-offers-on-your-deals) again. See [proposals](PROPOSALS.md) and [agent access](AGENT-ACCESS.md).
 
-These instructions cover local archives. See the [local command reference](../RUN-LOCALLY.md) for transfer flags and limitations, and the [README](../README.md) for Platter-specific ownership and deployment instructions.
+Apart from [Back up a deployed installation](#back-up-a-deployed-installation), these instructions cover local archives. See the [local command reference](../RUN-LOCALLY.md) for transfer flags and limitations, and the [README](../README.md) for Platter-specific ownership and deployment instructions.

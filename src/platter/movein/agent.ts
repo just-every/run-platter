@@ -340,7 +340,7 @@ export async function moveinStatus(db: D1Database, actor: Actor, input: { from?:
 /** What an offer made here does by itself, known before the first one goes out. */
 export async function newOffers(env: Bindings) {
  const { expiryDays } = await workspaceDefaults(env.DB), off = mailOff(env)
- return { closeAfterDays: expiryDays, closingDays: 'The owner or an admin sets this for new offers in Platter: Settings, Workspace defaults, Default expiry days after sending. Empty means that offers never close by themselves. A person can set another day on one offer.',
+ return { closeAfterDays: expiryDays, closingDays: 'The owner or an admin sets this for new offers in Platter: Settings, Workspace defaults, Default expiry days after sending. Empty means that offers never close by themselves. A person can set another day on one offer. It closes at the start of that day in the workspace time zone, so to keep it open through Wednesday set Thursday.',
   email: off ? 'off' : 'on', ...(off ? { withoutEmail: 'No code, reminder or signed copy is emailed for this company. platter.buyers.options lists how each client can still accept.' } : {}) }
 }
 

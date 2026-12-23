@@ -157,6 +157,9 @@ test('PROP-002 / SEND-004 a draft tells the agent what its buyer will meet: no w
  const draft = await s.call('platter.drafts.prepare', { clientId, title: 'New counter', scope: 'Supply and fit one counter.', depositPercent: 30, packages: package_, ...once() }), { id } = draft
  // Nothing on the page says how to pay this deposit, and the closing date is the installation's own.
  assert.equal(draft.deposit.payOnline, false); assert.match(draft.deposit.note, /cannot pay the deposit on their page.*Put in terms how the firm takes it, with the account details/)
+ const extra = await s.answer('platter.drafts.prepare', { clientId, title: 'Counter and sink', scope: 'One counter.', depositPercent: 30, ...once(),
+  packages: [{ ...package_[0], optionalItems: [{ id: 'sink', label: 'Fit the sink', unitPrice: '180.00', min: 0, max: 1, quantity: 1, editable: false }] }] })
+ assert.match(JSON.stringify(extra), /starts unselected, so it needs no minimum of 0/)
  assert.equal(draft.closes.after, '60 days after it is sent'); assert.match(draft.closes.note, /A person changes that/)
  await h.cmd('expiry.set', { id, revision: 1, version: 1, mode: 'days', days: 30, warningDays: 1 })
  const { version, closes } = await s.call('platter.proposals.read', { id })

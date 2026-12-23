@@ -30,6 +30,7 @@ test('MIG-004 an agent moves a freelancer’s offers from Qwilr, is told what is
  // The same buyer is about to get a second offer from here.
  const { id: clientId } = await call('platter.clients.create', { name: 'Quarry Road Climbing', email: 'sanne@quarry.example', ...once() })
  const draft = await call('platter.drafts.prepare', { clientId, title: 'Membership campaign', scope: 'Campaign', depositPercent: 25, packages: [{ id: 'one', label: 'Campaign', price: '2850.00' }], ...once() })
+ assert.deepEqual(draft.openElsewhere.map(open => [open.documentId, open.matchedBy]), [['quarry-1', 'title']], 'said with the draft, before a person is asked for a yes')
  await h.cmd('proposal.approve', { id: draft.id, revision: 1, version: draft.version })
  const about = { id: draft.id, revision: 1, version: draft.version + 1 }, look = () => call('platter.deliveries.inspect', about)
  assert.deepEqual((await look()).openElsewhere.map(open => [open.documentId, open.matchedBy]), [['quarry-1', 'title']])

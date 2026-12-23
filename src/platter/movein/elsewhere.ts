@@ -19,6 +19,12 @@ const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').re
 /** Offers another product still has open with this client. Matched by email, or by name where the export gave no email. */
 type Buyer = { name: string; email: string; variable_fields?: string | null }
 export const openElsewhere = async (db: D1Database, client: Buyer) => sameBuyer(await stillOpen(db), client)
+export const openElsewhereNote = 'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'
+/** The same question about the buyer of one offer here, so that whoever drafts it hears before asking a person for a yes. */
+export async function openElsewhereFor(db: D1Database, proposalId: string) {
+ const buyer = await db.prepare('SELECT c.name,c.email,c.variable_fields FROM p_proposals p JOIN p_clients c ON c.id=p.client_id WHERE p.id=?').bind(proposalId).first<Buyer>()
+ return buyer ? openElsewhere(db, buyer) : []
+}
 export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(entry => ['open', 'unknown'].includes(entry.offer.state))
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)

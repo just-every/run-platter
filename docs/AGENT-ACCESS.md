@@ -1926,7 +1926,7 @@ The email and text that carry a sign-in or signing code now name the company, no
 
 An agent can now move a company in from PandaDoc through the Business connection at /mcp. It uploads the exported contacts, price list, templates, documents report and PDFs, shows what they hold, imports exactly what was reviewed and proves that the counts and amounts match. Undo takes back one move-in until later work depends on it. platter.movein.status lists the steps and says when the old product stops.
 
-Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Platter keeps them read-only and never sends, chases or bills them. Looking before a send names any offer the same buyer still has open there. This informs and does not block.
+Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Platter keeps them read-only and never sends, chases or bills them. Drafting an offer, and looking before a send, names any offer the same buyer still has open there. This informs and does not block.
 
 The owner chooses the workspace currency first, before the first price, template or proposal. It cannot change later. Not brought over: catalog images, comments, attachments, collected files, reading history and reminder settings. The exports do not say who asked not to be emailed, who signed a half-signed document, which deposits are due or when reminders go out, so ask the company. PandaDoc support sends the contacts file. The limits are 5 MiB a file, 20 MiB and 32 files a move-in, and 1,000 rows in a contacts or catalog file. Use several move-ins for more.
 

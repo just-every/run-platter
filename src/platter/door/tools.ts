@@ -320,7 +320,7 @@ const definitions = [
  write('Add a client contact', doorNames.create_client, 'clients.write', { from: 'create_client', also: ['proposals.read'], output: { id: string },
   summary: async args => ({ target: { name: args.name, email: args.email } }) }),
 
- write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
+ write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', also: ['proposals.read'], output: draft,
   description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
   input: withoutKey('prepare_proposal'),
   run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) })),

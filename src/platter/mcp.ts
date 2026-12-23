@@ -11,6 +11,7 @@ import { readOverview } from './followup/overview'
 import { need, type Actor, type Refusal } from './model'
 import { inputSummary, proposalInputs } from './inputs'
 import { offerTax } from './tax-summary'
+import { openElsewhereFor, openElsewhereNote } from './movein/elsewhere'
 import { callInputTool, inputTools } from './inputs/tools'
 import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
 import { inspectDelivery } from './delivery-intent'
@@ -341,6 +342,10 @@ export async function withInputs(env: Bindings, actor: Actor, name: string, inpu
  if (value?.id && (wholeOffer || draftingTools.includes(name))) {
   const tax = await offerTax(env.DB, value.id)
   if (tax) value = { ...value, tax }
+ }
+ if (value?.id && draftingTools.includes(name) && actor.scopes?.includes('proposals.read')) {
+  const elsewhere = await openElsewhereFor(env.DB, value.id)
+  if (elsewhere.length) value = { ...value, openElsewhere: elsewhere, openElsewhereNote }
  }
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)

@@ -7,11 +7,11 @@ const verdicts = { old: 'The old service did better', new: 'Platter would have d
 const verdict = (better: keyof typeof verdicts | null) => better ? verdicts[better] : 'The records do not show which is better'
 /** The same comparison an agent reads, with every offer named. Only the owner opens it. */
 export function switchPreviewPage({ answer, cases, zone }: Awaited<ReturnType<typeof switchPreview>>) {
- const from = answer.period.from.slice(0, 10), to = new Date(Date.parse(answer.period.to) - 1).toISOString().slice(0, 10), on = (at: number) => localDate(at, zone), days = (times: number[]) => times.map(on).join(', ')
+ const on = (at: number) => localDate(at, zone), from = on(Date.parse(answer.period.from)), to = on(Date.parse(answer.period.to) - 1), days = (times: number[]) => times.map(on).join(', ')
  const cash = (cents: number, currency: string) => isCurrency(currency) ? money(cents, currency) : escape(currency) + ' ' + (cents / 100).toFixed(2)
  const list = (rows: (string | [string, string])[][]) => '<dl>' + rows.map(([label, value]) => `<dt>${escape(label)}</dt><dd>${value}</dd>`).join('') + '</dl>', say = (value: string | null) => escape(value ?? 'Not known')
  let html = '<p><a href="/app/import">Back to Import</a></p>' + panel('In one sentence', `<p>${escape(answer.headline)}</p><p class="muted">This replays the old service’s records through this workspace’s rules. Opening it changes nothing and emails nobody.</p>`
-  + `<form method="get" action="/app/switch-preview" class="filters"><div class="filter-grid">${field('From (UTC)', 'from', from, 'type="date" required')}${field('To (UTC)', 'to', to, 'type="date" required')}</div><button>Show these days</button></form>`)
+  + `<form method="get" action="/app/switch-preview" class="filters"><div class="filter-grid">${field('From','from', from, 'type="date" required')}${field('To','to', to, 'type="date" required')}</div><button>Show these days</button></form>`)
  if (answer.measures.length) html += panel('Side by side', '<ul class="records">' + answer.measures.map(row => `<li><article><h3>${escape(row.label)}</h3>${list([['Old service', say(row.old)], ['Platter', say(row.new)]])}<p class="muted">${verdict(row.better)}</p></article></li>`).join('') + '</ul>')
  html += panel('What this cannot show', '<ul>' + answer.not_compared.map(text => `<li>${escape(text)}</li>`).join('') + '</ul>')
  return html + panel('Every offer', cases.length ? '<ul class="records">' + cases.map(row => `<li id="case-${escape(row.documentId)}"><article><h3>${escape(row.title)}</h3><p>${escape(row.client || 'Nobody named')}</p>` + list([

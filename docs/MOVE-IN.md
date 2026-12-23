@@ -45,7 +45,7 @@ with an import.
 
 **What a past month would have looked like here.** Once the documents report is imported, `platter.movein.compare`
 replays the offers in it through this workspace's closing dates, reminder days, quiet hours and
-do-not-email list, and adds up the price lines in their PDFs again. Pass `from` and `to` as UTC days, or neither for last calendar month. The answer puts what PandaDoc
+do-not-email list, and adds up the price lines in their PDFs again. Pass `from` and `to` as days in the workspace's time zone, or neither for last calendar month. The answer puts what PandaDoc
 recorded beside what Platter would have done, names the worst cases without naming a person, says where PandaDoc did
 better, and lists what it cannot show. Its `url` opens **If you had already switched**, where the owner sees every offer.
 A total is worked out again only from a retained PDF whose table reads Name, Price, QTY and Subtotal and adds up as

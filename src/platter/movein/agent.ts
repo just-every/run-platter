@@ -143,7 +143,7 @@ async function prices(db: D1Database, actor: Actor, move: Move, review: Review) 
   if (seen.has(key)) { skip('Another row of this file has the same SKU'); continue }
   if (existing.has(key) && existing.get(key) !== record.id) { skip('A priced item with this SKU is already here'); continue }
   try {
-   const { item, imagesLeft } = pricedRecord(record, byId, currency, review.units?.[sku] ?? 'each', '')
+   const { item, imagesLeft } = pricedRecord(record, byId, currency, 'each', '', review.units?.[sku])
    seen.add(key); priced.push({ sourceId: record.id, sku: item.sku, name: item.name, unitCents: item.unitCents, unit: item.unit, every: item.defaultRecurrence, ...(imagesLeft ? { imagesNotCarried: imagesLeft } : {}), ...(record.package ? { package: true } : {}) })
   } catch (error) { if (!(error as { status?: number }).status) throw error; skip((error as Error).message) }
  }

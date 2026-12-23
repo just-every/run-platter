@@ -46,7 +46,7 @@ export async function catalogState(db:D1Database,a:Actor){
 }
 export function catalogValues(p:Record<string,any>,old?:any,components:BundleComponent[]=[]){
  const sku=text(p.sku,'a SKU',100),name=text(p.name,'an item name'),unit=String(p.unit),description=String(p.description??''),unitCents=dollars(p.unitPrice,'a USD unit price')
- need(['hour','day','month','project','each'].includes(unit),'Choose a catalog unit');need(description.length<=2000,'Use at most 2000 description characters')
+ need(['hour','day','month','project','each'].includes(unit),'Choose a catalog unit: hour, day, month, project or each'+(p.unit?', not '+unit.slice(0,60):''));need(description.length<=2000,'Use at most 2000 description characters')
  const unitCostCents=p.unitCost===undefined?old?.unit_cost_cents??null:p.unitCost===''?null:/^0(?:\.0{1,2})?$/.test(String(p.unitCost).trim())?0:dollars(p.unitCost,'an internal unit cost')
  const flags=taxFlags({taxable:p.taxable??Boolean(old?.taxable),taxCode:p.taxCode??old?.tax_code??''})
  const incomeAccount=p.incomeAccount===undefined?old?.income_account??'':p.incomeAccount===''?'':text(p.incomeAccount,'an income account',100)

@@ -52,6 +52,8 @@ test('FOLLOW-012 nothing a person or an agent sends reaches someone who said sto
  assert.match(nextPage.text, /asked not to be emailed on/); assert.match(nextPage.text, /Make the client link without email/); assert.doesNotMatch(nextPage.text, /Review invitation email/)
  const told = (await seller.call('platter.buyers.options', { id: next.id })).options.find(option => option.act === 'send_first_offer')
  assert.equal(told.by, 'person'); assert.match(told.note, /asked not to be emailed/); assert.match(told.note, /Make the client link without email/)
+ const step = (await seller.call('platter.proposals.overview', {})).open.find(row => row.id === next.id).next
+ assert.deepEqual([step.step, step.by], ['send_offer', 'person']); assert.match(step.how, /platter\.buyers\.options/)
  const queued = () => h.db.prepare('SELECT COUNT(*) FROM p_mail').first('COUNT(*)'), waitingMail = await queued()
  const handed = await h.cmd('proposal.send', { id: next.id, version: await version(next.id), delivery: 'by_hand' })
  assert.match(handed.notMailed, /Pass this link on to the client yourself/)

@@ -5034,7 +5034,7 @@
       "executable": false
     },
     "tests/archive.test.mjs": {
-      "sha256": "53d9c4b3f3b5888645c1c13677881ce8a179fc186c6b29d4c4ed3cd9783e80dd",
+      "sha256": "6b6853b8c49ddf36046ec2f290e6db143aa27c1aeb86a2d7675de4c844cc70db",
       "executable": false
     },
     "tests/billing-handoff.test.mjs": {

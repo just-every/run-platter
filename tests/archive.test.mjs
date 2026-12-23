@@ -357,7 +357,8 @@ describe('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / F
     assert.ok((await h.db.prepare('SELECT COUNT(*) AS count FROM p_question_reply_keys').first()).count>0,'a reply capability exists before export')
     await h.close();h=null
     h=await harness({root:source,origin:sourceOrigin,assetsDirectory:'public',...localIdentity})
-    const business=state=>({clients:state.clients,proposals:state.proposals.map(({delivery,deliveries,shareToken,engagement,...proposal})=>proposal),importJobs:state.importJobs,templates:state.templates})
+    const canSign=state=>state.proposals.find(p=>p.id===pending.id).clientHas
+    const business=state=>({clients:state.clients,proposals:state.proposals.map(({delivery,deliveries,shareToken,engagement,clientHas,...proposal})=>proposal),importJobs:state.importJobs,templates:state.templates})
     const withdrawn=await h.cmd('proposal.prepare',{...offer,title:'Withdrawn offer'})
     await h.cmd('proposal.approve',{id:withdrawn.id,version:1,revision:1});const withdrawnShare=await h.cmd('proposal.send',{id:withdrawn.id,version:2})
     await h.cmd('proposal.withdraw',{id:withdrawn.id,version:3,reason:'Sent to the wrong client'})
@@ -486,7 +487,8 @@ describe('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / F
     const challengeId=identified.text.match(/name="challengeId" value="([^"]+)"/)[1],stakeholderMail=(await h.state()).outbox.find(m=>m.subject==='Verify your stakeholder mailbox'),stakeholderCode=stakeholderMail.body.match(/\b\d{6}\b/)[0]
     assert.equal((await h.send(suggestPath+'/stakeholder',{challengeId,code:stakeholderCode})).status,200)
     const stakeholderBefore=(await h.send('/api/platter/engagement?id='+pending.id,undefined,h.owner)).value.stakeholders
-    const before=business(await h.state())
+    const stateBefore=await h.state(),before=business(stateBefore)
+    assert.deepEqual([canSign(stateBefore).state,canSign(stateBefore).canSign],['open',true])
     const acceptedThread=before.proposals.find(p=>p.id===proposal.id).questions
     const openThread=before.proposals.find(p=>p.id===pending.id).questions
     assert.equal(acceptedThread.length,1)
@@ -561,6 +563,8 @@ describe('FOLLOW-005 / EDIT-002 / MOB-001 / PRICE-002 / PRICE-001 / EDIT-009 / F
     assert.equal(restoredEngagement.settings.enabled,false,'Restore requires fresh measurement consent')
     assert.deepEqual((await h.send('/api/platter/engagement?id='+pending.id,undefined,restoredOwner)).value.stakeholders,stakeholderBefore,'Verified stakeholder records survive without mailbox capabilities')
     assert.deepEqual(business(restoredState),before)
+    // Client links stay out of an archive, so after a restore nobody can sign, and the offer says so.
+    assert.deepEqual([canSign(restoredState).state,canSign(restoredState).canSign,canSign(restoredState).prices],['no_link',false,canSign(stateBefore).prices])
     assert.deepEqual(restoredState.proposals.find(p=>p.id===proposal.id).document,documentFixture(),'EDIT-001 ordered document and brand survive the public CLI archive exactly')
     const completedRestoreSetup=await h.mf.dispatchFetch(h.origin+'/setup',{method:'POST',headers:{origin:h.origin,cookie:restoredOwner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes',redirect:'manual'});assert.equal(completedRestoreSetup.status,303)
     const restoredDocumentPage=await h.send('/app/proposal?id='+proposal.id,undefined,restoredOwner);assert.equal(restoredDocumentPage.status,200);assert.match(restoredDocumentPage.text,/Two perspectives/)

@@ -113,6 +113,14 @@ test('PAY-004 Stripe notices that repeat, race, arrive early or are forged leave
  await wait(2 * hour)
  assert.deepEqual(await read(p), paid)
  assert.equal(await notice('payment_intent.succeeded', { id: 'synthetic-other-payment' }), 200, 'Other payments on the account are none of ours')
+ p.intent.latest_charge.amount_refunded = 60000
+ assert.equal(await notice('payment_intent.succeeded', p.intent), 200)
+ assert.deepEqual(await read(p), paid, 'A later return has its own record, and the receipt stays')
+ const returned = await pay()
+ clear(returned)
+ returned.intent.latest_charge.amount_refunded = 60000
+ assert.equal(await notice('payment_intent.succeeded', returned.intent), 409)
+ assert.deepEqual((await read(returned)).receipts, [], 'Money that already went back is no deposit')
  await collectionChoice(t)
 })
 

@@ -47,25 +47,44 @@ Attachments, pictures and signed PDFs are in the database, so they are in the fi
 
 ### Put the file back
 
-The file goes into an empty database only; one that already has tables refuses it. To check a file, load it into a new, empty folder on your computer, then count some records and look for broken links between them:
+Do not load the export itself. A record over 100,000 bytes, such as a signed PDF of 49 KB, stops wrangler with `statement too long: SQLITE_TOOBIG`. So does one saved template or library section, with `no such table: main.p_resource_folders`, because the export puts some records before the table they point to. Either way nothing is loaded. Make a loadable copy first, from this checkout:
 
 ```sh
-npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --file "$HOME/platter-2026-12-23.sql"
-npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --command "SELECT count(*) FROM p_proposals"
+rer run loadable-backup "$HOME/platter-2026-12-23.sql" "$HOME/platter-loadable.sql"
+```
+
+It writes a new private file with all tables first and the same records after them, the long ones in pieces that the database joins again. It changes no database and leaves the export as it was.
+
+**If you already hold such an export**, nothing in it is lost. Run the same command on that file. The command comes with version 0.1.35, and the file may be from any earlier one: run it from a second checkout of 0.1.35 or later if yours is older. You need no new export.
+
+**Check it on your computer.** Do this with every backup you count on. Load the copy into a new, empty folder, then count some records and look for broken links between them:
+
+```sh
+npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --file "$HOME/platter-loadable.sql"
+npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --command "SELECT (SELECT count(*) FROM p_proposals) AS offers, (SELECT count(*) FROM p_agreement_artifacts) AS signed"
 npx wrangler d1 execute foundation --local --persist-to "$HOME/platter-check" --command "PRAGMA foreign_key_check"
 ```
 
-`foundation` is the database's name on your computer. The last command should list no results. Delete the folder afterwards; it holds the same private data.
+`foundation` is the database's name on your computer. Loading can take a few minutes. The last command should list no results. Delete the folder afterwards; it holds the same private data.
 
-**Large files stop this.** One record over 100,000 bytes makes the whole load fail with `statement too long: SQLITE_TOOBIG`, and nothing is loaded. A signed PDF or a logo over about 49 KB is enough. This counts the lines that are too long, so `0` is what you want:
+**Put it into a deployed installation.** The copy goes into an empty database, or into one that `rer deploy` has just made. Leave the old installation as it is until the new one is checked.
 
-```sh
-LC_ALL=C awk 'length > 100000' "$HOME/platter-2026-12-23.sql" | wc -l
-```
+1. Deploy the version that made the backup, from its own checkout. A database of a newer version refuses the file. Update after the restore.
+2. Use the same `OWNER_EMAIL` and `SESSION_SECRET` as before, and set `MAIL_PROVIDER` to `none` for now. The file also holds queued mail, and no letter should leave a copy you have not checked.
+3. Deploy beside the old installation with a new name, then load the copy into its database:
 
-If it is not `0`, the file is still complete, and an ordinary SQLite program can read it, but wrangler cannot load it. Note the restore point too, and do not count on the file alone to bring the installation back.
+   ```sh
+   rer deploy --environment recovery
+   npx wrangler d1 execute platter-recovery-db --remote --file "$HOME/platter-loadable.sql"
+   ```
 
-These steps were tried between databases on one computer. Loading the file into a hosted database, and running an installation from it, were not.
+4. Sign in with `rer signin --environment recovery`. Open some offers and signed agreements, and compare the counts above.
+5. Give Platter the stops people have said since the backup, on Clients or with `platter.stops.take`. The file does not know them.
+6. Turn off the old installation before you turn mail on here, so that only one of them writes to clients.
+
+The load replaces the empty tables of the new installation. A database that already holds clients or offers refuses the whole file with `this database already holds clients or offers`, and one of a newer version with `this database belongs to a newer version than the backup`. Neither is changed. Client links in the file belong to the old address, so send open offers a fresh client link from the new one.
+
+These steps were tried between databases on one computer, with signed agreements of 60 KB and 1.9 MB, close to the 2 MB that D1 takes in one record. Every record came back the same. Loading the copy into a hosted database, and running a hosted installation from it, were not tried. Until you have tried it with your own account, note the restore point as well.
 
 ## What travels
 

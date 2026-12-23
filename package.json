@@ -23,6 +23,7 @@
     "reset": "rer reset",
     "export": "rer export",
     "import": "rer import",
+    "loadable-backup": "node scripts/loadable-backup.mjs",
     "release": "rer release",
     "doctor": "rer doctor",
     "describe": "rer describe",

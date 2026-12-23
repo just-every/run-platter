@@ -6,13 +6,14 @@ import { after, before, test } from 'node:test'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
 import { archiveCommand, archiveTemplate } from './archive-template.mjs'
 import { businessLab } from './business-lab.mjs'
+import { agreement, contents, exportDatabase, loadable, loadDatabase, query, signedWithPhoto } from './database-export.mjs'
 import { hash, mover, moverScopes, once } from './pandadoc-mover.mjs'
 
 const template = archiveTemplate()
 before(() => template.prepare(), { timeout: 180_000 })
 after(() => template.close())
 
-test('MIG-001 PORT-001 a moved agency survives an archive: records, files, offers open elsewhere, the stop list and undo of exactly one move-in', { timeout: 300_000 }, async t => {
+test('MIG-001 PORT-001 a moved agency survives an archive and a database export: records, files, large signed agreements, offers open elsewhere, the stop list and undo of exactly one move-in', { timeout: 420_000 }, async t => {
  const folder = await mkdtemp(join(tmpdir(), 'platter-moved-')), source = join(folder, 'source'), restored = join(folder, 'restored'), archive = join(folder, 'moved.rer'), s = await studio()
  t.after(() => rm(folder, { recursive: true, force: true }))
  for (const root of [source, restored]) await template.checkout(root)
@@ -33,6 +34,10 @@ test('MIG-001 PORT-001 a moved agency survives an archive: records, files, offer
  await move.bring('catalog', [['catalog.csv', s.files.catalog]], { units: { HOURLY: 'hour', 'CARE-01': 'month' }, leaveUnpriced: ['OLD-LOGO'] })
  await move.bring('templates', s.templates.map(entry => [entry.filename, entry.bytes]))
  await move.bring('documents', [['documents.csv', s.files.documents], ['completed.zip', s.files.signedZip], ['open.zip', s.files.openZip]])
+ // Two agreements signed in Platter: one whose record a database export writes too long for wrangler, one near the most D1 keeps in a record.
+ const { value: buyer } = await old.h.send('/api/platter/command', { name: 'client.save', input: { name: 'Zoë Reed', email: 'zoe@buyer.example' } }, old.h.owner), agreements = []
+ for (const photo of [47_000, 1_900_000]) agreements.push(await signedWithPhoto(old, buyer.id, photo))
+ assert.deepEqual(agreements.map(({ pdf }) => Math.floor(pdf.length / 10_000)), [6, 191])
  const first = await old.call('platter.movein.status', {})
  // One offer is signed there later. The next report brings that change in as a move-in of its own.
  const half = s.halfSigned[0].title, dates = { completed: Date.now() }, pdf = await s.pdf({ ...s.open.find(document => document.title === half), status: 'Completed', dates }, true)
@@ -87,4 +92,25 @@ test('MIG-001 PORT-001 a moved agency survives an archive: records, files, offer
  assert.deepEqual(after.moveIns.filter(entry => entry.state !== 'complete').map(entry => entry.id).sort(), [later, called, decided].map(entry => entry.id).sort())
  assert.equal(after.moveIns.length, 7)
  assert.equal(now.mail.length, 0)
+ await now.h.close()
+
+ // The database export of the same company, made loadable: into an empty database, and into the one a deployment
+ // has just made. A database in use, or of a newer version, refuses the whole file and stays as it was.
+ const exported = join(folder, 'platter.sql'), file2 = join(folder, 'platter-loadable.sql')
+ const [empty, deployed, newer] = ['empty', 'deployed', 'newer'].map(name => join(folder, name))
+ await template.checkout(empty, { migrated: false })
+ for (const root of [deployed, newer]) await template.checkout(root)
+ await (await open({ root: deployed })).h.close()
+ await query(newer, "INSERT INTO d1_migrations(name) VALUES('9999_later.sql')")
+ await exportDatabase(source, exported)
+ assert.match(await loadable(exported, file2), /too long for one statement: [1-9]\d+\./)
+ const [whole, used, later2] = await Promise.all([source, restored, newer].map(contents))
+ assert.deepEqual(whole.broken, [])
+ const answers = await Promise.all([empty, deployed, restored, newer].map(root => loadDatabase(root, file2)))
+ assert.deepEqual(answers.slice(0, 2), ['loaded', 'loaded'])
+ assert.match(answers[2], /this database already holds clients or offers/)
+ assert.match(answers[3], /this database belongs to a newer version than the backup/)
+ assert.deepEqual(await Promise.all([empty, deployed, restored, newer].map(contents)), [whole, whole, used, later2])
+ const back = await businessLab(t, { store: { root: deployed, unclaimed: true, auth: { OWNER_EMAIL: old.h.auth.OWNER_EMAIL, SESSION_SECRET: old.h.auth.SESSION_SECRET } } }), cookie = await back.signIn()
+ for (const { id, pdf } of agreements) assert.equal(hash(await agreement(back.h, id, cookie)), hash(pdf))
 })

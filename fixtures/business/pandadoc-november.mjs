@@ -28,8 +28,8 @@ export const offers = {
  desk: { status: 'Viewed', to: person(8), total: '300.00', sent: '2026-11-09 09:00:00' },
  // Two people named, so no reminders. A discount of 100.00.
  library: { status: 'Completed', to: person(9) + ', ' + person(10), total: '900.00', sent: '2026-11-12 09:00:00', completed: '2026-11-18 09:00:00', lines: [line('Bookcase', '€500.00', '2', '€1,000.00')], discount: '€100.00' },
- // In another currency.
- export: { status: 'Completed', to: person(11), total: '700.00', currency: 'USD', sent: '2026-11-03 12:00:00', completed: '2026-11-04 09:00:00' },
+ // In another currency, so it cannot be made here and no reminder goes on the 5th.
+ export: { status: 'Completed', to: person(11), total: '700.00', currency: 'USD', sent: '2026-11-03 12:00:00', completed: '2026-11-06 13:00:00' },
  // Signed on a day the report does not give. One of its prices comes back every month.
  floor: { status: 'Waiting for payment', to: person(12), total: '1,000.00', sent: '2026-11-10 09:00:00', updated: '2026-11-16 09:00:00', lines: [line('Oak floor', '€960.00', '1', '€960.00'), line('Waxing, each month', '€40.00', '1', '€40.00')] },
  voided: { status: 'Voided', to: person(13), total: '450.00', sent: '2026-11-02 08:00:00', updated: '2026-11-25 08:00:00' },

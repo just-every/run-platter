@@ -17,7 +17,7 @@ export function switchPreviewPage({ answer, cases, zone }: Awaited<ReturnType<ty
  return html + panel('Every offer', cases.length ? '<ul class="records">' + cases.map(row => `<li id="case-${escape(row.documentId)}"><article><h3>${escape(row.title)}</h3><p>${escape(row.client || 'Nobody named')}</p>` + list([
   ['Old service', [`Sent ${on(row.sentAt)}`, row.signedAt !== null ? `signed ${on(row.signedAt)}` : '', row.declinedAt !== null ? `declined ${on(row.declinedAt)}` : '', row.expiredAt !== null ? `ran out ${on(row.expiredAt)}` : '', 'last status ' + escape(row.status), row.cents === null ? 'no readable total' : cash(row.cents, row.currency)].filter(Boolean).join(' · ')],
   ['Platter’s total', 'reason' in row.total ? `Not worked out: ${escape(row.total.reason)}` : cash(row.total.cents, row.currency) + (row.total.differs ? ' · different' : ' · the same')],
-  ['Closes in Platter', row.closesAt === null ? 'Never' : on(row.closesAt) + (row.late ? ' · before the signature' : row.ranOutHere ? ' · with no answer' : '')],
+  ['Closes in Platter', row.foreign ? 'It cannot be made here in that currency' : row.closesAt === null ? 'Never' : on(row.closesAt) + (row.late ? ' · before the signature' : row.ranOutHere ? ' · with no answer' : '')],
   ['Reminders in these days, if a person had said yes', row.noReminders ? `None: ${row.noReminders}` : row.reminders === null ? 'Not known: its answer has no date' : row.reminders.length ? days(row.reminders) : 'None'],
   ...(row.warning === null ? [] : [['Automatic expiry warning', on(row.warning)] as [string, string]]),
   ...(row.afterNo.length ? [['Emails after a no to another offer', days(row.afterNo)] as [string, string]] : []),

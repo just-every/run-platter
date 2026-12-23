@@ -28,7 +28,7 @@ export type Example = { at: string; title: string; old: string | null; new: stri
 /** One offer. A null time or reason is something the export does not hold. */
 type Total = { cents: number; differs: number } | { reason: string; printed?: number }
 export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; undated: { end: 'declined' | 'expired'; inside: boolean } | null; paid: boolean
- cents: number | null; currency: string; total: Total; closesAt: number | null; late: boolean; ranOutHere: boolean; reminders: number[] | null; warning: number | null; afterNo: number[]; noReminders: string | null; stopped: number | null; billable: number | null; url: string }
+ cents: number | null; currency: string; foreign: boolean; total: Total; closesAt: number | null; late: boolean; ranOutHere: boolean; reminders: number[] | null; warning: number | null; afterNo: number[]; noReminders: string | null; stopped: number | null; billable: number | null; url: string }
 
 const count = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
 /** The currency cell is the file's own text, so only a real code is repeated. */
@@ -144,10 +144,12 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const unanswered = offer.state === 'open' || expired, answeredAt = signedAt ?? declinedAt ?? (is('removed') || is('deleted') ? time(offer.removed) : null), dated = unanswered || answeredAt !== null
   // Sent and last changed inside the period, so whatever happened to it happened there.
   const inside = signedAt === null ? sentAt >= start && updated < end : within(signedAt)
-  const { expiresOn, deadlineAt } = expiryDeadline(defaults.expiryDays === null ? 'never' : 'days', defaults.expiryDays, null, sentAt, zone)
+  // An offer that could not be made here closes nowhere and reminds nobody.
+  const foreign = offer.cents !== null && offer.currency !== '' && offer.currency !== currency
+  const { expiresOn, deadlineAt } = expiryDeadline(foreign || defaults.expiryDays === null ? 'never' : 'days', defaults.expiryDays, null, sentAt, zone)
   const to = [...new Set(offer.recipients.flatMap(person => person.email || []))], stop = to.flatMap(email => stops.get(email) ?? []).sort((a, b) => a - b)[0] ?? null
   const until = Math.min(horizon, answeredAt ?? Infinity), goes = (at: number | null): at is number => within(at) && at < until
-  const noReminders = stop !== null ? 'on the do-not-email list' : offer.recipients.length > 1 ? 'several people named' : null
+  const noReminders = foreign ? `it cannot be made here, where every price is in ${currency}` : stop !== null ? 'on the do-not-email list' : offer.recipients.length > 1 ? 'several people named' : null
   const reminders = noReminders ? [] : !dated ? null : reminderTimes({ afterDays: defaults.reminderDays, beforeDays: defaults.beforeExpiryDays, cap: defaults.reminderCap }, sentAt, zone, { expiresOn, deadlineAt }, policy, [], sentAt).map(slot => slot.at).filter(goes)
   const warnAt = dated && stop === null && deadlineAt !== null && defaults.warningDays !== null ? warningTime(deadlineAt, defaults.warningDays, zone, policy, sentAt) : null
   const warning = goes(warnAt) ? warnAt : null, ranOutHere = dated && deadlineAt !== null && within(deadlineAt) && deadlineAt < until, last = answeredAt ?? expiredAt ?? (dated ? known : updated)
@@ -155,7 +157,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const afterNo = [...reminders ?? [], ...warning === null ? [] : [warning]].filter(at => noes.some(no => no.id !== entry.id && no.at <= at && to.includes(no.email))).sort((a, b) => a - b)
   return [{ entry, value: { id: entry.id, documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
    undated: saidNo(offer) && declinedAt === null ? { end: 'declined' as const, inside } : expired && expiredAt === null ? { end: 'expired' as const, inside } : null,
-   paid: signed && (is('paid') || Boolean(offer.paid)), cents: offer.cents, currency: offer.currency, closesAt: deadlineAt, late: signedAt !== null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
+   paid: signed && (is('paid') || Boolean(offer.paid)), cents: offer.cents, currency: offer.currency, foreign, closesAt: deadlineAt, late: signedAt !== null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
  })
  const priced = await pricesOf(db, actor, looked.filter(({ value }) => value.cents !== null && value.currency === currency).map(({ entry }) => entry))
  const cases: SwitchCase[] = looked.map(({ value }) => {
@@ -204,9 +206,9 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   [...differ].sort((a, b) => Math.abs(gap(b)) - Math.abs(gap(a))).map(row => ({ at: iso(row.sentAt), title: about(row), old: cash(row.cents!, row.currency), new: cash(row.cents! + gap(row), row.currency), better: null, note: `Worked out from the lines in its PDF, ${cash(Math.abs(gap(row)), row.currency)} ${gap(row) > 0 ? 'more' : 'less'}. Platter rounds each line to the nearest cent.`, url: row.url })),
   cases.flatMap(row => 'printed' in row.total ? [{ at: iso(row.sentAt), title: about(row), old: `${cash(row.cents!, row.currency)} in the report, ${cash(row.total.printed!, row.currency)} in its PDF`, new: null, better: null, note: 'The old service’s own records disagree, so there is no total to compare with.', url: row.url }] : []),
   cases.filter(row => row.ranOutHere && !row.late).map(row => ({ at: iso(row.closesAt!), title: about(row), old: row.expiredAt !== null ? `Ran out on ${on(row.expiredAt)}` : row.undated?.end === 'expired' || /^expired$/i.test(row.status) ? 'Ran out on another day' : 'Not run out in the report', new: `Closed on ${on(row.closesAt!)} with no answer`, better: null, url: row.url })),
-  cases.filter(row => row.expiredAt !== null && !row.ranOutHere && row.closesAt !== row.expiredAt).map(row => ({ at: iso(row.expiredAt!), title: about(row), old: `Ran out on ${on(row.expiredAt!)}`, new: row.closesAt === null ? 'Would not run out' : `Closed on ${on(row.closesAt)}, ${row.closesAt < row.expiredAt! ? 'earlier' : 'later'}`, better: null, url: row.url })),
+  cases.filter(row => row.expiredAt !== null && !row.foreign && !row.ranOutHere && row.closesAt !== row.expiredAt).map(row => ({ at: iso(row.expiredAt!), title: about(row), old: `Ran out on ${on(row.expiredAt!)}`, new: row.closesAt === null ? 'Would not run out' : `Closed on ${on(row.closesAt)}, ${row.closesAt < row.expiredAt! ? 'earlier' : 'later'}`, better: null, url: row.url })),
   cases.filter(row => row.stopped !== null).map(row => ({ at: iso(row.sentAt), title: about(row) + ', to somebody on your do-not-email list', old: `Sent on ${on(row.sentAt)}`, new: 'Not emailed: the offer, its reminders and its warning are refused', better: row.stopped! <= row.sentAt ? 'new' : null, ...(row.stopped! <= row.sentAt ? {} : { note: 'The list does not say whether they had already asked by that day.' }), url: row.url })),
-  cases.filter(row => row.cents !== null && row.currency !== currency).map(row => ({ at: iso(row.sentAt), title: about(row), old: 'Sent in that currency', new: `Cannot be made here: this workspace prices in ${currency} only`, better: 'old', url: row.url })),
+  cases.filter(row => row.foreign).map(row => ({ at: iso(row.sentAt), title: about(row), old: 'Sent in that currency', new: `Cannot be made here: this workspace prices in ${currency} only`, better: 'old', url: row.url })),
  ]
  // The worst of every kind comes before the second of any.
  const examples = Array.from({ length: 12 }, (_, rank) => kinds.flatMap(kind => kind[rank] ?? [])).flat().slice(0, 12)
@@ -224,8 +226,8 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   'The report holds no deposits, due dates or prices changed after signing, so what each buyer owes now is unknown, and these agreements are still billed in the old service, never from here.',
   ...(ends.length || omitted.length ? [[ends.length ? `The newest change in the imported report is from ${utc(known)}, and nothing after that is known` : '', omitted.length ? `left out: ${omitted.join(' and ')}` : ''].filter(Boolean).join('; ').replace(/^l/, 'L') + '.'] : []),
  ]
- const unansweredHere = ranOut.filter(row => !row.late).length
- const facts = [late.length ? `${count(late.length, 'signature')}${late.some(row => row.cents) ? ` worth ${sums(late.flatMap(row => row.cents ? [{ cents: row.cents, currency: row.currency }] : []))}` : ''} would have come after the offer closed` : '', unansweredHere ? `${count(unansweredHere, 'offer')} would have run out with no answer` : '', differ.length ? `${count(differ.length, 'total')} would have differed` : '',
+ const unansweredHere = ranOut.filter(row => !row.late).length, foreign = cases.filter(row => row.foreign).length
+ const facts = [foreign ? `${count(foreign, 'offer')} could not have been made here in ${foreign === 1 ? 'its' : 'their'} currency` : '',late.length ? `${count(late.length, 'signature')}${late.some(row => row.cents) ? ` worth ${sums(late.flatMap(row => row.cents ? [{ cents: row.cents, currency: row.currency }] : []))}` : ''} would have come after the offer closed` : '', unansweredHere ? `${count(unansweredHere, 'offer')} would have run out with no answer` : '', differ.length ? `${count(differ.length, 'total')} would have differed` : '',
   reminders.length ? `up to ${count(reminders.length, 'reminder email')} would have gone if a person had said yes to them` : '', unread ? `${count(unread, 'total')} could not be checked` : ''].filter(Boolean)
  const joined = facts.length > 1 ? facts.slice(0, -1).join(', ') + ' and ' + facts.at(-1) : facts[0] ?? 'nothing in the report would have gone differently'
  return answer(`Of ${count(cases.length, 'offer')} with a buyer ${span}, had they gone from Platter, ${joined}.`, cases, measures, examples, not_compared)

@@ -59,7 +59,8 @@ anything. The full backup from `rer export` can only be put back into Platter.
 
 **When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
-brought over. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report
+brought over. The do-not-email list here does not reach PandaDoc: `platter.movein.status` marks each open offer to
+somebody on it with `askedNotToBeEmailed`, and a person switches off its reminders there. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report
 again when something changes there: only changed rows come in. Close the account when nothing is open, no payment
 is due there and every PDF is here.
 

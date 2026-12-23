@@ -43,7 +43,7 @@ import { salesConnectionState } from './sales-connection'
 import { workspaceDefaults } from './workspace'
 import { proposalPricing } from './internal-pricing'
 import { libraryState } from './library'
-import { scope, senders, editors, reporters, teamState } from './permissions'
+import { administrators, scope, senders, editors, reporters, teamState } from './permissions'
 import { approvalSettings, proposalApprovals } from './approvals'
 import { followupQueue, type QueueOptions } from './followup/queue'
 import { followupDrafts } from './followup/drafts'
@@ -176,7 +176,10 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  await ensurePdfSearch(db,a)
  const {proposals, working, project, personalTimeZone, logicalNow, trackingPolicy, canWork, canReport, sendIds,
   defaultZone, outcomes, withdrawals, tracking, accepted, filing} = await salesInputs(env,a,'app',candidateIds)
- const clients=(await db.prepare('SELECT * FROM p_clients ORDER BY name,id').all()).results
+ // Who prepares offers may choose any client by name and email. The rest of a client's details follow the offers a person may see.
+ const known=new Set(proposals.map(p=>p.client_id)),everything=a.role==='agent'||administrators.includes(a.role)
+ const clients=(await db.prepare('SELECT * FROM p_clients ORDER BY name,id').all<any>()).results
+  .filter(c=>everything||editors.includes(a.role)||known.has(c.id)).map(c=>everything||known.has(c.id)?c:{id:c.id,name:c.name,email:c.email,version:c.version})
  const sectionLocks=(await db.prepare('SELECT * FROM p_proposal_locks UNION ALL SELECT * FROM p_proposal_block_locks ORDER BY section').all<any>()).results
  const ids = proposals.map(p => p.id), visibleIds = JSON.stringify(ids)
  const [defaults,policies] = await db.batch<any>([

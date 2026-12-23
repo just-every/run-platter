@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "a957e8672124762da9343d3e41dce2d97540564f4bc60784fdc3a61c6d67913b",
+      "sha256": "fa83032ab1fd985acf4216acfdc265238bde34a8e62c8eefde75dfc1f017d238",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -4454,7 +4454,7 @@
       "executable": false
     },
     "src/platter/state.ts": {
-      "sha256": "4829303def90bc18962e10d288fb5e5eb6bb4cb62eb9bc372f627153db3551f9",
+      "sha256": "766491dad5884155365a9f4cd2ea80f47c91fea9e4e3ff01e724927232f0f298",
       "executable": false
     },
     "src/platter/stop-round.ts": {
@@ -5438,7 +5438,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "ca8580e24773efa8f57a89fdf8a48800c848d4ee19b562380d11432d0544cce3",
+      "sha256": "e2af73e888b7e07fe8ee5c9357244b58e700dc58aa9680a5749c06fecd7732f7",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

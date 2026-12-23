@@ -86,6 +86,7 @@ export default {
  "Accepted by": "Aceito por",
  "Chosen option": "Opção escolhida",
  "Deposit due": "Sinal devido",
+ "What is due on signing goes directly to the firm, not through this page. The terms above say how to pay. If they do not, ask the firm.": "O valor devido na assinatura é pago diretamente à empresa, não nesta página. Os termos acima dizem como pagar. Se não disserem, pergunte à empresa.",
  "Accepted at": "Aceito em",
  "Acceptance method": "Método de aceitação",
  "Platter e-signature after ": "Assinatura eletrônica do Platter após ",

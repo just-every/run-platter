@@ -360,7 +360,7 @@ Choosing the workspace currency, setting up VAT or GST and the reasons for charg
 and allowing email again to someone who asked for none.
 
 Approving an offer or a suggested price inside Platter, sending a suggested reply, the yes to the first email
-of each kind and taking a lasting yes back, approving a call the policy holds, naming who signs, sending an offer that more than one person signs, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
+of each kind and taking a lasting yes back, approving a call the policy holds, naming who signs ([where the owner does it](PROPOSALS.md#send-the-offer)), sending an offer that more than one person signs, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
 
 ## Stop
 

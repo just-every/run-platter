@@ -61,6 +61,8 @@ Choose **Send approved proposal** or **Send proposal** when no approval is requi
 
 Set the day the offer closes before you send it, on the proposal under **Expiry and reopening**. A person does this, not an agent, and an approval you already gave stands. The offer closes at the start of that day, so enter the day after the last one on which the client may accept. One automatic warning email goes to the client before it closes, unless you leave **Warning lead days** blank.
 
+When more than one person signs, name them before you approve, on the proposal under **Recipients and signing**. The owner does this. Choose **Add recipient** and add the client first, then each other signer. People in the same signing group can sign in any order; a higher group waits for the one before it. Adding or changing a signer clears an approval you already gave. Each person gets their own private link and signs with a code sent to their own mailbox, and the agreement completes when all of them have signed.
+
 On a configured deployment, the client receives mail through your configured sender. **Accepted by provider** means the sender accepted the message; it does not prove delivery to the recipient. An uncertain sending attempt is retained without an automatic retry.
 
 While email is off for your company, sending still freezes the offer and makes the client link, but nothing is emailed. Pass the link on yourself. The proposal page says this before you send. The client can read the offer at the link, and accepts it there only with a code that you give them. See [Accept without email](#accept-without-email).

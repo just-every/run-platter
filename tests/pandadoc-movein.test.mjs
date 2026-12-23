@@ -240,7 +240,9 @@ test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr,
  const later = await upload('documents', [['table.csv', heading + open.replace('Viewed', 'Won') + rest]], from), change = await call('platter.movein.preview', { id: later, ...review })
  assert.equal(change.records, 1)
  await apply(later, change.fingerprint, review)
- assert.deepEqual((await call('platter.movein.status', {})).openElsewhere.map(offer => offer.title), ['Sign'])
+ // Ben asked for no email. The old product does not know, so its open offer to him says so.
+ await call('platter.clients.stop', { emails: ['ben@example.com'], ...once() })
+ assert.deepEqual((await call('platter.movein.status', {})).openElsewhere.map(offer => [offer.title, offer.askedNotToBeEmailed]), [['Sign', true]])
  assert.match((await answer('platter.movein.upload', { id: later, ...from, from: 'PandaDoc', filename: 'x.csv', size: 1, sha256: hash('x'), position: 0, base64: 'eA==', ...once() })).text, /is from Proposify/)
  assert.equal(mail.length, 0)
 })

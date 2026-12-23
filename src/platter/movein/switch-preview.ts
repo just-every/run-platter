@@ -3,12 +3,11 @@ import type { Bindings } from '../../auth.server'
 import { isCurrency, moneyText } from '../currency'
 import { workspaceCurrency } from '../currency-setting'
 import { warningTime } from '../expiry'
-import { currentTime, expiryDeadline, localDate, startOfDate } from '../expiry-time'
+import { addDays, calendarDate, currentTime, expiryDeadline, localDate, startOfDate } from '../expiry-time'
 import { need, type Actor } from '../model'
 import { pricedOptions } from '../pricing'
 import { reminderTimes } from '../reminder-schedule'
 import { reminderPolicy } from '../reminders'
-import { utcMidnight } from '../reports/proposal-cohort'
 import { installationZone } from '../reports/report-state'
 import { readStops } from '../stops'
 import { workspaceDefaults } from '../workspace'
@@ -112,21 +111,23 @@ async function pricesOf(db: D1Database, actor: Actor, offers: Retained[]) {
  return found
 }
 
-/** Whole UTC days, both included. Without dates, last calendar month. */
-export function comparePeriod(from: string | undefined, to: string | undefined, now: number) {
+/** Whole days where the company is, both included, as every day here is shown. Without dates, last calendar month. */
+export function comparePeriod(from: string | undefined, to: string | undefined, now: number, zone: string) {
  need(Boolean(from) === Boolean(to), 'Give from and to together, or neither for last calendar month')
- const month = new Date(now), start = from ? utcMidnight(from) : Date.UTC(month.getUTCFullYear(), month.getUTCMonth() - 1, 1), end = to ? utcMidnight(to) + day : Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 1)
+ need([from, to].every(date => !date || /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))), 'Write from and to as days, YYYY-MM-DD')
+ const first = localDate(now, zone).slice(0, 7) + '-01', start = startOfDate(from ?? addDays(first, -1).slice(0, 7) + '-01', zone), end = startOfDate(to ? addDays(calendarDate(to), 1) : first, zone)
  need(start < end, 'from is after to')
- need(end - start <= 366 * day, 'Choose up to 366 days')
+ // A clock change makes a day an hour longer.
+ need(end - start < 367 * day, 'Choose up to 366 days')
  need(start < now, 'Choose a period that has begun')
  return { start, end: Math.min(end, now) }
 }
 
 export async function switchPreview(env: Bindings, actor: Actor, input: { from?: string; to?: string }) {
- const db = env.DB, now = await currentTime(db), { start, end } = comparePeriod(input.from || undefined, input.to || undefined, now)
- const zone = await installationZone(db), on = (at: number) => localDate(at, zone), utc = (at: number) => new Date(at).toISOString().slice(0, 10), within = (at: number | null): at is number => at !== null && at >= start && at < end
- const page = env.AUTH_ORIGIN + '/app/switch-preview?from=' + utc(start) + '&to=' + utc(end - 1), base = { schema: 'rer-switch-preview/1' as const, basis: 'replay' as const, period: { from: new Date(start).toISOString(), to: new Date(end).toISOString() }, ran_at: new Date(now).toISOString() }
- const span = `between ${utc(start)} and ${utc(end - 1)}`, answer = (headline: string, cases: SwitchCase[], measures: Measure[], examples: Example[], not_compared: string[]) => ({ answer: { ...base, cases: cases.length, headline, measures, examples, not_compared, url: page }, cases, zone })
+ const db = env.DB, now = await currentTime(db), zone = await installationZone(db), { start, end } = comparePeriod(input.from || undefined, input.to || undefined, now, zone)
+ const on = (at: number) => localDate(at, zone), within = (at: number | null): at is number => at !== null && at >= start && at < end
+ const page = env.AUTH_ORIGIN + '/app/switch-preview?from=' + on(start) + '&to=' + on(end - 1), base = { schema: 'rer-switch-preview/1' as const, basis: 'replay' as const, period: { from: new Date(start).toISOString(), to: new Date(end).toISOString() }, ran_at: new Date(now).toISOString() }
+ const span = `between ${on(start)} and ${on(end - 1)}`, answer = (headline: string, cases: SwitchCase[], measures: Measure[], examples: Example[], not_compared: string[]) => ({ answer: { ...base, cases: cases.length, headline, measures, examples, not_compared, url: page }, cases, zone })
  const offers = await currentOffers(db), others = Number(await db.prepare("SELECT COUNT(*) AS n FROM p_imported_documents WHERE json_extract(data_json,'$.offer.documentId') IS NULL").first('n'))
  // A day written without a time is that day where the company is, not the evening before it.
  const time = (text?: string) => !text ? null : /^\d{4}-\d{2}-\d{2}$/.test(text) ? startOfDate(text, zone) : Date.parse(text)
@@ -172,9 +173,9 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const cents = 'cents' in total ? total.cents : value.cents
   return { ...value, total, billable: value.signed && !value.late && value.currency === currency && cents !== null && cents > 0 ? cents : null }
  }).sort((a, b) => a.sentAt - b.sentAt || a.documentId.localeCompare(b.documentId))
- const ends = known < end ? [`The newest change in the imported report is from ${utc(known)}, and nothing after that is known.`] : []
+ const ends = known < end ? [`The newest change in the imported report is from ${on(known)}, and nothing after that is known.`] : []
  const omitted = [...undated ? [`${count(undated, 'offer')} with no readable sent date`] : [], ...others ? [`${count(others, 'imported record')} without a row in the report`] : []]
- if (!cases.length) return answer(known < start ? `The imported history stops on ${utc(known)}, so nothing is known about the days ${span}.` : `The imported report shows no offer with a buyer ${span}.`, [], known < start ? [] : [{ label: 'Offers looked at', old: '0', new: '0', better: 'same' }], [],
+ if (!cases.length) return answer(known < start ? `The imported history stops on ${on(known)}, so nothing is known about the days ${span}.` : `The imported report shows no offer with a buyer ${span}.`, [], known < start ? [] : [{ label: 'Offers looked at', old: '0', new: '0', better: 'same' }], [],
   ['This covers only what the old product’s report holds.', ...ends, ...omitted.length ? [`Left out: ${omitted.join(' and ')}.`] : []])
 
  const same = cases.filter(row => 'cents' in row.total && !row.total.differs), differ = cases.filter(row => 'cents' in row.total && row.total.differs), unread = cases.length - same.length - differ.length
@@ -235,7 +236,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
    ...nameless ? [`${count(nameless, 'offer')} with no email address in the report could not be checked against the do-not-email list`] : []].join('; ')}.`,
   ...(unread ? [`${count(unread, 'total')} could not be worked out again: ${[...reasons].map(([reason, n]) => `for ${n}, ${reason}`).join('; ')}.`] : []),
   'The report does not say which deposit was asked, when the rest is due or whether a price changed after signing, so what each buyer owes now is unknown, and these agreements are still billed in the old service, never from here.',
-  ...(ends.length || omitted.length ? [[ends.length ? `The newest change in the imported report is from ${utc(known)}, and nothing after that is known` : '', omitted.length ? `left out: ${omitted.join(' and ')}` : ''].filter(Boolean).join('; ').replace(/^l/, 'L') + '.'] : []),
+  ...(ends.length || omitted.length ? [[ends.length ? `The newest change in the imported report is from ${on(known)}, and nothing after that is known` : '', omitted.length ? `left out: ${omitted.join(' and ')}` : ''].filter(Boolean).join('; ').replace(/^l/, 'L') + '.'] : []),
  ]
  const unansweredHere = ranOut.filter(row => !row.late && row.reopened === null).length, foreign = cases.filter(row => row.foreign).length
  const facts = [foreign ? `${count(foreign, 'offer')} could not have been made here in ${foreign === 1 ? 'its' : 'their'} currency` : '', late.length ? `${count(late.length, 'signature')}${late.some(row => row.cents) ? ` worth ${sums(late.flatMap(row => row.cents ? [{ cents: row.cents, currency: row.currency }] : []))}` : ''} would have come after the offer closed, if it was not changed and sent again on the way` : '', unansweredHere ? `${count(unansweredHere, 'offer')} would have run out with no answer` : '', alike.length ? `${count(alike.length, 'offer')} would have closed and had to be opened again, as in the old service` : '', differ.length ? `${count(differ.length, 'total')} would have differed` : '',

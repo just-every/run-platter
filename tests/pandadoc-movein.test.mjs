@@ -224,6 +224,8 @@ test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr,
  // The same comparison reads this product's words: Won is signed, and Lost is a no.
  const month = await call('platter.movein.compare', { from: '2026-01-01', to: '2026-01-31' })
  assert.deepEqual([month.cases, ...['Signed', 'Declined'].map(label => month.measures.find(row => row.label === label).old)], [3, '2', '1'])
+ // The table gives days without a time. All three went out on 3 January in New York, so their reminders count from there.
+ assert.match(month.measures.find(row => row.label.startsWith('Reminder emails')).new, /^6: 2026-01-05 ×3, 2026-01-08 ×3;/)
  const found = await call('platter.movein.records', { query: 'marsh', state: 'signed' })
  assert.deepEqual([found.count, found.records[0].files[0].filename, found.records[0].sent.on], [1, 'Site.pdf', '2026-01-03'])
 

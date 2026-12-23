@@ -3,7 +3,7 @@ import type { Bindings } from '../../auth.server'
 import { isCurrency, moneyText } from '../currency'
 import { workspaceCurrency } from '../currency-setting'
 import { warningTime } from '../expiry'
-import { currentTime, expiryDeadline, localDate } from '../expiry-time'
+import { currentTime, expiryDeadline, localDate, startOfDate } from '../expiry-time'
 import { need, type Actor } from '../model'
 import { pricedOptions } from '../pricing'
 import { reminderTimes } from '../reminder-schedule'
@@ -128,7 +128,8 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const page = env.AUTH_ORIGIN + '/app/switch-preview?from=' + utc(start) + '&to=' + utc(end - 1), base = { schema: 'rer-switch-preview/1' as const, basis: 'replay' as const, period: { from: new Date(start).toISOString(), to: new Date(end).toISOString() }, ran_at: new Date(now).toISOString() }
  const span = `between ${utc(start)} and ${utc(end - 1)}`, answer = (headline: string, cases: SwitchCase[], measures: Measure[], examples: Example[], not_compared: string[]) => ({ answer: { ...base, cases: cases.length, headline, measures, examples, not_compared, url: page }, cases, zone })
  const offers = await currentOffers(db), others = Number(await db.prepare("SELECT COUNT(*) AS n FROM p_imported_documents WHERE json_extract(data_json,'$.offer.documentId') IS NULL").first('n'))
- const time = (text?: string) => text ? Date.parse(text) : null
+ // A day written without a time is that day where the company is, not the evening before it.
+ const time = (text?: string) => !text ? null : /^\d{4}-\d{2}-\d{2}$/.test(text) ? startOfDate(text, zone) : Date.parse(text)
  // An export is a picture of one day. Its newest change is the last moment it is known to describe.
  const known = Math.max(0, ...offers.flatMap(({ offer }) => [offer.created, offer.updated, offer.sent, offer.viewed, offer.completed, offer.paid, offer.expired, offer.declined, offer.removed].flatMap(text => time(text) ?? [])))
  if (!offers.length) return answer('No history from the old service is here yet, so nothing can be said about this period.', [], [], [],
@@ -136,9 +137,9 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
 
  const [defaults, policy, stops, currency] = [await workspaceDefaults(db), await reminderPolicy(db), new Map((await readStops(db)).map(stop => [stop.email, stop.recordedAt])), await workspaceCurrency(db)]
  const horizon = Math.min(end, known + 1), sent = offers.filter(({ offer }) => offer.sent && offer.state !== 'draft'), undated = offers.filter(({ offer }) => !offer.sent && offer.state !== 'draft').length
- const noes = sent.flatMap(({ id, offer }) => saidNo(offer) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id, email: person.email, at: Date.parse(offer.declined!) }] : []) : [])
+ const noes = sent.flatMap(({ id, offer }) => saidNo(offer) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id, email: person.email, at: time(offer.declined)! }] : []) : [])
  const looked = sent.flatMap(entry => {
-  const { offer } = entry, sentAt = Date.parse(offer.sent!), is = (status: string) => offer.status.toLowerCase() === status, signed = offer.state === 'signed'
+  const { offer } = entry, sentAt = time(offer.sent)!, is = (status: string) => offer.status.toLowerCase() === status, signed = offer.state === 'signed'
   const signedAt = signed ? time(offer.completed) : null, declinedAt = saidNo(offer) ? time(offer.declined) : null, expired = ranOutThere(offer), expiredAt = expired ? time(offer.expired) : null, updated = time(offer.updated) ?? known
   // Open and run-out offers had no answer. Any other status without its date ended on a day nobody can name.
   const unanswered = offer.state === 'open' || expired, answeredAt = signedAt ?? declinedAt ?? (is('removed') || is('deleted') ? time(offer.removed) : null)
@@ -230,8 +231,8 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const not_compared = [
   'The export does not hold the reminders the old service sent, and nobody can know whether a different day or email would have changed a buyer’s answer.',
   `The replay uses this workspace’s settings of today: ${closing}, and at most ${count(defaults.reminderCap, 'reminder')} for each, on days in ${zone} because the buyer’s own time zone is not recorded; an offer that was changed and sent again starts its closing day and reminders anew here, but is counted from the one sent day the report shows; no reminder here goes without a person’s yes on that offer.`,
-  ...[`Reminders: ${[stops.size ? `the do-not-email list here holds ${count(stops.size, 'address', 'addresses')}, and the export does not say who else asked for no email` : 'nobody is on the do-not-email list here, and the export does not say who asked for no email, so ask the company', ...several ? [`${count(several, 'offer')} naming several people would get none here`] : [], ...open ? [`${count(open, 'offer')} whose answer has no date could not be counted`] : [], ...again ? [`${count(again, 'offer')} sent again there after running out could not be counted`] : [],
-   ...nameless ? [`${count(nameless, 'offer')} with no email address in the report could not be checked against the do-not-email list`] : []].join('; ')}.`],
+  `Reminders: ${[stops.size ? `the do-not-email list here holds ${count(stops.size, 'address', 'addresses')}, and the export does not say who else asked for no email` : 'nobody is on the do-not-email list here, and the export does not say who asked for no email, so ask the company', ...several ? [`${count(several, 'offer')} naming several people would get none here`] : [], ...open ? [`${count(open, 'offer')} whose answer has no date could not be counted`] : [], ...again ? [`${count(again, 'offer')} sent again there after running out could not be counted`] : [],
+   ...nameless ? [`${count(nameless, 'offer')} with no email address in the report could not be checked against the do-not-email list`] : []].join('; ')}.`,
   ...(unread ? [`${count(unread, 'total')} could not be worked out again: ${[...reasons].map(([reason, n]) => `for ${n}, ${reason}`).join('; ')}.`] : []),
   'The report does not say which deposit was asked, when the rest is due or whether a price changed after signing, so what each buyer owes now is unknown, and these agreements are still billed in the old service, never from here.',
   ...(ends.length || omitted.length ? [[ends.length ? `The newest change in the imported report is from ${utc(known)}, and nothing after that is known` : '', omitted.length ? `left out: ${omitted.join(' and ')}` : ''].filter(Boolean).join('; ').replace(/^l/, 'L') + '.'] : []),

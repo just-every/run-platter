@@ -9,6 +9,7 @@ const packages = [{ id: 'one', label: 'Site', price: '1200.00' }]
 test('FOLLOW-012 nothing a person or an agent sends reaches someone who said stop, and their own codes and answers do', { timeout: 120000 }, async t => {
  const { h, mail, settings, policy, agent } = await businessLab(t)
  await settings()
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', body: 'confirm=yes', redirect: 'manual', headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
  await policy([{ id: 'all', class: '*', do: 'autonomous' }])
  const seller = agent({ scopes: ['proposals.read', 'clients.write', 'proposals.write', 'proposals.deliver', 'revisions.deliver', 'offers.suggest'] })
  const clientId = (await h.cmd('client.save', { name: 'Dana Reed', email: dana })).id
@@ -44,6 +45,17 @@ test('FOLLOW-012 nothing a person or an agent sends reaches someone who said sto
  await refused('proposal.send', { id: await prepare('Next'), version: 2 })
  await refused('proposal.send', { id: signed.id, version: await version(signed.id) })
  assert.deepEqual(await share(), before)
+
+ // A person can still make the client link and pass it on. No email is written, and an agent cannot do it for them.
+ const next = (await h.state()).proposals.find(proposal => proposal.title === 'Next'), nextPage = await h.send('/app/proposal?id=' + next.id, undefined, h.owner, { accept: 'text/html' })
+ assert.match(nextPage.text, /asked not to be emailed on/); assert.match(nextPage.text, /Make the client link without email/); assert.doesNotMatch(nextPage.text, /Review invitation email/)
+ const told = (await seller.call('platter.buyers.options', { id: next.id })).options.find(option => option.act === 'send_first_offer')
+ assert.equal(told.by, 'person'); assert.match(told.note, /asked not to be emailed/); assert.match(told.note, /Make the client link without email/)
+ const queued = () => h.db.prepare('SELECT COUNT(*) FROM p_mail').first('COUNT(*)'), waitingMail = await queued()
+ const handed = await h.cmd('proposal.send', { id: next.id, version: await version(next.id), delivery: 'by_hand' })
+ assert.match(handed.notMailed, /Pass this link on to the client yourself/)
+ assert.equal((await h.send(new URL(handed.shareUrl).pathname)).status, 200)
+ assert.equal(await queued(), waitingMail)
  await h.cmd('client.stop', { email: 'new@buyer.example' })
  await refused('signer.replace', { id: withdrawn.id, version: await version(withdrawn.id), recipient: 'new@buyer.example', reason: 'Left' })
  await h.db.prepare("INSERT INTO p_bounce_notices(id,proposal_id,sender_id,recipient,created_at) SELECT 'bounce',proposal_id,sender_id,recipient,1 FROM p_mail WHERE proposal_id=? AND sender_id IS NOT NULL").bind(bounced.id).run()
@@ -76,4 +88,7 @@ test('FOLLOW-012 nothing a person or an agent sends reaches someone who said sto
  // Stopping again works on a record that was lifted.
  await h.cmd('client.stop', { email: dana, reason: 'Changed their mind' })
  assert.deepEqual((await h.state()).stops.map(stop => [stop.email, stop.reason]), [[dana, 'Changed their mind'], ['new@buyer.example', 'Asked not to be emailed']])
+ // The offer passed on by hand can be signed on the sender's own device. That signs the sender out, so it comes last.
+ assert.ok((await h.send('/hosted-signing/start', { id: next.id, version: await version(next.id), signerName: 'Dana Reed' }, h.owner)).cookie)
+ assert.equal(toDana().length, 3)
 })

@@ -9,7 +9,7 @@ import {smsTransportConfigured} from './sms'
 import { recipientPlan } from './recipients'
 
 export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:any){
- need(input.delivery===undefined||['email','sms'].includes(String(input.delivery)),'Choose email or text delivery')
+ need(input.delivery===undefined||['email','sms','by_hand'].includes(String(input.delivery)),'Choose email, text or by hand')
  if(input.delivery!=='sms')return false
  need(!recipientPlan(offer).length,'Text-only preparation currently requires one invitation recipient',409)
  need(smsTransportConfigured(env),'Configure Twilio before preparing a text-only invitation',409)
@@ -17,8 +17,17 @@ export function smsOnlyDelivery(env:Bindings,input:Record<string,unknown>,offer:
  return true
 }
 
+/** A person makes the client link and passes it on themselves, for a client who asked not to be emailed. No email is written. */
+export function byHandDelivery(actor:Actor,input:Record<string,unknown>,offer:any){
+ if(input.delivery!=='by_hand')return false
+ need(actor.role!=='agent','A person passes the client link on by hand',403)
+ need(!recipientPlan(offer).length,'Passing the link on by hand needs an offer with one recipient',409)
+ return true
+}
+
 /** Said with a new client link when its email certainly did not leave, so nobody waits for the client to get it. */
-export async function linkNotMailed(env:Bindings,id:string,shareUrl:string){
+export async function linkNotMailed(env:Bindings,id:string,shareUrl:string,byHand=false){
+ if(byHand)return {notMailed:'No email was sent. Pass this link on to the client yourself, for example on paper or in a message, or use In-person signing or a signed copy on this proposal page. If they ask for a code at the link, that code goes by email.'}
  const held=await env.DB.prepare('SELECT held_reason FROM p_mail WHERE proposal_id=? AND instr(body,?)>0 ORDER BY rowid DESC LIMIT 1').bind(id,shareUrl).first<string>('held_reason')
  if(!isRefused(held))return {}
  return {notMailed:held==='mail_off'||mailOff(env)
@@ -30,9 +39,9 @@ export async function linkNotMailed(env:Bindings,id:string,shareUrl:string){
 export function invitationMail(
  env: Bindings, actor: Actor, input: Record<string, unknown>,
  offer: { id: string; title: string; revision: number; client_locale?: string },
- recipient: string, shareUrl: string, at: number, smsOnly=false, mailId=crypto.randomUUID(),
+ recipient: string, shareUrl: string, at: number, unmailed: false|'sms'|'by_hand'=false, mailId=crypto.randomUUID(),
 ): D1PreparedStatement[] {
- if(smsOnly)return [env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actor.id,actor.role,'sms.invitation.prepare',offer.id,at)]
+ if(unmailed)return [env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actor.id,actor.role,unmailed==='sms'?'sms.invitation.prepare':'invitation.by-hand',offer.id,at)]
  let subject: string, message: string, body: string
  if (input.localizedDefaults === 'yes' || input.mailSubject === undefined && input.mailMessage === undefined) {
   const defaults = proposalMail(offer.title, shareUrl, clientLocale(offer))

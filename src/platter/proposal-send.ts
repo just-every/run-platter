@@ -8,7 +8,7 @@ import { deliveryOperation, type Delivery } from './delivery-receipt'
 import { assertDiscountDates, discountDeadline } from './discounts'
 import { documentOf } from './documents/blocks'
 import { expirySendStatements } from './expiry'
-import { invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
+import { byHandDelivery, invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
 import { retireInvitations } from './locales'
 import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
@@ -45,7 +45,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  const missing = [...new Set([...unfilledVariables(offer),...missingMerge(current)])]
  need(!missing.length,'Fill variables before sending: '+missing.join(', '),409)
  assertDiscountDates(offer.options,at)
- const smsOnly = smsOnlyDelivery(env,input,current)
+ const byHand = byHandDelivery(actor,input,current), unmailed = smsOnlyDelivery(env,input,current) ? 'sms' : byHand && 'by_hand'
  if (pending) return negotiationCommand(env,actor,'proposal.send',input,row,undefined,undefined,undefined,delivery)
  need(['draft','approved','sent'].includes(row.status),'Only an open proposal can be sent',409)
  const approval = await approvalPlan(db,row,actor)
@@ -64,14 +64,14 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
    .bind(row.id,row.client_id).first<{email:string;recipient:string|null}>()
   need(client,'Client not found',404)
   const recipient = client.recipient ?? await changeOrderRecipient(db,row.id)
-  // With email off nothing is written to them. The sender passes the link on in person.
-  if (!smsOnly && await mailLeaves(env,actor.id)) await mayEmail(db,recipient??client.email)
+  // With email off, or by hand, nothing is written to them. The sender passes the link on in person.
+  if (!unmailed && await mailLeaves(env,actor.id)) await mayEmail(db,recipient??client.email)
   if (intent) need(!recipient && client.email===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
   writes.push(
    retireInvitations(db,row.id),
    db.prepare("INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?) ON CONFLICT(proposal_id,slot_id) DO UPDATE SET token=excluded.token,revision=excluded.revision,recipient=excluded.recipient,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL")
     .bind(row.id,row.revision,token,intent?.preview.recipient??recipient),
-   ...invitationMail(env,actor,input,row,recipient??client.email,shareUrl,at,smsOnly,delivery?.mailId),
+   ...invitationMail(env,actor,input,row,recipient??client.email,shareUrl,at,unmailed,delivery?.mailId),
   )
  }
  writes.push(...await expirySendStatements(db,row.id,actor.id,at),fulfilRequests(db,actor,row.id,row.revision,at))
@@ -87,5 +87,5 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
  if (delivery) return
  await dispatchMail(env,row.id)
  const link=invitations?.links[0]?.shareUrl??shareUrl
- return {shareUrl:link,...await linkNotMailed(env,row.id,link),...(invitations?{recipients:invitations.links}:{})}
+ return {shareUrl:link,...await linkNotMailed(env,row.id,link,byHand),...(invitations?{recipients:invitations.links}:{})}
 }

@@ -70,7 +70,7 @@ import { paperRows,paperView } from './paper-record'
 import { reportState } from './reports/report-state'
 import { importJobs, documentMoveinState } from './movein'
 import { sameBuyer, stillOpen } from './movein/elsewhere'
-import { erasedStops, listStops } from './stops'
+import { countStops, erasedStops, listStops, saidStop, stoppedAmong } from './stops'
 import { askedDeposit, type Actor } from './model'
 import { capturesMail } from './mail'
 import { revisionHistory } from './history'
@@ -209,6 +209,8 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const smsFor = canWork ? await smsStates(env,a,ids.filter(id => sendIds.has(id))) : undefined
  const visibleOrders=a.role==='agent'?[]:(await db.prepare('SELECT proposal_id AS proposalId,agreement_id AS agreementId FROM p_change_orders').all<{proposalId:string,agreementId:string}>()).results
   .filter(link=>visible.has(link.proposalId))
+ // Clients with an open offer who asked not to be emailed, so the sender is offered the link to pass on instead.
+ const reached=a.role!=='agent'&&await countStops(db)?(await db.prepare("SELECT DISTINCT c.id,c.email FROM p_clients c JOIN p_proposals p ON p.client_id=c.id WHERE p.id IN (SELECT value FROM json_each(?)) AND p.status IN ('draft','approved','sent')").bind(visibleIds).all<{id:string;email:string}>()).results:[],stopsOf=await stoppedAmong(db,reached.map(c=>c.email)),noEmail=new Map(reached.flatMap(c=>{const stop=stopsOf.get(c.email);return stop?[[c.id,saidStop(stop,'This client')] as const]:[]}))
  const oldOffers=canWork&&a.role!=='agent'?await stillOpen(db):[],buyers=oldOffers.length?(await db.prepare('SELECT id,name,email,variable_fields FROM p_clients').all<{id:string;name:string;email:string;variable_fields:string|null}>()).results:[]
  const changeOrders=visibleOrders.filter(link=>visible.has(link.agreementId))
  const changeOrderDetails=new Map(await Promise.all(visibleOrders.map(async ({proposalId})=>[proposalId,{
@@ -239,6 +241,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
   return {...summary,
    ...(signers?{signers}:{}),
    ...(buyer?{openElsewhere:sameBuyer(oldOffers,buyer)}:{}),
+   ...(sendIds.has(p.id)&&noEmail.has(p.client_id)?{noEmail:noEmail.get(p.client_id)}:{}),
    canChooseClientLanguage:a.role==='owner',
    ...(smsFor&&sendIds.has(p.id)?{sms:await smsFor(p.id)}:{}),
    ...(signaturesFor?{recipientLinks:recipientPlan(p).length&&sendIds.has(p.id)?shares.results.filter(s=>s.proposal_id===p.id):[],recipientSignatures:signaturesFor(p.id)}:{}),

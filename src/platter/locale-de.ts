@@ -168,6 +168,8 @@ export default {
  "Proposal withdrawn": "Angebot zurückgezogen",
  "Contact the firm": "Unternehmen kontaktieren",
  "This proposal has been withdrawn. Contact ": "Dieses Angebot wurde zurückgezogen. Kontaktieren Sie ",
+ "You declined this proposal": "Sie haben dieses Angebot abgelehnt",
+ "The firm has been told. If you change your mind, contact ": "Das Unternehmen wurde benachrichtigt. Wenn Sie es sich anders überlegen, kontaktieren Sie ",
  "Signer invitation replaced": "Unterzeichnungseinladung ersetzt",
  "This signer invitation was replaced. Contact the firm for a current invitation.": "Diese Unterzeichnungseinladung wurde ersetzt. Kontaktieren Sie das Unternehmen für eine aktuelle Einladung.",
  "Received a forwarded link?": "Haben Sie einen weitergeleiteten Link erhalten?",

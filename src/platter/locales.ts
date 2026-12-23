@@ -213,6 +213,8 @@ export const spanish: Record<string, string> = {
  'Proposal withdrawn': 'Propuesta retirada',
  'Contact the firm': 'Contacte con la empresa',
  'This proposal has been withdrawn. Contact ': 'Esta propuesta se ha retirado. Contacte con ',
+ 'You declined this proposal': 'Ha rechazado esta propuesta',
+ 'The firm has been told. If you change your mind, contact ': 'La empresa ha recibido el aviso. Si cambia de opinión, contacte con ',
  'Signer invitation replaced': 'Invitación de firma sustituida',
  'This signer invitation was replaced. Contact the firm for a current invitation.': 'Esta invitación de firma se ha sustituido. Contacte con la empresa para obtener una invitación actual.',
  'Received a forwarded link?': '¿Ha recibido un enlace reenviado?',

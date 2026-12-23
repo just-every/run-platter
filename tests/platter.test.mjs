@@ -289,7 +289,7 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
  const freshRequest=await h.send(fresh+'/action?name=code.request',{});assert.equal(freshRequest.status,200)
  const freshCode=(await h.state()).outbox.find(m=>m.proposal_id===limited.id&&m.subject==='Su código de verificación').body.match(/\b\d{6}\b/)[0]
  const freshVerification=await h.send(fresh+'/action?name=code.verify',{code:freshCode});assert.equal(freshVerification.status,200)
- r=await h.send(fresh+'/action?name=decline',{revision:1,reason:'No se necesita',consent:true},freshVerification.cookie);assert.equal(r.status,410);assert.match(r.text,/Propuesta retirada/);assert.ok(!r.text.includes(offer.scope))
+ r=await h.send(fresh+'/action?name=decline',{revision:1,reason:'No se necesita',consent:true},freshVerification.cookie);assert.equal(r.status,410);assert.match(r.text,/Ha rechazado esta propuesta/);assert.ok(!r.text.includes(offer.scope))
  r=await h.send(fresh,undefined,freshVerification.cookie);assert.equal(r.status,410);assert.match(r.text,/<html lang="es">/);assert.ok(!r.text.includes(offer.scope))
 
  for(const [locale,expected,heading] of [
@@ -2653,7 +2653,7 @@ test('FOLLOW-005 / SEND-010 / FOLLOW-002 verified decline and owner loss close o
   [{revision:1,reason:'Budget'},cookie,403,{origin:'https://elsewhere.example'}],
  ]){assert.equal((await h.send(path+'/action?name=decline',input,session,headers)).status,status);await unchanged()}
  const declined=await h.send(path+'/action?name=decline',{revision:1,reason:'Budget'},cookie)
- assert.equal(declined.status,410,declined.text);assert.match(declined.text,/Proposal withdrawn/)
+ assert.equal(declined.status,410,declined.text);assert.match(declined.text,/You declined this proposal/);assert.doesNotMatch(declined.text,/withdrawn/)
  const after=await current(p.id)
  assert.equal(patches.length,1);assert.deepEqual(patches[0].body,{properties:{dealstage:'synthetic-platter-9903'}});assert.equal((await h.state()).crmOutcomes.attempts[0].status,'confirmed')
  assert.equal(after.pipelineStatus,'declined');assert.equal(after.status,'withdrawn');assert.equal(after.outcomes[0].reason,'Budget');assert.equal(after.outcomes[0].actor_role,'client');assert.equal(after.outcomes[0].actor_email,'avery@northstar.example');assert.ok(after.outcomes[0].occurred_at>0)

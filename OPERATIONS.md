@@ -60,8 +60,10 @@ a forward migration and verified transition/recovery.
 `rer deploy --dry-run` validates the real owner-account
 deployment declaration and builds locally without provider requests. Real
 deployment requires privately supplied `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN`, the declared owner/session/setup secrets, and a real
-verified mail sender in `deploy.json`. Follow the owner-account deploy-kit
+`CLOUDFLARE_API_TOKEN`, and `OWNER_EMAIL`; rer generates the other declared
+secrets when they are absent. A mail sender is optional. With `MAIL_PROVIDER`
+`none`, as `deploy.json` starts, the installation sends nothing and
+`rer signin` signs the owner in without mail. Follow the owner-account deploy-kit
 instructions under `scripts/base-cli/modules/deploy-kit`; account scope,
 resource ownership, migrations, receipt and health checks are defined there.
 Local validation does not prove hosted acceptance, provider delivery or remote

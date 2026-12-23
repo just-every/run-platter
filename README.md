@@ -1,8 +1,8 @@
 # Platter
 
-Proposals and quotes for a small Australian agency or studio. Prepare two priced options, approve the exact offer, let a client accept one after email verification, and keep the agreement and a once-only deposit invoice export.
+Proposals and quotes for a small service firm: an agency, a studio or a trade. Prepare two priced options, approve the exact offer, let a client accept one after email verification, and keep the agreement and a once-only deposit invoice export.
 
-New offers use **USD**. Existing first-release offers and agreements retain their **GST-free AUD** amounts and invoice files without conversion. USD proposals include Stripe deposit collection after signing; current wallet and bank-verification qualification gaps are recorded under PAY-001. US sales tax uses rates the owner enters; a company in the United Kingdom, Ireland, Australia or New Zealand can [charge its VAT or GST](docs/PROPOSALS.md#charge-vat-or-gst). [ACCEPTANCE.md](ACCEPTANCE.md) names the supported jobs.
+New offers use US dollars until the owner chooses another currency: euro, pound sterling, Australian, New Zealand or Canadian dollar. Choose it in **Settings**, under **Workspace currency**, before the first offer, priced catalog item or template exists. After that it is fixed. Existing first-release offers and agreements retain their **GST-free AUD** amounts and invoice files without conversion. USD proposals include Stripe deposit collection after signing; current wallet and bank-verification qualification gaps are recorded under PAY-001. US sales tax uses rates the owner enters; a company in the United Kingdom, Ireland, Australia or New Zealand can [charge its VAT or GST](docs/PROPOSALS.md#charge-vat-or-gst). [ACCEPTANCE.md](ACCEPTANCE.md) names the supported jobs.
 
 ## Run from a fresh clone
 
@@ -82,7 +82,7 @@ Owner identities, business records, revisions, approvals, acceptances, invoice C
 
 ## Deploy to your account
 
-Use your own Cloudflare account, D1 and verified mail sender. A push does not deploy. Keep the generated `proposals/platter` project, `proposals-platter` Worker, and `foundation` D1 identities unchanged.
+Use your own Cloudflare account and D1. A mail sender is optional: without one, mail stays off and you pass the client's link on yourself ([how a client accepts then](docs/PROPOSALS.md#accept-without-email)). A push does not deploy. Keep the generated `proposals/platter` project, `proposals-platter` Worker, and `foundation` D1 identities unchanged.
 
 1. Stop local dev. Supply `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` privately in the environment. `deploy.json` starts with `MAIL_PROVIDER` `none`: mail is off, sends are refused with `mail_off` and no sender or mail key is needed. To send email, set your verified `MAIL_FROM` and a supported `MAIL_PROVIDER`, and supply `MAIL_API_KEY`. Supply `OWNER_EMAIL`, `SESSION_SECRET` and `SETUP_TOKEN` through the private environment named by `deploy.json`. Generate fresh random secrets; never commit them.
 2. Run `rer deploy --dry-run` to build and inspect the plan locally, without credentials or provider requests. A real `rer deploy` without Cloudflare access prints the account inputs and their purposes before building or contacting the provider. Invalid mail configuration also stops before building.

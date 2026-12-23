@@ -38,4 +38,8 @@ export function paymentSchedule(total:number,deposit:number,t:any,tax?:any):any 
  if(tax){const whole=()=>tax.components.map((part:any)=>({...part})),pool=whole();for(const row of rows)row.tax=taxSplit(tax.name,drawTax(row.kind==='retainer'?whole():pool,row.amountCents))}
  return {netDays:t.netDays,rows}
 }
+/** Say what recurring parts mean only to a client whose schedule has one. */
+export const scheduleNote=(schedule:any):string=>schedule.rows.some((r:any)=>['retainer','recurring'].includes(r.kind))
+ ?'Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.'
+ :'No money is taken automatically.'
 export function scheduleLines(schedule:any,currency:string):string[]{return schedule.rows.map((r:any)=>`${r.label}: ${currency} ${(r.amountCents/100).toFixed(2)}${r.tax?.taxCents?` (${includedTaxNote(r.tax,cents=>currency+' '+(cents/100).toFixed(2))})`:''} · ${r.date??r.event}${r.prepaidCents?` · deposit credit ${currency} ${(r.prepaidCents/100).toFixed(2)}`:""} · net ${r.netDays}`)}

@@ -49,6 +49,6 @@ Use your own mailbox in place of the example. You can also use `rer setup` and e
 
 ## Host it on your own account
 
-A local launch is enough to try the complete proposal flow. Real hosting needs your own Cloudflare account, D1 database and a configured, verified mail sender. Follow the [README deployment instructions](../README.md#deploy-to-your-account) and [operations reference](../OPERATIONS.md). Test delivery with your own mailbox before inviting clients.
+A local launch is enough to try the complete proposal flow. Real hosting needs your own Cloudflare account and D1 database. A verified mail sender is optional. Without one Platter sends no mail: you pass the client's link on yourself, and the client accepts [in person or on paper](PROPOSALS.md#accept-without-email). Follow the [README deployment instructions](../README.md#deploy-to-your-account) and [operations reference](../OPERATIONS.md). With a mail sender, test delivery with your own mailbox before inviting clients.
 
 Keep regular [backups](BACKUP-RESTORE.md) of the business records you want to preserve.

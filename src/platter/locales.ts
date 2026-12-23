@@ -273,6 +273,7 @@ export const spanish: Record<string, string> = {
  ' once for ': ' una vez para ',
  '% and ': '% y ',
  'Payment schedule': 'Calendario de pagos',
+ 'No money is taken automatically.': 'No se cobra nada automáticamente.',
  'Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.': 'Calendario informativo. No hay cargos ni facturas automáticos. Las cuotas recurrentes están incluidas en el total del plazo; cualquier servicio mensual configurado por separado es adicional.',
  'Net ': 'Plazo neto de ',
  ' terms: milestones and retainers are due ': ' días: los hitos y servicios periódicos vencen ',

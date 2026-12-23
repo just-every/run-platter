@@ -229,6 +229,7 @@ export default {
  " once for ": " une fois pour ",
  "% and ": "% et ",
  "Payment schedule": "Calendrier de paiement",
+ "No money is taken automatically.": "Aucun prélèvement automatique.",
  "Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.": "Calendrier informatif. Aucun prélèvement ni facture automatique. Les versements récurrents sont inclus dans le total de la période ; toute provision mensuelle distincte s’y ajoute.",
  "Net ": "Délai net de ",
  " terms: milestones and retainers are due ": " jours : les échéances et provisions sont dues ",

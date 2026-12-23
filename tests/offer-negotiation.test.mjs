@@ -102,6 +102,8 @@ test('NEG-001 / PROP-002 an agent matches a price and adds work on an offer made
  const page = (await h.send(s.link())).text
  for (const text of ['Units and doors', 'Fitting', '10,900.00', '300.00']) assert.ok(page.includes(text), text)
  assert.match(page, /Kitchen: \$11,200\.00 USD with a fixed reduction of \$300\.00 USD = \$10,900\.00 USD</); assert.match(page, /Package discount: −\$300\.00/); assert.doesNotMatch(page, />[^<]*\b0% (off|·)/)
+ // A note goes to the owner with a price. A reply has none, and the refusal says so.
+ assert.match((await suggest({ optionId: undefined, reply: 'We can.', note: 'Ring them', questionId: id })).refused, /A note or addition goes only with a price/)
  assert.equal(await s.buyer(dana, 'accept', { optionId: 'kitchen', name: 'Dana Reed', consent: 'yes', revision: (await exact()).revision }), 200)
  assert.equal((await agent('read_settlements', { id })).agreements[0].totalCents, 1090000)
 })

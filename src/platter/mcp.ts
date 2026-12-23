@@ -438,7 +438,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
    if (input.cursor !== undefined) need(new RegExp(changeCursor).test(input.cursor), 'Invalid cursor')
   }
   if (tool.name === 'platter.offers.suggest') need(input.reply !== undefined ? input.questionId !== undefined && ['optionId', 'price', 'addition', 'note'].every(key => input[key] === undefined)
-   : input.optionId !== undefined && input.price !== undefined && input.limitPrice === undefined && input.limitOptionId === undefined, 'Pass reply with questionId and any limitPrice, or optionId with price')
+   : input.optionId !== undefined && input.price !== undefined && input.limitPrice === undefined && input.limitOptionId === undefined, 'Pass reply with questionId and any limitPrice, or optionId with price. A note or addition goes only with a price')
   if (tool.name === 'read_agreement_renewals') input = { period: renewalPeriod(input.renewalFrom, input.renewalTo) }
   if (tool.name === 'platter.proposals.overview' && (input.decidedFrom !== undefined || input.decidedTo !== undefined)) {
    need(input.decidedFrom && input.decidedTo, 'Provide decidedFrom and decidedTo together')

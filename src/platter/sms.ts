@@ -15,6 +15,7 @@ import { afterQuietHours, reminderSlots } from './reminder-schedule'
 import { validZone } from './reports/zone'
 import { completionSmsReadySql, queueCompletionSms } from './sms-completion'
 import { recordProviderOptIn, reenableEligibility, reenableStatements } from './sms-reenable'
+import { saysStop } from './stop-words'
 
 const audit=(db:D1Database,a:Actor,action:string,id:string,at:number)=>db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),a.id,a.role,action,id,at)
 
@@ -278,7 +279,7 @@ export async function smsWebhook(request:Request,env:Bindings,status:boolean){
  }
  need(form.get('To')===env.TWILIO_FROM,'Wrong inbound SMS destination',403)
  const phone=form.get('From')??'',word=(form.get('Body')??'').trim().toUpperCase();need(/^\+1\d{10}$/.test(phone),'Invalid inbound number')
- if(['STOP','STOPALL','UNSUBSCRIBE','CANCEL','END','QUIT'].includes(word)||form.get('OptOutType')==='STOP')await suppress(env,phone,'recipient')
+ if(['CANCEL','END','QUIT','REVOKE'].includes(word)||saysStop(word)||form.get('OptOutType')==='STOP')await suppress(env,phone,'recipient')
  else await recordProviderOptIn(env,form,phone)
  // START does not restore consent. Twilio handles mandatory carrier STOP responses.
  return new Response(word==='HELP'?'<?xml version="1.0"?><Response><Message>Platter proposal messages. Contact the sender for help. Reply STOP to stop. Message and data rates may apply.</Message></Response>':'<?xml version="1.0"?><Response/>',{headers:{'content-type':'text/xml; charset=utf-8'}})

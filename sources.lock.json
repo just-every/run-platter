@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "f1d4fe992943dba114fa8fbcea478dd848aed5b264819f5739e1c925bd3c96c6",
+      "sha256": "bbaa9a45bba5b0d7132c09897de6878209879de2872470c4be1df1bcd949d120",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "820f1feb5b9f2829d93fad6460ff4a71c847cf87cdcfda9ccb9c58c1c0a4faa7",
+      "sha256": "ccd4144e9f8d03a3c31b82235bd2200b966ceb810224c62eb0429a7aad3e8f7c",
       "executable": false
     },
     "docs/README.md": {
@@ -206,7 +206,7 @@
       "executable": false
     },
     "docs/SMS-AND-NOTIFICATIONS.md": {
-      "sha256": "96c20b80f083d15ca0648829095091e60f64617360050857417c5d98586eb67a",
+      "sha256": "f5a542e726ba962e731147cab1baf2fbac8aa160195d401cbf39980aff57e4ed",
       "executable": false
     },
     "docs/SOURCE.md": {
@@ -3546,7 +3546,7 @@
       "executable": false
     },
     "src/platter/client-mail-replies.ts": {
-      "sha256": "5c042f45878d3be277379fb23f3d00878086d05351467ecbd6d92bd981288d0b",
+      "sha256": "bb3cd3b0db907e9cae2902bf25486fd33a34b2b528fbaae09b6ab0c0365e4120",
       "executable": false
     },
     "src/platter/client-message.ts": {
@@ -4446,7 +4446,7 @@
       "executable": false
     },
     "src/platter/sms.ts": {
-      "sha256": "92aa98dab718f576b37516ad105607eef0277a454681504d04b1ae0f2c03fb95",
+      "sha256": "241edf2b76839f4b1ed3fc68a40c7389042fd5575e42c1b1566ceafc444da09d",
       "executable": false
     },
     "src/platter/starter-templates.ts": {
@@ -4459,6 +4459,10 @@
     },
     "src/platter/stop-round.ts": {
       "sha256": "43e8d345622ac48ac9ead9c264f2ef596fb76ef949c05085a1e591df9d553018",
+      "executable": false
+    },
+    "src/platter/stop-words.ts": {
+      "sha256": "247ddd84400fd9432e7ed6fe0434ae3176313971cc87e04c17aa921ade049dae",
       "executable": false
     },
     "src/platter/stops.ts": {
@@ -5338,7 +5342,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "1d8834b01eb73eedd14fddf5cadb57aa19d64676dd9df396fef2fc17330ec395",
+      "sha256": "637214a812af973032edc1b111211d568d74305fa9bbc0c6e91f941a191f562a",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {
@@ -5606,7 +5610,7 @@
       "executable": false
     },
     "tests/sms-reenable-journey.mjs": {
-      "sha256": "6089495c10e05b46f2de8b46c4a4dcaeb9081be1c5fa5f422ae10f4f5159f05a",
+      "sha256": "c1eaad1ca23a6b4a30b1aadfffb758ce55be7fe63c155d6cca525ee3c0e5fb71",
       "executable": false
     },
     "tests/stop-everywhere.test.mjs": {

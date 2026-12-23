@@ -756,6 +756,11 @@ test('SEND-001 / SEND-011 OAuth mailboxes verify ownership and scopes, refresh, 
   assert.equal((await inbound.deliver(h,currentReply,recipient,'Withdrawn invitation')).status,409)
   assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_mail_replies WHERE proposal_id=?').bind(current.id).first()).n,0)
   assert.doesNotMatch(JSON.stringify(await h.state(people.sales.cookie)),/synthetic-platter-510[256]/)
+  // A client who answers only with a stop is on the list of people who are not emailed, until the owner lifts it.
+  await send();const stopReply=gmail.at(-1).match(/\r\nReply-To: ([^\r\n]+)/)[1]
+  assert.equal((await inbound.deliver(h,stopReply,recipient,'Please stop emailing me.\n\nOn Monday the studio wrote:\n> Your proposal')).status,201)
+  assert.deepEqual((await h.state()).stops.map(stop=>[stop.email,stop.reason]),[[recipient,'Asked by email reply not to be emailed']])
+  await h.cmd('client.unstop',{email:recipient,confirm:'yes'})
   const {mailboxCredentialJourney}=await import('./mailbox-credential-journey.mjs');await mailboxCredentialJourney(h,{connect,send,calls,gmail,installation,setHook:value=>{edgeHook=value},cookie:people.sales.cookie})
  }finally{await h.close()}
 })

@@ -888,11 +888,24 @@
       "name": "0143_no_deposit_and_payment_days.sql",
       "sha256": "924f0ccb9272428eb2fb2327b8c5c9e149aca574b6cdff245b1e585dc841a252",
       "sql": "-- An offer may ask for nothing up front. deposit_bps starts at 1 and signed rows are frozen, so 1 here says it instead.\n-- This only adds columns: no row is rewritten, and an archive made before it can still be restored.\nALTER TABLE p_proposals ADD COLUMN no_deposit INTEGER NOT NULL DEFAULT 0 CHECK(no_deposit IN (0,1));\n-- How many days the client has to pay each amount. Empty, as on every earlier offer, means on the day itself.\nALTER TABLE p_proposals ADD COLUMN payment_days INTEGER CHECK(payment_days BETWEEN 0 AND 365);\n-- When a mail service at its limit said to come back. The message stays queued until then.\nALTER TABLE p_mail ADD COLUMN retry_at INTEGER;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0144_sales_connection.sql",
+      "sha256": "ff40ef5ca6c26bd63c7043e36ef227ecf17b5ee0733a7cd0d534a42617b3d0cd",
+      "sql": "-- One connection to the tool that keeps the deals. The sealed text is its private key; places say how far each kind of change was told.\nCREATE TABLE p_sales_connection(\n singleton INTEGER PRIMARY KEY CHECK(singleton=1),\n generation TEXT NOT NULL,\n endpoint TEXT NOT NULL,\n sealed TEXT NOT NULL,\n places TEXT NOT NULL,\n connected_at INTEGER NOT NULL,\n connected_by TEXT NOT NULL REFERENCES oa_operators(id),\n last_told_at INTEGER,\n problem TEXT CHECK(problem IN ('unreachable','refused')),\n problem_since INTEGER,\n refused_events INTEGER NOT NULL DEFAULT 0,\n lease_until INTEGER,\n CHECK((problem IS NULL)=(problem_since IS NULL))\n);\n-- Each look for something to tell asks what one offer was last sent and whether its buyer opened it before.\nCREATE INDEX p_webhook_event_proposal ON p_webhook_events(proposal_id);\nCREATE INDEX p_audit_client_view ON p_audit(subject) WHERE action='proposal.view' AND actor_role='client';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0145_owner_code.sql",
+      "sha256": "22dc915fa4844df5b10652f574483527598e8794910e0a94e423490a0acd5757",
+      "sql": "-- A signature can rest on a one-time code that the owner gave the client while\n-- email was off. The record names that method, so it is never read as a mailbox code.\nDROP TRIGGER p_frozen_signature_facts;\nCREATE TABLE p_signature_facts_next (\n proposal_id TEXT PRIMARY KEY REFERENCES p_acceptances(proposal_id), revision INTEGER NOT NULL,\n method TEXT NOT NULL CHECK(method IN ('mailbox code','SMS code','in person','owner code')),\n verified_at INTEGER, language TEXT CHECK(language IN ('en','es','fr','de','pt')), context TEXT\n);\nINSERT INTO p_signature_facts_next(proposal_id,revision,method,verified_at,language,context)\n SELECT proposal_id,revision,method,verified_at,language,context FROM p_signature_facts;\nDROP TABLE p_signature_facts;\nALTER TABLE p_signature_facts_next RENAME TO p_signature_facts;\nCREATE TRIGGER p_frozen_signature_facts BEFORE UPDATE ON p_signature_facts\n BEGIN SELECT RAISE(ABORT,'Signature facts are immutable'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
   "compatibilityFlags": [
-    "nodejs_compat"
+    "nodejs_compat",
+    "global_fetch_strictly_public"
   ],
   "durableObjects": [],
   "durableObjectMigrations": [],

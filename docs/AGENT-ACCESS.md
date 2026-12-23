@@ -1945,6 +1945,14 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
+### Stops shared between tools, and acceptance without email in 0.1.34
+
+`platter.stops.read` needs `stops:read` and `platter.stops.take` needs `stops:write`. Both permissions are new, and no existing key or grant has or gains them. The owner grants them. List the tools again. How to use them is under [carry stops between tools](BUSINESS-AGENTS.md#carry-stops-between-tools).
+
+While email is off, only the owner can make the [acceptance code](PROPOSALS.md#accept-without-email) a client signs with. No agent tool makes or reads it.
+
+Apply migrations 0144 and 0145 and keep the same database and bindings. 0144 adds one table and two indexes. 0145 copies the signature records unchanged into a table that also allows an owner's code. To go back, run v0.1.33 on the same database and keep both migrations. Back up with this version first, because v0.1.33 can neither back up nor restore such a store. Send a fresh link for every offer with an acceptance code from the last day before going back.
+
 ### Moves from Qwilr, Proposify and DocuSign, and offers without a deposit in 0.1.33
 
 An agent moves a company in from Qwilr, Proposify or DocuSign with the files as they are: `from` names the product on the first `platter.movein.upload`. `platter.movein.compare` is new and needs `movein.read`. No permission is new. List the tools again: `platter.billing.read` takes `show: "by_month"` and `show: "collected"`, `platter.offers.suggest` takes `title`, `scope`, `terms`, `addition` and `pricingTables`, and drafts take `paymentTerms`, `paymentDays` and a deposit of 0.

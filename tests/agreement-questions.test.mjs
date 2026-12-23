@@ -269,7 +269,8 @@ test('FOLLOW-004 signing closes prior discussion even at a clock tie and isolate
  const seller = await desk(lab)
  const recipients = [{ id: 'sign', name: 'Buyer', email: 'buyer@example.test', role: 'signer' },
   { id: 'watch', name: 'Viewer', email: 'viewer@example.test', role: 'viewer' }]
- const { id } = await h.cmd('proposal.prepare', { ...draft(client), recipientPlan: recipients })
+ const { id } = await h.cmd('proposal.prepare', { ...draft(client), recipientPlan: recipients,
+  paymentTerms: { netDays: 14, milestones: [{ label: 'The rest', event: 'Site finished', percent: 100 }] } })
  await h.cmd('proposal.approve', { id, version: 1, revision: 1 })
  const sent = await h.cmd('proposal.send', { id, version: 2 })
  const path = slot => new URL(sent.recipients.find(r => r.id === slot).shareUrl).pathname
@@ -302,10 +303,19 @@ test('FOLLOW-004 signing closes prior discussion even at a clock tie and isolate
  assert.deepEqual(await gaps(), [id])
  const { deposit, ...told } = await lab.read(record, 'platter.payments.record', books)
  assert.match(JSON.stringify([deposit, told]), /because several people signed it\. The money counts toward the whole agreement/)
- const [first] = (await lab.read({ id }, 'platter.billing.read', books)).obligations
+ const bill = async () => (await lab.read({ id }, 'platter.billing.read', books)).obligations
+ const [first, rest] = await bill()
  assert.equal(first.unallottedCents, 12500)
  assert.match(first.note, /pays the agreement as a whole.*nobody has to do that/)
  assert.deepEqual(await gaps(), [])
+ // The owner records that the work is done, and the rest falls due.
+ assert.deepEqual([rest.amountCents, rest.status], [37500, 'waiting_for_event'])
+ await h.db.prepare("INSERT OR IGNORE INTO oa_first_run (singleton,completed_by,completed_at) SELECT 1,id,0 FROM oa_operators WHERE role='owner' LIMIT 1").run()
+ assert.match((await h.send('/app/proposal?id=' + id, undefined, h.owner)).text, /Site finished · \$375\.00 USD<\/p>.*Record milestone completion/)
+ const waits = (await h.state()).taxedSchedules.find(s => s.proposalId === id), stage = waits.rows[0]
+ await h.cmd('payment.milestone-complete', { id, rowIndex: stage.index, rowHash: stage.rowHash, agreementHash: waits.agreementHash,
+  requestId: crypto.randomUUID(), completedOn: record.receivedOn, note: 'Finished', consent: true })
+ assert.equal((await bill())[1].status, 'due')
 })
 
 test('AI-003 answer scope is elected independently of delivery, drafts, private reads and settlement', async t => {

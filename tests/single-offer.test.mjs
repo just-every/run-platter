@@ -186,6 +186,12 @@ for (const [source,decision] of [['direct','accept'],['direct','decline'],['note
    assert.equal(closed.pipelineStatus,'declined')
    assert.equal(closed.status,'withdrawn')
    assert.equal(closed.acceptance,undefined)
+   // The owner is told once, with the reason and a link that needs a sign-in. The second press sends nothing.
+   const told = (await h.db.prepare("SELECT m.body FROM p_mail m JOIN oa_operators o ON o.email=m.recipient AND o.role='owner' WHERE m.subject LIKE 'Proposal declined: %'").all()).results
+   assert.equal(told.length,1)
+   assert.match(told[0].body,/Budget/)
+   assert.match(told[0].body,/\/app\/proposal\?id=/)
+   assert.doesNotMatch(told[0].body,/\/p\//)
    await settlement('404')
    return
   }

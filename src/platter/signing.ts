@@ -160,8 +160,11 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   const actor={id:row.client_id,email:row.clientEmail,role:'client'}
   const writes=await withdrawalStatements(env,row,actor,owner.email,reason,false,at,'proposal.decline')
   writes.push(outcomeStatement(db,row,actor,'declined',reason,at))
+  // The firm hears about a no the way it hears about a question.
+  writes.push(queueMail(env,row.id,owner.email,'Proposal declined: '+row.title,`${row.clientEmail} declined revision ${row.revision}.\n\nReason:\n${reason}\n\nOpen in Platter:\n${env.AUTH_ORIGIN}/app/proposal?id=${encodeURIComponent(row.id)}`))
   await atomic(env,c,writes,"s.session_hash=? AND s.session_expires>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0)) AND p.revision=? AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=p.id AND revision=p.revision)",[share.session_hash,at,row.revision])
   await synchronizeOutcome(env,row.id)
+  await dispatchMail(env,row.id)
   return {withdrawn:true,contact:owner.email}
  }
  if(name==='question.create'||name==='question.acknowledge'){

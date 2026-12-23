@@ -13,6 +13,8 @@ export const offerLine = ({ title, offer }: Retained) => ({ documentId: offer.do
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^waiting/i.test(offer.status) && offer.state === 'signed'
+/** Qwilr's export names no buyer until they accept. The page's own title is all there is, so a client named in it is a reason to look. */
+const inTitle = (title: string, names: string[]) => { const words = ` ${plain(title).replace(/[^\p{L}\p{N}&]+/gu, ' ')} `; return names.some(name => name.length > 3 && words.includes(` ${name.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim()} `)) }
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
 /** Offers another product still has open with this client. Matched by email, or by name where the export gave no email. */
 type Buyer = { name: string; email: string; variable_fields?: string | null }
@@ -21,7 +23,8 @@ export const stillOpen = async (db: D1Database) => (await currentOffers(db)).fil
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
  return open.flatMap(entry => {
-  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && names.includes(plain(person.name))) ? 'name' : null
+  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && names.includes(plain(person.name))) ? 'name'
+   : !entry.offer.recipients.length && inTitle(entry.title, names) ? 'title' : null
   return by ? [{ ...offerLine(entry), matchedBy: by }] : []
  })
 }

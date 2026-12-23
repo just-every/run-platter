@@ -1,11 +1,12 @@
 import { currencyCode, escape, form, hidden, field, panel, money } from './shared'
 import { proposifyColumns } from '../movein/proposify-export'
 import { importStatus } from './import-journal'
+import { newestPages } from '../movein/qwilr-offer'
 
 const command=(name:string,id:string,body:string)=>form('document-import.'+name,'/app/import',hidden('id',id)+body)
 function qwilrPage(page:any) {
  const facts = [
-  ['Qwilr status', page.status], ['Created (UTC)', page.date], ['Folder', page.folder],
+  ['Qwilr status', page.status], ['Status before', page.previousStatus && page.previousStatus !== page.status ? page.previousStatus : ''], ['Created (UTC)', page.date], ['Folder', page.folder],
   ['Currency', page.currency], ['Page value', page.pageValue], ['Manual value', page.manualPageValue],
   ['Acceptance status', page.acceptanceStatus], ['Accepted total', page.acceptedTotal], ['Page ID', page.pageId],
  ]
@@ -15,7 +16,7 @@ function qwilrPage(page:any) {
 }
 
 function reportSummary(report:any,content=false) {
- if(report.provider==='qwilr')return '<p>'+escape(report.retainedPages)+' of '+escape(report.totalRows)+' CSV rows selected for page history.</p>'
+ if(report.provider==='qwilr')return '<p>'+escape(report.retainedPages)+' of '+escape(report.totalRows)+' CSV rows selected for page history.'+(report.changedPages?' '+escape(report.changedPages)+' of them changed since your last export.':'')+'</p>'
   +(report.omittedColumns?.length?'<p>Access-bearing values omitted from '+escape(report.omittedColumns.join(', '))+'. The journal cannot provide the original CSV.</p>':'')
   +(report.issues.length?'<ul>'+report.issues.map((issue:any)=>'<li>Line '+escape(issue.location.row)+' · '+escape(issue.message)+'</li>').join('')+'</ul>':'')
  return '<dl>'+[[content?'Arrived outputs':'Arrived agreements',report.arrived],['Held for review',report.held],['Unmapped items',report.unmapped],[content?'Repeated files skipped':'Duplicate PDFs skipped',report.duplicateDocuments],...(report.provider==='proposify'?[['Template PDFs to rebuild',report.templates.length]]:[]),...(report.provider==='betterproposals'?[['Contacts arrived',report.contactsArrived],['Contacts held',report.contactsHeld],['Companies arrived',report.companiesArrived]]:[])].map(([label,value])=>'<dt>'+label+'</dt><dd>'+escape(value)+'</dd>').join('')+'</dl>'
@@ -80,7 +81,7 @@ export function documentMoveinPage(state:any,feedback?:any) {
  }
  const reissue=feedback?.result?.kind==='Document reissue'?feedback.result:null
  if(reissue)html+=panel('Review a new draft','<p>'+escape(reissue.title)+' for '+escape(reissue.clientName)+'</p><p>New reviewed price: $'+escape(reissue.price)+'. This price and scope are newly entered; they are not claimed as source facts.</p><p class="wrap">Original SHA-256: '+escape(reissue.sourceSha256)+'</p>'+command('reissue',reissue.moveinId,Object.entries({documentId:reissue.documentId,clientId:reissue.clientId,scope:reissue.scope,price:reissue.price,depositPercent:reissue.depositPercent,fingerprint:reissue.fingerprint}).map(([key,value])=>hidden(key,value)).join('')+'<label><input type="checkbox" name="confirmVoid" value="yes" required>I will void the old offer before sending this new draft.</label><button>Create reviewed draft</button>'))
- const pages=(state.importedDocuments??[]).filter((p:any)=>p.provider==='qwilr')
+ const pages=newestPages((state.importedDocuments??[]).filter((p:any)=>p.provider==='qwilr'))
  if(pages.length)html+=panel('Retained Qwilr pages','<ul class="records">'+pages.map(qwilrPage).join('')+'</ul>')
  const documents=(state.importedDocuments??[]).filter((p:any)=>p.provider!=='qwilr')
  if(documents.length)html+=panel('Retained imported originals','<ul class="records">'+documents.map((p:any)=>'<li><article><h3>'+escape(p.title)+'</h3><p>'+escape(p.disposition==='held-template'?'Read-only template pages; rebuild in the editor':p.disposition==='retained-agreement'?'Read-only retained agreement' :p.disposition==='held-contact-review'?'Read-only document; contact review pending':p.offer?.state==='closed'?'Closed in the old product: '+p.offer.status:p.offer?.state==='draft'?'Never sent from the old product: '+p.offer.status:p.offer?.state==='open'?'Still with the buyer in the old product: '+p.offer.status:'Read-only open document; reissue pending')+'</p>'+(p.offer?.note?'<p>'+escape(p.offer.note)+'</p>':'')+(p.sha256?'<a href="/api/platter/imported-original?document='+encodeURIComponent(p.id)+'">Download original PDF</a>':'<p>No PDF was uploaded for this record.</p>')+'<details><summary>Source evidence and SHA-256</summary><p class="json">'+escape(p.sha256)+'</p><p>'+p.signatureEvidence.map((e:any)=>escape(e.kind)+' on page '+escape(e.page)).join(', ')+'</p>'+(p.sourceEvidence?'<dl>'+Object.entries(p.sourceEvidence).map(([key,value])=>'<dt>'+escape(key)+'</dt><dd>'+escape(value)+'</dd>').join('')+'</dl>':'')+'</details>'+(!p.newDraftId&&p.sha256&&(!p.offer||p.disposition==='held-open-document')&&!p.signatureEvidence.length&&(state.clients??[]).length?'<details><summary>Prepare a new draft</summary><p>The original stays unchanged. Review a new client, scope, price and deposit. New approval and human sending are required; no old recipient or payment authority is copied.</p>'+command('reissue-preview',p.moveinId,hidden('documentId',p.id)+'<label for="reissue-client-'+escape(p.id)+'">New draft client</label><select id="reissue-client-'+escape(p.id)+'" name="clientId" required>'+(state.clients??[]).map((c:any)=>'<option value="'+escape(c.id)+'">'+escape(c.name)+'</option>').join('')+'</select>'+field('New proposal scope','scope','','required maxlength="10000"')+field('New proposal price ('+currencyCode()+')','price','','required inputmode="decimal"')+field('New deposit percentage','depositPercent','','required type="number" min="0.01" max="100" step="0.01"')+'<button>Preview new draft</button>')+'</details>':'')+'</article></li>').join('')+'</ul>')

@@ -207,10 +207,19 @@ collaborator, download and audit links and any other detected credentials.
 When a value is omitted for this reason, the original CSV is unavailable in
 the journal. Otherwise the journal preserves the exact file.
 
-Repeated Page IDs already in your history are skipped, so overlapping exports
-can add new pages. Finish each reviewed batch before applying the next. Use
-**Undo document move-in** to remove an imported batch. Pages CSV carries
-metadata. Proposal bodies, signed PDFs and payment schedules require separate
+Import a new export whenever something changed in Qwilr. A page whose status,
+title or amount changed gets its newest state, with the status before it. Pages
+that only got more views are skipped, and new pages are added. Finish each
+reviewed batch before applying the next. Use **Undo document move-in** to
+remove an imported batch, which brings the earlier state back.
+
+Pages that are **Live** in Qwilr are still with a buyer there. Before you or an
+agent send an offer here, Platter names any such page for the same buyer. The
+CSV holds no buyer until a page is accepted, so Platter looks for the client's
+name in the page name. A page that does not name the client brings no warning:
+check the **Live** pages yourself. Finish or disable those offers in Qwilr.
+
+Pages CSV carries metadata. Proposal bodies, signed PDFs and payment schedules require separate
 source files or workflows.
 
 [Qwilr export instructions](https://help.qwilr.com/article/882-exporting-your-qwilr-data) ·

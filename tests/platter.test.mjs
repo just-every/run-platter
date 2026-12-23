@@ -5128,6 +5128,28 @@ test('MIG-004 Qwilr Pages CSV reviews, retains and deduplicates page history wit
  assert.equal((await h.state()).importedDocuments.length,13)
  assert.match((await h.cmd('document-import.reissue-preview',{id,documentId:accepted.id},h.owner,409)).error,/Only an open document/)
 
+ // A page that was with a buyer at the first export is accepted there later. The next export says so, and undo takes only that back.
+ const pagesCsv=(status,acceptance)=>Buffer.from(['Page name,Page ID,Status,Created date,Published date,Is template,Currency,Page value,Acceptance status,Accepted total,Accepter name/email,Total views',
+  'Fern Studio local ads,fern-1,'+status+',2026-11-02T04:30:00Z,2026-11-03T04:30:00Z,false,USD,1750.00,'+acceptance,'Retainer template,template-1,Live,2026-11-02T04:30:00Z,,true,USD,,,,,',''].join('\n'))
+ const {id:buyer}=await h.cmd('client.save',{name:'Fern Studio',email:'joel@fern.example'}),{id:other}=await h.cmd('client.save',{name:'Oak Studio',email:'sam@oak.example'})
+ const draft=clientId=>h.cmd('proposal.prepare',{clientId,title:'Local ads',scope:'Ads',optionOne:'A',priceOne:'100.00',optionTwo:'B',priceTwo:'200.00',depositPercent:'25'})
+ const {id:toBuyer}=await draft(buyer),{id:toOther}=await draft(other),warned=async id=>((await h.state()).proposals.find(p=>p.id===id).openElsewhere??[]).map(open=>[open.title,open.totalCents,open.matchedBy])
+ const live=await moveIn({filename:'November.csv',bytes:pagesCsv('Live',',,,2')})
+ await h.cmd('document-import.apply',{id:live.id,fingerprint:live.fingerprint})
+ assert.deepEqual([await warned(toBuyer),await warned(toOther)],[[['Fern Studio local ads',175000,'title']],[]])
+ const read=await moveIn({filename:'Only read again.csv',bytes:pagesCsv('Live',',,,9')})
+ assert.equal(read.canApply,false,'more views alone are nothing new')
+ const later=await moveIn({filename:'December.csv',bytes:pagesCsv('Accepted','Accepted,1750.00,Joel Fern (joel@fern.example),9')})
+ assert.deepEqual([later.report.retainedPages,later.report.changedPages],[1,1])
+ await h.cmd('document-import.apply',{id:later.id,fingerprint:later.fingerprint})
+ assert.deepEqual(await warned(toBuyer),[])
+ const shown=(await h.send('/app/import',undefined,h.owner)).text.split('Retained Qwilr pages')[1]
+ assert.equal(shown.split('<h3>Fern Studio local ads</h3>').length,2,'one record for the page')
+ assert.match(shown,/<dt>Status before<\/dt><dd>Live<\/dd>/)
+ await finishMovein(h,later.id,h.owner,true)
+ assert.equal((await warned(toBuyer)).length,1)
+ await finishMovein(h,live.id,h.owner,true)
+
  const safeCsv=Buffer.from('Page name,Page ID,Status,Created date,Custom column\r\nStudio draft,draft-1,Draft,2026-09-01T04:30:00Z, preserved text \r\n')
  const safe=await moveIn({filename:'Qwilr drafts.csv',bytes:safeCsv})
  await h.cmd('document-import.apply',{id:safe.id,fingerprint:safe.fingerprint})

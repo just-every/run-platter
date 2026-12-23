@@ -10,6 +10,7 @@ import { documentSource, documentNamespace, type UploadedDocument } from './docu
 import { documentDestination, documentTargets } from './document-targets'
 import { betterProposalsExport, betterProposalsReview } from './betterproposals-export'
 import { qwilrPagesExport } from './qwilr-export'
+import { earlierPages } from './qwilr-offer'
 import { isPandadocReport, pandadocDocuments } from './pandadoc-report'
 import { businessImportConflicts } from './business-import'
 import { fail, requiredText } from './errors'
@@ -147,10 +148,7 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if(qwilr&&name==='document-import.apply'&&await db.prepare('SELECT 1 '+otherActiveQwilr).bind(actor.id,id).first()){
     fail('import_conflict',409,'Finish the other Qwilr move-in, then preview this export again.')
    }
-   const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,async ids=>{
-    const {results}=await db.prepare("SELECT d.id FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? AND d.id IN (SELECT value FROM json_each(?))").bind(actor.id,id,JSON.stringify(ids)).all<{id:string}>()
-    return new Set(results.map(row=>row.id))
-   }):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):!review&&files.some(isPandadocReport)?await pandadocDocuments(files,selected,id,movein.kind==='pandadoc-documents'?actor.id:undefined,
+   const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,pageIds=>earlierPages(db,actor.id,id,pageIds)):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):!review&&files.some(isPandadocReport)?await pandadocDocuments(files,selected,id,movein.kind==='pandadoc-documents'?actor.id:undefined,
     // A later export repeats most of an earlier one. Only what changed since is new. This move-in's own rows are not "earlier".
     (await db.prepare("SELECT d.id,json_extract(d.data_json,'$.sha256')<>'' AS hasFile,json_extract(d.data_json,'$.offer') AS offer FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? ORDER BY d.rowid").bind(actor.id,id).all<{id:string;hasFile:number;offer:string|null}>()).results
      .map(row=>({...row,offer:row.offer?JSON.parse(row.offer):null}))

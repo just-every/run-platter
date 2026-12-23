@@ -1,6 +1,8 @@
 import fontkit from '@pdf-lib/fontkit'
 import { workspaceCurrency } from '../currency-setting'
 import { mailOff } from '../../mail.server.mjs'
+import { recipientPlan } from '../recipients'
+import { stopped } from '../stops'
 import { document as htmlDocument } from '../ui/shell'
 import { escape } from '../ui/shared'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
@@ -101,7 +103,10 @@ export async function exportDocument(env:Bindings,a:Actor,id:string,format:strin
    for(const encoded of rendered.images){need(typeof encoded==='string'&&/^[A-Za-z0-9+/]*={0,2}$/.test(encoded),'Provide rendered PNG pages');const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));total+=bytes.length;need(total<=20*1024*1024,'Rendered pages exceed the 20 MiB export limit',413);const probe=await PDFDocument.create();try{const image=await probe.embedPng(bytes);need(image.width*image.height<=16000000,'Rendered page dimensions are too large')}catch{need(false,'A rendered page is not a readable PNG')}images.push(bytes)}
   }
   bytes=await writeWord(view,file=>mediaBytes(env.DB,row,file),images);type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
- else{const signHere=row.status==='sent'&&mailOff(env),standing=signHere?'For signature':row.status==='accepted'?'Accepted offer':undefined
+ else{
+  // Without email, or for a client who asked for none, the copy itself is what they can sign.
+  const onPaper=async()=>{const client=await env.DB.prepare('SELECT email FROM p_clients WHERE id=?').bind(row.client_id).first<{email:string}>();return !recipientPlan(row).length&&Boolean(client&&await stopped(env.DB,client.email))}
+  const signHere=row.status==='sent'&&(mailOff(env)||await onPaper()),standing=signHere?'For signature':row.status==='accepted'?'Accepted offer':undefined
   bytes=await offerPdf({...view,paperSize:size,signHere,standing,workspaceCurrency:await workspaceCurrency(env.DB)},optionId||view.options[0]?.id||'',await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
  return new Response(bytes.buffer as ArrayBuffer,{headers:{'content-type':type,'content-disposition':'attachment; filename="proposal-revision-'+row.revision+'.'+format+'"','cache-control':'no-store','x-content-type-options':'nosniff'}})
 }

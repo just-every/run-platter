@@ -11,3 +11,8 @@ export function paidCharge(charge: Record<string, unknown> | null | undefined) {
   (charge.captured === undefined || charge.captured === true) &&
   (charge.amount_captured === undefined || charge.amount_captured === charge.amount)
 }
+
+/** The firm still holds all of a successful charge: nothing went back to the buyer, and their bank has not contested it. */
+export function heldCharge(charge: Record<string, unknown>) {
+ return !charge.refunded && !charge.amount_refunded && !charge.disputed
+}

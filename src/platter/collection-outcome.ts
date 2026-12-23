@@ -3,7 +3,7 @@ import { queueReadyCompletionMail } from './completion-mail'
 import type { ProviderCredential } from './connections'
 import { dispatchMail } from './mail'
 import { need } from './model'
-import { paidCharge, stripeEventDate } from './payment-evidence'
+import { heldCharge, paidCharge, stripeEventDate } from './payment-evidence'
 import { recordPaymentFailure } from './payment-failure-notices'
 
 /**
@@ -17,6 +17,8 @@ export async function recordCollectionOutcome(env:Bindings,credential:ProviderCr
  if(intent.status==='succeeded'){
   const charge=intent.latest_charge
   need(paidCharge(charge)&&charge.amount===saved.cents&&charge.currency===saved.currency.toLowerCase()&&(charge.payment_intent===undefined||charge.payment_intent===intent.id),'Stripe has not confirmed the deposit charge',409)
+  // A return made after the receipt has its own record. Before it, there is no deposit to record.
+  need(heldCharge(charge)||await db.prepare('SELECT 1 FROM p_payment_records WHERE provider_charge=?').bind(charge.id).first(),'Stripe has returned this payment, or the bank is contesting it. Contact the firm.',409)
   const owner=await db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' LIMIT 1").first<{id:string}>();need(owner,'Payment reconciliation requires an active owner',409)
   const receipt=await db.prepare(`INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,provider_charge,reference,received_on,recorded_by,recorded_at)
    VALUES(?,?,?,?,?,'stripe',?,?,?,?,?)

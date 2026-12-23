@@ -141,6 +141,7 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
    if(old.received_on===null&&receivedOn)await commit(db,a,[db.prepare('UPDATE p_payment_records SET received_on=? WHERE id=? AND received_on IS NULL').bind(receivedOn,old.id)])
    return {id:old.id,proposalId:id}
   }
+  need(charge.amount_refunded<charge.amount,'Stripe has already returned this whole charge. Nothing was linked.',409)
   if(p.separate!==true&&p.separate!=='yes'&&receivedOn){
    const twin=likelySame({proposalId:id,cents:charge.amount,receivedOn,requestId:chargeId,method:'stripe',methodName:null,reference:chargeId},true)
    const same=await db.prepare(`SELECT ${twinColumns} ${twin.sql}`).bind(...twin.values).first<Twin>()

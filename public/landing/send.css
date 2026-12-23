@@ -1,4 +1,4 @@
-/* 05 · two client columns mirrored around the agent's follow-up queue; one reading scale for all six bars */
+/* 05 · two client columns mirrored around Alicia’s follow-ups; one reading scale for all six bars */
 .sd-grid{--gap:32px;--pad:26px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.6fr) minmax(0,.92fr);column-gap:var(--gap);margin-top:52px;position:relative;align-items:start}
 .sd-col-head{grid-row:1;font-size:22px;white-space:nowrap;line-height:1.25;margin:0 0 14px;position:relative}
 .sd-col-head.n{grid-column:1}.sd-col-head.h{grid-column:3}
@@ -31,11 +31,11 @@
 .sd-cursor{right:12px;bottom:-14px}
 .sd-chips{display:grid;gap:10px;padding-top:18px}
 .sd-chips .pill{border-radius:12px;padding:8px 14px}
-/* the agent's card, level with the two clients' cards */
-.sd-agent{grid-column:2;grid-row:2;background:#fff;border:1px solid var(--card-line);border-radius:14px;box-shadow:var(--card-shadow)}
-.sd-agent-head{padding:22px 22px 6px;font-size:16px;line-height:1.45}
-.sd-agent-head h3.serif{font-size:30px;line-height:1.2;margin:6px 0 14px;text-wrap:balance}
-.sd-agent-head p+p{margin-top:8px}
+/* the follow-up card, level with the two clients' cards */
+.sd-queued{grid-column:2;grid-row:2;background:#fff;border:1px solid var(--card-line);border-radius:14px;box-shadow:var(--card-shadow)}
+.sd-queued-head{padding:22px 22px 6px;font-size:16px;line-height:1.45}
+.sd-queued-head h3.serif{font-size:30px;line-height:1.2;margin:6px 0 14px;text-wrap:balance}
+.sd-queued-head p+p{margin-top:8px}
 .sd-queue{list-style:none;margin:0;padding:6px 16px 18px;display:grid;gap:12px}
 .sd-queue li{position:relative;display:grid;gap:4px;background:#FDEEF3;border:1px solid #F6D3DE;border-radius:10px;padding:10px 12px;font-size:15px}
 /* each queue row is tied to the note it drafted: a stub out of the row, a run down (or up) the gutter, a stub into the note */
@@ -54,12 +54,12 @@
 .sd-tie.grace{left:calc(anchor(--grace right) + 16px + var(--gap) / 2);top:min(calc(anchor(--grace top) + 22px),calc(anchor(--gracenote top) + 27px));bottom:min(calc(anchor(--grace top) - 24px),calc(anchor(--gracenote top) - 29px))}
 /* the column-head sparks stay inside the window once the margin is narrower than they are */
 @media (max-width:1400px){.sd-spark-l{left:-6px;top:-40px}.sd-spark-r{right:-4px;top:-38px}}
-@media (max-width:1300px){.sd-grid{--gap:26px;--pad:20px;grid-template-columns:minmax(0,1.08fr) minmax(0,.62fr) minmax(0,.92fr)}.sd-col-head{white-space:normal}.sd-client{padding:22px var(--pad)}.sd-agent-head h3.serif{font-size:26px}.rd li{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 40px;gap:10px}.sd-col-head{font-size:23px}}
-/* below the desktop: the agent card first, then the two client columns (one on phones), no connectors */
+@media (max-width:1300px){.sd-grid{--gap:26px;--pad:20px;grid-template-columns:minmax(0,1.08fr) minmax(0,.62fr) minmax(0,.92fr)}.sd-col-head{white-space:normal}.sd-client{padding:22px var(--pad)}.sd-queued-head h3.serif{font-size:26px}.rd li{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 40px;gap:10px}.sd-col-head{font-size:23px}}
+/* below the desktop: the follow-up card first, then the two client columns (one on phones), no connectors */
 @media (max-width:1180px){
   .sd-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:none;gap:20px}
-  .sd-agent{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-column:1/-1;grid-row:1;gap:0 24px;padding:20px 22px}
-  .sd-agent-head,.sd-queue{padding:0}
+  .sd-queued{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-column:1/-1;grid-row:1;gap:0 24px;padding:20px 22px}
+  .sd-queued-head,.sd-queue{padding:0}
   .sd-queue li::before,.sd-note::before,.sd-note::after,.sd-tie{display:none}
   .sd-col-head{grid-row:2;margin:16px 0 0}
   .sd-col-head.h{grid-column:2}
@@ -70,7 +70,7 @@
 }
 @media (max-width:760px){
   .sd-grid{grid-template-columns:minmax(0,1fr);margin-top:32px}
-  .sd-agent{grid-template-columns:1fr;gap:14px}
+  .sd-queued{grid-template-columns:1fr;gap:14px}
   .sd-grid .sd-col-head{font:700 19px/1.3 var(--pl-sans);letter-spacing:0;margin:20px 0 0;white-space:normal}
   .sd-col-head.n{grid-row:2}.sd-n{grid-row:3}
   .sd-col-head.h{grid-column:1;grid-row:4}.sd-h{grid-column:1;grid-row:5}

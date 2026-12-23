@@ -12,20 +12,23 @@
 .sg-chips{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:10px}
 .sg-chips .pill{width:100%;border-radius:10px;padding:10px 16px;font-size:15px}
 .sg-cert{background:#fff;border:1.5px solid #3B3B46;border-radius:6px;padding:7px;box-shadow:var(--card-shadow)}
-.ct-inner{border:1px solid #8C8C96;border-radius:3px;padding:52px 56px 44px;font-size:17px;line-height:1.55;color:#2A2A33}
+.ct-inner{border:1px solid #8C8C96;border-radius:3px;padding:40px 56px 32px;font-size:17px;line-height:1.55;color:#2A2A33}
 .ct-title{text-wrap:balance;font-size:54px;line-height:1.2;font-variation-settings:'opsz' 60;font-weight:800;letter-spacing:-.025em;margin:0 0 18px;color:var(--pl-ink)}
 .ct-signer{border-top:1px solid #E1DEE5;margin-top:26px;padding-top:24px}
 .ct-signer h4.serif{font-size:28px;margin:0}
 .ct-signer ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:3px}
-.ct-sig{display:block;color:#15151C;margin:6px 0 4px}
-svg.ct-sig{width:min(350px,90%);height:auto}
-.sig-typed{font:400 66px/1.3 var(--pl-script);color:#15151C}
-.ct-inner{position:relative}
-.ct-note{position:absolute;right:56px;top:300px;display:flex;align-items:center;flex-direction:row-reverse;gap:6px}
-.ct-note .hand{transform:rotate(-8deg);font-size:24px;max-width:7.5em;text-align:center}
-.ct-note .hand-arrow{width:56px;height:28px;transform:translateY(16px)}
+/* the signature marks stand on the signed PDF, under the certificate */
+.sg-docs{display:grid;gap:18px;min-width:0}
+.sg-pdf{margin:0;padding:16px 22px 14px}
+.sg-marks{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:end;margin-top:14px}
+.sg-marks>div>p:last-child{border-top:1px solid var(--pl-ink);padding-top:6px;margin-top:4px;font-size:14px;color:#55555F}
+.sg-mark{display:block;color:#15151C}
+svg.sg-mark{width:100%;max-width:240px;height:auto}
+.sig-typed{font:400 42px/1.3 var(--pl-script);color:#15151C;white-space:nowrap}
+.ct-note{display:flex;justify-content:flex-end;margin-top:2px}
+.ct-note .hand{transform:rotate(-4deg);font-size:24px}
 .sign .sec-foot{grid-column:1/-1}
-@media (max-width:1300px){.sign{column-gap:40px}.sg-copy .display{font-size:54px}.ct-inner{padding:40px 40px 36px}.ct-title{font-size:46px}.ct-note{right:28px}}
+@media (max-width:1300px){.sign{column-gap:40px}.sg-copy .display{font-size:54px}.ct-inner{padding:40px 40px 36px}.ct-title{font-size:46px}}
 @media (max-width:1180px){
   .sign{grid-template-columns:minmax(0,1fr);row-gap:40px}
   .sg-copy{max-width:720px}
@@ -37,7 +40,7 @@ svg.ct-sig{width:min(350px,90%);height:auto}
   .ct-inner{padding:28px 20px 24px;font-size:16px}
   .ct-title{font-size:34px}
   .ct-signer h4.serif{font-size:23px}
-  .sig-typed{font-size:52px}
-  .ct-note{position:static;justify-content:flex-end;margin-top:10px;flex-direction:row}
-  .ct-note .hand-arrow{display:none}
+  .sg-pdf{padding:18px 16px}
+  .sg-marks{gap:14px}
+  .sig-typed{font-size:29px}
 }

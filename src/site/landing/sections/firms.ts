@@ -28,20 +28,20 @@ function stage(st: Stage, i: number, row: Row): string {
   return `<li class="trk-stage${back ? ' back' : ''}">${dot(st)}<span class="trk-long">${label}</span><span class="trk-short${back && !st.open ? ' hl' : ''}">${short}</span>${row.extra === 'priya' && back ? cursor('Priya', 'client', 'client', 'trk-cursor') : ''}</li>`
 }
 function payment(row: Row): string {
-  if (row.declined) return `<li class="trk-stage pay declined">${dot(row.stages[0])}<span class="trk-long"><span class="pill red">${t('Declined Mon Oct 19')}</span><span class="trk-arrow" aria-hidden="true">→</span><span class="pill sage">${t('ACH settled Thu Oct 22')}${' '}✓</span></span><span class="trk-short">Oct${' '}22</span></li>`
+  if (row.declined) return `<li class="trk-stage pay declined">${dot(row.stages[0])}<span class="trk-long"><span class="pill red">${t('Declined Mon Oct 19')}</span><span class="trk-arrow" aria-hidden="true">→</span><span class="pill sage">${t('Bank transfer in Thu Oct 22')}${' '}✓</span></span><span class="trk-short">Oct${' '}22</span></li>`
   return `<li class="trk-stage pay">${dot(row.stages[0])}<span class="trk-long"><span class="trk-date">${t(row.pay)}</span><span class="trk-date">${t(row.payDate)}${' '}✓</span></span><span class="trk-short">${t(row.payDate.replace(/^\w+ /, ''))}</span></li>`
 }
 const rowHtml = (row: Row) => {
   const f = firms[row.firm]
   const payLine = row.declined
-    ? `<p class="fr-pay"><span class="pill red">${t('Declined Oct 19')}</span><span class="pill sage">${t('ACH settled Oct 22')}${' '}✓</span></p>`
+    ? `<p class="fr-pay"><span class="pill red">${t('Declined Oct 19')}</span><span class="pill sage">${t('Bank transfer in Oct 22')}${' '}✓</span></p>`
     : `<p class="fr-pay">${t(row.payShort)}${' '}✓</p>`
   return `<li class="fr-row card-m">${firmMark(row.firm, 52)}<div class="fr-name"><h3><span class="fr-firm">${t(f.name)}</span>${' '}<span class="fr-arrow">→</span> <span class="fr-client">${t(row.client)}</span></h3><p class="fr-place">${t(row.place ?? f.place)}</p></div><ol class="trk" aria-label="${f.name} to ${row.client}: sent ${row.stages[0].date}, signed ${row.stages[3].date}, first payment ${row.payDate}">${row.stages.map((st, i) => stage(st, i, row)).join('')}${payment(row)}</ol>${payLine}</li>`
 }
 const STAGES = ['Sent', 'Read', 'Back and forth', 'Signed', 'First payment']
 
 export const firmsSection = (): string => `<section id="firms" class="sec firms">
-${head(['Six firms', 'Seven clients', 'Tue Oct 6 – Thu Oct 22'], 'Seven proposals.', 'Every client said yes.', t('Six small firms in five states, two weeks in October. Each row is one firm’s own Platter, from first send to first payment.'), 'center')}
+${head(['Six firms', 'Seven clients', 'Tue Oct 6 – Thu Oct 22'], 'Seven proposals.', 'Every client said yes.', t('Six small firms in five states, two weeks in October. Each row is one firm’s own Platter, from first send to first payment. Online deposits go to your own Stripe account, in US dollars.'), 'center')}
 ${sparks('fr-sparks')}
 <div class="fr-board">
 <div class="fr-head"><p class="fr-note">${note('all seven by Fri Oct 16!')}<svg class="hand-arrow" viewBox="0 0 30 40" aria-hidden="true"><path d="M16 2c-4 10-5 20-2 33M7 27l7 9 8-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>

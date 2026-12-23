@@ -1,4 +1,4 @@
-/* 09 · one centred column: the event rail, the agent's exception card, the invoice */
+/* 09 · one centred column: the event rail, the payment as recorded, the paid deposit */
 .py-col{width:min(1180px,100%);margin:44px auto 0;display:flex;flex-direction:column;align-items:center}
 .py-rail{list-style:none;margin:0;width:100%;padding:24px 28px 22px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;position:relative;font-size:15px;line-height:1.45}
 .ev{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:40px}
@@ -13,12 +13,11 @@
 .ev-text>span{max-width:100%}
 .py-down{display:block;height:44px;border-left:2px dotted var(--pl-site-mulberry);position:relative;margin:4px 0}
 .py-down::after{content:"";position:absolute;left:-7px;bottom:-2px;border:6px solid transparent;border-top:8px solid var(--pl-site-mulberry);border-bottom:0}
-.py-agent{width:min(1040px,100%);padding:24px 28px 20px;border-left:5px solid var(--pl-site-mulberry);font-size:16px}
-.py-agent h3.serif{font-size:28px;margin:0 0 10px}
+.py-record{width:min(1040px,100%);padding:24px 28px 20px;border-left:5px solid var(--pl-site-mulberry);font-size:16px}
+.py-record h3.serif{font-size:28px;margin:0 0 10px}
 .py-ev{margin:0}
 .py-ev>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;padding:9px 0;border-bottom:1px solid #EAE8ED;align-items:baseline}
 .py-ev dd{margin:0}
-.py-draft{background:#FDEEF3;border-radius:10px;padding:14px 18px;margin-top:16px}
 .py-sent{display:flex;justify-content:flex-end;margin-top:12px;position:relative;padding-right:176px}
 .py-sent .pill{font-size:15px;padding:7px 16px}
 .py-cursor{right:0;top:2px}
@@ -41,8 +40,8 @@
   .ev.fail{flex-wrap:wrap;gap:6px}
 }
 @media (max-width:760px){
-  .py-agent{padding:18px 16px;border-left-width:4px}
-  .py-agent h3.serif{font-size:23px}
+  .py-record{padding:18px 16px;border-left-width:4px}
+  .py-record h3.serif{font-size:23px}
   .py-ev>div{grid-template-columns:1fr;gap:2px}
   .py-sent{justify-content:flex-start;padding:0 0 40px}
   .py-cursor{left:120px;right:auto;top:auto;bottom:0}

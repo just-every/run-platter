@@ -20,7 +20,6 @@
 .ch-right .sec-head{margin-bottom:28px}
 .ch-asks{list-style:none;margin:0;padding:0;display:grid;gap:14px;font-size:15px}
 .ch-asks li{padding:10px 16px;width:fit-content;max-width:92%;position:relative}
-.ch-asks li:nth-child(2){margin-left:72px}
 /* Maya's request is tied back to the ringed "3 edits" it goes beyond (page-11), from the ring to the request card */
 .ch-asks li:first-child{anchor-name:--ask}
 .ch-tie{position:absolute;left:anchor(--edits right);top:anchor(--edits bottom);right:calc(anchor(--ask left) + 10px);bottom:anchor(--ask center);pointer-events:none}
@@ -34,17 +33,19 @@
 .ch-co h3.serif{font-size:40px;font-variation-settings:'opsz' 60;font-weight:800;margin:0;line-height:1.2}
 .ch-co .sub{margin-top:6px;font-size:17px}
 .ch-co-head .pill{font-size:16px;padding:8px 16px;flex:none}
-.ch-agent{margin-top:20px}
-.ch-agent .dl{display:inline-flex}
+.ch-basis{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:20px 0 0}
+.ch-basis>div{background:var(--pl-site-butter-wash);border-radius:10px;padding:12px 14px}
+.ch-basis dd{margin:4px 0 0}
+.ch-priced{margin-top:16px}
+.ch-priced .dl{display:inline-flex}
 .ch-foot{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:16px;padding-bottom:30px}
 .ch-done{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .ch-done li{display:flex;align-items:center;gap:12px}
 .ch-note{flex:none;margin-top:-14px}
 .ch-note .hand{transform:rotate(-7deg);font-size:21px;max-width:9.5em;text-align:center;}
 .ch-cursor{right:22px;bottom:12px}
-.change .sec-foot{grid-column:1/-1;margin-top:48px}
 @media (max-width:1300px){.change{column-gap:40px}.ch-agreement{padding:52px 36px 40px;font-size:20px}.ch-co h3.serif{font-size:34px}}
-/* stacked: the head, then the agreement it starts from, then the request, the task and CO-1 */
+/* stacked: the head, then the agreement it starts from, then the request and CO-1 */
 @media (max-width:1180px){
   .change{grid-template-columns:minmax(0,1fr);row-gap:0}
   .ch-right{display:contents}
@@ -54,7 +55,6 @@
   .ch-co{order:4}
   .ch-tie{display:none}
   .ch-asks li:first-child::before{right:auto;left:40px;top:auto;bottom:100%;margin:0 0 4px -1px;height:30px;border:0;border-left:2px dotted var(--pl-site-mulberry)}
-  .change .sec-foot{order:5;margin-top:48px}
   .ch-foot{flex-direction:column;align-items:stretch}
   .ch-note{align-self:flex-end;margin:0}
   .ch-co{padding-bottom:56px}
@@ -62,7 +62,7 @@
 @media (max-width:760px){
   .ch-agreement{padding:36px 22px 28px;font-size:18px;transform:none}
   .ch-agreement h3.serif{font-size:28px}
-  .ch-asks li:nth-child(2){margin-left:24px}
+  .ch-basis{grid-template-columns:minmax(0,1fr)}
   .ch-co{padding:20px 18px 56px}
   .ch-co h3.serif{font-size:30px}
   .ch-co-head{flex-direction:column}

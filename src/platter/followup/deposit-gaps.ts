@@ -9,6 +9,9 @@ type Terms = {
  sentAt: number | null; offerDeadlineAt: number | null; disputed: number
 }
 
+/** Limits that say only which amount a receipt or a return belonged to, never that the money itself is in doubt. */
+const explained = ['no_frozen_schedule', 'unknown_history', 'unattributed_return']
+
 // Use the same scoped snapshot and evidence rules as exact settlement reads.
 // No proposal state, private threads or follow-up dates enter this projection.
 export async function readDepositGaps(db: D1Database, actor: Actor, { owner, limit = 50, cursor }: Request) {
@@ -37,7 +40,9 @@ export async function readDepositGaps(db: D1Database, actor: Actor, { owner, lim
   const { ownerId, sentAt, offerDeadlineAt, snapshot, disputed } = byId.get(id)!
   if (owner && (ownerId ?? 'unrecorded') !== owner) continue
   const { remainingDepositCents, unappliedCents, limits } = await settlementApplication(agreement, snapshot, allocations.get(id) ?? [])
-  const { depositShortfallCents, outstandingCents, receivedCents, refundedCents, uncertainRefundCents, depositMismatch } = settlement(agreement)
+  const { depositShortfallCents, outstandingCents, overpaidCents, receivedCents, refundedCents, uncertainRefundCents, depositMismatch } = settlement(agreement)
+  // Paid in full to the cent: which amount a receipt was for no longer matters. Anything that could still move money keeps the row.
+  if (outstandingCents === 0 && overpaidCents === 0 && !disputed && !depositMismatch && !agreement.processingCents && limits.every(l => explained.includes(l))) continue
   const review = Boolean(disputed || depositMismatch) || remainingDepositCents === null || limits.some(l => l !== 'no_frozen_schedule')
   if (!review && remainingDepositCents === 0 && depositShortfallCents === 0) continue
   rows.push({ id, revision, ownerId, acceptedAt, sentAt, offerDeadlineAt, currency, totalCents, depositCents,

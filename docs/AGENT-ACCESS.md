@@ -1312,6 +1312,18 @@ deposit clears the row even though USD 420 remains outstanding. On USD 500
 with a USD 125 deposit, USD 50 applied to a milestone gives 12500, 7500,
 45000. Never add these three amounts together.
 
+A job paid in full is left out, whatever its receipts were applied to. That
+means all of this holds: `outstandingCents` is 0, nothing was paid beyond the
+agreed price, no dispute is recorded, no refund is unconfirmed, no online
+deposit is still processing or reported by Stripe with another sum, and `limits`
+holds nothing but `no_frozen_schedule`, `unknown_history` or
+`unattributed_return`. Those three say only which amount a receipt or a return
+belonged to. `read_settlements` still states them for that job. If one cent is
+missing or too much, or `limits` holds `uncertain_refund`,
+`inconsistent_allocation` or `invalid_schedule`, the two rules around this one
+decide. Money to give back on a job whose deposit is covered or no longer owed
+is not a deposit gap: `platter.proposals.overview` lists it as `owed_back`.
+
 Rows with `review: true` also appear even at zero shortfall. Check
 [application limits](#check-the-deposit-application) and take disputes,
 uncertain returns and incomplete evidence to finance. Null means unknown.

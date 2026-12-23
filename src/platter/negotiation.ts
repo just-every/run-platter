@@ -15,6 +15,7 @@ import type { Bindings } from '../auth.server'
 import { commit, dollars, exact, hash, need, secret, snapshot, text, type Actor } from './model'
 import { dispatchMail } from './mail'
 import { permitted, senders } from './permissions'
+import { taxFlags } from './taxes'
 import { editableVariableFields } from './variables'
 import { flatQuestionPackages, questionTextTarget, type DraftQuestion } from './question-drafts'
 import { clientLocale, clientText, retireInvitations } from './locales'
@@ -36,8 +37,11 @@ function suggestedPrice(fields:ReturnType<typeof editableVariableFields>,option:
   if(difference<0)return change(item=>({discountAmount:money(Math.round(Number(item.discountAmount)*100)-difference)}))
   need(addition,'This package is priced by its lines. Say in addition what the higher price adds, in words the buyer will read. It becomes a line of its own.')
   need(!option.discount?.bps,'This package has a percentage discount, which would also cut the added line. Ask the owner to add the work on the proposal.')
+  // Added work is taxed like the rest of its package. Where the lines differ, a person says which it is.
+  const lines=fields.pricingTables.filter((table:any)=>table.optionId===option.id).flatMap((table:any)=>table.lines),tax=taxFlags(lines[0])
+  need(lines.every((line:any)=>JSON.stringify(taxFlags(line))===JSON.stringify(tax)),'The lines of this package are taxed in different ways. Ask the owner to add the work on the proposal, with its tax.')
   const index=fields.pricingTables.map((table:any)=>table.optionId).lastIndexOf(option.id)
-  fields.pricingTables=fields.pricingTables.map((table:any,i:number)=>i===index?{...table,lines:[...table.lines,{name:addition,description:'',quantity:'1',unit:'item',unitPrice:money(difference),group:''}]}:table)
+  fields.pricingTables=fields.pricingTables.map((table:any,i:number)=>i===index?{...table,lines:[...table.lines,{name:addition,description:'',quantity:'1',unit:'item',unitPrice:money(difference),group:'',...tax}]}:table)
   return
  }
  need(!option.discount,'This package has a discount. Ask the owner to raise its price on the proposal.')

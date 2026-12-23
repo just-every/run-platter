@@ -8,11 +8,13 @@ import { scope } from '../permissions'
 import { prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
+import { collectedDeposit, collectedNote, saleWithPayment } from './collected'
 import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
 
 export const recordScope = 'payments.record'
-export const shows = ['open', 'late', 'all', 'to_bill'] as const
+export const shows = ['open', 'late', 'all', 'to_bill', 'collected'] as const
 const pageSize = 200, billPage = 20
+const onlineCollection = 'online collection is on'
 
 type Terms = { id: string; snapshot: string | null; disputed: number }
 type Party = { id: string; title: string; optionId: string; clientId: string; name: string; email: string }
@@ -176,7 +178,8 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  need(actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  need(!id || (show === 'open' && !after), 'Read one agreement with only id')
  const source = await prepareSettlements(db, actor, id), guard = agentAuthority(actor), visible = scope(actor, 'view')
- const recorder = Boolean(id && actor.scopes?.includes(recordScope))
+ need(show !== 'collected' || actor.scopes?.includes(recordScope), 'Reading collected payments needs the right to record payments', 403)
+ const recorder = Boolean((id || show === 'collected') && actor.scopes?.includes(recordScope))
  const where = `p.status='accepted' AND (${visible.sql})${id ? ' AND p.id=?' : ''}`, values = [...visible.values, ...(id ? [id] : [])]
  const [access, money, terms, records, parties, completions, bills, collected, changes, payments, returns] = await db.batch([
   db.prepare(`SELECT MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0)) AS now WHERE ${guard.sql}`).bind(Date.now(), ...guard.values),
@@ -184,7 +187,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   db.prepare(`SELECT p.id,p.title,a.option_id AS optionId,c.id AS clientId,c.name,c.email FROM p_proposals p JOIN p_clients c ON c.id=p.client_id JOIN p_acceptances a ON a.proposal_id=p.id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT e.proposal_id,e.revision,e.row_index,e.completed_on FROM p_payment_milestone_events e JOIN p_proposals p ON p.id=e.proposal_id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT i.proposal_id,i.revision,i.row_index,i.realm_id,i.document_number,i.total_cents,i.invoice_json FROM p_offline_invoices i JOIN p_proposals p ON p.id=i.proposal_id WHERE ${where}`).bind(...values),
-  db.prepare(`SELECT x.proposal_id,x.how FROM (SELECT proposal_id,'online collection is on' AS how FROM p_collection_policy UNION ALL SELECT proposal_id,'its Xero invoice was requested here' FROM p_xero_jobs
+  db.prepare(`SELECT x.proposal_id,x.how FROM (SELECT proposal_id,'${onlineCollection}' AS how FROM p_collection_policy UNION ALL SELECT proposal_id,'its Xero invoice was requested here' FROM p_xero_jobs
    UNION ALL SELECT proposal_id,'its deposit invoice was exported here' FROM p_invoices) x JOIN p_proposals p ON p.id=x.proposal_id WHERE ${where}`).bind(...values),
   db.prepare(`SELECT p.id,o.agreement_id AS changes,p.title,p.status FROM p_change_orders o JOIN p_proposals p ON p.id=o.proposal_id WHERE (${visible.sql})${id ? ' AND (p.id=? OR o.agreement_id=?)' : ''} ORDER BY p.id`).bind(...visible.values, ...(id ? [id, id] : [])),
   ...(recorder ? [
@@ -203,7 +206,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
  // Once a change moves the deposit, Platter can no longer collect it online, so it is billed like any other amount.
  const depositHere = (a: Agreement, rows: Row[]) => {
   const moved = rows.some(r => r.kind === 'deposit' && ('signedAmountCents' in r ? r.signedAmountCents : r.amountCents) !== r.amountCents)
-  return (collected.results as Collected[]).find(c => c.proposal_id === a.id && !(moved && c.how === 'online collection is on'))
+  return (collected.results as Collected[]).find(c => c.proposal_id === a.id && !(moved && c.how === onlineCollection))
  }
  const dueNow = (a: Agreement, rows: Row[]): SignedMoney['due'] => rows.filter(row => row.status === 'due').map(row => ({
   cents: row.remainingCents - row.returnedCents - (row.processingCents ?? 0), on: row.dueOn!,
@@ -227,6 +230,12 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   return rows.map((row, index) => {
    const billed = 'billed' in row ? row.billed as { status: string; by?: string; number: string | null; differs?: string } : null
    if (billed && billed.status !== 'rejected') return billed.differs ? { bill: null, whyNoBill: billed.differs } : {}
+   // An invoice Platter exported or sent to Xero is already on its way to the books.
+   if (row.kind === 'deposit' && collectedDeposit(a) && !(collected.results as Collected[]).some(c => c.proposal_id === a.id && c.how !== onlineCollection)) {
+    if (a.change || summary.review) return { sale: null, whyNoSale: 'The client paid this deposit through Platter. ' + (a.change ? 'The price changed after signing' : 'The agreement is under review') + ', so ask finance how the books show it.' }
+    const split = taxed(row, index)
+    return split && 'why' in split ? { sale: null, whyNoSale: split.why } : { sale: billFor(signed, row, split, row.issueOn!) }
+   }
    if (!['due', 'late', 'no_agreed_date'].includes(row.status)) return {}
    const why = summary.review ? 'Finance reviews this agreement first: see limits and disputed.'
     : here && row.kind === 'deposit' ? `Platter collects this deposit itself: ${here.how}. Do not bill it in another tool.`
@@ -236,6 +245,13 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    return why ? { bill: null, whyNoBill: why } : split && 'why' in split ? { bill: null, whyNoBill: split.why } : { bill: billFor(signed, row, split, today) }
   })
  }
+
+ /** Every payment recorded on an agreement, with Stripe's own ids and what went back of it. */
+ const paidOn = (a: Agreement) => (payments.results as Payment[]).filter(p => p.proposal_id === a.id).map(p => {
+  const receipt = a.receipts.find(r => r.id === p.receiptId)
+  return { paymentId: p.paymentId, receiptId: p.receiptId, method: p.method, ...namedMethod(p), reference: p.reference, ...stripeIds(p), amountCents: receipt?.cents ?? null, receivedOn: receipt?.on ?? null,
+    returns: (returns.results as Return[]).filter(f => f.payment_id === p.receiptId).map(f => ({ returnId: f.id, amountCents: f.cents, returnedOn: f.refunded_on, status: f.status, reason: f.reason })) }
+ })
 
  if (id) {
   need(agreements.length, 'No signed, priced agreement with this id is visible to you', 404)
@@ -256,27 +272,33 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
     : { includedCents: 0, note: 'No tax is included or stated in what the buyer signed, so each bill line says taxable false and the bill asks exactly the agreed amount. If the company\'s tax must go on top, ask the company first: set taxable true on the lines and send tax_on_top true.' },
    changes: (changes.results as Change[]).map(c => c.id === id ? { changes: c.changes } : { changedBy: c.id, title: c.title, status: c.status }),
    obligations: rows.map((row, index) => ({ ...row, ...ready[index] })), limits,
-   ...(recorder ? { payments: (payments.results as Payment[]).map(p => {
-    const receipt = agreement.receipts.find(r => r.id === p.receiptId)
-    return { paymentId: p.paymentId, receiptId: p.receiptId, method: p.method, ...namedMethod(p), reference: p.reference, ...stripeIds(p), amountCents: receipt?.cents ?? null, receivedOn: receipt?.on ?? null,
-     returns: (returns.results as Return[]).filter(f => f.payment_id === p.receiptId).map(f => ({ returnId: f.id, amountCents: f.cents, returnedOn: f.refunded_on, status: f.status, reason: f.reason })) }
-   }) } : {}),
+   ...(recorder ? { payments: paidOn(agreement) } : {}),
   }
  }
 
  const start = after ? agreements.findIndex(a => a.id === after) + 1 : 0
  need(!after || start, 'The agreement in after is no longer visible. Start again without it.', 409)
- const rows = [], billing = show === 'to_bill'
- let last = null, ready = 0
+ const rows = [], billing = show === 'to_bill', books = show === 'collected'
+ let last = null, ready = 0, collectedCount = 0
  // Where the last platter.billing.sync ended, so any session can carry on from it.
  const syncedUpTo = Math.max(0, ...(bills.results as Bill[]).filter(b => b.realm_id === billingTool).map(b => (JSON.parse(b.invoice_json) as BillRecord).as_of))
+ const collectedHere = () => collectedCount ? { collectedOnline: { count: collectedCount, note: collectedNote } } : {}
  for (const agreement of agreements.slice(start)) {
-  if (rows.length === pageSize || ready >= billPage) return { today, timeZone: zone, agreements: rows, nextAfter: last, syncedUpTo }
+  if (rows.length === pageSize || ready >= billPage) return { today, timeZone: zone, agreements: rows, nextAfter: last, syncedUpTo, ...collectedHere() }
   const viewed = await view(agreement), { summary } = viewed
+  if (books) {
+   const found = toBill(agreement, viewed), receipt = collectedDeposit(agreement), paid = paidOn(agreement).find(p => p.receiptId === receipt?.id)
+   const sales = found.flatMap(x => x.sale ? [saleWithPayment(x.sale, receipt!, paid!)] : []), asking = viewed.rows.flatMap((row, i) => found[i].whyNoSale ? [{ obligationRef: row.obligationRef, why: found[i].whyNoSale }] : [])
+   last = agreement.id
+   ready += sales.length
+   if (sales.length || asking.length) rows.push({ id: agreement.id, title: party.get(agreement.id)!.title, sales, ...(asking.length ? { notReady: asking } : {}) })
+   continue
+  }
   if (billing) {
    const found = toBill(agreement, viewed), sending = found.flatMap(x => x.bill ? [x.bill] : []), asking = viewed.rows.flatMap((row, i) => found[i].whyNoBill ? [{ obligationRef: row.obligationRef, why: found[i].whyNoBill }] : [])
-   if (ready && ready + sending.length > billPage) return { today, timeZone: zone, agreements: rows, nextAfter: last, syncedUpTo }
+   if (ready && ready + sending.length > billPage) return { today, timeZone: zone, agreements: rows, nextAfter: last, syncedUpTo, ...collectedHere() }
    last = agreement.id
+   collectedCount += found.filter(x => x.sale || x.whyNoSale).length
    ready += sending.length
    if (sending.length || asking.length) rows.push({ id: agreement.id, title: party.get(agreement.id)!.title, bills: sending, ...(asking.length ? { notBilled: asking } : {}) })
    continue
@@ -287,7 +309,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   const { title, clientId, name } = party.get(agreement.id)!
   rows.push({ title, customer: { id: clientId, name }, ...summary, ...(show === 'attention' ? { due: dueNow(agreement, viewed.rows) } : {}) })
  }
- return { today, timeZone: zone, agreements: rows, nextAfter: null, syncedUpTo }
+ return { today, timeZone: zone, agreements: rows, nextAfter: null, syncedUpTo, ...collectedHere() }
 }
 
 /** `asked` means a bill was made, or Platter collects the amount itself. Otherwise nothing here shows the buyer was asked. */

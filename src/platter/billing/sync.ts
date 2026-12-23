@@ -8,7 +8,7 @@ import { agreementFor, apply, notFuture, onlineDeposit, recorder } from './recor
 
 type Row = Record<string, any>
 type Decision = { payment: string; recordedAs: string }
-type Receipt = { id: string; request_id: string | null; cents: number; received_on: string | null; reference: string; method: string }
+type Receipt = { id: string; request_id: string | null; cents: number; received_on: string | null; reference: string; method: string; provider_charge: string | null; provider_intent: string | null }
 type Stored = { realm_id: string; document_number: string; invoice_json: string }
 
 const amount = (cents: number) => (cents / 100).toFixed(2)
@@ -112,7 +112,8 @@ async function syncOne(env: Bindings, actor: Actor, id: string, revision: number
  const before: BillRecord | null = saved ? JSON.parse(saved.invoice_json) : null
  if (before && (before.as_of > next.as_of || JSON.stringify({ ...before, payments: before.payments.map(({ receiptId: _here, ...p }) => p) }) === JSON.stringify(next))) return null
 
- const receipts = (await db.prepare('SELECT id,request_id,cents,received_on,reference,method FROM p_payment_records WHERE proposal_id=? AND revision=? ORDER BY recorded_at,id').bind(id, revision).all<Receipt>()).results
+ const receipts = (await db.prepare(`SELECT r.id,r.request_id,r.cents,r.received_on,r.reference,r.method,r.provider_charge,c.provider_intent FROM p_payment_records r
+  LEFT JOIN p_collection_intents c ON c.id=r.id AND c.proposal_id=r.proposal_id WHERE r.proposal_id=? AND r.revision=? ORDER BY r.recorded_at,r.id`).bind(id, revision).all<Receipt>()).results
  const others = (await db.prepare('SELECT invoice_json FROM p_offline_invoices WHERE proposal_id=? AND realm_id=? AND row_index<>?').bind(id, billingTool, index).all<{ invoice_json: string }>()).results
  const taken = new Set(others.flatMap(o => (JSON.parse(o.invoice_json) as BillRecord).payments.map(p => p.receiptId)))
  // Decide every payment before writing any, so a bill is recorded whole or listed.
@@ -123,6 +124,8 @@ async function syncOne(env: Bindings, actor: Actor, id: string, revision: number
   const requestId = ids.get(p.id)!, decision = decisions.find(d => d.payment === p.id)?.recordedAs
   const kept = before?.payments.find(x => x.id === p.id)?.receiptId
   const found = receipts.find(r => r.id === kept) ?? receipts.find(r => r.request_id === requestId) ?? receipts.find(r => !taken.has(r.id) && (r.request_id === p.payment || r.request_id === p.id))
+   // Stripe's own id on the billing tool's payment is the payment Platter collected, whatever each side calls it.
+   ?? receipts.find(r => !taken.has(r.id) && [r.provider_intent, r.provider_charge].includes(p.reference))
    ?? (decision && decision !== 'separate' ? receipts.find(r => !taken.has(r.id) && (r.id === decision || r.request_id === decision)) : undefined)
   need(!decision || decision === 'separate' || found, `No payment ${decision} is free on this agreement`, 409)
   if (found) {

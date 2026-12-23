@@ -1326,6 +1326,15 @@ billing once the old online request is closed.
    `billed` to `platter.billing.sync`: up to 40 a call, for one agreement or
    for all. When there are none, there is nothing to send.
 
+A deposit the client already paid through Platter has no bill in that list,
+and the books still need the sale. The answer then has `collectedOnline` with
+how many there are. `show: "collected"` returns each as a complete bill under
+`sales`, with `payment`: its date, the amount in the smallest unit and, as
+`reference`, Stripe's id for it. Enter the sale on its `service_date` and that
+payment once in the books, and never send it to the client. Reading it needs
+the right to record payments. Pass the record back with `platter.billing.sync`
+and it leaves the list. `sale` on the amount in the read by `id` is the same.
+
 `syncedUpTo` in `platter.billing.read` is the newest `as_of` recorded here.
 Give it to the billing tool to ask what changed since.
 
@@ -1358,7 +1367,7 @@ payment looks like one already recorded by hand, with the same amount and a
 date within two weeks, answer in `decisions` with the id of that record, or
 `separate`. A deposit the buyer pays online is Platter's own to record: the
 billing tool's payment for it waits while the bank works, and is then tied to
-Platter's receipt through `decisions`. A payment made by a method Platter does
+Platter's receipt by Stripe's id in `reference`, or else through `decisions`. A payment made by a method Platter does
 not know, such as a card, is kept as `other` with its name, as is a bank
 transfer in a currency other than US dollars.
 

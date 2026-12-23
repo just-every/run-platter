@@ -45,6 +45,8 @@ async function studio(t) {
    return { ...p, intent }
   },
   bill: p => agent('platter.billing.read', { id: p.id }),
+  show: list => agent('platter.billing.read', { show: list }),
+  sync: record => agent('platter.billing.sync', { billed: [record] }),
   async read(p) {
    const bill = await agent('platter.billing.read', { id: p.id }),{ open } = await agent('platter.proposals.overview', {})
    const receipts = (await h.db.prepare('SELECT cents,currency FROM p_payment_records WHERE proposal_id=?').bind(p.id).all()).results
@@ -60,7 +62,7 @@ const processing = { deposit: 'processing', received: 0, late: 0, receipts: [], 
 const paid = { deposit: 'paid', received: 60000, late: 0, receipts: [{ cents: 60000, currency: 'USD' }], copies: 2, chased: false }
 
 test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, and is owed again when it fails', { timeout: 180000 }, async t => {
- const { wait, pay, read, bill, edge } = await studio(t)
+ const { wait, pay, read, bill, show, sync, edge } = await studio(t)
  const cleared = await pay(), failed = await pay(), wrong = await pay()
  for (const time of [2 * hour, 2 * day]) {
   await wait(time)
@@ -82,6 +84,15 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
  await wait(2 * day)
  assert.deepEqual(await read(cleared), paid, 'Later runs add nothing')
  assert.ok(!edge.calls.slice(reads).some(call => call.path.endsWith(cleared.intent.id)), 'A settled deposit is not looked up again')
+ // No bill for it was ever ready, so the books get the whole sale and its payment here until they say they hold it.
+ assert.equal((await show('to_bill')).collectedOnline.count, 1)
+ const { agreements: [{ id, sales: [sale] }], ...rest } = await show('collected')
+ assert.deepEqual([id, rest.nextAfter, sale.reference, sale.total, sale.lines[0].taxable], [cleared.id, null, `${cleared.id}/${cleared.revision ?? 1}/USD/deposit`, '600.00', false])
+ assert.deepEqual([sale.payment.reference, sale.payment.amount_cents, sale.payment.received_on], [cleared.intent.id, 60000, (await bill(cleared)).payments[0].receivedOn])
+ const kept = await sync({ reference: sale.reference, status: 'issued', currency: 'USD', total_cents: 60000, tax_cents: 0, balance_cents: 0, as_of: 1, invoice: { id: 'sale-1', number: '1' },
+  payments: [{ id: 'books-1', payment: 'books-payment-1', method: 'card_external', reference: sale.payment.reference, received_on: sale.payment.received_on, amount_cents: 60000 }] })
+ assert.deepEqual([kept.unresolved, kept.recorded.payments], [[], 0], 'The books’ record of this payment is the one Platter took')
+ assert.deepEqual([(await show('collected')).agreements, (await show('to_bill')).collectedOnline, await read(cleared)], [[], undefined, paid])
 })
 
 test('PAY-004 Stripe notices that repeat, race, arrive early or are forged leave one receipt', { timeout: 180000 }, async t => {

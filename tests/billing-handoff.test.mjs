@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { splitSetUpFee } from './agent-payment-terms.mjs'
+import { agreedMoneyPage } from './agreed-money.mjs'
+import { comingMonths } from './billing-months.mjs'
+import { returnedPayment } from './billing-returned.mjs'
 import { instant, lab } from './followup-agent-lab.mjs'
 import { allocationAgreement, completeEventInput } from './payment-allocation-fixture.mjs'
 import { configureTaxes, taxRequest } from './taxes-fixture.mjs'
@@ -87,6 +91,9 @@ test('PAY-007 / PAY-008 an agent bills exactly what was signed and records recei
  await h.cmd('agent.revoke', { id: key.id })
  assert.equal((await call(paid, 'platter.payments.record', key)).status, 401)
  assert.deepEqual(await counts(h), [2, 3, 1])
+ await splitSetUpFee(t)
+ await comingMonths(t)
+ await agreedMoneyPage(t)
 })
 
 test('PAY-008 bills made in another tool, with their payments, credits and refunds, keep what is still to come true', async t => {
@@ -139,6 +146,7 @@ test('PAY-008 bills made in another tool, with their payments, credits and refun
  await refused('billing.sync', { billed: later }, /Unknown tool|403/, await issue(['proposals.read', 'settlements.read']))
  await h.cmd('agent.revoke', { id: key.id })
  await assert.rejects(run('billing.sync', { billed: later }))
+ await returnedPayment(t)
 })
 
 test('PAY-008 tax and undated balances reach billing without a guessed date or a second tax', async t => {

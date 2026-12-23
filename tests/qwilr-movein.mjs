@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { autonomous, businessLab, letsSendsGo } from './business-lab.mjs'
 import { mover, moverScopes, once } from './pandadoc-mover.mjs'
 
@@ -8,7 +7,8 @@ const page = (name, id, status, value, { acceptance = '', total = '', by = '', t
  [name, id, status, '2026-12-02T17:20:00Z', '2026-12-03T17:20:00Z', template, 'USD', value, acceptance, total, by, 'https://pages.example/' + id, views].map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')
 const csv = rows => [['pages.csv', [header, ...rows, ''].join('\n')]]
 
-test('MIG-004 an agent moves a freelancer’s offers from Qwilr, is told what is still open there, and brings a later answer over', async t => {
+/** MIG-004: an agent moves a freelancer’s offers from Qwilr, is told what is still open there, and brings a later answer over. */
+export async function fromQwilr(t) {
  const { h, settings, policy, agent, mail } = await businessLab(t)
  await settings({ display_name: 'Juniper Lane Marketing', timezone: 'America/Denver' })
  await policy([letsSendsGo, autonomous])
@@ -44,4 +44,4 @@ test('MIG-004 an agent moves a freelancer’s offers from Qwilr, is told what is
  const again = await answer('platter.movein.upload', { kind: 'qwilr', filename: 'pages.pdf', size: 4, sha256: '0'.repeat(64), position: 0, base64: 'AAAAAA==', ...once() })
  assert.match(again.text, /is one CSV file/)
  assert.equal(mail.length, 0)
-})
+}

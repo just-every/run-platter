@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { instant, lab } from './followup-agent-lab.mjs'
 import { allocationAgreement } from './payment-allocation-fixture.mjs'
 
 const day = 86400000
 
-test('PAY-007 PRICE-003 an agent says what signed retainers still bring in each month, and never counts late or undated money as coming', async t => {
+/** PAY-007 PRICE-003: an agent says what signed retainers still bring in each month, and never counts late or undated money as coming. */
+export async function comingMonths(t) {
  const { h, issue, call, read, tick } = await lab(t), key = await issue(['proposals.read', 'settlements.read', 'payments.record'])
  const months = async () => read({ show: 'by_month' }, 'platter.billing.read', key)
  assert.deepEqual([(await months()).months, (await months()).repeating], [[], []])
@@ -26,4 +26,4 @@ test('PAY-007 PRICE-003 an agent says what signed retainers still bring in each 
  assert.deepEqual([later.months[0].month, later.notInAMonth[0].lateCents], ['2096-04', 35000])
  const refused = (await call({ show: 'by_month', after: short.id }, 'platter.billing.read', key)).value
  assert.match(JSON.stringify(refused), /leave after out/)
-})
+}

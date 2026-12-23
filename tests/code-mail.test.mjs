@@ -16,7 +16,7 @@ async function wording(name) {
  return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'))
 }
 
-test('a code names the company in every language, and no product where the company has no name', async () => {
+test('a code names the company in every language, no product where the company has no name, and is cleared once used', async () => {
  const named = await wording('Harbour Studio')
  assert.deepEqual(locales.map(locale => named.codeMail('123456', 'Sign', locale)[0]), [
   'Your Harbour Studio verification code', 'Su código de verificación de Harbour Studio', 'Votre code de vérification Harbour Studio',
@@ -31,9 +31,8 @@ test('a code names the company in every language, and no product where the compa
   for (const locale of locales) assert.doesNotMatch(plain.codeMail('123456', 'Sign', locale).join(' ') + plain.codeText('123456', locale), /Platter/)
   assert.equal(plain.codeText('123456', 'en'), 'Your verification code is 123456. It expires in 10 minutes. Reply STOP to stop. HELP for help.')
  }
-})
 
-test('a used code is cleared whether it was mailed under the company name or under the earlier subject', async () => {
+ // A used code is cleared whether it was mailed under the company name or under the earlier subject.
  const profile = './examples/northwind-freight/branding.json', { name } = JSON.parse(await readFile(profile, 'utf8'))
  const h = await harness({ alias: { '#platter-branding': profile } })
  try {

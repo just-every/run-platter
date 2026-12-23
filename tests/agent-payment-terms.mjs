@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { lab } from './followup-agent-lab.mjs'
 
 const plan = { depositFixed: '450.00', netDays: 15, milestones: [{ label: 'Second half of set-up', percent: 100, event: 'Set-up finished' }] }
 
-test('PRICE-007 AI-001 an agent writes half of a set-up fee now and half when it is finished, and a person approves it before a client can sign', async t => {
+/** PRICE-007 AI-001: an agent writes half of a set-up fee now and half when it is finished, and a person approves it before a client can sign. */
+export async function splitSetUpFee(t) {
  const { h, client, issue, call, read } = await lab(t), key = await issue(['proposals.read', 'proposals.write', 'settlements.read', 'payments.record'])
  const retainer = { clientId: client, title: 'Social media care', scope: 'Set-up, then monthly care.', packages: [{ id: 'care', label: 'Care' }], pricingTables: [{ optionId: 'care', name: 'Fees', lines: [
   { name: 'Set-up', quantity: '1', unit: 'project', unitPrice: '900.00' }, { name: 'Monthly care', quantity: '1', unit: 'month', unitPrice: '450.00', recurrence: { interval: 'monthly', term: 6, startsOn: '2096-04-01' } }] }] }
@@ -16,6 +16,11 @@ test('PRICE-007 AI-001 an agent writes half of a set-up fee now and half when it
  assert.match(await refused({ ...retainer, paymentTerms: { ...plan, milestones: [{ ...plan.milestones[0], percent: 60 }] } }), /100% of the balance/)
  assert.match(await refused({ ...retainer, paymentTerms: { ...plan, depositFixed: '4000.00' } }), /Fixed deposit must fit/)
  assert.match(await refused(retainer), /Deposit must be/)
+ // A yearly fee is an annual one, whichever word the agent was given.
+ const fee = interval => ({ ...retainer, depositPercent: 0, pricingTables: [{ ...retainer.pricingTables[0], lines: [{ name: 'Hosting', quantity: '1', unit: 'each', unitPrice: '240.00', recurrence: { interval, term: 2, startsOn: '2096-04-01' } }] }] })
+ const yearly = await read(fee('yearly'), 'prepare_proposal', key)
+ assert.equal((await h.state()).proposals.find(p => p.id === yearly.id).options[0].tables[0].lines[0].recurrence.interval, 'annual')
+ assert.match(await refused(fee('fortnightly')), /weekly, monthly, quarterly or annual/)
 
  // A revision that says nothing about payment keeps the plan the person looked at.
  const row = await saved()
@@ -31,4 +36,4 @@ test('PRICE-007 AI-001 an agent writes half of a set-up fee now and half when it
  const { obligations } = await read({ id: draft.id }, 'platter.billing.read', key)
  assert.deepEqual(obligations.slice(0, 3).map(o => [o.label, o.amount, o.issueOn, o.dueOn, o.status]), [
   ['Deposit', '450.00', '2096-03-10', '2096-03-10', 'due'], ['Second half of set-up', '450.00', null, null, 'waiting_for_event'], ['Monthly care', '450.00', '2096-04-01', '2096-04-16', 'upcoming']])
-})
+}

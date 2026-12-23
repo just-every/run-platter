@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { zipSync } from 'fflate'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { businessLab, letsSendsGo } from './business-lab.mjs'
@@ -26,7 +25,8 @@ async function pdf(id, certificate) {
  return file.save()
 }
 
-test('MIG-001 a company that signed in DocuSign brings its own reports: who has signed, what runs out when, and no invented amounts', async t => {
+/** MIG-001: a company that signed in DocuSign brings its own reports: who has signed, what runs out when, and no invented amounts. */
+export async function fromDocuSign(t) {
  const { h, settings, policy, agent, mail } = await businessLab(t)
  await settings({ display_name: 'Reed Joinery', timezone: 'Europe/London' })
  await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])
@@ -59,6 +59,9 @@ test('MIG-001 a company that signed in DocuSign brings its own reports: who has 
  assert.deepEqual([porch.state, porch.status, porch.reason, porch.runsOut], ['closed', 'Voided', 'Envelope has expired.', undefined])
  assert.equal(new Set(doors.map(door => door.files[0].fileId)).size, 2)
  for (const door of doors) assert.match(Buffer.from((await call('platter.movein.file', { fileId: door.files[0].fileId })).base64, 'base64').toString('latin1').slice(0, 5), /%PDF/)
+ // A no has no day in this report, and an envelope that ran out was voided for it. Neither is left out of the comparison.
+ const autumn = await call('platter.movein.compare', { from: '2026-09-01', to: '2026-10-31' })
+ assert.deepEqual(['Declined', 'Ran out with no answer yet'].map(label => autumn.measures.find(row => row.label === label).old), ['1 (1 with no day recorded)', '1'])
 
  // Bo signs. The same reports again bring one change and nothing twice.
  const later = await bring('documents', [['Envelope Report.csv', csv(envelopes(true))]])
@@ -84,4 +87,4 @@ test('MIG-001 a company that signed in DocuSign brings its own reports: who has 
  assert.deepEqual(since.here.signed.amounts, worth.here.open.amounts)
  const broken = await upload('documents', [['report.csv', csv([['Envelope ID', 'Recipient Name'], ['1.2E+34', 'Flo Hay']])]])
  assert.match((await answer('platter.movein.preview', { id: broken })).text, /no whole Envelope ID/)
-})
+}

@@ -5,6 +5,7 @@ import { localHour } from '../reports/zone'
 import { readCents } from './amounts'
 import { parseBusinessCsv } from './business-csv'
 import type { UploadedDocument } from './document-source'
+import { ranOut } from './elsewhere'
 import { fail } from './errors'
 import type { OfferState, RetainedOffer } from './pandadoc-report'
 
@@ -102,6 +103,8 @@ export function docusignEnvelopes(files: UploadedDocument[], zone: string, noteF
   const last = laterThan(documentId), note = noteFor(documentId, state, status, issue)
   const when = Object.fromEntries((Object.keys(dates) as (keyof typeof dates)[]).flatMap(name => { const value = at(name) ?? (name === 'completed' && state === 'signed' ? at(name, lines) : undefined); return value ? [[name, value]] : [] })) as Partial<Record<keyof typeof dates, string>>
   const { voided, ...kept } = when
+  // DocuSign voids an envelope that ran out and says so in the reason. The day it did is the day it ran out.
+  if (voided && ranOut({ status, reason })) kept.expired ??= voided
   const facts = { documentId, state, status, title, cents, currency, recipients: people, ...(reason ? { reason } : {}), ...kept, ...(kept.updated || voided || kept.completed || kept.sent ? { updated: kept.updated ?? voided ?? kept.completed ?? kept.sent } : {}), ...(note ? { note } : {}) }
   if (!statuses.length && state !== 'signed') issue('unknown_status', 'The report has no Status column, so this envelope may still be with the buyer. Add the Status column in DocuSign and export again.')
   else if (state === 'unknown') issue('unknown_status', `DocuSign status “${status}” is not one Platter knows. Treat it as still with the buyer until you have looked.`)

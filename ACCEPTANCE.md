@@ -1988,7 +1988,7 @@ Core · target · **partial** · Rules D-1
 **Acceptance.**
 1. Run the `MIG-001` journey against a Proposify API fake; then, with no API, import 30 Proposify PDFs and a documents report CSV and see each PDF matched to its report row with status, value and client, signed ones retained byte-identical, open ones as drafts, and the unmapped list stated; a template supplied as a Proposify PDF arrives as fixed pages listed as "rebuild in the editor", with no Word conversion offered.
 
-**Evidence.** `src/platter/movein/old-product.ts`; `src/platter/movein/pandadoc-report.ts`; `tests/pandadoc-movein.test.mjs` — “MIG-002 MIG-006 an agent brings a studio over from Proposify with the files as they are”
+**Evidence.** `src/platter/movein/old-product.ts`; `src/platter/movein/pandadoc-report.ts`; `tests/pandadoc-movein.test.mjs` — “MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr, DocuSign or Proposify with the files as they are”
 **Gap.** An agent brings contacts, fees, the documents table and PDFs over as they are, with each column named in the review, and signed, open, lost and draft documents kept read-only. The column names were not public, so the file was invented from the documented stages, not a real export. The API route, templates, library sections and open documents as drafts remain missing.
 
 #### MIG-003 — Better Proposals move-in

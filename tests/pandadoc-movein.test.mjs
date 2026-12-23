@@ -5,7 +5,9 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
 import { businessLab, letsSendsGo } from './business-lab.mjs'
 import { byHand, november, stopped } from '../fixtures/business/pandadoc-november.mjs'
+import { fromDocuSign } from './docusign-movein.mjs'
 import { hash, mover, moverScopes, once } from './pandadoc-mover.mjs'
+import { fromQwilr } from './qwilr-movein.mjs'
 
 test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and runs its next week without a second offer', async t => {
  const s = await studio(), { h, settings, policy, agent, mail } = await businessLab(t)
@@ -173,7 +175,9 @@ test('MIG-001 an owner sees what last month would have looked like here, against
  assert.equal(mail.length, 0)
 })
 
-test('MIG-002 MIG-006 an agent brings a studio over from Proposify with the files as they are', async t => {
+test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr, DocuSign or Proposify with the files as they are', async t => {
+ await fromQwilr(t)
+ await fromDocuSign(t)
  const { settings, policy, agent, mail } = await businessLab(t)
  await settings({ display_name: 'Larch Studio', timezone: 'America/New_York' })
  await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])

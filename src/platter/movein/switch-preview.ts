@@ -15,7 +15,7 @@ import { workspaceDefaults } from '../workspace'
 import { readAmount, readCents, signFits } from './amounts'
 import { documentImportCommand } from './document-import'
 import { pdfPages } from './document-source'
-import { currentOffers, newestFirst, sameOffer, type Retained } from './elsewhere'
+import { currentOffers, newestFirst, ranOut as ranOutThere, sameOffer, saidNo, type Retained } from './elsewhere'
 
 // What Platter would have done with the offers the old product really sent. It runs that history through the rules a live
 // offer here follows: its pricing, closing date, reminder schedule, quiet hours and do-not-email list. It only reads.
@@ -27,7 +27,7 @@ export type Measure = { label: string; old: string | null; new: string | null; b
 export type Example = { at: string; title: string; old: string | null; new: string | null; better: Better; note?: string; url?: string }
 /** One offer. A null time or reason is something the export does not hold. */
 type Total = { cents: number; differs: number } | { reason: string; printed?: number }
-export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; paid: boolean
+export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; undated: { end: 'declined' | 'expired'; inside: boolean } | null; paid: boolean
  cents: number | null; currency: string; total: Total; closesAt: number | null; late: boolean; ranOutHere: boolean; reminders: number[] | null; warning: number | null; afterNo: number[]; noReminders: string | null; stopped: number | null; billable: number | null; url: string }
 
 const count = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
@@ -134,9 +134,9 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const noes = sent.flatMap(({ id, offer }) => saidNo(offer) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id, email: person.email, at: Date.parse(offer.declined!) }] : []) : [])
  const looked = sent.flatMap(entry => {
   const { offer } = entry, sentAt = Date.parse(offer.sent!), is = (status: string) => offer.status.toLowerCase() === status, signed = offer.state === 'signed'
-  const signedAt = signed ? time(offer.completed) : null, declinedAt = saidNo(offer) ? time(offer.declined) : null, expiredAt = is('expired') ? time(offer.expired) : null, updated = time(offer.updated) ?? known
+  const signedAt = signed ? time(offer.completed) : null, declinedAt = saidNo(offer) ? time(offer.declined) : null, expired = ranOutThere(offer), expiredAt = expired ? time(offer.expired) : null, updated = time(offer.updated) ?? known
   // Open and run-out offers had no answer. Any other status without its date ended on a day nobody can name.
-  const unanswered = offer.state === 'open' || is('expired'), answeredAt = signedAt ?? declinedAt ?? (is('removed') || is('deleted') ? time(offer.removed) : null), dated = unanswered || answeredAt !== null
+  const unanswered = offer.state === 'open' || expired, answeredAt = signedAt ?? declinedAt ?? (is('removed') || is('deleted') ? time(offer.removed) : null), dated = unanswered || answeredAt !== null
   // Sent and last changed inside the period, so whatever happened to it happened there.
   const inside = signedAt === null ? sentAt >= start && updated < end : within(signedAt)
   const { expiresOn, deadlineAt } = expiryDeadline(defaults.expiryDays === null ? 'never' : 'days', defaults.expiryDays, null, sentAt, zone)
@@ -149,6 +149,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   if (sentAt >= end || last < start && !ranOutHere && !reminders?.length && warning === null) return []
   const afterNo = [...reminders ?? [], ...warning === null ? [] : [warning]].filter(at => noes.some(no => no.id !== entry.id && no.at <= at && to.includes(no.email))).sort((a, b) => a - b)
   return [{ entry, value: { id: entry.id, documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
+   undated: saidNo(offer) && declinedAt === null ? { end: 'declined' as const, inside } : expired && expiredAt === null ? { end: 'expired' as const, inside } : null,
    paid: signed && (is('paid') || Boolean(offer.paid)), cents: offer.cents, currency: offer.currency, closesAt: deadlineAt, late: signedAt !== null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
  })
  const priced = await pricesOf(db, actor, looked.filter(({ value }) => value.cents !== null && value.currency === currency).map(({ entry }) => entry))
@@ -164,7 +165,10 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
 
  const same = cases.filter(row => 'cents' in row.total && !row.total.differs), differ = cases.filter(row => 'cents' in row.total && row.total.differs), unread = cases.length - same.length - differ.length
  const signed = cases.filter(row => row.signed), late = cases.filter(row => row.late), declined = cases.filter(row => row.declinedAt !== null), expired = cases.filter(row => row.expiredAt !== null), ranOut = cases.filter(row => row.ranOutHere)
- const undatedSigned = signed.filter(row => row.signedAt === null).length, elsewhen = cases.filter(row => row.signedUnknown).length, waits = signed.flatMap(row => row.signedAt === null ? [] : Math.round((row.signedAt - row.sentAt) / day)).sort((a, b) => a - b)
+ // An end the old product gives no day for still happened, so it is counted and named, never left out.
+ const tally = (all: number, noDay: number, elsewhen: number) => all + (noDay ? ` (${noDay} with no day recorded)` : '') + (elsewhen ? `, and ${elsewhen} more on an unknown day, perhaps outside this period` : '')
+ const ended = (end: 'declined' | 'expired', dated: number) => { const none = cases.filter(row => row.undated?.end === end), inside = none.filter(row => row.undated!.inside).length; return tally(dated + inside, inside, none.length - inside) }
+ const waits = signed.flatMap(row => row.signedAt === null ? [] : Math.round((row.signedAt - row.sentAt) / day)).sort((a, b) => a - b)
  const middle = waits.length % 2 ? waits[(waits.length - 1) / 2] : (waits[waits.length / 2 - 1] + waits[waits.length / 2]) / 2
  const reminders = cases.flatMap(row => row.reminders ?? []), warnings = cases.flatMap(row => row.warning ?? []), gap = (row: SwitchCase) => 'cents' in row.total ? row.total.differs : 0
  const days = (times: number[]) => {
@@ -178,9 +182,9 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   { label: 'Offers looked at', old: String(cases.length), new: String(cases.length), better: 'same' },
   { label: 'Totals worked out again from the PDF price lines', old: `${count(cases.filter(row => row.cents !== null).length, 'total')} recorded`, better: unread || differ.length ? null : 'same',
    new: `${same.length} the same, ${differ.length} different${differ.length ? ` (by ${cash(differ.reduce((sum, row) => sum + Math.abs(gap(row)), 0), currency)} in all)` : ''}, ${unread} not worked out` },
-  { label: 'Signed', old: signed.length + (undatedSigned ? ` (${undatedSigned} with no day recorded)` : '') + (elsewhen ? `, and ${elsewhen} more on an unknown day, perhaps outside this period` : ''), new: late.length ? `${count(late.length, 'of these', 'of these')} came after the offer would have closed here` : null, better: late.length ? 'old' : null },
-  { label: 'Declined', old: String(declined.length), new: null, better: null },
-  { label: 'Ran out with no answer yet', old: String(expired.length), new: ranOut.length + (late.length ? `, counting ${late.length} signed there later` : ''), better: null },
+  { label: 'Signed', old: tally(signed.length, signed.filter(row => row.signedAt === null).length, cases.filter(row => row.signedUnknown).length), new: late.length ? `${count(late.length, 'of these', 'of these')} came after the offer would have closed here` : null, better: late.length ? 'old' : null },
+  { label: 'Declined', old: ended('declined', declined.length), new: null, better: null },
+  { label: 'Ran out with no answer yet', old: ended('expired', expired.length), new: ranOut.length + (late.length ? `, counting ${late.length} signed there later` : ''), better: null },
   { label: 'Days from sent to signed', old: waits.length ? `${middle} in the middle, from ${waits[0]} to ${waits.at(-1)}` : null, new: null, better: null },
   { label: 'Reminder emails, if a person had said yes to them on every offer', old: null, better: null,
    new: `${reminders.length}${reminders.length ? ': ' + days(reminders) : ''}; and ${count(warnings.length, 'automatic expiry warning')}${warnings.length ? ': ' + days(warnings) : ''}` },
@@ -194,7 +198,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   cases.filter(row => row.afterNo.length).map(row => ({ at: iso(row.afterNo[0]), title: about(row) + ', to somebody who then declined another offer', old: null, new: `${count(row.afterNo.length, 'more email')} about this offer after that no: ${days(row.afterNo)}`, better: null, note: 'A reminder goes only if a person said yes to them on this offer; the expiry warning goes by itself. A no here stops the emails about that offer only. The do-not-email list stops them all. The export does not say what the old service sent.', url: row.url })),
   [...differ].sort((a, b) => Math.abs(gap(b)) - Math.abs(gap(a))).map(row => ({ at: iso(row.sentAt), title: about(row), old: cash(row.cents!, row.currency), new: cash(row.cents! + gap(row), row.currency), better: null, note: `Worked out from the lines in its PDF, ${cash(Math.abs(gap(row)), row.currency)} ${gap(row) > 0 ? 'more' : 'less'}. Platter rounds each line to the nearest cent.`, url: row.url })),
   cases.flatMap(row => 'printed' in row.total ? [{ at: iso(row.sentAt), title: about(row), old: `${cash(row.cents!, row.currency)} in the report, ${cash(row.total.printed!, row.currency)} in its PDF`, new: null, better: null, note: 'The old service’s own records disagree, so there is no total to compare with.', url: row.url }] : []),
-  cases.filter(row => row.ranOutHere && !row.late).map(row => ({ at: iso(row.closesAt!), title: about(row), old: row.expiredAt !== null ? `Ran out on ${on(row.expiredAt)}` : /^expired$/i.test(row.status) ? 'Ran out on another day' : 'Not run out in the report', new: `Closed on ${on(row.closesAt!)} with no answer`, better: null, url: row.url })),
+  cases.filter(row => row.ranOutHere && !row.late).map(row => ({ at: iso(row.closesAt!), title: about(row), old: row.expiredAt !== null ? `Ran out on ${on(row.expiredAt)}` : row.undated?.end === 'expired' || /^expired$/i.test(row.status) ? 'Ran out on another day' : 'Not run out in the report', new: `Closed on ${on(row.closesAt!)} with no answer`, better: null, url: row.url })),
   cases.filter(row => row.expiredAt !== null && !row.ranOutHere && row.closesAt !== row.expiredAt).map(row => ({ at: iso(row.expiredAt!), title: about(row), old: `Ran out on ${on(row.expiredAt!)}`, new: row.closesAt === null ? 'Would not run out' : `Closed on ${on(row.closesAt)}, ${row.closesAt < row.expiredAt! ? 'earlier' : 'later'}`, better: null, url: row.url })),
   cases.filter(row => row.stopped !== null).map(row => ({ at: iso(row.sentAt), title: about(row) + ', to somebody on your do-not-email list', old: `Sent on ${on(row.sentAt)}`, new: 'Not emailed: the offer, its reminders and its warning are refused', better: row.stopped! <= row.sentAt ? 'new' : null, ...(row.stopped! <= row.sentAt ? {} : { note: 'The list does not say whether they had already asked by that day.' }), url: row.url })),
   cases.filter(row => row.cents !== null && row.currency !== currency).map(row => ({ at: iso(row.sentAt), title: about(row), old: 'Sent in that currency', new: `Cannot be made here: this workspace prices in ${currency} only`, better: 'old', url: row.url })),
@@ -221,5 +225,3 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const joined = facts.length > 1 ? facts.slice(0, -1).join(', ') + ' and ' + facts.at(-1) : facts[0] ?? 'nothing in the report would have gone differently'
  return answer(`Of ${count(cases.length, 'offer')} with a buyer ${span}, had they gone from Platter, ${joined}.`, cases, measures, examples, not_compared)
 }
-/** A buyer's no, in the words of each product. */
-const saidNo = (offer: Retained['offer']) => /^(declined|lost)$/i.test(offer.status)

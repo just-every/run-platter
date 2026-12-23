@@ -78,9 +78,11 @@ test('SIGN-005 a mail service without attachments carries a private link to the 
  for(const bad of [forged,later,'/p/copy/x'])assert.equal((await h.send(bad)).status,404)
  await h.db.prepare("UPDATE p_mail SET body=replace(body,?,?) WHERE instr(body,?)").bind(link,link.replace(/-\d{13}-/,'-1000000000000-'),link).run()
  assert.equal((await h.send(link.replace(/-\d{13}-/,'-1000000000000-'))).status,404,'an expired link stops working')
+ await twoSigners(t)
 })
 
-test('SIGN-005 each signer of a relayed agreement gets their own link',{timeout:120000},async t=>{
+/** Each signer of a relayed agreement gets their own link. */
+async function twoSigners(t){
  const {h,mail}=await lab(t),other='second@example.test'
  const p=await recipientFixture(h,'Two signers',[{id:'client',name:'First signer',email:buyer,role:'signer',group:1},{id:'second',name:'Second signer',email:other,role:'signer',group:1}])
  for(const link of Object.values(p.links))assert.equal((await decision(h,link,await verifyRecipient(h,link))).status,200)
@@ -90,7 +92,7 @@ test('SIGN-005 each signer of a relayed agreement gets their own link',{timeout:
   const verified=await h.send(linkIn(copy[0])+'/action?name=code.verify',{code:mail.at(-1).text.match(/\b\d{6}\b/)[0]})
   assert.equal(verified.headers.get('location'),p.links[slot])
  }
-})
+}
 
 test('SIGN-005 a refused, limited or unanswered signed copy is never shown as sent and never repeated',{timeout:120000},async t=>{
  let answer=403
@@ -103,6 +105,7 @@ test('SIGN-005 a refused, limited or unanswered signed copy is never shown as se
   if(reason){assert.match(said.reason,reason);assert.match(said.next,/Not sent\. A person downloads/)}
   else{assert.equal(said.reason,null);assert.match(said.next,/Do not assume/)}
  }
+ await otherAnswers(t)
 })
 
 test('SIGN-005 / PROP-002 the relay\'s own refusal reaches an agent as a reason and a next step, and nothing is sent again',{timeout:120000},async t=>{
@@ -173,8 +176,9 @@ test('SIGN-005 / PROP-002 the relay\'s own refusal reaches an agent as a reason 
  assert.deepEqual(await notices(),[{status:'sent',message:'Could you send the logo?'}])
 })
 
-test('SIGN-005 a service that takes attachments keeps them, and a refused code is not called queued',{timeout:120000},async t=>{
- const {mail,sign,engagement}=await lab(t,{provider:'resend',respond:()=>200}),{id}=await sign()
+/** A service that takes attachments keeps them, and a refused code is not called queued. */
+async function otherAnswers(t){
+ const{mail,sign,engagement}=await lab(t,{provider:'resend',respond:()=>200}),{id}=await sign()
  assert.ok(mail.filter(signed).every(m=>m.attachments.length===2&&!m.text.includes('/p/')))
  assert.deepEqual((await engagement(id)).buyer,{status:'accepted',form:'attached',reason:null,next:null})
  const blocked=await lab(t,{respond:m=>/verification code/.test(m.subject)?403:202})
@@ -183,4 +187,4 @@ test('SIGN-005 a service that takes attachments keeps them, and a refused code i
  await nextCode(blocked.h)
  const page=await blocked.h.send('/p/'+token+'/action?name=code.request',{})
  assert.equal(page.status,409);assert.match(page.text,/could not be emailed to you/)
-})
+}

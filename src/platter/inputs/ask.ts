@@ -21,6 +21,15 @@ function live(row: { status: string }) {
  need(['draft', 'approved', 'sent', 'accepted'].includes(row.status), 'This proposal is withdrawn. Nothing more can be asked for on it.', 409)
 }
 
+// How to pay is part of what the buyer signs, so it never arrives as a request for something the job needs.
+const iban = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/gi, number = /\d(?:[ -]?\d){5,}/
+const bank = /\b(?:iban|bic|swift|sort code|routing number|bsb|kontonummer|bankleitzahl|bank account)\b/i
+function withoutAccount(...parts: string[]) {
+ const given = parts.join('\n')
+ need(!(bank.test(given) && number.test(given)) && !(given.match(iban) ?? []).some(found => found.replace(/\D/g, '').length >= 10),
+  'Take the account details out of this request. How the client pays goes in the offer’s terms, before it goes out. If it is already signed, draft them in a reminder, which a person reviews and sends.')
+}
+
 function itemInput(value: unknown) {
  need(value && typeof value === 'object' && !Array.isArray(value), 'Describe each item with a name, kind and required')
  const input = value as Record<string, unknown>
@@ -29,7 +38,14 @@ function itemInput(value: unknown) {
  need(!name.includes('\n'), 'Write each item name on one line')
  need(kinds.includes(input.kind as InputKind), 'Choose file, fact or permission for ' + name)
  need(typeof input.required === 'boolean', 'Say whether ' + name + ' is required')
- return { name, detail: plain(input.detail, 'the item detail', 1000, true), kind: input.kind as InputKind, required: input.required }
+ const detail = plain(input.detail, 'the item detail', 1000, true)
+ withoutAccount(name, detail)
+ return { name, detail, kind: input.kind as InputKind, required: input.required }
+}
+function noteInput(value: unknown) {
+ const note = plain(value, 'the note', 1000, true)
+ withoutAccount(note)
+ return note
 }
 
 async function dueDate(db: D1Database, value: unknown, at: number) {
@@ -77,7 +93,7 @@ export async function askStanding(db: D1Database, row: { id: string; status: str
 async function planRequest(db: D1Database, actor: Actor, input: Record<string, unknown>) {
  const row = await inputProposal(db, actor, input.id), open = await askStanding(db, row)
  need(Array.isArray(input.items) && input.items.length > 0 && input.items.length <= askLimit, `Ask for 1 to ${askLimit} items`)
- const at = await currentTime(db), dueOn = await dueDate(db, input.dueOn, at), note = plain(input.note, 'the note', 1000, true)
+ const at = await currentTime(db), dueOn = await dueDate(db, input.dueOn, at), note = noteInput(input.note)
  const items = input.items.map(item => ({ ...itemInput(item), id: crypto.randomUUID() }))
  need(items.every((item, i) => !items.slice(0, i).some(other => sameName(other.name, item.name))), 'Give each item its own name')
  for (const item of items) need(!open.some(other => sameName(other.name, item.name)), item.name + ' is already asked for. Read the request, or replace that item.', 409)
@@ -127,7 +143,7 @@ async function planReplacement(db: D1Database, actor: Actor, input: Record<strin
  const next = { ...itemInput({ name: input.name ?? name, detail: input.detail ?? detail, kind: input.kind ?? kind, required: input.required ?? required }),
   id: crypto.randomUUID(), replaces: old.id }
  need(!(await proposalInputs(db, row.id)).some(item => isOpen(item) && item.id !== old.id && sameName(item.name, next.name)), next.name + ' is already asked for', 409)
- return { row, old, next, dueOn, note: plain(input.note ?? old.note, 'the note', 1000, true), at }
+ return { row, old, next, dueOn, note: noteInput(input.note ?? old.note), at }
 }
 
 async function planCheck(db: D1Database, actor: Actor, input: Record<string, unknown>) {

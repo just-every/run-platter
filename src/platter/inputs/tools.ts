@@ -23,7 +23,7 @@ export const inputTools = [
  {
   name: 'platter.inputs.request',
   description: 'Ask the buyer for 1 to 20 named items on one proposal or agreement: a file, a fact, or a permission. Say whether each is required and give one due date (YYYY-MM-DD). ' +
-   'Items appear on the buyer’s existing page once the proposal is sent. No message goes out. Use platter.inputs.remind to draft one. Never ask for passwords or card numbers. Asking or receiving changes no price, terms or billing.',
+   'Items appear on the buyer’s existing page once the proposal is sent. No message goes out. Use platter.inputs.remind to draft one. Never ask for passwords or card numbers. The firm’s own account details are refused here: they go in the offer’s terms. Asking or receiving changes no price, terms or billing.',
   inputSchema: schema({ id: string, items: { type: 'array', minItems: 1, maxItems: 20, items: item }, dueOn: date, note }, ['id', 'items', 'dueOn']),
  },
  {

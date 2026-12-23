@@ -51,7 +51,7 @@ export const billingTools = [
  {
   name: 'platter.payments.record', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   description: 'Record on a signed agreement money that the billing tool or bank already shows as received. Never record an invoice, a promise or a pending payment. Moves no money and messages nobody. ' +
-   'paymentId is the billing tool’s own payment id: repeating it returns the same receipt. reference is the bank, check, terminal or receipt reference.obligationRef applies it to that agreed amount, for the whole payment or applyCents of it. ' +
+   'paymentId is the billing tool’s own payment id: repeating it returns the same receipt. reference is the bank, check, terminal or receipt reference. obligationRef applies it to that agreed amount, for the whole payment or applyCents of it. ' +
    'Without obligationRef it is applied only when one agreed amount fits, and why otherwise names the choices and who decides. For one payment covering several amounts, repeat with the same details and each obligationRef. For one payment covering several agreements, record each share under paymentId plus a suffix such as -2. appliedCents 0 with why means the receipt is kept but not tied to one amount. ' +
    'A card payment taken outside Platter (a terminal, a payment link, another processor), cash or a bank transfer outside the US is method other with methodName. Never record a payment through Platter’s own Stripe checkout: it records itself. ' +
    'If a recorded payment may be the same money, it asks and records nothing. The QuickBooks sync has no matching method for other, so a person enters that one in the books.',

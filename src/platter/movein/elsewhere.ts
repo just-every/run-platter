@@ -18,6 +18,10 @@ export const offerLine = ({ product, title, offer }: Retained) => ({ documentId:
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'
+/** A buyer's no, in the words of each product. */
+export const saidNo = ({ status }: { status: string }) => /^(declined|lost)$/i.test(status)
+/** It ran out with no answer. DocuSign voids such an envelope and gives that as the reason. */
+export const ranOut = ({ status, reason }: { status: string; reason?: string }) => /^expired$/i.test(status) || /^voided$/i.test(status) && /\bexpired\b/i.test(reason ?? '')
 /** Qwilr's export names no buyer until they accept. The page's own title is all there is, so a client named in it is a reason to look. */
 const inTitle = (title: string, names: string[]) => { const words = ` ${plain(title).replace(/[^\p{L}\p{N}&]+/gu, ' ')} `; return names.some(name => name.length > 3 && words.includes(` ${name.replace(/[^\p{L}\p{N}&]+/gu, ' ').trim()} `)) }
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()

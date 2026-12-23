@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { instant, lab } from './followup-agent-lab.mjs'
 import { allocationAgreement } from './payment-allocation-fixture.mjs'
 
-test('PAY-008 a payment made twice and sent back does not stop the next monthly bill', async t => {
+/** PAY-008: a payment made twice and sent back does not stop the next monthly bill. */
+export async function returnedPayment(t) {
  const { h, issue, call, read, tick } = await lab(t), key = await issue(['proposals.read', 'settlements.read', 'payments.record'])
  const { id } = await allocationAgreement(h, { depositPercent: '10', paymentTerms: { depositFixed: '550.00', netDays: 15, milestones: [{ label: 'Set-up done', event: 'Set-up finished', percent: 100 }] },
   packages: [{ id: 'main', label: 'Retainer', price: '1' }], pricingTables: [{ optionId: 'main', name: 'Fees', lines: [{ name: 'Set-up', quantity: '1', unit: 'project', unitPrice: '1100' }, { name: 'Monthly care', quantity: '1', unit: 'month', unitPrice: '550', interval: 'monthly', term: 2, startsOn: '2096-04-01' }] }] })
@@ -32,4 +32,4 @@ test('PAY-008 a payment made twice and sent back does not stop the next monthly 
  now = await state()
  assert.deepEqual(now.rows.find(row => row[0] === 'deposit').slice(2), [55000, 55000, 'returned'])
  assert.equal(now.rows.find(row => row[1] === '2096-04-01')[4], 'due')
-})
+}

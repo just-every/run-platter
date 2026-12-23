@@ -4,6 +4,7 @@ import test from 'node:test'
 import { depositEdge, signedDeposit, signSentDeposit } from './collection-journey.mjs'
 import { endpoint } from './followup-agent-lab.mjs'
 import { harness } from './harness.mjs'
+import { addressBook } from './people-csv.mjs'
 
 const hour = 3600000, day = 24 * hour, secret = 'synthetic-webhook-secret'
 
@@ -112,9 +113,11 @@ test('PAY-004 Stripe notices that repeat, race, arrive early or are forged leave
  await wait(2 * hour)
  assert.deepEqual(await read(p), paid)
  assert.equal(await notice('payment_intent.succeeded', { id: 'synthetic-other-payment' }), 200, 'Other payments on the account are none of ours')
+ await collectionChoice(t)
 })
 
-test('PAY-001 the owner turns deposit collection on once, and each new offer with a deposit can be paid where it is signed', async t => {
+/** PAY-001: the owner turns deposit collection on once, and each new offer with a deposit can be paid where it is signed. */
+async function collectionChoice(t) {
  const { h } = await studio(t)
  const client = await h.cmd('client.save', { name: 'Marsh Tiles', email: 'ada@marsh.example' })
  const draft = async title => (await h.cmd('proposal.prepare', { clientId: client.id, title, scope: 'One studio shoot.', optionOne: 'Shoot', priceOne: '1500', optionTwo: 'Campaign', priceTwo: '3000', depositPercent: '40' })).id
@@ -145,7 +148,7 @@ test('PAY-001 the owner turns deposit collection on once, and each new offer wit
  await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
  assert.match((await h.send('/app/proposal?id=' + id, undefined, h.owner)).text, /Deposit paid, recorded under Payments/)
  assert.equal((await h.send(buyer.path + '/payment.json', { method: 'card', consent: true }, buyer.cookie)).status, 409, 'The same deposit is not taken again')
-})
+}
 
 test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, payments and signed copies in files another service reads', { timeout: 180000 }, async t => {
  const { h, pay, notice } = await studio(t)
@@ -175,4 +178,5 @@ test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, 
  assert.match(read('proposals.csv'), /'=Tiles,.*,awaiting-approval,USD,3000\.00,40,,/)
  await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
  assert.match((await h.send('/app/import', undefined, h.owner)).text, /company-records\.zip" download>All records/)
+ await addressBook(t)
 })

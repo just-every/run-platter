@@ -605,7 +605,9 @@ whether the job can go ahead without it.
 
 The buyer verifies on their proposal page and answers under **What the firm
 needs from you**. No message goes out when you ask. `platter.inputs.remind`
-saves a draft that a person reviews and sends from the proposal.
+saves a draft that a person reviews and sends from the proposal. A request that
+holds the firm's bank details is refused: they go in the offer's `terms`, or
+after signing in that draft.
 
 Read `inputs.state` before pricing or starting. `waiting` means required items
 are outstanding. `nothing_asked` is not `ready`. `received` means the item

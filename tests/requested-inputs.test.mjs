@@ -167,7 +167,12 @@ test('FOLLOW-012 items on a signed agreement change no money or terms, and only 
  const { h, key, use, refuse, id, send, item, read, call } = await setup(t)
  const { path, cookie, buyer } = await send()
  assert.equal((await h.send(path + '/action?name=accept', { name: 'Private Signer', optionId: 'one', consent: true }, cookie)).status, 200)
- await use('request', { id, items: [items[0]], dueOn: '2096-03-20', note: 'Needed before design starts' })
+ // How to pay belongs in what the buyer signs. A customer number of another service is not account details.
+ const account = 'DE89 3704 0044 ' + '0532 0130 00'
+ for (const wrong of [{ items: [{ ...items[0], detail: 'Then pay to ' + account }] }, { items: [{ ...items[0], name: 'Deposit to sort code 12-34-56' }] }, { items: [items[0]], note: 'Our bank account is 12345678' }])
+  await refuse('request', { id, dueOn: '2096-03-20', ...wrong }, 400)
+ const asked = await use('request', { id, items: [{ ...items[0], detail: 'As used in ads account 123-456-7890' }], dueOn: '2096-03-20', note: 'Needed before design starts' })
+ await refuse('replace', { id, itemId: asked.items[0].itemId, dueOn: '2096-03-21', detail: account }, 400)
  const unchanged = await commercial(h)
  const draft = await use('remind', { id, message: 'Could you send the logo this week?' })
  assert.equal(draft.sent, false)

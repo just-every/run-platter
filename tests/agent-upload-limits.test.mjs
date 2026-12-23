@@ -8,7 +8,7 @@ const part = (bytes, position = 0, end = bytes.length) => ({ filename: 'files.zi
 const saved = async (h, id) => Buffer.concat((await h.db.prepare('SELECT base64 FROM p_document_upload_chunks WHERE movein_id=? ORDER BY sha256,position').bind(id).all()).results.map(row => Buffer.from(row.base64, 'base64')))
 const upload = 'platter.movein.upload', limit = 5 * 1024 * 1024
 
-test('MIG-007 an agent sends the largest file in one call, and a larger one is refused with its limit', async t => {
+test('MIG-007 an agent sends the largest file in one call, a larger one is refused with its limit, and a stopped upload goes on', async t => {
  const { h, settings, policy, agent } = await businessLab(t)
  await settings()
  await policy([{ id: 'all', class: '*', do: 'autonomous' }])
@@ -28,13 +28,8 @@ test('MIG-007 an agent sends the largest file in one call, and a larger one is r
   assert.ok(refusal.code, refusal.text)
   assert.match(refusal.text, named)
  }
-})
 
-test('MIG-007 an upload that stopped partway, cut another way, goes on from the saved bytes', async t => {
- const { h, settings, policy, agent } = await businessLab(t)
- await settings()
- await policy([{ id: 'all', class: '*', do: 'autonomous' }])
- const { call, answer } = agent({ scopes: ['movein.read', 'movein.manage'] })
+ // An upload that stopped partway, cut another way, goes on from the saved bytes.
  const file = randomBytes(1_100_000), { id } = await call(upload, { kind: 'documents', ...part(file, 0, 48_000) })
  assert.equal((await call(upload, { id, ...part(file, 48_000, 130_000) })).received, 130_000)
  const changed = Buffer.from(file)

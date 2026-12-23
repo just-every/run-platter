@@ -44,6 +44,7 @@ const shows = (copies, ...words) => { for (const copy of copies) for (const word
 
 test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters prices with GST, and every copy shows the signed figures', { timeout: 180_000 }, async t => {
  await australian(t)
+ await american(t)
  const { h, a, policy, clientId, draft, agree } = await company(t, 'GBP', { country: 'GB', registration: 'GB 123 4567 89', standardRate: '20', reasons: abroad })
  const site = { title: 'Site', depositPercent: 50, ...priced([line('Design', '1000'), line('Printed guide', '333.33', { tax: 'zero' })], { optionalItems: [{ id: 'host', label: 'Hosting', unitPrice: '99.99', min: 1, max: 1, quantity: 1, editable: false, tax: 'standard' }] }) }
  // Before the option: 1000.00 + 200.00 VAT + 333.33. With it the 20% applies to 1099.99, which is 220.00.
@@ -92,7 +93,8 @@ test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters 
  assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(id).first()).snapshot, signed)
 })
 
-test('PRICE-005 a US studio’s agent and owner see before an offer goes out that it has no sales tax and no way to pay the deposit', { timeout: 120_000 }, async t => {
+/** A US studio’s agent and owner see before an offer goes out that it has no sales tax and no way to pay the deposit. */
+async function american(t) {
  const { h, settings, policy, agent } = await businessLab(t, { payments: depositEdge().outboundService })
  await settings(); await policy([letsSendsGo, autonomous])
  const a = agent({ scopes: selling }), { id: clientId } = await a.call('platter.clients.create', { name: 'Harbor Books', email: 'books@example.test', ...once() })
@@ -135,7 +137,7 @@ test('PRICE-005 a US studio’s agent and owner see before an offer goes out tha
  assert.deepEqual((await a.call('platter.proposals.read', { id: started.id })).depositPayment, online)
  await h.cmd('payment.collection', { id: next.id, version: next.version, completion: 'off' })
  assert.equal((await a.call('platter.proposals.read', { id: next.id })).depositPayment.online, false)
-})
+}
 
 /** Prices entered with GST: the client pays exactly those. */
 async function australian(t) {

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { lab } from './followup-agent-lab.mjs'
 
-test('NEG-001 PRICE-003 a client asks for a later first month, an agent suggests it, and only the owner’s yes changes the offer', async t => {
+/** NEG-001 PRICE-003: a client asks for a later first month, an agent suggests it, and only the owner’s yes changes the offer. */
+export async function laterFirstMonth(t) {
  const { h, client, issue, call, read } = await lab(t), key = await issue(['proposals.read', 'proposals.write', 'offers.suggest'])
  const fees = (startsOn, setup = '1400.00') => [{ optionId: 'ads', name: 'Fees', lines: [
   { name: 'Set-up', quantity: '1', unit: 'project', unitPrice: setup }, { name: 'Ad care', quantity: '1', unit: 'month', unitPrice: '700.00', recurrence: { interval: 'monthly', term: 12, startsOn } }] }]
@@ -33,4 +33,4 @@ test('NEG-001 PRICE-003 a client asks for a later first month, an agent suggests
  const terms = day => `Paid by transfer.\nThe monthly fee starts on ${day} 2096. Either side can stop it.`
  for (const text of [`Terms</h2><p class="preserve">${terms('1 May')}</p>`, `<del>${terms('15 April')}</del>`]) assert.ok((await page(revised)).includes(text), text)
  assert.equal((await now()).revision, 2)
-})
+}

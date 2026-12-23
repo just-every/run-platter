@@ -4,15 +4,18 @@ import { need } from './model'
 import { drawTax, includedTaxNote, say, taxSplit, type TaxPart } from './company-tax'
 
 export const catalogIntervals=['one-off','weekly','monthly','quarterly','annual'] as const
+/** A yearly fee is the same as an annual one, whichever word a person or an agent uses. */
+const named=(interval:unknown)=>interval==='yearly'?'annual':interval
 export function catalogInterval(input:unknown){
- need(typeof input==='string'&&(catalogIntervals as readonly string[]).includes(input),'Choose a supported catalog recurrence')
- return input as typeof catalogIntervals[number]
+ const interval=named(input)
+ need(typeof interval==='string'&&(catalogIntervals as readonly string[]).includes(interval),'Choose a supported catalog recurrence')
+ return interval as typeof catalogIntervals[number]
 }
 export type Recurrence={interval:'weekly'|'monthly'|'quarterly'|'annual';term:number;startsOn:string}
 export function recurrenceInput(input:any):{recurrence?:Recurrence} {
- const interval=input.interval??input.recurrence?.interval
+ const interval=named(input.interval??input.recurrence?.interval) as Recurrence['interval']|'one-off'|undefined
  if(!interval||interval==='one-off')return {}
- need(['weekly','monthly','quarterly','annual'].includes(interval),'Choose a supported recurring interval')
+ need(['weekly','monthly','quarterly','annual'].includes(interval),'Choose weekly, monthly, quarterly or annual as the recurring interval')
  const term=Number(input.term??input.recurrence?.term)
  need(Number.isInteger(term)&&term>=1&&term<=120,'Recurring term must be 1 to 120 installments')
  const recurrence:Recurrence={interval,term,startsOn:calendarDate(input.startsOn??input.recurrence?.startsOn)}

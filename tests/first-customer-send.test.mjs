@@ -130,7 +130,7 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.equal(warnings(film).length, 0)
 })
 
-test('PROP-002 the owner reads each price as offered beside the most the offer could come to', async t => {
+test('PROP-002 / SEND-004 the owner reads each price as offered beside the most it could come to, and the agent reads what its buyer will meet', async t => {
  const lab = await businessLab(t), { h, agent } = lab
  await lab.settings(); await lab.policy([autonomous])
  const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Ash Bakery', email: 'ash@buyer.example', ...once() })
@@ -148,11 +148,12 @@ test('PROP-002 the owner reads each price as offered beside the most the offer c
   'The amount, USD 3,230.00, is not the price offered. It is the most this offer could come to, with every optional item and before any discount'])
  assert.equal((await h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'once' }, h.owner)).status, 200)
  assert.equal((await s.call('platter.proposals.send', input)).submission, 'accepted')
+ await lab.policy([letsSendsGo, autonomous])
+ await whatTheBuyerMeets(lab)
 })
 
-test('PROP-002 / SEND-004 a draft tells the agent what its buyer will meet: no way to pay the deposit, and the day it closes', async t => {
- const lab = await businessLab(t), { h, agent } = lab
- await lab.settings(); await lab.policy([letsSendsGo, autonomous])
+/** PROP-002 / SEND-004: a draft tells the agent what its buyer will meet: no way to pay the deposit, and the day it closes. */
+async function whatTheBuyerMeets({ h, agent }) {
  const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Elm Cafe', email: 'elm@buyer.example', ...once() })
  const draft = await s.call('platter.drafts.prepare', { clientId, title: 'New counter', scope: 'Supply and fit one counter.', depositPercent: 30, packages: package_, ...once() }), { id } = draft
  // Nothing on the page says how to pay this deposit, and the closing date is the installation's own.
@@ -170,4 +171,4 @@ test('PROP-002 / SEND-004 a draft tells the agent what its buyer will meet: no w
  await s.call('platter.proposals.send', { ...at, digest: inspected.digest, ...once() })
  const sent = await s.call('platter.proposals.read', { id })
  assert.deepEqual([sent.status, sent.closes, sent.depositPayment], ['sent', undefined, undefined])
-})
+}

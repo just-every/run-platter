@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { applyBusiness } from './business-import-fixture.mjs'
 import { harness } from './harness.mjs'
 
-test('MIG-006 the owner takes the whole address book elsewhere, with everyone who is not to be emailed marked', async t => {
+/** MIG-006: the owner takes the whole address book elsewhere, with everyone who is not to be emailed marked. */
+export async function addressBook(t) {
  const h = await harness()
  t.after(() => h.close())
  const csv = ['company_id,company_name,contact_id,first_name,last_name,email,title,phone,billing_address,service_address,tax_exempt,notes',
@@ -23,4 +23,4 @@ test('MIG-006 the owner takes the whole address book elsewhere, with everyone wh
  await h.send('/auth/invite', { email: 'admin@studio.example', displayName: 'Admin', role: 'admin', returnTo: '/app' }, h.owner)
  const admin = await h.signIn('admin@studio.example')
  assert.equal((await h.send('/api/platter/people.csv', undefined, admin)).status, 403)
-})
+}

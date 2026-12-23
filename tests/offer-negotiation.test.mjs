@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { monday, tuesday, studio, wednesday } from './proposal-week-lab.mjs'
+import { laterFirstMonth } from './suggested-lines.mjs'
 
 const first = ['proposals.read', 'proposals.write', 'requests.write', 'proposals.deliver', 'clients.write', 'followups.private.read', 'settlements.read', 'payments.record']
 const added = ['revisions.deliver', 'offers.suggest', 'changes.read']
@@ -111,15 +112,7 @@ test('NEG-001 / PROP-002 an agent matches a price, adds work and rewords an offe
  assert.match((await suggest({ optionId: undefined, reply: 'We can.', note: 'Ring them', questionId: id })).refused, /A note or addition goes only with a price/)
  assert.equal(await s.buyer(dana, 'accept', { optionId: 'kitchen', name: 'Dana Reed', consent: 'yes', revision: (await exact()).revision }), 200)
  assert.equal((await agent('read_settlements', { id })).agreements[0].totalCents, 1090000)
-})
-
-test('NEG-001 a reply sent as the agent wrote it is not reported as changed', async t => {
- const { agent, owner, id, exact, question } = await sent(t), questionId = await question()
- const { suggestionId } = await agent('platter.offers.suggest', { ...await exact(), questionId, reply: 'Hi Dana,\n\nYes, from 1 February.' })
- // A browser posts a text box with other line endings.
- await owner('offer-suggestion.reply', { id, suggestionId, text: 'Hi Dana,\r\n\r\nYes, from 1 February.' })
- const { suggestions: [reply] } = await agent('platter.offers.suggestions', { id })
- assert.deepEqual([reply.state, reply.sentText], ['sent', undefined])
+ await laterFirstMonth(t)
 })
 
 test('NEG-001 / PROP-002 only a grant for revised offers sends one, after a person approves it', async t => {
@@ -159,8 +152,14 @@ test('NEG-001 / PROP-002 only a grant for revised offers sends one, after a pers
  assert.deepEqual([agreement.depositShortfallCents, agreement.application.remainingDepositCents, agreement.application.unappliedCents], [0, 0, 10000])
 })
 
-test('PROP-002 a revised offer the agent inspected is held when the owner stops agents or the terms move', async t => {
- const s = await sent(t), { agent, owner, id, exact } = s
+test('NEG-001 / PROP-002 a reply goes out as the agent wrote it, and a revised offer it inspected is held when the owner stops agents or the terms move', async t => {
+ const s = await sent(t), { agent, owner, id, exact } = s, questionId = await s.question()
+ const { suggestionId } = await agent('platter.offers.suggest', { ...await exact(), questionId, reply: 'Hi Dana,\n\nYes, from 1 February.' })
+ // A browser posts a text box with other line endings. That is not a changed reply.
+ await owner('offer-suggestion.reply', { id, suggestionId, text: 'Hi Dana,\r\n\r\nYes, from 1 February.' })
+ const { suggestions: [reply] } = await agent('platter.offers.suggestions', { id })
+ assert.deepEqual([reply.state, reply.sentText], ['sent', undefined])
+
  await owner('proposal.negotiate', { ...s.draft, id, version: (await exact()).version, scope: 'Booking screens only.' })
  // An agent never overwrites a person's revision.
  assert.match((await agent('platter.offers.suggest', { ...await exact(), optionId: 'one', price: '1.00' })).refused, /someone else/)

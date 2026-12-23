@@ -168,7 +168,8 @@ and `taxCents`.
 
 1. `platter.offers.suggest` saves a reply to an open question, or a new price. A reply also needs
    `followups.private.read`. The buyer sees nothing and keeps the offer they have. A suggested price is
-   not an offer.
+   not an offer. It can match a lower price on a package with lines, as a discount, or add work: name it
+   in `addition`.
 2. A person sends, changes or dismisses the reply, and approves, edits, rejects or dismisses the price,
    on the proposal in Platter. `platter.offers.suggestions` shows what they decided.
 3. After approval, `platter.revisions.inspect` and `platter.revisions.send` replace the buyer's offer.

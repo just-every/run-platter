@@ -402,10 +402,10 @@ const definitions = [
   input: schema(nativeTool('platter.offers.suggest').inputSchema.properties, ['id', 'revision', 'version']),
   prepare(args) {
    const has = (...names: string[]) => names.some(name => args[name] !== undefined)
-   need(has('reply') ? has('questionId') && !has('optionId', 'price', 'note') : has('optionId') && has('price') && !has('limitPrice', 'limitOptionId'), 'Pass reply with questionId and any limitPrice, or optionId with price')
+   need(has('reply') ? has('questionId') && !has('optionId', 'price', 'addition', 'note') : has('optionId') && has('price') && !has('limitPrice', 'limitOptionId'), 'Pass reply with questionId and any limitPrice, or optionId with price')
    return args
   },
-  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.reply ?? `${args.optionId}: ${args.price}`).slice(0, 500)] }) }),
+  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: [String(args.reply ?? `${args.optionId}: ${args.price}${args.addition === undefined ? '' : ` for ${args.addition}`}`).slice(0, 500)] }) }),
  read('See what became of suggestions', 'platter.offers.suggestions', 'offers.suggest', { from: 'platter.offers.suggestions',
   more: 'Replies are listed only with the followups.private.read permission.' }),
 

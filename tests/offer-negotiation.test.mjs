@@ -8,13 +8,13 @@ const dana = { client: 'Northgate Gym', email: 'dana@northgate.example' }
 const work = { title: 'Member app', scope: 'Booking and class screens.', depositPercent: 10, packages: [{ id: 'one', label: 'App', price: '6000.00' }] }
 
 /** One offer an agent prepared and sent after the owner approved it. */
-async function sent(t, scopes = [...first, ...added]) {
+async function sent(t, scopes = [...first, ...added], offer = work) {
  const s = await studio(t), { h, agent, owner } = s
  await s.at(monday)
  const key = await s.grant(scopes)
  s.use(key)
  const { id: clientId } = await agent('create_client', { name: dana.client, email: dana.email })
- const draft = { clientId, ...work }, { id } = await agent('prepare_proposal', { ...draft, operationKey: 'deal-1' })
+ const draft = { clientId, ...offer }, { id } = await agent('prepare_proposal', { ...draft, operationKey: 'deal-1' })
  const exact = async () => { const { revision, version } = await agent('read_proposal', { id }); return { id, revision, version } }
  const approve = async () => owner('proposal.approve', await exact())
  const send = async operationKey => { const at = await exact(), { digest } = await agent('inspect_delivery', at); return agent('platter.proposals.send', { ...at, digest, operationKey }) }
@@ -65,6 +65,45 @@ test('NEG-001 / PROP-002 an agent carries a negotiated price from a suggestion t
  await h.cmd('offer-suggestion.reply', { id, suggestionId: reply.suggestionId, text: 'Again' }, h.owner, 409)
  const states = async () => Object.fromEntries((await agent('platter.offers.suggestions', { id })).suggestions.map(x => [x.suggestionId, x.state]))
  assert.deepEqual(await states(), { [second.suggestionId]: 'waiting', [reply.suggestionId]: 'sent_changed', [price.suggestionId]: 'dismissed' })
+})
+
+test('NEG-001 / PROP-002 an agent matches a price and adds work on an offer made of lines', async t => {
+ const lines = [{ name: 'Units and doors', quantity: '1', unit: 'set', unitPrice: '7200.00' }, { name: 'Fitting', quantity: '8', unit: 'day', unitPrice: '500.00' }]
+ const s = await sent(t, undefined, { title: 'New kitchen', scope: 'Supply and fit one kitchen.', depositPercent: 25,
+  packages: [{ id: 'kitchen', label: 'Kitchen', price: '0.01' }, { id: 'plan', label: 'Plan only', price: '300.00' }], pricingTables: [{ optionId: 'kitchen', name: 'Work', lines }] })
+ const { h, agent, id, exact } = s, suggest = async input => agent('platter.offers.suggest', { ...await exact(), optionId: 'kitchen', ...input })
+ const waiting = () => h.db.prepare('SELECT snapshot FROM p_negotiations WHERE proposal_id=?').bind(id).first('snapshot').then(JSON.parse)
+
+ // A matched price keeps both lines and takes the difference off as a discount the buyer can see.
+ const matched = await suggest({ price: '10900.00' })
+ let [kitchen, plan] = (await waiting()).options
+ assert.deepEqual([kitchen.cents, kitchen.discount.fixedCents, kitchen.tables[0].lines.map(line => line.lineTotalCents), plan.cents], [1090000, 30000, [720000, 400000], 30000])
+ const { suggestions: [note] } = await agent('platter.offers.suggestions', { id })
+ assert.match(note.text, /Kitchen: USD 10900\.00 instead of USD 11200\.00\. The lines stay and a discount/)
+
+ // More work at a higher price names itself. The newer suggestion starts from what the buyer has, not from the last one.
+ assert.match((await suggest({ price: '11650.00' })).refused, /Say in addition/)
+ assert.match((await suggest({ price: '10900.00', addition: 'Oak worktop' })).refused, /higher price/)
+ const at = await exact(), more = { ...at, optionId: 'kitchen', price: '11650.00', addition: 'Oak worktop, cut and fitted' }
+ const added = await agent('platter.offers.suggest', more)
+ assert.deepEqual(await agent('platter.offers.suggest', more), added)
+ assert.ok(added.revision > matched.revision)
+ ;[kitchen] = (await waiting()).options
+ assert.deepEqual([kitchen.cents, kitchen.discount, kitchen.tables[0].lines.map(line => [line.name, line.lineTotalCents]).at(-1)], [1165000, undefined, ['Oak worktop, cut and fitted', 45000]])
+ // On a package with one price the added work is told in the scope.
+ await suggest({ optionId: 'plan', price: '350.00', addition: 'A second site visit' })
+ assert.equal((await waiting()).scope, 'Supply and fit one kitchen.\n\nA second site visit')
+
+ await suggest({ price: '10900.00' })
+ assert.match((await agent('inspect_delivery', await exact())).refused, /approval/)
+ assert.ok(!(await h.send(s.link())).text.includes('10,900.00'))
+ await s.approve()
+ await s.send('send-2')
+ const page = (await h.send(s.link())).text
+ for (const text of ['Units and doors', 'Fitting', '10,900.00', '300.00']) assert.ok(page.includes(text), text)
+ assert.match(page, /Kitchen: \$11,200\.00 USD with a fixed reduction of \$300\.00 USD = \$10,900\.00 USD</); assert.match(page, /Package discount: −\$300\.00/); assert.doesNotMatch(page, />[^<]*\b0% (off|·)/)
+ assert.equal(await s.buyer(dana, 'accept', { optionId: 'kitchen', name: 'Dana Reed', consent: 'yes', revision: (await exact()).revision }), 200)
+ assert.equal((await agent('read_settlements', { id })).agreements[0].totalCents, 1090000)
 })
 
 test('NEG-001 / PROP-002 only a grant for revised offers sends one, after a person approves it', async t => {

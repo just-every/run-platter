@@ -27,6 +27,24 @@ export function negotiatedView(offer: any, pending: any) {
  return pending ? { ...offer,payment_terms:null,attachments:[], ...JSON.parse(pending.snapshot), recipient_plan:offer.recipient_plan, status: pending.approved_by ? 'approved' : 'draft', prepared_by: pending.prepared_by, approved_by: pending.approved_by, approved_at: pending.approved_at, negotiating: true, sentRevision: offer.revision, questionId:pending.question_id } : offer
 }
 
+/** One package at a new full price. The sent lines and discounts stay: a lower price is a discount, and more work is a line of its own. */
+function suggestedPrice(fields:ReturnType<typeof editableVariableFields>,option:any,cents:number,added:unknown){
+ const difference=cents-option.cents,addition=added===undefined?undefined:text(added,'what the higher price adds',200),money=(value:number)=>(value/100).toFixed(2)
+ need(addition===undefined||difference>0,'addition says what a higher price adds. Leave it out for a lower price.')
+ const change=(patch:(item:any)=>object)=>{fields.packages=fields.packages.map((item:any)=>item.id===option.id?{...item,...patch(item)}:item)}
+ if(option.discount&&difference<0||option.tables?.length){
+  if(difference<0)return change(item=>({discountAmount:money(Math.round(Number(item.discountAmount)*100)-difference)}))
+  need(addition,'This package is priced by its lines. Say in addition what the higher price adds, in words the buyer will read. It becomes a line of its own.')
+  need(!option.discount?.bps,'This package has a percentage discount, which would also cut the added line. Ask the owner to add the work on the proposal.')
+  const index=fields.pricingTables.map((table:any)=>table.optionId).lastIndexOf(option.id)
+  fields.pricingTables=fields.pricingTables.map((table:any,i:number)=>i===index?{...table,lines:[...table.lines,{name:addition,description:'',quantity:'1',unit:'item',unitPrice:money(difference),group:''}]}:table)
+  return
+ }
+ need(!option.discount,'This package has a discount. Ask the owner to raise its price on the proposal.')
+ change(()=>({price:money(cents)}))
+ if(addition)fields.scope=fields.scope+'\n\n'+addition
+}
+
 export async function questionRevisionInput(db:D1Database,actor:Actor,input:Record<string,unknown>){
  const agent=actor.role==='agent'
  need(agent||senders.includes(actor.role),'A proposal sender prepares revisions for client questions',403)
@@ -48,11 +66,12 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
    fields.document={...document,blocks:document.blocks.map(block=>block.id===target.blockId?{...block,text:revised}:block)}
   }
  }else{
-  const option=flatQuestionPackages(current).find(item=>item.id===input.optionId)
-  need(option,agent?'Choose the id of a package with one flat price. A person changes line items, options, discounts and tax on the proposal.':'Choose a flat-price package for this revision')
+  const option=(agent?current.options as ReturnType<typeof flatQuestionPackages>:flatQuestionPackages(current)).find(item=>item.id===input.optionId)
+  need(option,agent?'Choose the id of a package on this offer':'Choose a flat-price package for this revision')
   const cents=dollars(input.price)
   need(cents!==option.cents,'Enter a change to the package price')
-  fields.packages=fields.packages.map(item=>item.id===option.id?{...item,price:(cents/100).toFixed(2)}:item)
+  if(agent)suggestedPrice(fields,option,cents,input.addition)
+  else fields.packages=fields.packages.map(item=>item.id===option.id?{...item,price:(cents/100).toFixed(2)}:item)
  }
  return {questionId,fields:{...fields,id:offer.id,version:offer.version}}
 }

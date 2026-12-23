@@ -675,9 +675,12 @@ one, and no email leaves, until a person sends the reply or the approved
 revision is sent. A new suggestion replaces the key's own waiting one. It never
 replaces a revision a person or another key prepared, or an approved one.
 
-A price suggestion covers packages with one flat price. People change scope,
-terms, line items, options, discounts and tax on the proposal. Saving a price
-raises `version`, so read again before the next step.
+A price is the new full price of one package. Its sent lines stay: a lower price
+shows as a discount, and more work needs `addition`, the words the buyer reads
+for it. That becomes a line of its own, or a paragraph of the scope on a package
+with one price. People make every other change to scope, terms, line items,
+options, discounts and tax on the proposal. Saving a price raises `version`, so
+read again before the next step.
 
 Once a person approves the revision, a key with `revisions.deliver` can send
 it. Call `inspect_delivery` with the new revision and version, check

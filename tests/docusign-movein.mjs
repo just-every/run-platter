@@ -92,6 +92,15 @@ export async function fromDocuSign(t) {
  assert.deepEqual(worth.here.open.amounts, { GBP: { documents: 1, cents: 125000 } })
  const since = await bring('documents', [['report.csv', csv([[...columns, 'Completed On'], [shed, 'Shed.docx', 'Gil Ash', 'gil@ash.example', '12/30/2026 10:00:00 AM', 'Completed', '1/3/2027 10:00:00 AM']])]])
  assert.deepEqual(since.here.signed.amounts, worth.here.open.amounts)
+ // A report of a few days at the start of a month holds no day above 12. It has no readable date, and still says the later step.
+ const loft = ids.late.replace(/6$/, '9'), week = [...columns, 'Last Activity', 'Expiration Date']
+ await bring('documents', [['report.csv', csv([week, [loft, 'Loft.docx', 'Hal Orr', 'hal@orr.example', '12/10/2026 10:00:00 AM', 'Delivered', '12/12/2026 10:00:00 AM', '2/20/2027 10:00:00 AM']])]])
+ const signedSince = await bring('documents', [['report.csv', csv([week, [loft, 'Loft.docx', 'Hal Orr', 'hal@orr.example', '12/10/2026 10:00:00 AM', 'Completed', '1/8/2027 10:00:00 AM', '2/8/2027 10:00:00 AM']])]])
+ assert.ok(signedSince.preview.problems.some(problem => problem.code === 'date_unreadable'))
+ assert.deepEqual([(await records('loft'))[0].state, (await records('loft'))[0].sent.on, (await call('platter.movein.status', {})).openElsewhere.some(offer => offer.title === 'Loft')], ['signed', '2026-12-10', false])
+ // An old report found again later does not open it again.
+ await bring('documents', [['report.csv', csv([week, [loft, 'Loft.docx', 'Hal Orr', 'hal@orr.example', '12/10/2026 10:00:00 AM', 'Sent', '12/10/2026 10:00:00 AM', '2/8/2027 10:00:00 AM']])]])
+ assert.equal((await records('loft'))[0].state, 'signed')
  const broken = await upload('documents', [['report.csv', csv([['Envelope ID', 'Recipient Name'], ['1.2E+34', 'Flo Hay']])]])
  assert.match((await answer('platter.movein.preview', { id: broken })).text, /no whole Envelope ID/)
 }

@@ -158,17 +158,17 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
   if(!view.hosted&&(!view.recipientProgress||['signer','countersigner'].includes(view.recipientProgress.recipient.role)))html+=collectionPanel(view,token)
   if(!view.hosted&&view.status!=='accepted'&&view.verified&&maySign)html+=panel(ui('Decline this proposal'),ui('<p>Declining closes this offer and revokes its client links. The firm can send a new revision for a fresh decision.</p>')+publicForm('decline',hidden('revision',view.revision)+field(ui('Decline reason'),'reason','','required maxlength="1000"')+ui('<button class="secondary">Decline proposal</button>')))
   for(const [heading,key] of [[unpriced?ui('Document text'):ui('Scope of work'),'scope'],[ui('Offer options'),'pricing'],[ui('Terms'),'terms'],[view.status==='accepted'?ui('Signed agreement package attachments'):ui('Proposal attachments'),'attachments']])html=html.replace('<h2>'+heading+'</h2>','<h2 data-engagement-section="'+key+'">'+heading+'</h2>')
-  return document(view.title, html, { client: true, handoff:Boolean(view.hosted), status:feedback?.status, collection:Boolean(view.collection?.enabled&&view.verified), styles:documentBrandCss(view)+(view.collection?.enabled?'[data-stripe-payment][hidden],[data-collection][hidden]{display:none}':''), feedback, eyebrow: ui`<p class="eyebrow">Proposal · Revision ${escape(view.revision)}${view.status === 'accepted' ? waitingForPayment?ui(' · signed · payment pending'):ui(' · accepted') : ''}</p>` })
+  return document(view.title, html, { client: true, firm:view.firm, handoff:Boolean(view.hosted), status:feedback?.status, collection:Boolean(view.collection?.enabled&&view.verified), styles:documentBrandCss(view)+(view.collection?.enabled?'[data-stripe-payment][hidden],[data-collection][hidden]{display:none}':''), feedback, eyebrow: ui`<p class="eyebrow">Proposal · Revision ${escape(view.revision)}${view.status === 'accepted' ? waitingForPayment?ui(' · signed · payment pending'):ui(' · accepted') : ''}</p>` })
 }
 
 function recipientVerification(view:any,token:string,feedback?:Feedback){
- if(view.noCode)return document(ui('Personal invitation'),panel(ui('Personal invitation'),closedWithoutMail()),{client:true,feedback})
+ if(view.noCode)return document(ui('Personal invitation'),panel(ui('Personal invitation'),closedWithoutMail()),{client:true,firm:view.firm,feedback})
  const endpoint='/p/'+encodeURIComponent(token)+'/action?'+(view.embedded?'embed=1&amp;':'')+'name='
  const body=ui('<p>Verify the mailbox assigned to this personal invitation before viewing the proposal: ')+escape(view.clientEmail)+'.</p>'+
   '<form method="post" action="'+endpoint+ui('code.request"><button>Send verification code</button></form>')+
   '<form method="post" action="'+endpoint+'code.verify">'+field(ui('Email verification code'),'code','','required autocomplete="one-time-code" inputmode="numeric"')+ui('<button>Verify email</button></form>')+
   (view.embedded?ui`<p><a href="/p/${encodeURIComponent(token)}" target="_blank" rel="noopener noreferrer">Open proposal in a new tab</a> if your browser blocks embedded verification.</p>`:'')
- return document(ui('Verify your email'),panel(ui('Personal invitation'),body),{client:true,feedback})
+ return document(ui('Verify your email'),panel(ui('Personal invitation'),body),{client:true,firm:view.firm,feedback})
 }
 
 function hostedIntro(view:any){
@@ -177,7 +177,7 @@ function hostedIntro(view:any){
 }
 
 function hostedVerification(view:any,feedback?:Feedback){
- if(view.noCode)return document(ui('Signer verification'),hostedIntro(view)+panel(ui('Signer verification'),'<p>'+ui('The firm’s email is off, so no code can be sent. This signing step waits until email is on.')+'</p>'),{client:true,handoff:true,feedback,status:feedback?.status})
+ if(view.noCode)return document(ui('Signer verification'),hostedIntro(view)+panel(ui('Signer verification'),'<p>'+ui('The firm’s email is off, so no code can be sent. This signing step waits until email is on.')+'</p>'),{client:true,handoff:true,firm:view.firm,feedback,status:feedback?.status})
  const sms=view.verificationMethod==='SMS code',step=hidden('step',view.hosted.step)
  const endpoint=hostedPath+'/action?name='
  const controls=ui('<p>Send a code to the contact details on file for this signer.</p>')+
@@ -186,5 +186,5 @@ function hostedVerification(view:any,feedback?:Feedback){
   field(sms?ui('Text verification code'):ui('Email verification code'),'code','','required autocomplete="off" inputmode="numeric"')+
   ui('<button>Verify code</button></form>')
  return document(sms?ui('Verify by text'):ui('Verify your email'),hostedIntro(view)+panel(ui('Signer verification'),controls),
-  {client:true,handoff:true,feedback,status:feedback?.status})
+  {client:true,handoff:true,firm:view.firm,feedback,status:feedback?.status})
 }

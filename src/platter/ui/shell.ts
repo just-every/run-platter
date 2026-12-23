@@ -19,7 +19,7 @@ function clock(now: number, zone: string): string {
 }
 const initials = (name: string, email: string) => (name.trim() ? name.trim().split(/\s+/).map(word => word[0]).slice(0, 2).join('') : email[0] ?? '?').toUpperCase()
 
-export interface FrameOptions { actor?: any; path?: string; feedback?: Feedback; status?: number; client?: boolean; handoff?:boolean; beforeTitle?: string; eyebrow?: string; zone?: string; name?: string; inlineNotices?: boolean; layout?: string; styles?:string; collection?:boolean }
+export interface FrameOptions { actor?: any; path?: string; feedback?: Feedback; status?: number; client?: boolean; handoff?:boolean; beforeTitle?: string; eyebrow?: string; zone?: string; name?: string; inlineNotices?: boolean; layout?: string; styles?:string; collection?:boolean; firm?:string }
 
 export function document(title: string, contents: string, options: FrameOptions = {}): Response {
   const { actor, path, feedback, client } = options
@@ -39,9 +39,9 @@ export function document(title: string, contents: string, options: FrameOptions 
   const styleHash = styles ? createHash('sha256').update(styles).digest('base64') : ''
   const style = styles ? `<style>${styles}</style>` : ''
   const responsePolicy=options.collection?policy.replace("script-src 'self'","script-src 'self' https://js.stripe.com https://*.js.stripe.com").replace("connect-src 'self'","connect-src 'self' https://api.stripe.com").replace("frame-src 'self'","frame-src 'self' https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com"):policy
-  const html = `<!doctype html><html lang="${renderingLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(branding.name)}</title>${icons}${fontHead}<link rel="stylesheet" href="/rer-theme.css">${parts}${style}<script src="/platter.js" defer></script></head>`
+  const html = `<!doctype html><html lang="${renderingLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · ${escape(options.firm ?? branding.name)}</title>${icons}${fontHead}<link rel="stylesheet" href="/rer-theme.css">${parts}${style}<script src="/platter.js" defer></script></head>`
     + ui`<body${options.handoff?' data-handoff="true"':''}${actor ? ` data-draft-scope="${escape(actor.id)}"` : ''}${!feedback?.error && (feedback?.message || feedback?.result) ? ' data-action-success="true"' : ''}><a class="skip" href="#main">Skip to content</a>`
-    + `<header class="topbar${actor ? ' topbar-staff' : ''}"><a class="brand" href="${client ? '#' : '/app'}"><img src="/brand/mark-32.svg" width="40" height="40" alt=""><span data-rer-name>${escape(branding.name)}</span></a>${headerDetails}</header>`
+    + `<header class="topbar${actor ? ' topbar-staff' : ''}"><a class="brand" href="${client ? '#' : '/app'}"><img src="/brand/mark-32.svg" width="40" height="40" alt=""><span data-rer-name>${escape(options.firm ?? branding.name)}</span></a>${headerDetails}</header>`
     + `<main id="main" class="${client ? 'client-page' : 'app-page'}${options.layout ? ' ' + escape(options.layout) : ''}"${client ? ' tabindex="-1"' : ''}>${options.beforeTitle ?? ''}${options.eyebrow ?? ''}<h1>${escape(title)}</h1>${options.inlineNotices ? '' : notices(feedback, client)}${contents}</main></body></html>`
   return new Response(html, { status: options.status ?? 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'strict-origin', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': styles?responsePolicy.replace("style-src 'self'","style-src 'self' 'sha256-"+styleHash+"'"):responsePolicy } })
 }

@@ -2,7 +2,8 @@ import branding from '#platter-branding'
 import { clientLocales, clientText, type ClientLocale } from './locales'
 
 // A client knows the firm, not the product it runs on. Setup's untouched application name is not a firm's name.
-const named = branding.name.trim(), firm = named === 'Platter' ? '' : named
+const named = branding.name.trim()
+export const firm = named === 'Platter' ? '' : named
 
 const headings: Record<ClientLocale, [plain: string, subject: string, sentence: string]> = {
  en: ['Your verification code', `Your ${firm} verification code`, `Your ${firm} verification code is `],

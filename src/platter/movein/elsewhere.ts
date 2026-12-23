@@ -1,6 +1,7 @@
 import { readCents } from './amounts'
 import { products, type Product } from './old-product'
 import type { RetainedOffer } from './pandadoc-report'
+import { readStops } from '../stops'
 
 export type Retained = { id: string; product: Product; moveinId: string; sha256: string; filename: string; title: string; disposition: string; offer: RetainedOffer
  /** What PandaDoc's report says was paid there so far, such as a deposit. */
@@ -22,6 +23,11 @@ export async function currentOffers(db: D1Database, state?: string): Promise<Ret
 }
 export const offerLine = ({ product, title, offer, paidCents }: Retained) => ({ ...(paidCents ? { paidCents } : {}), documentId: offer.documentId, product, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), ...(offer.expires && offer.state === 'open' ? { runsOut: offer.expires } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
+/** The same lines, marked where somebody named on them is on the do-not-email list here. The old product does not read that list. */
+export async function offerLines(db: D1Database, offers: Retained[]) {
+ const stopped = new Set((await readStops(db)).map(stop => stop.email))
+ return offers.map(entry => ({ ...offerLine(entry), ...(entry.offer.recipients.some(person => stopped.has(person.email)) ? { askedNotToBeEmailed: true } : {}) }))
+}
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'
 /** A buyer's no, in the words of each product. */

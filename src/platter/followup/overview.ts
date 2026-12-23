@@ -6,7 +6,7 @@ import { addDays, localDate, startOfDate } from '../expiry-time'
 import { inputItems, inputSummary, type InputSummary } from '../inputs/model'
 import { refusalNext, refusalReason, refusedSql } from '../mail-outcome'
 import { need, type Actor } from '../model'
-import { awaitingPayment, currentOffers, offerLine } from '../movein/elsewhere'
+import { awaitingPayment, currentOffers, offerLines } from '../movein/elsewhere'
 import { noMailReason, sendByHand, waysWithoutMail, withoutMail, type NoMail } from '../no-mail'
 import { limitsGuide, offerLimits } from '../offer-limits'
 import { groupRows } from '../proposal-rows'
@@ -231,10 +231,10 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const reminders = await outlook(row.id)
   return { ...row, ...(limits.has(row.id) ? { limits: limits.get(row.id) } : {}), ...(reminders ? { reminders } : {}) }
  }))
- const there = await currentOffers(db), elsewhere = there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)).map(offerLine)
+ const there = await currentOffers(db), elsewhere = await offerLines(db, there.filter(entry => ['open', 'unknown'].includes(entry.offer.state) || awaitingPayment(entry)))
  // The amounts stay private. That this list leaves them out does not.
  const blind = !actor.scopes?.includes('settlements.read') && proposals.some(p => p.acceptance)
- const result = { ...(blind ? { signedMoneyHidden: 'Money due on signed agreements is not listed here. Seeing it needs the settlements.read permission.' } : {}), ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open, ...(limits.size ? { limitsGuide } : {}), openCount: work.length, nextOffset: end < work.length ? end : null }
+ const result = { ...(blind ? { signedMoneyHidden: 'Money due on signed agreements is not listed here. Seeing it needs the settlements.read permission.' } : {}), ...(elsewhere.length ? { openElsewhere: { count: elsewhere.length, offers: elsewhere.slice(0, 50), how: 'These are with buyers in the product you moved from, or signed there with money still to come, by its last report. Follow them up there and do not send them again from Platter. Do not follow up one marked askedNotToBeEmailed: its reminders there need switching off. totalCents is what that report said, not what the buyer owes now: read the note and never ask for money from this list alone. A lower price or cancellation agreed since is recorded in that product, and here with notes on a new platter.movein.preview of its report. Import the report again to bring over what changed there.' } } : {}), observedAt: now, today: date(now), timeZone: zone, open, ...(limits.size ? { limitsGuide } : {}), openCount: work.length, nextOffset: end < work.length ? end : null }
  if (input.decidedFrom === undefined || input.decidedTo === undefined) return result
 
  const from = startOfDate(input.decidedFrom, zone), before = startOfDate(addDays(input.decidedTo, 1), zone), within = (at: number) => at >= from && at < before

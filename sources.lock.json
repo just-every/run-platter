@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "30b8ae67802653509bf745e7051469a490a8fd6964cf85943415cc3853bdb6c0",
+      "sha256": "34a269ddac684a97310850ed2cdb8995dd96050453d7a136fe5e42ecd56b9411",
       "executable": false
     },
     "docs/README.md": {
@@ -3810,7 +3810,7 @@
       "executable": false
     },
     "src/platter/expiry.ts": {
-      "sha256": "e76a356732ebfe3dc56ea98fcf1eff5c0b1146d3a8787185a363416b438621a2",
+      "sha256": "e3b2644160716885f658d0900fd8b0ed4539e27964b796bb87ee8a3786de54cf",
       "executable": false
     },
     "src/platter/folders.ts": {
@@ -3962,7 +3962,7 @@
       "executable": false
     },
     "src/platter/mail-outcome.ts": {
-      "sha256": "3737bacc1fcef21b421156d6bb121e32b66e418cf52317b23c5075f2c9182395",
+      "sha256": "0e56a61c44c21278e944ef9c325bf02d29ac4ddd4c006108228de334b66c31ac",
       "executable": false
     },
     "src/platter/mail-purpose.ts": {
@@ -4318,7 +4318,7 @@
       "executable": false
     },
     "src/platter/reminder-outlook.ts": {
-      "sha256": "19de7120a783a110c9e2af1d1fc5f9bcd08af303bcf065841ee4bfbe1c603a3f",
+      "sha256": "e3969ef4308fb0f1ffe4bff0b0db52d4f394b01b9a1133defbdf6beae0997074",
       "executable": false
     },
     "src/platter/reminder-schedule.ts": {
@@ -4326,7 +4326,7 @@
       "executable": false
     },
     "src/platter/reminders.ts": {
-      "sha256": "198649bd179deadeaab67be99c34290d7e1dc7839db38d29356fb71d9925333e",
+      "sha256": "0682516c3754bac983edcc8ad4b8e6247c26b31332c5f04e20ec708529e0e1ec",
       "executable": false
     },
     "src/platter/reports/agreement-renewals.ts": {
@@ -5314,7 +5314,7 @@
       "executable": false
     },
     "tests/mail.test.mjs": {
-      "sha256": "b5a39246d2b78daf7d187765a9d6715c4cc7c1a78246425ecd0f5f7dc0d11b9f",
+      "sha256": "b69b321363bffb9823ee7e3346468b8ae36a74ee0d25318031cf7670457c2d83",
       "executable": false
     },
     "tests/mailbox-credential-journey.mjs": {

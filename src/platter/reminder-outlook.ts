@@ -3,7 +3,7 @@ import { mailOff } from '../mail.server.mjs'
 import { actorById } from './credentials'
 import { warningDay } from './expiry'
 import { currentTime, expiryDeadline, localDate } from './expiry-time'
-import { mailStatusSql } from './mail-outcome'
+import { bouncedSql, mailStatusSql } from './mail-outcome'
 import { agentAuthority, type Actor } from './model'
 import { scope, senders } from './permissions'
 import { upcomingReminders } from './reminder-schedule'
@@ -46,6 +46,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
     EXISTS(SELECT 1 FROM p_reminder_authority a WHERE a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version) AS authorized,
     EXISTS(SELECT 1 FROM p_reminder_optouts o WHERE o.proposal_id=p.id AND o.revision=p.revision AND o.recipient=COALESCE(sh.recipient,c.email)) AS opted_out,
     ${stoppedSql('COALESCE(sh.recipient,c.email)')} AS stopped,
+    ${bouncedSql('p.id', 'COALESCE(sh.recipient,c.email)')} AS bounced,
     EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AS withdrawn,
     EXISTS(SELECT 1 FROM p_outcome_records d WHERE d.proposal_id=p.id AND d.revision=p.revision AND d.kind='declined') AS declined
    FROM p_proposals p JOIN p_clients c ON c.id=p.client_id
@@ -69,7 +70,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
  const byId = new Map<string, any>(facts.results.map((row: any) => [row.id, row]))
  /** The warning the scheduled run will send for the offer the client has, or for one about to be sent. */
  const warningDue = async (row: any, open: boolean): Promise<Pick<ReminderOutlook, 'expiryWarning'>> => {
-  if (row.warning_days === null || row.mode === 'never' || !open && unsent === undefined || row.stopped || mailOff(env)) return {}
+  if (row.warning_days === null || row.mode === 'never' || !open && unsent === undefined || row.stopped || row.bounced || mailOff(env)) return {}
   if (open && (row.opted_out || row.withdrawn || row.declined || row.warning_sent_at !== null || row.warning_hold
    || !await scheduleAccess(db, row.expiry_owner, JSON.parse(row.warning_agent ?? '{}')))) return {}
   const deadlineAt = open ? row.deadline_at : expiryDeadline(row.mode, row.period_days, row.expires_on, now, zone).deadlineAt
@@ -98,6 +99,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   if (JSON.parse(row.recipient_plan ?? '[]').length) return none('Offers with several people to sign get no reminder emails, only expiry warnings.', 'A person writes to them.')
   if (row.stopped) return none('This person asked not to be emailed.', 'Only the owner can lift that, if the person asked for email again.')
   if (row.opted_out) return none('The buyer stopped reminders for this offer.', 'No one. Do not remind them by another email.')
+  if (row.bounced) return none('The mail service returned an email to this address, so reminders are held.', 'The person who sent the offer corrects the address or closes the bounce notice, in Platter.')
   if (mailOff(env)) return none('Email is turned off for this installation.', 'Whoever runs this installation connects email. No page in Platter does it.')
   if (row.settings_revision !== revision) return none('No one authorized reminders for this ' + (row.settings_revision ? 'revision' : 'offer') + '. The buyer’s time zone and a yes are missing.', authorize)
   if (!row.enabled) return none('A person turned reminders off for this offer.', `A person who may send this offer turns them on ${onPage}.`)

@@ -46,6 +46,8 @@ export const refusedSql=(mail='m')=>`(${mail}.held_reason IN (${Object.keys(refu
 export const mailStatusSql=(mail='m')=>`CASE WHEN ${refusedSql(mail)} THEN 'rejected' ELSE ${mail}.status END`
 /** A message that certainly did not leave: refused by the mail service, or held back before it was asked. */
 export const notSentSql=(mail='m')=>`(${mail}.status<>'accepted' AND COALESCE(${refusedSql(mail)} OR ${mail}.held_reason IN ('sender_not_authorized','recipient_replaced','recipient_removed'),0))`
+/** The mail service returned an email on this offer from this address, and no one has corrected the address or closed the notice. */
+export const bouncedSql=(proposal:string,address:string)=>`EXISTS(SELECT 1 FROM p_bounce_notices bounced WHERE bounced.proposal_id=${proposal} AND bounced.recipient=${address} AND bounced.closed_at IS NULL)`
 /**
  * A revision counts as sent, but no email with its link left and no record shows that the buyer had it anyway.
  * A revision that queued no such email, as for a text message, is not one of these.

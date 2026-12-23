@@ -46,8 +46,9 @@ const buyerNames = (client: Buyer) => [client.name, JSON.parse(client.variable_f
 const openElsewhereNote = 'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'
 const signedNote = 'This buyer accepted these in the product you moved from. If this one is for the same work, do not send it: it is agreed already. If it takes the place of one, say so in its scope and end the old one where it is billed.'
 /** What the old product holds of this buyer, for whoever drafts, checks or says yes to an offer here: what is still open there, and what they accepted there, newest first. */
-export async function buyerElsewhere(db: D1Database, client: Buyer) {
- const all = await currentOffers(db), open = sameBuyer(all.filter(isOpen), client)
+export const buyerElsewhere = async (db: D1Database, client: Buyer) => elsewhereAmong(await currentOffers(db), client)
+export function elsewhereAmong(all: Retained[], client: Buyer) {
+ const open = sameBuyer(all.filter(isOpen), client)
  const signed = sameBuyer(all.filter(entry => entry.offer.state === 'signed').sort((a, b) => (b.offer.sent ?? '').localeCompare(a.offer.sent ?? '')), client)
  return { ...(open.length ? { openElsewhere: open, openElsewhereNote } : {}), ...(signed.length ? { signedElsewhere: { count: signed.length, offers: signed.slice(0, 5) }, signedElsewhereNote: signedNote } : {}) }
 }
@@ -57,7 +58,6 @@ export async function elsewhereFor(db: D1Database, proposalId: string) {
  return buyer ? buyerElsewhere(db, buyer) : {}
 }
 const isOpen = (entry: Retained) => ['open', 'unknown'].includes(entry.offer.state)
-export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(isOpen)
 /** Which of these offers another product holds for this client. Matched by email, or by name where the export gave no email. */
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = buyerNames(client)

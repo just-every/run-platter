@@ -2171,46 +2171,41 @@ Platter is one product. Where the market sells a neighboring product separately,
 | # | Claim | Clauses |
 | --- | --- | --- |
 | 1 | Branded proposals from your templates and catalog | EDIT-001, EDIT-002, CAT-001 |
-| 2 | Sent from your own mailbox | SEND-001, SEND-011 |
-| 3 | Shows what each client read | TRACK-001, TRACK-002 |
-| 4 | Collects the signature and deposit together | SIGN-001, SIGN-003, PAY-001, PAY-002 |
+| 2 | Email goes out from a deployed copy with your mail service, or your own Google or Microsoft app | SEND-001, SEND-011 |
+| 3 | Can show what each client read, with view measurement turned on | TRACK-001, TRACK-002 |
+| 4 | Collects the signature and deposit together, into your own Stripe account in US dollars | SIGN-001, SIGN-003, PAY-001, PAY-002 |
 | 5 | Good / Better / Best packages, add-ons, Austin sales tax, 50% deposit | PRICE-001, PRICE-002, PRICE-005, PRICE-007 |
-| 6 | HubSpot deal won, QuickBooks invoice paid | CRM-001, ACCT-001 |
+| 6 | Paid in Stripe and recorded on the agreement | PAY-001, PAY-002, PAY-004 |
 | 7 | 100% free, open source alternative to PandaDoc, Proposify and Better Proposals; MIT licensed | MIG-001, MIG-002, MIG-003 |
-| 8 | Run Platter (the one-line start) | SITE-001 |
+| 8 | Run Platter: free on your own computer, online with your own Cloudflare account | SITE-001 |
 | 9 | Sent, read, back and forth, signed, first payment, per proposal | SEND-001, SEND-011, TRACK-001, NEG-001, SIGN-003, PAY-001, PAY-002, PAY-004 |
-| 10 | The agent drafts a priced proposal from a Zoom call, each line cited | AGENT-001, AI-001 |
-| 11 | Proposal agents use the company’s class policy for drafting and sending | ACCESS-001, PROP-001 |
-| 12 | Lines from the catalog; items not in it left out | CAT-001, PRICE-001 |
-| 13 | Checked against Gauge: margin against the floor | AGENT-002, PRICE-006, HAND-002 |
-| 14 | Template, content library, brand kit, fields, locked sections | EDIT-001, EDIT-002, EDIT-003, EDIT-004, EDIT-015 |
-| 15 | The client sets the guest count; options they can add | PRICE-002, PRICE-001 |
-| 16 | Delaware sales tax $0.00 | PRICE-005 |
-| 17 | Reminders, cancelled once signed; expiry | FOLLOW-001, FOLLOW-008, FOLLOW-006, FOLLOW-011, SEND-004, SEND-013 |
-| 18 | "Views of this page are measured." on the client page | TRACK-004 |
-| 19 | Delivery status, bounce shown, resent to the right address | SEND-002, SEND-012 |
-| 20 | Reading time per section | TRACK-002 |
-| 21 | The agent drafts from recorded client reading; outbound follow-ups carry external and company policy decides | AGENT-004, FOLLOW-002, FOLLOW-010, FOLLOW-009 |
-| 22 | The resend uses the address on Tom's HubSpot contact | CRM-001 |
-| 23 | Retainers: $1,200.00/mo × 12, $650.00/mo × 6 | PRICE-003, PAY-003 |
-| 24 | Clients ask on the page; the firm replies | FOLLOW-004 |
-| 25 | Rev 2 with every change marked; the rev 1 link retired | NEG-001, COLLAB-003, PROP-002 |
-| 26 | Signed on her phone | EDIT-007, SIGN-001 |
-| 27 | Two client signers in order, each with a mailbox code | SIGN-001, SIGN-004 |
-| 28 | ESIGN consent, drawn and typed signatures | SIGN-003 |
-| 29 | Certificate of completion with document hash | SIGN-005 |
-| 30 | Emailed to all, filed to Google Drive, Salesforce Closed Won | AUTO-002, CRM-002 |
-| 31 | Stripe ACH deposit, fee and payout cleared in QuickBooks Online, balance $0.00 | PAY-001, ACCT-001, ACCT-006 |
-| 32 | One invoice per amount, created on its issue day; net 15 | ACCT-004, ACCT-007, PAY-008 |
-| 33 | Card declined, the client told why, ACH from the same invoice link | PAY-004, PAY-005 |
-| 34 | The agent’s exception card carries evidence; money and outbound corrections follow company policy | AGENT-005, AGENT-009 |
-| 35 | Reconciled: 1 amount, 1 invoice, 2 attempts, 0 mismatches | ACCT-004 |
-| 36 | Out-of-scope request priced as its own change order; the original agreement unchanged | AGENT-006, PROP-002 |
-| 37 | Asana project made at signing, one task per accepted line | HAND-001 |
-| 38 | Paid by card that afternoon | PAY-001 |
-| 39 | PandaDoc Word templates become editable pages; tokens become fields; rows matched to the catalog | MIG-001, MIG-007, EDIT-005, EDIT-020, EDIT-019, EDIT-004, CAT-001 |
-| 40 | Catalog CSV with bundles as packages; bulk PDFs kept with their certificates | MIG-001, CAT-001 |
-| 41 | Planned move-in support for Proposify, Better Proposals, Qwilr and Ignition | MIG-002, MIG-003, MIG-004 |
+| 10 | Timed notes become a priced two-package draft, each line cited | AGENT-001 |
+| 11 | Lines from the catalog; items not in it left out | CAT-001, PRICE-001 |
+| 12 | Checked against past jobs you enter: margin range against your floor, the week’s hours | AGENT-002, PRICE-006 |
+| 13 | Template, content library, brand kit, fields, locked sections | EDIT-001, EDIT-002, EDIT-003, EDIT-004, EDIT-015 |
+| 14 | The client picks optional extras; a new guest count is a new revision | PRICE-002, PRICE-001, NEG-001 |
+| 15 | Delaware sales tax $0.00 | PRICE-005 |
+| 16 | Reminders a person authorizes, cancelled once signed; expiry | FOLLOW-001, FOLLOW-008, FOLLOW-006, FOLLOW-011, SEND-004, SEND-013 |
+| 17 | "Views of this page are measured." on the client page | TRACK-004 |
+| 18 | Delivery status, bounce shown, resent to the address a person corrects | SEND-002, SEND-012 |
+| 19 | Reading time per section | TRACK-002 |
+| 20 | A follow-up note prepared from what each client read, edited and sent by a person | FOLLOW-002, FOLLOW-010 |
+| 21 | Retainers: $1,200.00/mo × 12, $650.00/mo × 6 | PRICE-003, PAY-003 |
+| 22 | Clients ask on the page; the firm replies | FOLLOW-004 |
+| 23 | Rev 2 with the changes marked; the rev 1 link retired | NEG-001, COLLAB-003, PROP-002 |
+| 24 | Signed on her phone | EDIT-007, SIGN-001 |
+| 25 | Two client signers in order, each with a mailbox code | SIGN-001, SIGN-004 |
+| 26 | ESIGN consent, drawn and typed signatures in the signed PDF | SIGN-003, SIGN-005 |
+| 27 | Certificate of completion with document hash | SIGN-005 |
+| 28 | Signed PDF and certificate emailed to all | SIGN-005 |
+| 29 | Deposit on signing, balance on install, net 15 | PRICE-007 |
+| 30 | Card declined; a bank transfer recorded by hand on the agreement | PAY-004, PAY-007 |
+| 31 | 1 deposit, 1 receipt, paid once | PAY-004 |
+| 32 | A request beside the signed scope, priced as its own change order; the original agreement unchanged | AGENT-006, PROP-002 |
+| 33 | Paid by card that afternoon, with card payment turned on | PAY-001 |
+| 34 | PandaDoc Word templates become editable pages; tokens become fields; rows matched to the catalog | MIG-001, MIG-007, EDIT-005, EDIT-020, EDIT-019, EDIT-004, CAT-001 |
+| 35 | Catalog CSV with bundles as packages; bulk PDFs kept with their certificates, open ones read-only, 20 MB at a time | MIG-001, CAT-001 |
+| 36 | Past proposals from Proposify, Better Proposals, Qwilr and Ignition as read-only records | MIG-002, MIG-003, MIG-004 |
 
 ## Status
 

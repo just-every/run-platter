@@ -54,6 +54,10 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  const sent = await seller.call('platter.proposals.send', submission), found = await seller.call('platter.deliveries.lookup', lookup)
  assert.deepEqual([sent.mailId, found.found, found.submission, found.deliveryEvent, found.clientResponse], [found.mailId, true, 'accepted', null, 'none_recorded'])
  assert.deepEqual(mail.map(message => message.to), [['avery@buyer.example']])
+ // The client reads the company's name at the top of the offer, not the product's.
+ const page = (await h.send(new URL(mail[0].text.match(/https?:\S+\/p\/\S+/)[0]).pathname, undefined, '')).text
+ assert.match(page, /<title>Site refresh · Northstar<\/title>/)
+ assert.match(page, /data-rer-name>Northstar</)
  assert.equal((await seller.call('platter.proposals.engagement', { id: draft.id })).status, 'sent')
  const { value: audit } = await h.send('/agents/api/audit', undefined, h.owner)
  assert.ok(audit.rows.some(row => row.tool === 'platter.proposals.send' && row.agent.id === seller.id && row.outcome === 'done' && row.decision_id))

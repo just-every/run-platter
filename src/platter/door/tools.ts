@@ -21,7 +21,7 @@ import { clientLocale } from '../locales'
 import { proposalMail } from '../mail'
 import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../model'
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
-import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload } from '../movein/agent'
+import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload, newOffers } from '../movein/agent'
 import { openElsewhere } from '../movein/elsewhere'
 import { dateOrders, productNames, products } from '../movein/old-product'
 import { switchPreview } from '../movein/switch-preview'
@@ -458,7 +458,7 @@ const definitions = [
 
  read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({ from: { ...product, description: 'Whose steps to show. Without it, those of the latest upload, or PandaDoc’s' } }, []),
   description: 'Start here to move a company in from ' + productNames + '. Returns the steps, what each upload held beside what is here now, offers still open with buyers there, and the cutover rule. openElsewhere and paymentDueThere follow the old product’s status and total as last reported, not what the buyer owes now: read each note before acting. A lower price or cancellation agreed since is recorded there, and here with notes on a new preview of a documents report. Changes nothing.',
-  run: (args, { env, actor }) => moveinStatus(env.DB, actor, args) }),
+  run: async (args, { env, actor }) => ({ ...await moveinStatus(env.DB, actor, args), newOffers: await newOffers(env) }) }),
  write('Upload an exported file', 'platter.movein.upload', 'movein.manage', { ...movein, output: { id: string, received: { type: 'integer' }, complete: { type: 'boolean' } },
   description: 'Send one file exported from ' + productNames + ', or the company’s own CSV, as base64. from names the product on the first file. One call takes a whole file of up to 5 MiB (5,242,880 bytes before base64). If a person must approve uploads, send parts of up to 1,300,000 bytes, each its own call. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the PDFs, best in ZIPs. From DocuSign that is its Envelope Report and its Envelope Recipient Report. From Qwilr, documents (or qwilr) takes one Pages CSV of up to 2 MB, and a newer one later brings over what changed. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',
   input: schema({ id: moveinId, from: { ...product, description: 'PandaDoc when left out' }, kind: { type: 'string', enum: ['contacts', 'catalog', 'templates', 'documents', 'qwilr'] }, filename: string, size: integer, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'SHA-256 of the whole file' },

@@ -47,6 +47,7 @@ test('MIG-001 MIG-006 MIG-007 an agent moves a design agency from PandaDoc and r
  assert.deepEqual(kept.open.amounts.EUR, { documents: waiting.length, cents: waiting.reduce((sum, document) => sum + document.cents, 0) })
  const status = await call('platter.movein.status', {})
  assert.equal(status.openElsewhere.length, waiting.length)
+ assert.deepEqual([status.newOffers.closeAfterDays, status.newOffers.email], [60, 'on'])
  assert.deepEqual(status.paymentDueThere.map(offer => offer.title), [s.deposit.title])
  assert.equal(status.openElsewhere.find(offer => offer.documentId === halfId).note, notes[halfId])
  assert.equal(mail.length, 0)
@@ -130,12 +131,16 @@ test('MIG-007 PAY-001 a moved document takes no money or price change, and its d
 })
 
 test('MIG-001 an owner sees what last month would have looked like here, against a table made by hand, and nothing moves', async t => {
- const { h, settings, policy, agent, mail, origin } = await businessLab(t), files = await november()
+ const { h, settings, policy, agent, mail, origin } = await businessLab(t, { provider: 'none' }), files = await november()
  await settings({ display_name: 'Lark Joinery', timezone: 'Europe/Lisbon' })
  await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])
  await h.cmd('workspace.currency', { currency: 'EUR' })
  await h.cmd('workspace.defaults', { version: 0, expiryDays: 30 })
  const { call, answer } = agent({ scopes: moverScopes }), month = { from: '2026-11-01', to: '2026-11-30' }
+ // What the first offers from here will do is said where a move starts.
+ const { newOffers } = await call('platter.movein.status', {})
+ assert.deepEqual([newOffers.closeAfterDays, newOffers.email], [30, 'off'])
+ assert.match(newOffers.closingDays, /Settings.*Workspace defaults/)
  const none = await call('platter.movein.compare', month)
  assert.match(none.headline, /^No history from the old service is here yet/); assert.deepEqual([none.cases, none.measures, none.examples], [0, [], []])
 

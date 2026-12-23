@@ -16,6 +16,9 @@ import { offerTotals } from './offer-totals'
 import { parseBusinessCsv } from './business-csv'
 import { products, readingChoices, reportColumns, type DateOrder, type Product, type ReportColumn } from './old-product'
 import { guides } from './steps'
+import type { Bindings } from '../../auth.server'
+import { mailOff } from '../../mail.server.mjs'
+import { workspaceDefaults } from '../workspace'
 
 // One path for an agent moving a company in. Each part runs the same reviewed imports the owner has on Import, for the
 // owner this agent works for: preview, exact fingerprint, apply, journal, undo. Nothing here sends, charges or invites.
@@ -332,6 +335,12 @@ export async function moveinStatus(db: D1Database, actor: Actor, input: { from?:
  return { workspaceCurrency: await workspaceCurrency(db), timeZone: await installationZone(db),
   here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: await countStops(db), catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: offerTotals(offers.map(entry => entry.offer)) },
   moveIns: listed, openElsewhere: await offerLines(db, open), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), from, ...guides[from], otherProducts: products.filter(product => product !== from) }
+}
+/** What an offer made here does by itself, known before the first one goes out. */
+export async function newOffers(env: Bindings) {
+ const { expiryDays } = await workspaceDefaults(env.DB), off = mailOff(env)
+ return { closeAfterDays: expiryDays, closingDays: 'The owner or an admin sets this for new offers in Platter: Settings, Workspace defaults, Default expiry days after sending. Empty means that offers never close by themselves. A person can set another day on one offer.',
+  email: off ? 'off' : 'on', ...(off ? { withoutEmail: 'No code, reminder or signed copy is emailed for this company. platter.buyers.options lists how each client can still accept.' } : {}) }
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()

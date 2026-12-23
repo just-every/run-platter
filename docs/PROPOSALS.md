@@ -105,7 +105,7 @@ The code above goes by email. While email is off the client can read the offer a
 - **Record acceptance signed outside Platter.** This also works from the client's home. Once the offer is sent, download **Export A4 PDF** or **Export US Letter PDF** on the proposal and send it to the client. They sign it on screen, on paper or in their own system and send it back. The owner uploads it with the signer's name and date. Platter keeps the file and does not check the signature.
 - **SMS Settings**, where text messages are set up. Record the client's consent to verification texts, then choose **Require a text code to accept by link**. The client gets the code by text and accepts at the link.
 
-A client who asked not to be emailed can still be handed an offer while email is on. Their approved proposal shows **Make the client link without email**. It freezes the offer and emails nothing. Pass the link on, start **In-person signing**, or print the exported PDF, which then has a place to sign. Acceptance codes stay for companies without email: at the link this client asks for the usual emailed code.
+A client who asked not to be emailed can still be handed an offer while email is on. Their approved proposal shows **Make the client link without email**. It freezes the offer and emails nothing. Pass the link on, start **In-person signing**, or print the exported PDF, which then has a place to sign. When they ask after the offer went out, the PDF of that offer has it too. Acceptance codes stay for companies without email: at the link this client asks for the usual emailed code.
 
 A proposal with its own recipient list offers only in-person signing. A firm countersigner still needs an emailed code, so that agreement completes once email is on. A client who came from a public signing form also needs an emailed code; use a paper copy.
 
@@ -202,9 +202,9 @@ with this mail transport”; it has no signed HTTP event intake here.
 
 The sending owner sees a durable bounce notice and open address-correction
 follow-up in Proposals. At the next scheduled run Platter also emails them once,
-unless they have read or closed the notice by then. Reading the notice leaves the task open. Correcting the
-address explicitly sends a fresh invitation, invalidates the old link and
-verification session, and keeps the frozen offer and client record unchanged.
+unless they have read or closed the notice by then. Reading the notice leaves the task open. On the
+proposal, **Correct address and send fresh invitation** sends the same offer to
+the right address, invalidates the old link and verification session, and keeps the frozen offer and client record unchanged.
 Verification codes use the corrected invitation address. The follow-up closes
 only when the provider accepts that correction, or the owner logs a dismissal
 reason; an uncertain sending result stays open. While it is open, no scheduled

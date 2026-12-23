@@ -10,7 +10,7 @@ const deliveryStates: Record<string, { label: string; detail: string }> = {
   delivered: { label: 'Delivery reported', detail: 'The provider reports acceptance by the recipient’s mail server. This does not confirm that a person received or read the invitation.' },
   deferred: { label: 'Delivery delayed', detail: 'The provider reports a delivery delay. Delivery is not confirmed.' },
   bounced: { label: 'Bounced', detail: 'The provider reports that the invitation was refused or returned. Follow up with the recipient.' },
-  complained: { label: 'Spam complaint reported', detail: 'The provider reported a spam complaint for this invitation. Follow up before sending again.' },
+  complained: { label: 'Spam complaint reported', detail: 'The provider reported a spam complaint for this invitation. The recipient is now on the list of people who are not emailed, on Clients.' },
   failed: { label: 'Sending failed', detail: 'The sending attempt failed. Delivery is not confirmed.' },
   rejected: { label: 'Rejected by provider', detail: 'The provider rejected this invitation.' },
 }

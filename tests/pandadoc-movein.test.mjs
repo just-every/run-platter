@@ -140,7 +140,7 @@ test('MIG-001 an owner sees what last month would have looked like here, against
  // What the first offers from here will do is said where a move starts.
  const { newOffers } = await call('platter.movein.status', {})
  assert.deepEqual([newOffers.closeAfterDays, newOffers.email], [30, 'off'])
- assert.match(newOffers.closingDays, /Settings.*Workspace defaults/)
+ assert.match(newOffers.closingDays, /Settings.*Workspace defaults.*start of that day/)
  const none = await call('platter.movein.compare', month)
  assert.match(none.headline, /^No history from the old service is here yet/); assert.deepEqual([none.cases, none.measures, none.examples], [0, [], []])
 

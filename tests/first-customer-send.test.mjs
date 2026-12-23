@@ -117,3 +117,23 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.equal(`Subject: ${warning.subject}\n\n${warning.text}`.replace(/https:\/\/studio\.example\/p\/[a-f0-9]{64}/, '[the client’s private link to this offer]').replace(last.expires_on, '[the expiry date]'), told)
  assert.equal(warnings(film).length, 0)
 })
+
+test('PROP-002 the owner reads each price as offered beside the most the offer could come to', async t => {
+ const lab = await businessLab(t), { h, agent } = lab
+ await lab.settings(); await lab.policy([autonomous])
+ const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Ash Bakery', email: 'ash@buyer.example', ...once() })
+ const fields = { clientId, title: 'New oven', scope: 'Supply and fit one oven.', depositPercent: 30, packages: [
+  { id: 'one', label: 'Oven', price: '1.00', discountAmount: '100.00', optionalItems: [{ id: 'old', label: 'Take the old one away', unitPrice: '180.00', min: 1, max: 1, quantity: 1, editable: false }] },
+  { id: 'two', label: 'Oven, no fitting', price: '2500.00' }], pricingTables: [{ optionId: 'one', name: 'Work', lines: [{ name: 'Oven and fitting', quantity: '1', unit: 'job', unitPrice: '3050.00' }] }] }
+ const { id } = await s.call('platter.drafts.prepare', { ...fields, ...once() })
+ await h.cmd('proposal.approve', { id, revision: 1, version: 1 })
+ const at = { id, revision: 1, version: 2 }, { digest } = await s.call('platter.deliveries.inspect', at)
+ const input = { ...at, digest, ...once() }, held = await s.answer('platter.proposals.send', input)
+ const { summary, revision, summary_sha256 } = (await h.send('/agents/api/approvals/' + held.pending.id, undefined, h.owner)).value.approval
+ // Policy weighs the most it could come to. The owner also reads what the client reads.
+ assert.deepEqual(summary.amount, { value: 323000, currency: 'USD' })
+ assert.deepEqual(summary.items.slice(-3), ['Oven: USD 2,950.00', 'Oven, no fitting: USD 2,500.00',
+  'The amount, USD 3,230.00, is not the price offered. It is the most this offer could come to, with every optional item and before any discount'])
+ assert.equal((await h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'once' }, h.owner)).status, 200)
+ assert.equal((await s.call('platter.proposals.send', input)).submission, 'accepted')
+})

@@ -51,7 +51,8 @@ reviews and the record of every call.
 | `payments.record` | `platter.billing.sync` | money |
 
 `tools/list` shows the tools an agent has permission for. Any other one answers `insufficient_scope`.
-Commitment is the offer's highest-priced package, in the offer's own currency.
+Commitment is the offer's highest-priced package, in the offer's own currency, with every optional item and
+before any discount. The request a person answers also names each package at the price the buyer reads.
 For an agreed change it is the amount taken off.
 Recording a payment moves no money: it writes down what a bank or billing tool already shows.
 

@@ -27,7 +27,7 @@ export type Measure = { label: string; old: string | null; new: string | null; b
 export type Example = { at: string; title: string; old: string | null; new: string | null; better: Better; note?: string; url?: string }
 /** One offer. A null time or reason is something the export does not hold. */
 type Total = { cents: number; differs: number } | { reason: string; printed?: number }
-export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; undated: { end: 'declined' | 'expired'; inside: boolean } | null; paid: boolean
+export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; undated: { end: 'declined' | 'expired'; inside: boolean } | null; paid: boolean; paidPart: number | null
  cents: number | null; currency: string; foreign: boolean; total: Total; closesAt: number | null; reopened: number | null; resent: boolean; late: boolean; ranOutHere: boolean; reminders: number[] | null; warning: number | null; afterNo: number[]; noReminders: string | null; stopped: number | null; billable: number | null; url: string }
 
 const count = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
@@ -147,6 +147,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const lapse = expired ? null : time(offer.expired), reopened = lapse !== null && lapse <= (answeredAt ?? known) ? lapse : null, resent = reopened !== null && sentAt >= reopened
   const dated = !resent && (unanswered || answeredAt !== null)
   // Sent and last changed inside the period, so whatever happened to it happened there.
+  const part = signed && Boolean(entry.paidCents) && offer.cents !== null && entry.paidCents! < offer.cents
   const inside = signedAt === null ? sentAt >= start && updated < end : within(signedAt)
   // An offer that could not be made here closes nowhere and reminds nobody.
   const foreign = offer.cents !== null && offer.currency !== '' && offer.currency !== currency
@@ -161,7 +162,8 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const afterNo = [...reminders ?? [], ...warning === null ? [] : [warning]].filter(at => noes.some(no => no.id !== entry.id && no.at <= at && to.includes(no.email))).sort((a, b) => a - b)
   return [{ entry, value: { id: entry.id, documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
    undated: saidNo(offer) && declinedAt === null ? { end: 'declined' as const, inside } : expired && expiredAt === null ? { end: 'expired' as const, inside } : null,
-   paid: signed && (is('paid') || Boolean(offer.paid)), cents: offer.cents, currency: offer.currency, foreign, closesAt: deadlineAt, reopened, resent, late: signedAt !== null && reopened === null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
+   // The status is Paid once a deposit is in, so the amount says more than the status.
+   paid: signed && !part && (is('paid') || Boolean(offer.paid) || Boolean(entry.paidCents)), paidPart: part ? entry.paidCents : null, cents: offer.cents, currency: offer.currency, foreign, closesAt: deadlineAt, reopened, resent, late: signedAt !== null && reopened === null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
  })
  const priced = await pricesOf(db, actor, looked.filter(({ value }) => value.cents !== null && value.currency === currency).map(({ entry }) => entry))
  const cases: SwitchCase[] = looked.map(({ value }) => {
@@ -189,7 +191,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const list = [...byDay].map(([date, n]) => date + (n > 1 ? ' ×' + n : ''))
   return list.slice(0, 12).join(', ') + (list.length > 12 ? ` and ${list.length - 12} more days` : '')
  }
- const due = signed.filter(row => row.cents !== null && row.cents > 0), bill = cases.flatMap(row => row.billable === null ? [] : [{ cents: row.billable, currency }]), paid = due.filter(row => row.paid).length
+ const due = signed.filter(row => row.cents !== null && row.cents > 0), bill = cases.flatMap(row => row.billable === null ? [] : [{ cents: row.billable, currency }]), paid = due.filter(row => row.paid).length, parts = due.flatMap(row => row.paidPart === null ? [] : [{ cents: row.paidPart, currency: row.currency }])
  const measures: Measure[] = [
   { label: 'Offers looked at', old: String(cases.length), new: String(cases.length), better: 'same' },
   { label: 'Totals worked out again from the PDF price lines', old: `${count(cases.filter(row => row.cents !== null).length, 'total')} recorded`, better: unread || differ.length ? null : 'same',
@@ -202,7 +204,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   { label: 'Reminder emails, if a person had said yes to them on every offer', old: null, better: null,
    new: `${reminders.length}${reminders.length ? ': ' + days(reminders) : ''}; and ${count(warnings.length, 'automatic expiry warning')}${warnings.length ? ': ' + days(warnings) : ''}` },
   { label: 'Due after signing, that a bill could be made from', better: bill.length < due.length ? 'old' : null,
-   old: (due.length ? `${sums(due as { cents: number; currency: string }[])} in ${count(due.length, 'signed offer')}, ${paid} of them recorded as paid` : '0') + (signed.length > due.length ? `; ${signed.length - due.length} more with no total that can be read` : ''), new: (bill.length ? `${sums(bill)} in ${count(bill.length, 'signed offer')}` : '0') + (bill.length < due.length ? '; signatures after closing and other currencies are left out' : '') },
+   old: (due.length ? `${sums(due as { cents: number; currency: string }[])} in ${count(due.length, 'signed offer')}, ${paid} of them recorded as paid${parts.length ? ` and ${parts.length} in part (${sums(parts)})` : ''}` : '0') + (signed.length > due.length ? `; ${signed.length - due.length} more with no total that can be read` : ''), new: (bill.length ? `${sums(bill)} in ${count(bill.length, 'signed offer')}` : '0') + (bill.length < due.length ? '; signatures after closing and other currencies are left out' : '') },
  ]
 
  const about = (row: SwitchCase) => `Offer${row.cents === null ? '' : ' of ' + cash(row.cents, row.currency)} sent ${on(row.sentAt)}`, iso = (at: number) => new Date(at).toISOString()
@@ -231,7 +233,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   ...(several || open || again || nameless ? [`Reminders: ${[...several ? [`${count(several, 'offer')} naming several people would get none here`] : [], ...open ? [`${count(open, 'offer')} whose answer has no date could not be counted`] : [], ...again ? [`${count(again, 'offer')} sent again there after running out could not be counted`] : [],
    ...nameless ? [`${count(nameless, 'offer')} with no email address in the report could not be checked against the do-not-email list`] : []].join('; ')}.`] : []),
   ...(unread ? [`${count(unread, 'total')} could not be worked out again: ${[...reasons].map(([reason, n]) => `for ${n}, ${reason}`).join('; ')}.`] : []),
-  'The report holds no deposits, due dates or prices changed after signing, so what each buyer owes now is unknown, and these agreements are still billed in the old service, never from here.',
+  'The report does not say which deposit was asked, when the rest is due or whether a price changed after signing, so what each buyer owes now is unknown, and these agreements are still billed in the old service, never from here.',
   ...(ends.length || omitted.length ? [[ends.length ? `The newest change in the imported report is from ${utc(known)}, and nothing after that is known` : '', omitted.length ? `left out: ${omitted.join(' and ')}` : ''].filter(Boolean).join('; ').replace(/^l/, 'L') + '.'] : []),
  ]
  const unansweredHere = ranOut.filter(row => !row.late && row.reopened === null).length, foreign = cases.filter(row => row.foreign).length

@@ -36,10 +36,12 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  }
  const dueOnSigning = (total: number) => { const cents = deposit(total); if (cents) pdf.text(`${cents === total ? 'Full price due on signing' : 'Deposit due'}: ${amount(cents, currency)}`) }
  const tax = optionTax(options), treated = (line: any) => { const note = lineTaxNote(tax, line); return note && ' · ' + note }
- const pdf = await PdfText.create(revision, fontBytes,signer?`Signed agreement, revision ${revision}`:undefined,documentOf(view).brand,view.paperSize)
+ // A caller names a copy that will be, or was, signed elsewhere. Nothing else is called signed or unsigned here.
+ const standing=`${signer?'Signed agreement':view.standing??'Not signed'}, revision ${revision}`
+ const pdf = await PdfText.create(revision, fontBytes,standing,documentOf(view).brand,view.paperSize)
  const imageForMark = signatureImages(pdf.document)
  pdf.document.setTitle(String(view.title ?? ''))
- pdf.document.setSubject(`${signer?'Signed agreement':'Not signed'}, revision ${revision}`)
+ pdf.document.setSubject(standing)
  pdf.document.setCreator('Platter')
  pdf.document.setProducer('Platter')
 
@@ -49,7 +51,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  if (view.clientCompany) pdf.text(`Company: ${view.clientCompany}`)
  if (view.clientEmail != null) pdf.text(`Client email: ${view.clientEmail}`)
  pdf.text(`Revision ${revision}`)
- pdf.text(`${signer?'Signed agreement':'Not signed'}, revision ${revision}`)
+ pdf.text(standing)
  pdf.gap()
  if(selection){
  const selected=selection.option
@@ -77,7 +79,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
     const prefix=!selection?block.title+': ':block.type==='signature'?'Client signature: ':signer?.method==='in person'?'Recorded value: ':''
     pdf.text(prefix+(value===true?'Yes':value===false?'No':String(value)))
    }
-   else pdf.text((block.type==='signature'?(signer?'Signature not recorded':'Client signature (not signed)'):(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title)
+   else pdf.text((block.type==='signature'?(signer?'Signature not recorded':view.standing?'Client signature':'Client signature (not signed)'):(block.required?'Required ':'Optional ')+block.fieldKind+' field')+': '+block.title)
    if(block.text)pdf.text(block.text)
    if(mark)await pdf.image(await imageForMark(mark),80)
   }

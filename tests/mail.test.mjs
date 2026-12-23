@@ -360,7 +360,7 @@ test('MAIL-001 Managed relay sends proposal invitations and verification codes t
 
 test('MAIL-001 mail off refuses proposal and sign-in email without provider contact', async () => {
   const calls = []
-  const h = await harness({origin: 'https://platter.example', auth: {AUTH_LOCAL: 'false', MAIL_PROVIDER: 'none', MAIL_FROM: '', MAIL_API_KEY: ''},
+  const h = await harness({origin: 'https://platter.example', auth: {AUTH_LOCAL: 'false', MAIL_PROVIDER: 'none', MAIL_FROM: '', MAIL_API_KEY: ''}, assetsDirectory: 'public',
     outboundService: async request => { calls.push(request.url); return new Response(null, {status: 500}) }})
   try {
     await finishSetup(h)
@@ -368,6 +368,13 @@ test('MAIL-001 mail off refuses proposal and sign-in email without provider cont
     await h.cmd('proposal.send', {id, version: 2})
     const [row] = await mailRows(h)
     assert.deepEqual([row.status, row.provider, row.held_reason], ['uncertain', 'none', 'mail_off'])
+    // The copy handed over is signed by hand and kept, so no page of it may say that it is not signed.
+    const {pdfPages} = await import('./pdf-document.mjs')
+    const copy = await h.mf.dispatchFetch(h.origin + '/api/platter/document-export?format=pdf&id=' + id, {headers: {cookie: h.owner}})
+    const pages = await pdfPages(await copy.arrayBuffer())
+    assert.match(pages.join(' '), /Sign to accept this offer/)
+    assert.doesNotMatch(pages.join(' '), /not signed/i)
+    assert.ok(pages.every(page => page.includes('For signature, revision 1')))
     const signIn = await h.send('/auth/magic-link', {email: 'owner@studio.example'})
     assert.equal(signIn.status, 503, signIn.text)
     assert.deepEqual(calls, [])

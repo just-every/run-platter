@@ -4877,6 +4877,7 @@ test('EDIT-005 fixed PDF originals remain exact with a page-three signature and 
   assert.equal(imageObjects.length,2,'both placements share one PNG image and its transparency mask')
   const retainedPreview=await h.mf.dispatchFetch(h.origin+path+'/media/'+current.document.fixedPdf.fileId+'?optionId=two',{headers:{cookie}})
   assert.equal(retainedPreview.status,200);assert.deepEqual((await pdfPages(new Uint8Array(await retainedPreview.arrayBuffer()),true)).map(page=>page.imageCount),[0,1,1])
+  const exported=await h.mf.dispatchFetch(h.origin+'/api/platter/document-export?id='+p.id+'&format=pdf',{headers:{cookie:h.owner}});for(const page of await pdfPages(new Uint8Array(await exported.arrayBuffer()))){assert.match(page,/Accepted offer, revision 3/);assert.doesNotMatch(page,/not signed/i)}
   const certificate=await h.send(path+'/certificate.json',undefined,cookie);assert.equal(certificate.status,200);assert.equal(certificate.value.documentSha256,Buffer.from(await crypto.subtle.digest('SHA-256',signedBytes)).toString('hex'));const ownerSigned=await h.mf.dispatchFetch(h.origin+'/api/platter/agreement.pdf?id='+p.id,{headers:{cookie:h.owner}});assert.deepEqual(new Uint8Array(await ownerSigned.arrayBuffer()),signedBytes)
   const publicPreview=await h.mf.dispatchFetch(h.origin+path+'/media/'+current.document.fixedPdf.fileId);assert.equal(publicPreview.status,200)
   const publicPages=await pdfPages(new Uint8Array(await publicPreview.arrayBuffer()),true)

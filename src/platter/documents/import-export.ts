@@ -101,7 +101,8 @@ export async function exportDocument(env:Bindings,a:Actor,id:string,format:strin
    for(const encoded of rendered.images){need(typeof encoded==='string'&&/^[A-Za-z0-9+/]*={0,2}$/.test(encoded),'Provide rendered PNG pages');const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));total+=bytes.length;need(total<=20*1024*1024,'Rendered pages exceed the 20 MiB export limit',413);const probe=await PDFDocument.create();try{const image=await probe.embedPng(bytes);need(image.width*image.height<=16000000,'Rendered page dimensions are too large')}catch{need(false,'A rendered page is not a readable PNG')}images.push(bytes)}
   }
   bytes=await writeWord(view,file=>mediaBytes(env.DB,row,file),images);type='application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
- else{bytes=await offerPdf({...view,paperSize:size,signHere:row.status==='sent'&&mailOff(env),workspaceCurrency:await workspaceCurrency(env.DB)},optionId||view.options[0]?.id||'',await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
+ else{const signHere=row.status==='sent'&&mailOff(env),standing=signHere?'For signature':row.status==='accepted'?'Accepted offer':undefined
+  bytes=await offerPdf({...view,paperSize:size,signHere,standing,workspaceCurrency:await workspaceCurrency(env.DB)},optionId||view.options[0]?.id||'',await pdfFonts(env,row),[],file=>mediaBytes(env.DB,row,file));type='application/pdf'}
  return new Response(bytes.buffer as ArrayBuffer,{headers:{'content-type':type,'content-disposition':'attachment; filename="proposal-revision-'+row.revision+'.'+format+'"','cache-control':'no-store','x-content-type-options':'nosniff'}})
 }
 /** Preserve the original artifact separately; composed downloads mark every original page unsigned. */
@@ -113,13 +114,13 @@ export async function fixedPagesPdf(bytes:Uint8Array,generated:Uint8Array,view:a
  const size:[number,number]=view.paperSize==='a4'?[595.28,841.89]:[612,792],geometry:{scale:number;x:number;y:number}[]=[]
  for(const page of original.getPages())page.pushOperators()
  const embedded=await out.embedPages(original.getPages())
- for(const source of embedded){const page=out.addPage(size),scale=Math.min(size[0]/source.width,(size[1]-32)/source.height),x=(size[0]-source.width*scale)/2,y=32+(size[1]-32-source.height*scale)/2;geometry.push({scale,x,y});page.drawPage(source,{x,y,xScale:scale,yScale:scale});draw(page,(signed?'Signed agreement':'Not signed')+', revision '+view.revision,24,16,9)}
+ for(const source of embedded){const page=out.addPage(size),scale=Math.min(size[0]/source.width,(size[1]-32)/source.height),x=(size[0]-source.width*scale)/2,y=32+(size[1]-32-source.height*scale)/2;geometry.push({scale,x,y});page.drawPage(source,{x,y,xScale:scale,yScale:scale});draw(page,(signed?'Signed agreement':view.standing??'Not signed')+', revision '+view.revision,24,16,9)}
  for(const block of documentOf(view).blocks.filter(b=>b.page)){
   const page=out.getPage(block.page!-1),source=original.getPage(block.page!-1),position=geometry[block.page!-1]
   const x=block.x??48,y=block.y??100
   need(x<source.getWidth()-20&&y<source.getHeight()-20,'Place fields inside their fixed page')
   const value=view.fieldValues?.[block.id],mark=signed?blockSignatureMark(view,block):undefined
-  draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed?' (not signed)':''),position.x+x*position.scale,position.y+y*position.scale,12*position.scale)
+  draw(page,signed&&value!==undefined?block.title+': '+String(value):block.title+(block.type==='signature'&&!signed&&!view.standing?' (not signed)':''),position.x+x*position.scale,position.y+y*position.scale,12*position.scale)
   if(mark){
    const image=await imageForMark(mark)
    const scale=position.scale*Math.min(1,180/image.width,(source.getWidth()-x)/image.width,60/image.height,(source.getHeight()-y-14)/image.height)

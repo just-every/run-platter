@@ -162,6 +162,7 @@ test('MIG-001 an owner sees what last month would have looked like here, against
  assert.ok(shown.examples.length <= 12 && shown.not_compared.length <= 6)
  assert.match(shown.headline, /1 offer could not have been made here in its currency, 1 signature worth €2,000\.00 would have come after the offer closed, if it was not changed and sent again on the way/)
  const unknown = shown.not_compared.join('\n')
+ assert.match(unknown, /the do-not-email list here holds 1 address, and the export does not say who else asked for no email/)
  assert.match(unknown, /for 1, its PDF adds tax, which Platter works out from the rates its owner sets/)
  assert.match(unknown, /for 1, a line of its PDF names a price that repeats/)
  // Nobody is named, and nothing a buyer or the old service wrote is repeated.

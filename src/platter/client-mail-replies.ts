@@ -3,6 +3,8 @@ import { commit, hash, need, fail, type Actor } from './model'
 import { sealReplyAddress } from './mail-reply-address'
 import { replyDomain, resendReplyAvailable } from './question-reply-mail'
 import { authenticatedReply } from './question-replies'
+import { saysStop } from './stop-words'
+import { saveStops } from './stops'
 
 // Consent is per invitation. Only a digest of the private reply address is kept
 // here; its encrypted transport copy lives in the excluded outbox.
@@ -42,6 +44,8 @@ export async function clientMailReplyResponse(request:Request,env:Bindings){
    db.prepare('INSERT INTO p_mail_reply_cap_notices(mail_id,proposal_id,revision,created_at) VALUES(?,?,?,?)').bind(k.mail_id,k.proposal_id,k.revision,at),
    db.prepare('INSERT INTO p_mail_replies(id,proposal_id,revision,client_id,client_email,text,received_at,source_key,claimed_from,spf_result,dkim_result) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(id,k.proposal_id,k.revision,k.client_id,k.recipient,message.text,at,sourceKey,message.from,spf,dkim),
    db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,'email','mail.client-reply',?,?)").bind(id,'email-reply',k.proposal_id,at),
+   // Somebody who answers only with a stop is not emailed again. What follows the first line is often the quoted letter.
+   ...(saysStop(message.text.trim().split('\n',1)[0])?[await saveStops(db,[{email:k.recipient,reason:'Asked by email reply not to be emailed',said_to:'Platter, by email reply',at:new Date(at).toISOString(),recordedAt:at}])]:[]),
    db.prepare('DELETE FROM p_guard'),
   ])}catch(error){if(/CHECK constraint|UNIQUE constraint/.test(String(error)))fail('This reply is no longer current or was already recorded',409);throw error}
   return Response.json({message:'Reply recorded on the proposal.'},{status:201,headers:{'cache-control':'no-store'}})

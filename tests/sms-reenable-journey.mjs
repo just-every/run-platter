@@ -31,7 +31,8 @@ export async function smsReenableJourney(){
   await h.cmd('signer.method',{id:other.id,version:3,method:'SMS code'})
   assert.equal((await h.send(other.path+'/action?name=code.request',{})).status,200)
   const verified=await h.send(other.path+'/action?name=code.verify',{code:texts[0].Body.match(/\b\d{6}\b/)[0]});assert.equal(verified.status,200)
-  assert.equal(await callback({Body:'STOP'}),200)
+  assert.equal(await callback({Body:'Stop by at ten tomorrow'}),200);assert.equal((await history(first.id)).suppression,null)
+  assert.equal(await callback({Body:'Please stop texting me.'}),200);assert.ok((await history(first.id)).suppression,'a stop in other words counts')
   await tick('2030-06-01T12:02:00Z')
   const fresh={...consent,id:first.id,version:3,assentedAt:'2030-06-01T12:02:00Z',evidence:'synthetic-platter-9912',reenableConsent:true}
   await h.cmd('sms.reenable',fresh,h.owner,409)

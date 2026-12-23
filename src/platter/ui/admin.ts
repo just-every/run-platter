@@ -1,3 +1,4 @@
+import { agreementsPerPart } from '../takeaway-limits'
 import { importJournal, importStatus } from './import-journal'
 import { documentImportsPage } from './ignition-movein'
 import { businessImportPage } from './business-import'
@@ -52,6 +53,16 @@ function reviewPreview(preview: any): string {
   const conflicts = preview.conflicts?.length ? `<h3>Conflicts</h3><ul>${preview.conflicts.map((conflict: any) => `<li>${escape(conflict.message ?? 'This row conflicts with an existing client. Keep the existing client or remove the row, then preview again.')}</li>`).join('')}</ul>` : ''
   return summary + clients + diagnostics + conflicts
 }
+/** The way out sits beside the way in. */
+function takeawayPanel(state: any) {
+  const signed = (state.proposals ?? []).filter((p: any) => p.acceptance).length, parts = Math.max(1, Math.ceil(signed / agreementsPerPart))
+  const link = (query: string, label: string) => '<li><a href="/api/platter/company-records.zip' + query + '" download>' + escape(label) + '</a></li>'
+  const moves = (state.documentMoveins ?? []).filter((move: any) => move.state === 'completed' && move.provider !== 'qwilr')
+  return panel('Download your records', '<p>Take your clients, prices, proposals, payments and signed agreements as CSV and PDF files that a spreadsheet or another service can read. Nothing here changes.</p><ul>'
+    + Array.from({ length: parts }, (_, i) => link(parts === 1 ? '' : '?part=' + (i + 1), parts === 1 ? 'All records' : i ? 'Signed agreements, part ' + (i + 1) + ' of ' + parts : 'All records, with signed agreements part 1 of ' + parts)).join('')
+    + moves.map((move: any) => link('?movein=' + encodeURIComponent(move.id), 'Files kept from ' + move.label)).join('') + '</ul>')
+}
+
 export function importPage(state: any, feedback?: Feedback): string {
   if (state.actor?.role !== 'owner') return ownerOnly()
   const result = (feedback?.result?.businessInput||feedback?.result?.documentMovein)?undefined:feedback?.result
@@ -63,6 +74,7 @@ export function importPage(state: any, feedback?: Feedback): string {
   else if (result?.originals || result?.batches || result?.provenance) html += panel('Import journal', importJournal(result))
   else if (result?.job) html += panel('Import result', `<p>${escape(importStatus(result.job.state))}. ${escape(result.job.checkpoint ?? 0)} of ${escape(result.job.total ?? 0)} changes processed.</p>` + (typeof csv === 'string' && fingerprint && ['queued', 'applying', 'failed'].includes(result.job.state) ? form('import.apply', '/app/import', hidden('csv', csv) + hidden('fingerprint', fingerprint) + '<button>Resume reviewed import</button>') : ''))
   const jobs = state.importJobs ?? []
+  html += takeawayPanel(state)
   html += panel('Import history', jobs.length ? `<ul class="records">${jobs.map((job: any, index: number) => `<li><div><strong>Import ${index + 1}</strong><p>${escape(importStatus(job.state ?? job.status))} · ${escape(job.checkpoint ?? 0)} of ${escape(job.total ?? 0)} changes</p></div><div class="actions">${form('import.journal', '/app/import', hidden('id', job.id) + '<button class="secondary">View journal</button>')}${job.undoneAt || job.undone_at || job.state === 'undone' || job.status === 'undone' ? '<span>Undone</span>' : (['completed', 'undoing'].includes(job.state) ? form('import.undo', '/app/import', hidden('id', job.id) + `<button class="secondary">${job.state === 'undoing' ? 'Continue undo' : 'Undo import'}</button>`) : '')}</div></li>`).join('')}</ul>` : empty('No imports have been applied.'))
   return html
 }

@@ -1,5 +1,35 @@
 # Changes
 
+## 0.1.36 (23 Dec 2026)
+
+**Update today.** This version only mends: it closes faults in who may act in Platter, in what an approval counts, and in deposits that were given back. There is no migration and nothing new to grant.
+
+**Look once, after the update:**
+
+- Team, for anyone shown as Admin who should not be, above all people whose role was taken back earlier: the owner sets their role by hand, because an admin cannot change another admin;
+- sent offers that carry a monthly retainer, against your approval rule;
+- recorded Stripe deposits, against refunds and disputes in Stripe.
+
+**What honest users notice:** an offer with a retainer may now wait for a yes, because every monthly payment counts in the sum. A manager who wants a colleague who is in no team asks an admin. Reader codes and invitations from a public form have a daily limit.
+
+Roles. When the owner takes an admin role back, all admin rights in Platter now end with it and the person becomes Sales. Their time zone stays. A manager changes only people who are already in the manager's own teams, and an owner or admin adds anybody else first. After the update the owner's look at Team is still needed: the update changes nobody's role by itself.
+
+Approvals. A rule on the total, and the company policy's limit on what an agent may commit to, now count every payment of a monthly retainer. The person who decides reads the full sum and the reason. An offer sent before the update stays open and the client can sign it. Sending it again, or correcting its address, may need the missing yes first: the approver gives it on the sent offer. The same goes for an offer that was approved but not yet sent. Offers without a retainer go as before.
+
+Deposits. Platter now records an online deposit only while the firm still holds all of it at Stripe. If any of it was returned, or the buyer's bank contests it, before Platter recorded it, there is no receipt and no completion mail, and the agreement stays waiting. When Stripe reports another sum than the accepted one, the notice now names what the firm still holds: without what already went back, and 0.00 with the advice not to record it while the bank contests the payment. Receipts recorded earlier are not changed, so compare them with Stripe once.
+
+Daily limits. One offer sends at most ten reader codes a day, for all its links, signers and languages together. A public form sends at most three invitations a day to a mailbox that has not signed. After that the page says to wait or to try again tomorrow. The code a client signs with has its own limits, which did not change.
+
+Agents. platter.buyers.options is now marked as holding other people's words, like the other tools that return them, so an agent reads them as text and never as instructions. No tool, field or permission is new.
+
+What you need to do. Back up, update, and do the three looks above on the same day. For a retainer offer that went out without the yes your rule now asks for, the approver opens it, reads the full sum and approves it, or the sender withdraws or revises it. For a recorded deposit that went back or is contested in Stripe, note it in your books, because Platter keeps showing that receipt as paid and cannot take it back. Do not press Refund Stripe deposit for money that already went back: that button returns money at Stripe. Answer a dispute in time, and settle with the client how the deposit gets paid.
+
+Undo. v0.1.35 runs on the same database, because there is no migration, no new binding and no setting to change. It does not have these mends, so go back only if you must and for a short time. Roles that the owner set by hand stay as set. While you are back there, check Team each time an admin role is taken back, read the monthly payments yourself before you approve an offer with a retainer, and look in Stripe before anyone records a deposit or relies on a new receipt. After going forward, do the three looks again. In a trial on one store with a record of each kind, up, back and up again, neither version changed a row by starting, offers sent on either version could be signed, and roles, receipts and signed agreements read the same.
+
+Limits. A deposit of the right sum that was returned or is contested before it was recorded just stays waiting: no notice says why, so look in Stripe. A person with payment rights can still link a payment by hand that was returned in part or is contested, so look in Stripe first. After a lost dispute the notice about another sum stays. The ten reader codes are shared by everybody who has a link to the offer, so a reader may have to wait until the next day. The limit on a public form is per mailbox: the form's own cap limits the total. The other limits of 0.1.35 still hold. Stripe and mail were simulated in tests.
+
+Known money faults, and what to do. No fault that loses a record is known. A deposit that is returned or contested at Stripe after its receipt does not reverse the receipt, and it cannot be reversed by hand either, although the notes of 0.1.35 said so: keep the return in your books. The card fee follows the billing state the client declares. Nothing is recorded while Stripe is disconnected: connect it again. The other known money faults listed under 0.1.35 are unchanged, with the same advice.
+
 ## 0.1.35 (23 Dec 2026)
 
 A person who says stop again gets no more letters from any tool of the company. They may have said yes to another tool in between, so a later stop now counts as new: platter.stops.take answers taken, keeps the later day and words, and platter.stops.read lists it again for every tool that asks. Where the company's own mail relay sends the mail, Platter tells it the later stop too. The same or an earlier stop still changes nothing.

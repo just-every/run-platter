@@ -10,6 +10,7 @@ const articles = [
   { path: '/docs/agent-access', source: 'docs/AGENT-ACCESS.md', title: 'Agent access' },
   { path: '/docs/move-in', source: 'docs/MOVE-IN.md', title: 'Move in your clients' },
   { path: '/docs/backup-restore', source: 'docs/BACKUP-RESTORE.md', title: 'Backup and restore' },
+  { path: '/docs/updating', source: 'docs/updating.md', title: 'Update from an older version' },
   { path: '/docs/readme', source: 'README.md', title: 'Repository README' },
   { path: '/docs/contract', source: 'CONTRACT.md', title: 'First-release contract' },
   { path: '/docs/acceptance', source: 'ACCEPTANCE.md', title: 'Supported jobs' },

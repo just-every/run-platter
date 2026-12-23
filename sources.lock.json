@@ -90,7 +90,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "8968fad1d9d97317926911aec78fd5a76f55ccd0861d7b7d2a9edc9fd3c10b5e",
+      "sha256": "054cc36773572d2be694689f55e27968752dc3cd8eeddaa603166475fe095e01",
       "executable": false
     },
     "base-copies.json": {
@@ -142,7 +142,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "47b2e87b56094b7a6c8bc1aac051af4ca7e503fdf8da710715ec605cd2ad473f",
+      "sha256": "9b209d7203929950edcf8016cb3069a9a9c2c40bf06eda4ec95ab35d02f22703",
       "executable": false
     },
     "docs/BUSINESS-AGENTS.md": {
@@ -198,7 +198,7 @@
       "executable": false
     },
     "docs/README.md": {
-      "sha256": "a7c846a89682b3cc7ae4736212e1cec141397fe1c78c5cc98bce1146a29269ee",
+      "sha256": "e7254da56e031b257ca4ec0dfb19bcbef751f80a07af31cf53b53cfdc928fe24",
       "executable": false
     },
     "docs/SEARCH-RUNTIME.md": {
@@ -211,6 +211,10 @@
     },
     "docs/SOURCE.md": {
       "sha256": "8bd86f13d28074b46e922a48613b670007265ff2f22d3fb9eb46657932a8fc91",
+      "executable": false
+    },
+    "docs/updating.md": {
+      "sha256": "34a036b3bdf7e029c8c87f2c5b5b786cdc16377abecb14f471552cad12c23452",
       "executable": false
     },
     "edition.json": {
@@ -4850,7 +4854,7 @@
       "executable": false
     },
     "src/site/docs.ts": {
-      "sha256": "a44cc07914fafd92a540384d7bb74d5afe51b02ca149e2b431d3797f5e9ccd7d",
+      "sha256": "a5c12530330e0c4af19137797a03e82445344bffbeae23a63ed6a1473ccf1aa6",
       "executable": false
     },
     "src/site/frame.ts": {

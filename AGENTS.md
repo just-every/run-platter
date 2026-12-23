@@ -131,10 +131,16 @@ the server and exit. Stop before build or verification.
 
 `deploy --dry-run` validates and builds locally without provider requests. Real
 owner-account deploy applies declared D1 migrations and checks health. Local
-validation does not establish provider acceptance or remote health. Before
+validation does not establish provider acceptance or remote health.
+
+To update an installation that has data, read
+[Update from an older version](docs/updating.md) as it stands in the version
+you are going to, before you change anything. It says what to do per version and
+whether the owner can go back, which the owner must know first. Before
 updating a deployed installation, back up its database as
 [Back up a deployed installation](docs/BACKUP-RESTORE.md#back-up-a-deployed-installation)
-says; `rer export` saves only the local copy.
+says; `rer export` saves only the local copy. Each release adds its own row to
+both tables of that page.
 
 Read `ONBOARDING.md` before changing the edition-owned answer manifest, branding
 or installer adapter. Keep `rer-setup.json` as the single setup manifest and

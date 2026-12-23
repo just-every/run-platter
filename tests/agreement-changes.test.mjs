@@ -10,7 +10,7 @@ const grants = ['proposals.read', 'settlements.read', 'payments.record', 'agreem
 const agreed = { revision: 1, currency: 'USD', agreedBy: 'Avery Buyer and the studio owner' }
 
 test('PAY-007 / PAY-008 a lower price or cancelled job sets what is owed everywhere and leaves the signed terms alone', async t => {
- const { h, issue, call, read } = await lab(t), key = await issue(grants)
+ const { h, issue, call, read, tick } = await lab(t), key = await issue(grants)
  const run = (name, args) => read(args, name.startsWith('read_') ? name : 'platter.' + name, key)
  const refused = async (args, message, grant = key) => {
   const { value } = await call(args, 'platter.agreements.change', grant)
@@ -73,23 +73,17 @@ test('PAY-007 / PAY-008 a lower price or cancelled job sets what is owed everywh
  await h.cmd('payment.change', form, h.owner, 409)
  assert.equal((await h.cmd('payment.change', { ...form, newTotal: '800' })).remainingCents, 80000)
  assert.deepEqual(await signed(), before)
-})
 
-test('PAY-007 / FOLLOW-012 a cancelled job no longer asks its buyer for requested items', async t => {
- const { h, issue, read, tick } = await lab(t), key = await issue([...grants, 'inputs.manage'])
- const run = (name, args) => read(args, 'platter.' + name, key)
- const { id } = await allocationAgreement(h)
+ // A lower price leaves a job going, so an item its buyer was asked for is still wanted. A cancellation does not.
+ const { id } = await allocationAgreement(h), staff = await issue([...grants, 'inputs.manage'])
  await run('payments.record', { id, revision: 1, currency: 'USD', paymentId: 'paid-deposit', amountCents: 30000, method: 'wire', reference: 'W1', receivedOn: today })
- await run('inputs.request', { id, items: [{ name: 'Logo', kind: 'file', required: true }], dueOn: today })
+ await read({ id, items: [{ name: 'Logo', kind: 'file', required: true }], dueOn: today }, 'platter.inputs.request', staff)
  await tick(Date.parse('2096-03-21T00:00Z'))
- const next = async () => (await run('proposals.overview', {})).open.map(row => [row.id, row.next.step])
- assert.deepEqual(await next(), [[id, 'chase_items']])
-
- // A lower price leaves the job going, so the item is still wanted. A cancellation does not.
- const change = (changeId, kind, currentTotalCents, newTotalCents) => run('agreements.change', { id, ...agreed, changeId, kind, currentTotalCents, newTotalCents, agreedOn: today, reason: 'Synthetic' })
- await change('less', 'reduced', 100000, 80000)
- assert.deepEqual(await next(), [[id, 'chase_items']])
- await change('stop', 'cancelled', 80000, 30000)
+ const next = async () => (await run('proposals.overview', {})).open.filter(row => row.id === id).map(row => row.next.step)
+ assert.deepEqual(await next(), ['chase_items'])
+ await run('agreements.change', change(id, 100000, 80000, 'reduced'))
+ assert.deepEqual(await next(), ['chase_items'])
+ await run('agreements.change', change(id, 80000, 30000, 'cancelled', { changeId: 'stop' }))
  assert.deepEqual(await next(), [])
 })
 

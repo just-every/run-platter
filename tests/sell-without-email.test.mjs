@@ -38,6 +38,13 @@ test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client acce
  assert.match(sent.text, /No email was sent, because email is off for this company\. Pass this link on to the client yourself\./)
  const link = sent.text.match(/https:\/\/studio\.example(\/p\/[a-f0-9]{64})/)[1]
  assert.equal((await step()).next.step, 'hand_over_link')
+ assert.deepEqual(await h.db.prepare('SELECT status,provider,held_reason FROM p_mail WHERE proposal_id=?').bind(draft.id).first(), { status: 'uncertain', provider: 'none', held_reason: 'mail_off' })
+ assert.equal((await h.send('/auth/magic-link', { email: h.auth.OWNER_EMAIL })).status, 503)
+ // The copy handed over is signed by hand and kept, so no page of it may say that it is not signed.
+ const paper = await pdfPages(await (await h.mf.dispatchFetch(h.origin + '/api/platter/document-export?format=pdf&id=' + draft.id, { headers: { cookie: h.owner } })).arrayBuffer())
+ assert.match(paper.join(' '), /Sign to accept this offer/)
+ assert.doesNotMatch(paper.join(' '), /not signed/i)
+ assert.ok(paper.every(sheet => sheet.includes('For signature, revision 1')))
 
  // The client reads how to accept before the options, meets no code button, and cannot accept without proof.
  const opened = (await h.send(link, undefined, '', page)).text

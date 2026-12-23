@@ -327,60 +327,6 @@ test('MAIL-001 local proposal and verification mail are captured without provide
   } finally { await h.close() }
 })
 
-test('MAIL-001 Managed relay sends proposal invitations and verification codes through its assigned endpoint', async () => {
-  const calls = []
-  const relay = 'https://mail.synthetic-platter.example/send'
-  const h = await harness({origin: 'https://platter.example',
-    auth: {AUTH_LOCAL: 'false', MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: relay, MAIL_API_KEY: 'synthetic-platter-9001'},
-    outboundService: async request => {
-      assert.equal(request.url, relay)
-      assert.equal(request.headers.get('authorization'), 'Bearer synthetic-platter-9001')
-      const body = await request.json()
-      assert.equal(Object.hasOwn(body, 'from'), false)
-      assert.equal(Object.hasOwn(body, 'installationId'), false)
-      calls.push(body)
-      return Response.json({messageId: '<synthetic-platter-' + (9002 + calls.length) + '@relay.example>'}, {status: 202})
-    },
-  })
-  try {
-    await finishSetup(h)
-    const id = await approved(h)
-    const sent = await h.cmd('proposal.send', {id, version: 2})
-    assert.equal(calls[0].to, recipient)
-    assert.ok(calls[0].text.includes(sent.shareUrl))
-    assert.equal((await h.state()).proposals.find(p => p.id === id).delivery, 'accepted')
-    const path = new URL(sent.shareUrl).pathname
-    assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
-    const code = calls[1].text.match(/\b\d{6}\b/)?.[0]
-    assert.ok(code)
-    assert.equal((await h.send(path + '/action?name=code.verify', {code})).status, 200)
-    assert.ok((await mailRows(h)).every(row => row.status === 'accepted'))
-  } finally { await h.close() }
-})
-
-test('MAIL-001 mail off refuses proposal and sign-in email without provider contact', async () => {
-  const calls = []
-  const h = await harness({origin: 'https://platter.example', auth: {AUTH_LOCAL: 'false', MAIL_PROVIDER: 'none', MAIL_FROM: '', MAIL_API_KEY: ''}, assetsDirectory: 'public',
-    outboundService: async request => { calls.push(request.url); return new Response(null, {status: 500}) }})
-  try {
-    await finishSetup(h)
-    const id = await approved(h)
-    await h.cmd('proposal.send', {id, version: 2})
-    const [row] = await mailRows(h)
-    assert.deepEqual([row.status, row.provider, row.held_reason], ['uncertain', 'none', 'mail_off'])
-    // The copy handed over is signed by hand and kept, so no page of it may say that it is not signed.
-    const {pdfPages} = await import('./pdf-document.mjs')
-    const copy = await h.mf.dispatchFetch(h.origin + '/api/platter/document-export?format=pdf&id=' + id, {headers: {cookie: h.owner}})
-    const pages = await pdfPages(await copy.arrayBuffer())
-    assert.match(pages.join(' '), /Sign to accept this offer/)
-    assert.doesNotMatch(pages.join(' '), /not signed/i)
-    assert.ok(pages.every(page => page.includes('For signature, revision 1')))
-    const signIn = await h.send('/auth/magic-link', {email: 'owner@studio.example'})
-    assert.equal(signIn.status, 503, signIn.text)
-    assert.deepEqual(calls, [])
-  } finally { await h.close() }
-})
-
 test('MAIL-001 hosted mail commits and claims before provider acceptance; timeout is uncertain and never resent', { timeout: 60000 }, async () => {
   const calls = []
   let timeoutNext = false

@@ -39,7 +39,7 @@ test('MIG-007 an agent sends the largest file in one call, a larger one is refus
  assert.ok((await saved(h, id)).equals(file))
 })
 
-test('MIG-007 an upload that waits for a person is limited to what one held call can carry, and is dropped once settled', async t => {
+test('MIG-007 an upload that waits for a person is limited to what one held call can carry, and is dropped once settled or expired', async t => {
  const { h, settings, policy, agent, decide } = await businessLab(t)
  await settings()
  await policy([{ id: 'ask', class: '*', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
@@ -54,18 +54,14 @@ test('MIG-007 an upload that waits for a person is limited to what one held call
  assert.deepEqual(await kept(), ['object'])
  await decide(held.pending.id, 'reject')
  assert.deepEqual(await kept(), [null])
-})
 
-test('the scheduled run clears expired calls, and a failure there neither stops the other jobs nor hides', async t => {
- const { h, settings, policy, agent } = await businessLab(t)
- await settings()
- await policy([{ id: 'ask', class: '*', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
- const { answer } = agent({ scopes: ['movein.read', 'movein.manage'] })
- const held = await answer(upload, { kind: 'documents', ...part(randomBytes(1000)) })
- assert.ok(held.pending, held.text)
+ // The scheduled run drops one nobody answered in time. A failure there neither stops the other jobs nor hides.
+ const unanswered = await answer(upload, { kind: 'documents', ...part(randomBytes(1000)) })
+ assert.ok(unanswered.pending, unanswered.text)
+ assert.deepEqual((await kept()).sort(), [null, 'object'])
  const worker = await h.mf.getWorker(), tick = days => worker.scheduled({ scheduledTime: new Date(Date.now() + days * 86_400_000), cron: '*/15 * * * *' })
  assert.equal((await tick(1)).outcome, 'ok')
- assert.equal((await h.db.prepare("SELECT json_type(saved,'$.args') AS args FROM agent_door_approvals").first()).args, null)
+ assert.deepEqual(await kept(), [null, null])
 
  const client = await h.cmd('client.save', { name: 'Northstar Coffee', email: 'avery@northstar.example' })
  const proposal = await h.cmd('proposal.prepare', { title: 'Photography', scope: 'A studio shoot.', optionOne: 'Studio', priceOne: '2400', optionTwo: 'Campaign', priceTwo: '4200', depositPercent: '25', clientId: client.id })

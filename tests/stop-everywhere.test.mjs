@@ -18,7 +18,7 @@ function relayEdge() {
   if (step === 'send') {
    const to = [body.to].flat()[0]
    if (relay.stops.has(to) && !body.kind) return Response.json({ error: { code: 'business_mail_recipient_opted_out' } }, { status: 403 })
-   relay.sent.push({ ...body, to })
+   relay.sent.push({ ...body, to, key: request.headers.get('authorization') })
    return Response.json({ messageId: `<${relay.sent.length}@relay.example>` }, { status: 202 })
   }
   if (!relay.up) return new Response('down', { status: 503 })
@@ -116,6 +116,25 @@ test('FOLLOW-012 stops travel between tools with their day and place, and only a
  assert.equal((await reader('platter.stops.read', {})).stops.length, 3)
  assert.match(await reader('platter.stops.take', { stops: [] }), /No grant/)
  assert.match(await reader('platter.stops.read', { since: 'yesterday' }), /returned it in mark/)
+
+ // A list of a thousand people goes in with one call and comes out in pages that skip nobody.
+ // What an earlier release kept has no place yet and gets the next ones, also where two records share one moment.
+ const carrier = await keyed(h, ['stops:read', 'stops:write'])
+ for (const name of ['old-b', 'old-a']) await h.db.prepare("INSERT INTO p_contacts(id,data_json,version) VALUES(?1,?2,1)")
+  .bind(`stop:${name}@example.test`, JSON.stringify({ id: `stop:${name}@example.test`, company_id: null, version: 1, email: `${name}@example.test`, do_not_contact: true, reason: 'Asked not to be emailed', recorded_at: 1750000000000 })).run()
+ const people = Array.from({ length: 1000 }, (_, n) => ({ email: `person-${String(n).padStart(4, '0')}@example.test`, at: day(400), said_to: 'An old list the company kept in a sheet for many years before it used any of its present tools, row ' + (n + 1) }))
+ assert.equal((await carrier('platter.stops.take', { stops: people })).taken, 1000)
+ assert.equal((await carrier('platter.stops.take', { stops: people })).already, 1000)
+ assert.match(await carrier('platter.stops.take', { stops: [...people, people[0]] }), /at most 1000/)
+ const one = await read(), two = await read(one.mark), end = await read(two.mark)
+ assert.deepEqual([one.stops.length, one.more, two.stops.length, two.more, end.stops.length, end.mark], [1000, true, 5, false, 0, two.mark])
+ assert.deepEqual([...one.stops, ...two.stops].map(stop => stop.email), ['ana@example.test', 'ben@example.test', 'cara@example.test', 'old-a@example.test', 'old-b@example.test', ...people.map(person => person.email)])
+ assert.deepEqual(one.stops[3], { email: 'old-a@example.test', at: new Date(1750000000000).toISOString(), said_to: 'Platter: Asked not to be emailed' })
+ // The page the owner reads stays short and still finds anybody.
+ const page = (await h.send('/app/clients', undefined, h.owner)).text
+ assert.match(page, /805 more people are on this list and not shown/)
+ await h.cmd('client.unstop', { email: 'person-0900@example.test', confirm: 'yes' })
+ assert.equal((await h.state()).stops.length, 1004)
 })
 
 /** The same calls with a key the owner issued, where no Business is connected. */
@@ -127,26 +146,6 @@ async function keyed(h, scopes) {
   return value.result.isError ? value.result.content[0].text : JSON.parse(value.result.content[0].text)
  }
 }
-
-test('FOLLOW-012 a list of a thousand people goes in with one call and comes out in pages that skip nobody', { timeout: 120000 }, async t => {
- const { h, read } = await lab(t), carrier = await keyed(h, ['stops:read', 'stops:write'])
- // A list an earlier release kept has neither order nor place, and two of its records share one moment.
- for (const name of ['old-b', 'old-a']) await h.db.prepare("INSERT INTO p_contacts(id,data_json,version) VALUES(?1,?2,1)")
-  .bind(`stop:${name}@example.test`, JSON.stringify({ id: `stop:${name}@example.test`, company_id: null, version: 1, email: `${name}@example.test`, do_not_contact: true, reason: 'Asked not to be emailed', recorded_at: 1750000000000 })).run()
- const people = Array.from({ length: 1000 }, (_, n) => ({ email: `person-${String(n).padStart(4, '0')}@example.test`, at: day(400), said_to: 'An old list the company kept in a sheet for many years before it used any of its present tools, row ' + (n + 1) }))
- assert.equal((await carrier('platter.stops.take', { stops: people })).taken, 1000)
- assert.equal((await carrier('platter.stops.take', { stops: people })).already, 1000)
- assert.match(await carrier('platter.stops.take', { stops: [...people, people[0]] }), /at most 1000/)
- const one = await read(), two = await read(one.mark), end = await read(two.mark)
- assert.deepEqual([one.stops.length, one.more, two.stops.length, two.more, end.stops.length, end.mark], [1000, true, 2, false, 0, two.mark])
- assert.deepEqual([...one.stops, ...two.stops].map(stop => stop.email), ['old-a@example.test', 'old-b@example.test', ...people.map(person => person.email)])
- assert.deepEqual(one.stops[0], { email: 'old-a@example.test', at: new Date(1750000000000).toISOString(), said_to: 'Platter: Asked not to be emailed' })
- // The page the owner reads stays short and still finds anybody.
- const page = (await h.send('/app/clients', undefined, h.owner)).text
- assert.match(page, /802 more people are on this list and not shown/)
- await h.cmd('client.unstop', { email: 'person-0900@example.test', confirm: 'yes' })
- assert.equal((await h.state()).stops.length, 1001)
-})
 
 test('FOLLOW-012 a stop said elsewhere holds back a letter that is already approved or queued, and never the person’s own code', { timeout: 120000 }, async t => {
  const { h, mail, take, cron, client, prepare, act, seller } = await lab(t), dana = 'dana@buyer.example', where = 'Another tool, the stop link in a message'
@@ -202,8 +201,14 @@ test('FOLLOW-012 a stop said elsewhere holds back a letter that is already appro
 })
 
 test('FOLLOW-012 the company’s mail relay hears each stop once with its own day, and is asked before every letter', { timeout: 120000 }, async t => {
- const relay = relayEdge()
- const { h, take, read, cron, client, prepare, act, heldWords } = await lab(t, { provider: 'rer', edge: relay.edge, store: { auth: { MAIL_RELAY_URL: relayUrl } } })
+ const relay = relayEdge(), gmail = [], mailbox = 'seller@studio.example'
+ relay.other = async (request, url) => {
+  if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: randomUUID(), refresh_token: 'renew', scope: 'openid email https://www.googleapis.com/auth/gmail.send', expires_in: 3600 })
+  if (url.hostname === 'openidconnect.googleapis.com') return Response.json({ sub: 'seller', email: mailbox, email_verified: true })
+  if (url.pathname.endsWith('/settings/sendAs')) return Response.json({ sendAs: [{ sendAsEmail: mailbox, verificationStatus: 'accepted' }] })
+  if (url.pathname.endsWith('/messages/send')) { gmail.push(Buffer.from((await request.json()).raw, 'base64url').toString('utf8')); return Response.json({ id: 'gmail-' + gmail.length }) }
+ }
+ const { h, take, read, cron, client, prepare, act, heldWords } = await lab(t, { provider: 'rer', edge: relay.edge, store: { auth: { MAIL_RELAY_URL: relayUrl, GOOGLE_MAIL_CLIENT_ID: randomUUID(), GOOGLE_MAIL_CLIENT_SECRET: randomUUID() } } })
  const about = email => relay.told.flat().filter(stop => stop.email === email)
 
  // Told right after it is recorded, and never twice.
@@ -245,12 +250,19 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  relay.up = false
  const { shareUrl } = await h.cmd('proposal.send', hers), path = new URL(shareUrl).pathname
  assert.deepEqual(relay.sent.slice(count).map(message => message.to), [eve])
+ // The letter goes with the installation's own key, and the relay sets the sender itself.
+ const letter = relay.sent.at(-1), transport = async () => (await h.db.prepare('SELECT status FROM p_mail WHERE proposal_id=?').bind(hers.id).all()).results.map(row => row.status)
+ assert.equal(letter.key, 'Bearer ' + h.auth.MAIL_API_KEY)
+ assert.ok(!Object.hasOwn(letter, 'from') && !Object.hasOwn(letter, 'installationId') && letter.text.includes(shareUrl))
+ assert.equal((await h.state()).proposals.find(row => row.id === hers.id).delivery, 'accepted')
  relay.stops.set(eve, day(0) + 'T00:00:00.000Z')
  assert.match(JSON.stringify(await h.cmd('proposal.send', await prepare(eveId, 'Next'))), /asked for no more mail/)
  assert.equal((await read()).stops.at(-1).email, eve)
  const asked = relay.asked.length
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
  assert.deepEqual([relay.sent.at(-1).to, relay.sent.at(-1).kind, relay.asked.length], [eve, 'auth', asked])
+ assert.equal((await h.send(path + '/action?name=code.verify', { code: relay.sent.at(-1).text.match(/\b\d{6}\b/)[0] })).status, 200)
+ assert.deepEqual(await transport(), ['accepted', 'accepted'])
 
  // Only a one-way mark is left of an erased person, so the relay has to know first.
  const { id } = await h.cmd('client.save', { name: 'Finn Lake', email: 'finn@example.test' })
@@ -260,28 +272,19 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  relay.up = true
  await h.cmd('client.erase', { id, confirmName: 'Finn Lake' })
  assert.equal(about('finn@example.test').length, 1)
-})
 
-test('FOLLOW-012 a letter through a person’s own mailbox waits for the relay’s answer, because it does not pass the relay', { timeout: 120000 }, async t => {
- const relay = relayEdge(), gmail = [], mailbox = 'seller@studio.example'
- relay.other = async (request, url) => {
-  if (url.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: randomUUID(), refresh_token: 'renew', scope: 'openid email https://www.googleapis.com/auth/gmail.send', expires_in: 3600 })
-  if (url.hostname === 'openidconnect.googleapis.com') return Response.json({ sub: 'seller', email: mailbox, email_verified: true })
-  if (url.pathname.endsWith('/settings/sendAs')) return Response.json({ sendAs: [{ sendAsEmail: mailbox, verificationStatus: 'accepted' }] })
-  if (url.pathname.endsWith('/messages/send')) { gmail.push(Buffer.from((await request.json()).raw, 'base64url').toString('utf8')); return Response.json({ id: 'gmail-' + gmail.length }) }
- }
- const { h, client, prepare } = await lab(t, { provider: 'rer', edge: relay.edge, store: { auth: { MAIL_RELAY_URL: relayUrl, GOOGLE_MAIL_CLIENT_ID: randomUUID(), GOOGLE_MAIL_CLIENT_SECRET: randomUUID() } } })
+ // A letter through a person's own mailbox does not pass the relay, so it waits for the relay's answer.
  const start = await h.send('/api/platter/mailbox/authorize', { provider: 'gmail', mailboxEmail: mailbox, consent: true }, h.owner)
  const state = new URL(start.headers.get('location')).searchParams.get('state')
  assert.equal((await h.send('/api/platter/mailbox/callback?' + new URLSearchParams({ state, code: 'granted' }), undefined, h.owner)).status, 303)
- const clientId = await client('gail@buyer.example', 'Gail West')
+ const gail = await client('gail@buyer.example', 'Gail West'), passed = relay.sent.length
  relay.up = false
- assert.match(JSON.stringify(await h.cmd('proposal.send', await prepare(clientId))), /mail relay did not say whether this person asked for no more mail, so nothing was sent/)
+ assert.match(JSON.stringify(await h.cmd('proposal.send', await prepare(gail))), /mail relay did not say whether this person asked for no more mail, so nothing was sent/)
  assert.deepEqual(gmail, [])
  relay.up = true
- await h.cmd('proposal.send', await prepare(clientId, 'Second'))
+ await h.cmd('proposal.send', await prepare(gail, 'Second'))
  assert.equal(gmail.length, 1)
  relay.stops.set('gail@buyer.example', '2026-03-04T10:00:00.000Z')
- assert.match(JSON.stringify(await h.cmd('proposal.send', await prepare(clientId, 'Third'))), /on 2026-03-04 \(The company’s mail relay\)/)
- assert.equal(gmail.length, 1)
+ assert.match(JSON.stringify(await h.cmd('proposal.send', await prepare(gail, 'Third'))), /on 2026-03-04 \(The company’s mail relay\)/)
+ assert.deepEqual([gmail.length, relay.sent.length], [1, passed])
 })

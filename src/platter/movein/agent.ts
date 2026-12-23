@@ -83,7 +83,9 @@ const csvOf = async (db: D1Database, move: Move) => {
  return Buffer.from(files[0].bytes).toString('utf8')
 }
 async function people(db: D1Database, actor: Actor, move: Move, review: Review) {
- const input = { kind: 'contacts', format: 'pandadoc', csv: await csvOf(db, move), mapping: { companiesByName: true, ...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) } }
+ // PandaDoc's own file has semicolons. One written from an address book usually has commas.
+ const csv = await csvOf(db, move), commas = !csv.split(/\r?\n/, 1)[0].includes(';')
+ const input = { kind: 'contacts', format: 'pandadoc', csv, mapping: { companiesByName: true, ...(commas ? { delimiter: ',' } : {}), ...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) } }
  const preview = await businessImportCommand(db, ownerOf(actor), 'business-import.preview', input) as any, source = businessSource(input).source
  const lines = new Map(source.records.map(record => [record.sourceId, record.location.row])), emails = JSON.stringify(preview.contacts.flatMap((c: any) => c.email ? [c.email.toLowerCase()] : []))
  const prior = Boolean(preview.existingJobId)
@@ -295,7 +297,7 @@ const cutover = 'Offers already with a buyer finish in PandaDoc, with its links,
 // DocuSign signs documents that were written somewhere else. It holds no price list, no contacts worth moving and no amounts.
 const fromDocuSign = {
  files: 'From DocuSign, for the whole time the account was used: the Envelope Report with the columns Status, Recipient Email and Expiration Date added, the Envelope Recipient Report, and the PDFs of completed and open envelopes with their certificates (ZIP). Upload all as documents in one move-in, unchanged.',
- lists: 'People and prices live elsewhere, for example in Outlook and a spreadsheet. Write them as CSV files with these headings and upload them as contacts and catalog. contacts: email, first_name, last_name, company, phone, title, street_address, city, postal_code, country, state, notes. catalog: Name, SKU, Type, SKUs_in_bundle, Category, Price, Cost, Currency, Description, Images, Billing_frequency, with Type product.',
+ lists: 'People and prices live elsewhere, for example in Outlook and a spreadsheet. Write them as CSV files with these headings and upload them as contacts and catalog. contacts: email, first_name, last_name, company, phone, title, street_address, city, postal_code, country, state, notes, with commas or semicolons; notes stay with the source record only. catalog, with commas: Name, SKU, Type, SKUs_in_bundle, Category, Price, Cost, Currency, Description, Images, Billing_frequency, with Type product.',
  ask: 'DocuSign does not know these, so ask for them and put them in notes: amounts, deposits and what is still due, offers only sent by email or signed on paper, and offers never sent.',
  cutover: 'Envelopes already with a buyer finish in DocuSign. DocuSign voids them on their expiration date, shown as runsOut. To offer the same work from here, first void the envelope there. Upload both reports again to a new move-in when something changes. Close the account when no envelope is open there and every completed PDF is here with its certificate.',
 }

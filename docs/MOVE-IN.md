@@ -60,7 +60,7 @@ knows, and what the company keeps itself.
 | Upload as | File | What arrives |
 | --- | --- | --- |
 | `documents` | **Envelope Report** and **Envelope Recipient Report** (CSV) with the ZIPs of completed and open PDFs, all unchanged in one move-in | Every envelope with its status, who has signed, when it runs out and its PDF, read-only |
-| `contacts` | People from the address book, as a CSV with the headings `platter.movein.status` lists | Contacts and clients |
+| `contacts` | People from the address book, as a CSV with the headings `platter.movein.status` lists, separated by commas or semicolons | Contacts, and one client for each email. Two people who share an email come in as one row |
 | `catalog` | The current prices from the spreadsheet, as a CSV with the headings listed there | The price list |
 
 Before exporting the Envelope Report, set its dates to cover the whole time the account was used and add the columns

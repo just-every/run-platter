@@ -115,6 +115,7 @@ export function docusignEnvelopes(files: UploadedDocument[], zone: string, noteF
   for (const line of lines) for (const [header, value] of Object.entries(line.fields)) { const known = (fields[header] ?? '').split(' | ').filter(Boolean); fields[header] = value && !known.includes(value) ? [...known, value].join(' | ') : known.join(' | ') }
   offers.set(documentId, { offer: { ...facts, rowId: sha256(canonicalJson({ docusign: facts })), provider: 'DocuSign', manual: false, certificate: false, ...(last === undefined ? {} : { later: last + 1 }) }, fields, line: lines[0].line, source: lines[0].source })
  }
- if ([...offers.values()].some(({ offer }) => offer.cents === null)) issues.push({ line: null, title: '', code: 'no_amounts', message: 'DocuSign’s reports hold no amounts, so these are unknown and not zero. If the company keeps them elsewhere, add the columns Total and Total currency to the report, or put them in notes.' })
+ const unknown = [...offers.values()].filter(({ offer }) => offer.cents === null).length
+ if (unknown) issues.push({ line: null, title: '', code: 'no_amounts', message: `${unknown} of ${offers.size} envelopes have no amount, because DocuSign’s reports hold none. These are unknown and not zero. If the company keeps them elsewhere, add the columns Total and Total currency to the report, or put them in notes.` })
  return { offers, issues, sourceRows, repeated: sourceRows - envelopes.size }
 }

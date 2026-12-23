@@ -40,6 +40,11 @@ test('MIG-001 a company that signed in DocuSign brings its own reports: who has 
  const alone = await upload('documents', files()), short = await call('platter.movein.preview', { id: alone })
  assert.ok(short.problems.some(problem => problem.code === 'who_signed_unknown'))
 
+ // An address book saved with commas comes in like PandaDoc's own file with semicolons.
+ const heading = ['email', 'first_name', 'last_name', 'company', 'phone', 'title', 'street_address', 'city', 'postal_code', 'country', 'state', 'notes']
+ const book = await bring('contacts', [['contacts.csv', csv([heading, ['office@mill.example', 'May', 'Mill', 'Mill Ltd', '', '', '1 High Street, Rear', 'York', '', 'GB', '', 'Ring first; no post']])]])
+ assert.deepEqual([book.preview.contacts, book.preview.clients.new, book.preview.problems], [1, 1, []])
+
  const notes = { [ids.mill]: 'Second half of GBP 4,000 due 15 January' }, whole = [...files(), ['Envelope Recipient Report.csv', csv(people)]]
  const { id, preview, here } = await bring('documents', whole, { notes })
  assert.deepEqual([preview.rows, preview.records, preview.chooseFor, preview.pdfs.notRead], [9, 6, [], []])

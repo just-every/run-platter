@@ -18,6 +18,7 @@ import { inputPlans } from '../inputs/ask'
 import { callTool, fundingSchema, sayTrue, tools as native, withInputs } from '../mcp'
 import { warningAsked } from '../expiry'
 import { clientLocale } from '../locales'
+import { paymentTerms } from '../payment-terms'
 import { proposalMail } from '../mail'
 import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../model'
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
@@ -137,16 +138,16 @@ async function offerOf(env: Bindings, args: Args) {
  const row = await env.DB.prepare('SELECT r.snapshot,p.currency,p.client_id FROM p_revisions r JOIN p_proposals p ON p.id=r.proposal_id WHERE r.proposal_id=? AND r.revision=?')
   .bind(args.id, args.revision).first<{ snapshot: string; currency: string; client_id: string }>()
  need(row, 'Proposal not found', 404)
- const options = JSON.parse(row.snapshot).options
+ const saved = JSON.parse(row.snapshot), { options } = saved
  need(!isUnpriced({ options }), 'Ask the owner to send signing documents', 403)
- return { ...row, options, cents: Number(highestTotal(options)) }
+ return { ...row, options, retainer: Boolean(paymentTerms(saved)?.retainer), cents: Number(highestTotal(options, saved)) }
 }
 /** Each package at the price the buyer reads. Policy weighs the most the offer could come to, so a higher amount says what it is. */
-function offeredPrices({ options, currency, cents }: { options: any[]; currency: string; cents: number }) {
+function offeredPrices({ options, currency, cents, retainer }: { options: any[]; currency: string; cents: number; retainer: boolean }) {
  const price = (value: number) => `${currency} ${(value / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
  const prices = options.map(option => `${String(option.label).slice(0, 160)}: ${price(packageTotal(option))}`)
  return cents > Math.max(...options.map(packageTotal))
-  ? [...prices, `The amount, ${price(cents)}, is not the price offered. It is the most this offer could come to, with every optional item and before any discount`] : prices
+  ? [...prices, `The amount, ${price(cents)}, is not the price offered. It is the most this offer could come to, with every optional item${retainer ? ', every monthly retainer payment' : ''} and before any discount`] : prices
 }
 /** A first invitation has its own permission, so this one never opens it. */
 async function revisedOffer(env: Bindings, args: Args) {

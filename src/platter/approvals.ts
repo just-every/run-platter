@@ -69,8 +69,11 @@ function addedToPrices(o:any):bigint{
  if(!isCompanyTax(tax)){const taxable=of(line=>Boolean(line.taxable));return (tax.components??[]).reduce((sum:bigint,rate:any)=>sum+addedTax(taxable,rate.bps),0n)}
  return addedTax(at('standard'),tax.rates.standard)+addedTax(at('reduced'),tax.rates.reduced??0)
 }
-/** The most any one package can commit to before discounts,in cents. Approval rules and company policy both use it. */
-export const highestTotal=(options:any[]):bigint=>(options.map((o:any)=>addedToPrices(o)+BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)) as bigint[]).reduce((a,b)=>a>b?a:b,0n)
+/** The most any one package can commit to before discounts,in cents, with every payment of a separate monthly retainer. Approval rules and company policy both use it. */
+export const highestTotal=(options:any[],offer:any):bigint=>{
+ const retainer=paymentTerms(offer)?.retainer,most=(options.map((o:any)=>addedToPrices(o)+BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)) as bigint[]).reduce((a,b)=>a>b?a:b,0n)
+ return retainer?most+(most*BigInt(retainer.bps)+5000n)/10000n*BigInt(retainer.months):most
+}
 
 async function evaluateApproval(db:D1Database,row:any,a:Actor|undefined,{policy,rules}:Awaited<ReturnType<typeof approvalSettings>>,
  first:any,origin:any,page?:{history:any[];mayApprove:boolean}){
@@ -78,7 +81,7 @@ async function evaluateApproval(db:D1Database,row:any,a:Actor|undefined,{policy,
  const unpriced=isUnpriced(row)
  const recurring=options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence))
  const changedStandardTerms=(condition:any)=>condition.standardTerms!==null&&String(row.terms??'')!==condition.standardTerms
- const total=highestTotal(options)
+ const total=highestTotal(options,row)
  let costing:any
  const holds=async(r:any)=>{
   if(r.templates.length&&!r.templates.includes(origin?.template_id))return false

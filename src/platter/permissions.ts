@@ -47,7 +47,8 @@ export async function teamCommand(db:D1Database,a:Actor,name:string,p:Record<str
  if(name==='member.zone'){
   const zone=text(p.timeZone,'an IANA time zone',100);try{new Intl.DateTimeFormat('en',{timeZone:zone})}catch{need(false,'Choose an IANA time zone')}
   need(a.role!=='agent','A person chooses their time zone',403)
-  await commit(db,a,[db.prepare("INSERT INTO p_members(operator_id,role,time_zone) VALUES(?,?,?) ON CONFLICT(operator_id) DO UPDATE SET time_zone=excluded.time_zone,version=p_members.version+1").bind(a.id,a.role==='owner'?'admin':a.role,zone)])
+  // Nobody without a row was given a role here. An owner or admin holds theirs in the account, and it ends there.
+  await commit(db,a,[db.prepare("INSERT INTO p_members(operator_id,role,time_zone) VALUES(?,'sales',?) ON CONFLICT(operator_id) DO UPDATE SET time_zone=excluded.time_zone,version=p_members.version+1").bind(a.id,zone)])
   return {timeZone:zone}
  }
  need(administrators.includes(a.role)||a.role==='manager','Only team administrators manage membership',403)

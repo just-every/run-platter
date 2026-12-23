@@ -71,8 +71,11 @@ export async function directInviteBoundary(request:Request,env:Bindings,auth:Ret
 }
 export async function memberAuthHandler(request:Request,env:Bindings,auth:ReturnType<typeof operatorAuth>){
  if(await reservedEmailChange(request))return Response.json({error:'email_reserved'},{status:403,headers:{'cache-control':'no-store'}})
+ const path=new URL(request.url).pathname
+ // Whoever stops being owner or admin of the account becomes a plain member here, also where an earlier release kept their rank.
+ if(path==='/auth/operator/role')await env.DB.prepare("UPDATE p_members SET role='sales' WHERE role='admin' AND operator_id IN (SELECT id FROM oa_operators WHERE role IN ('owner','admin'))").run()
  const response=await directInviteBoundary(request,env,auth)??await createAuthHandler(auth)(request)
- if(new URL(request.url).pathname==='/auth/invite/cancel'&&response?.ok)await syncInvitationRevocations(env.DB)
+ if(path==='/auth/invite/cancel'&&response?.ok)await syncInvitationRevocations(env.DB)
  return response
 }
 // Base returns the live capability only to the native owner when delivery fails.

@@ -3543,6 +3543,10 @@ test('TEAM-001 / APPROVE-003 native admins remain eligible named approvers and s
  assert.equal((await h.send('/api/platter/agent/context',undefined,'',{authorization:'Bearer '+key.token})).status,401)
  assert.deepEqual((await h.db.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active'").all()).results.map(p=>p.id),[people.sales.id]);assert.ok((await h.state(successor)).proposals.some(row=>row.id===p.id),'handoff retains existing proposals')
  const previous=await h.signIn(oldOwner.email);assert.equal((await h.state(previous)).actor.role,'admin')
+ // A person’s own settings never keep a role that the account took back.
+ await h.cmd('member.zone',{timeZone:'America/New_York'},previous)
+ assert.equal((await h.send('/auth/operator/role',{operatorId:oldOwner.id,role:'member'},successor)).status,200)
+ assert.equal((await h.state(await h.signIn(oldOwner.email))).actor.role,'sales')
  const handoffAudit=await h.send('/api/platter/audit?action=native.auth.operator.role',undefined,successor);assert.equal(handoffAudit.status,200);assert.ok(handoffAudit.value.rows.some(row=>row.actor_id===oldOwner.id&&row.actor_role==='owner'&&row.subject===people.sales.id));assert.ok(handoffAudit.value.rows.some(row=>row.actor_id===people.sales.id&&row.actor_role==='owner'&&row.subject===oldOwner.id))
 }))
 

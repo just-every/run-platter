@@ -253,5 +253,26 @@ test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr,
  await call('platter.clients.stop', { emails: ['ben@example.com'], ...once() })
  for (const offers of [(await call('platter.movein.status', {})).openElsewhere, (await call('platter.proposals.overview', {})).openElsewhere.offers.filter(offer => offer.title === 'Sign')]) assert.deepEqual(offers.map(offer => [offer.title, offer.askedNotToBeEmailed]), [['Sign', true]])
  assert.match((await answer('platter.movein.upload', { id: later, ...from, from: 'PandaDoc', filename: 'x.csv', size: 1, sha256: hash('x'), position: 0, base64: 'eA==', ...once() })).text, /is from Proposify/)
+ // A table that prints no email. One amount is in euros, and two documents share a title, so their PDFs share a file name.
+ const plainHow = { columns: { title: 'Document', status: 'Stage', client: 'Client', contact: 'Contact', total: 'Value', created: 'Created' }, currency: 'USD', dateOrder: 'month-day-year' }
+ const plainTable = (name, stage = 'Sent') => 'Document,Client,Contact,Stage,Value,Created\nMenu,Marsh Tiles,Ada Marsh,Won,$300.00,03/01/2026\nMenu,Cole Joinery,Ben Cole,Won,$300.00,03/01/2026\nVitrine,Cole Joinery,Ben Cole,Sent,"€4,800.00",03/02/2026\n' + `${name},Marsh Tiles,Ada Marsh,${stage},$700.00,03/03/2026\n`
+ const menus = [['Menu.pdf', await pdf(['Menu', 'for Cole Joinery', 'Signed by: B. C.'])], ['Menu (1).pdf', await pdf(['Menu', 'for Marsh Tiles', 'Signed by: A. M.'])]]
+ const plain = async (table, pdfs = [], extra = {}) => { const id = await upload('documents', [['plain.csv', table], ...pdfs], from), given = { ...plainHow, ...extra }, seen = await call('platter.movein.preview', { id, ...given }); assert.deepEqual(seen.chooseFor, []); if (!seen.problems.some(problem => problem.code === 'not_in_this_report' && problem.message.includes('sameAs'))) await apply(id, seen.fingerprint, given); return { id, ...seen } }
+ const fresh = await plain(plainTable('Clinic'), menus)
+ assert.deepEqual(fresh.totals.open.amounts, { USD: { documents: 1, cents: 70000 }, EUR: { documents: 1, cents: 480000 } })
+ assert.deepEqual((await call('platter.movein.records', { query: 'menu cole' })).records.map(row => row.files[0].filename), ['Menu.pdf'])
+ // Ben asked for no email. This table names him without his address.
+ const there = async () => (await call('platter.movein.status', {})).openElsewhere.filter(offer => offer.title !== 'Sign').map(offer => [offer.title, offer.askedNotToBeEmailed ?? false])
+ assert.deepEqual(await there(), [['Clinic', false], ['Vitrine', true]])
+ // Ada's colleague is offered something else. The open offer to Ada at the same company is named.
+ const colleague = await call('platter.clients.create', { name: 'Marsh Tiles', email: 'cy@example.com', ...once() })
+ const beside = await call('platter.drafts.prepare', { clientId: colleague.id, title: 'Poster', scope: 'One poster', depositPercent: 0, packages: [{ id: 'one', label: 'Poster', price: '90.00' }], ...once() })
+ assert.deepEqual(beside.openElsewhere.map(offer => [offer.title, offer.matchedBy]), [['Clinic', 'name']])
+ // Renamed there, it would count twice. The next table says what is missing, and later ones remember the answer.
+ const renamed = await plain(plainTable('Clinic and booking')), sameAs = JSON.parse(renamed.problems.find(problem => problem.title === 'Clinic').message.match(/\{.*\}/)[0])
+ await apply(renamed.id, (await call('platter.movein.preview', { id: renamed.id, ...plainHow, sameAs })).fingerprint, { ...plainHow, sameAs })
+ assert.deepEqual(await there(), [['Clinic and booking', false], ['Vitrine', true]])
+ await plain(plainTable('Clinic and booking', 'Won'))
+ assert.deepEqual(await there(), [['Vitrine', true]])
  assert.equal(mail.length, 0)
 })

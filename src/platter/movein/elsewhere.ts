@@ -23,11 +23,15 @@ export async function currentOffers(db: D1Database, state?: string): Promise<Ret
 }
 export const offerLine = ({ product, title, offer, paidCents }: Retained) => ({ ...(paidCents ? { paidCents } : {}), documentId: offer.documentId, product, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), ...(offer.expires && offer.state === 'open' ? { runsOut: offer.expires } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
-/** The same lines, marked where somebody named on them is on the do-not-email list here. The old product does not read that list. */
+/** The same lines, marked where somebody named on them is on the do-not-email list here. The old product does not read that list.
+ * A report that prints no email still names the person, and the client list here knows their address. */
 export async function offerLines(db: D1Database, offers: Retained[]) {
- const stopped = await stoppedAmong(db, offers.flatMap(entry => entry.offer.recipients.flatMap(person => person.email || [])))
- return offers.map(entry => ({ ...offerLine(entry), ...(entry.offer.recipients.some(person => stopped.has(person.email)) ? { askedNotToBeEmailed: true } : {}) }))
+ const people = offers.flatMap(entry => entry.offer.recipients), known = people.some(person => !person.email) ? await buyers(db) : []
+ const stopped = await stoppedAmong(db, [...people.flatMap(person => person.email || []), ...known.map(client => client.email)]), names = new Set(known.filter(client => stopped.has(client.email)).flatMap(namesOf))
+ return offers.map(entry => ({ ...offerLine(entry), ...(entry.offer.recipients.some(person => person.email ? stopped.has(person.email) : names.has(plain(person.name))) ? { askedNotToBeEmailed: true } : {}) }))
 }
+const buyers = async (db: D1Database) => (await db.prepare('SELECT name,email,variable_fields FROM p_clients').all<Buyer>()).results
+const namesOf = (client: Buyer) => [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'
 /** A buyer's no, in the words of each product. */
@@ -48,7 +52,7 @@ export async function openElsewhereFor(db: D1Database, proposalId: string) {
 }
 export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(entry => ['open', 'unknown'].includes(entry.offer.state))
 export function sameBuyer(open: Retained[], client: Buyer) {
- const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
+ const names = namesOf(client)
  return open.flatMap(entry => {
   const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => [person.name, entry.offer.client ?? ''].some(name => names.includes(plain(name)))) ? 'name'
    : !entry.offer.recipients.length && inTitle(entry.title, names) ? 'title' : null

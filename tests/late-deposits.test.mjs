@@ -119,7 +119,18 @@ test('PAY-001 the owner turns deposit collection on once, and each new offer wit
  assert.equal((await policy(started.id)).completion, 'off')
  await h.cmd('proposal.approve', { id, version: 1, revision: 1 })
  const share = await h.cmd('proposal.send', { id, version: 2 }), buyer = await signSentDeposit(h, id, new URL(share.shareUrl).pathname, 'due')
- assert.equal((await h.send(buyer.path + '/payment.json', { method: 'card', consent: true }, buyer.cookie)).status, 200)
+ // The client sends the money to the bank instead. Part of a deposit is not a deposit.
+ const record = (amount, reference) => h.cmd('payment.record', { id, revision: 1, currency: 'USD', amount, method: 'ach_credit', reference, receivedOn: new Date().toISOString().slice(0, 10), requestId: 'transfer-' + reference, consent: true })
+ const page = async () => (await h.send(buyer.path, undefined, buyer.cookie)).text
+ const { deposit_cents } = await h.db.prepare('SELECT deposit_cents FROM p_acceptances WHERE proposal_id=?').bind(id).first()
+ await record('100.00', 'first')
+ assert.match(await page(), /Deposit payment under review/)
+ await record((deposit_cents / 100 - 100).toFixed(2), 'second')
+ assert.match(await page(), /Deposit paid.*The firm recorded your payment/s)
+ assert.doesNotMatch(await page(), /under review/)
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ assert.match((await h.send('/app/proposal?id=' + id, undefined, h.owner)).text, /Deposit paid, recorded under Payments/)
+ assert.equal((await h.send(buyer.path + '/payment.json', { method: 'card', consent: true }, buyer.cookie)).status, 409, 'The same deposit is not taken again')
 })
 
 test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, payments and signed copies in files another service reads', { timeout: 180000 }, async t => {

@@ -809,6 +809,12 @@ const paymentTranslations:Record<string,string[]> = {
   "Eine Zahlung wurde bereits erfasst. Kontaktieren Sie das Unternehmen, bevor Sie erneut zahlen.",
   "Já existe um pagamento registrado. Contate a empresa antes de tentar outro pagamento."
  ],
+ "The firm recorded your payment. You do not need to pay the deposit here.": [
+  "La empresa ha registrado su pago. No necesita pagar el anticipo aquí.",
+  "L’entreprise a enregistré votre paiement. Vous n’avez pas à payer l’acompte ici.",
+  "Das Unternehmen hat Ihre Zahlung erfasst. Sie müssen die Anzahlung hier nicht bezahlen.",
+  "A empresa registrou seu pagamento. Você não precisa pagar o sinal aqui."
+ ],
  "Verify your email to review the deposit.": [
   "Verifique su correo electrónico para revisar el anticipo.",
   "Vérifiez votre adresse e-mail pour consulter l’acompte.",

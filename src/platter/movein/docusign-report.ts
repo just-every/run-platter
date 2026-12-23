@@ -99,13 +99,18 @@ export function docusignEnvelopes(files: UploadedDocument[], zone: string, noteF
   }
   const people = [...recipients.values()], signed = people.filter(person => person.signed), waiting = people.filter(person => person.signed === false)
   // What an envelope is worth does not change with its status, so an amount added to an earlier report stays.
-  const total = any('total'), before = total ? undefined : known(documentId), cents = total ? readCents(total) : before?.cents ?? null, currency = total ? any('total currency').toUpperCase() : before?.currency ?? '', reason = any('voided reason') || any('envelope voided reason') || any('reason for declining') || any('declined reason')
+  const total = any('total'), before = known(documentId), cents = total ? readCents(total) : before?.cents ?? null, currency = total ? any('total currency').toUpperCase() : before?.currency ?? '', reason = any('voided reason') || any('envelope voided reason') || any('reason for declining') || any('declined reason')
   const last = laterThan(documentId), note = noteFor(documentId, state, status, issue)
   const when = Object.fromEntries((Object.keys(dates) as (keyof typeof dates)[]).flatMap(name => { const value = at(name) ?? (name === 'completed' && state === 'signed' ? at(name, lines) : undefined); return value ? [[name, value]] : [] })) as Partial<Record<keyof typeof dates, string>>
   const { voided, ...kept } = when
   // DocuSign voids an envelope that ran out and says so in the reason. The day it did is the day it ran out.
   if (voided && ranOut({ status, reason })) kept.expired ??= voided
-  const facts = { documentId, state, status, title, cents, currency, recipients: people, ...(reason ? { reason } : {}), ...kept, ...(kept.updated || voided || kept.completed || kept.sent ? { updated: kept.updated ?? voided ?? kept.completed ?? kept.sent } : {}), ...(note ? { note } : {}) }
+  const own = kept.updated ?? voided ?? kept.completed ?? kept.sent ?? ''
+  // A report with no readable day still says the later step. It must not lose to an earlier report that had one.
+  const updated = before?.updated && state !== 'unknown' && rank(status) >= rank(before.status) && own < before.updated ? before.updated : own
+  // Nor do the day it was sent and the day it runs out change because this report cannot say them.
+  for (const name of ['sent', 'expires'] as const) if (!kept[name] && before?.[name]) kept[name] = before[name]
+  const facts = { documentId, state, status, title, cents, currency, recipients: people, ...(reason ? { reason } : {}), ...kept, ...(updated ? { updated } : {}), ...(note ? { note } : {}) }
   if (!statuses.length && state !== 'signed') issue('unknown_status', 'The report has no Status column, so this envelope may still be with the buyer. Add the Status column in DocuSign and export again.')
   else if (state === 'unknown') issue('unknown_status', `DocuSign status “${status}” is not one Platter knows. Treat it as still with the buyer until you have looked.`)
   if (new Set(statuses.map(value => value.toLowerCase())).size > 1) issue('status_disagrees', `The files say ${[...new Set(statuses)].join(' and ')}. ${status} is the later step, so it is used. Check it in DocuSign.`)

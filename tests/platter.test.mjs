@@ -330,6 +330,11 @@ test('EDIT-017 mailbox languages preserve authority, verification limits, author
   const message=await h.db.prepare('SELECT body FROM p_mail WHERE proposal_id=? AND recipient=? AND subject=?').bind(multi.id,people.find(p=>p.id===id).email,subject).first()
   const verification=await h.send(paths[id]+'/action?name=code.verify',{code:message.body.match(/\b\d{6}\b/)[0]});assert.equal(verification.status,200,verification.text);cookies[id]=verification.cookie
  }
+ // Other readers of one offer share ten codes a day, in whichever language each signer has it.
+ await h.cmd('tracking.settings',{enabled:'yes',consent:'yes',alerts:'no',quietMinutes:30,retentionDays:90})
+ const codes=[]
+ for(let i=0;i<12;i++)codes.push((await h.send(paths[i%2?'second':'first']+'/stakeholder',{name:'Synthetic reader',email:'synthetic-reader-'+i+String.fromCharCode(64)+'example.test',consent:'yes'})).status)
+ assert.deepEqual(codes,[...Array(10).fill(200),429,429])
  const decide=(id,cookie=cookies[id])=>h.send(paths[id]+'/action?name=accept',{name:'Synthetic '+id,optionId:'one',consent:true},cookie)
  assert.equal((await decide('second')).status,409)
  assert.equal((await decide('first',cookies.second)).status,401)

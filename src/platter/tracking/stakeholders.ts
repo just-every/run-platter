@@ -1,4 +1,4 @@
-import { clientLocale, clientText, inClientLocale, ui } from '../locales'
+import { clientLocale, clientLocales, clientText, inClientLocale, ui } from '../locales'
 import type { Bindings } from '../../auth.server'
 import { email, hash, need, text } from '../model'
 import { currentTime } from '../expiry-time'
@@ -18,9 +18,9 @@ export async function stakeholderResponse(env:Bindings,c:any,p:Record<string,unk
   need(p.consent==='yes'||p.consent===true,'Consent to mailbox verification')
   const address=email(p.email),name=text(p.name,'your name',200)
   need(address!==c.row.clientEmail,'Use the invitation email verification for the named recipient')
-  // One code a minute to a mailbox, and ten a day for the whole offer, whichever mailboxes are named.
-  const subject=t('Verify your stakeholder mailbox'),open=`NOT EXISTS(SELECT 1 FROM p_tracking_challenges WHERE proposal_id=? AND email=? AND created_at>?)
-   AND (SELECT COUNT(*) FROM p_mail WHERE proposal_id=? AND subject=? AND created_at>?)<10`,limit=[c.row.id,address,at-60000,c.row.id,subject,Date.now()-86400000]
+  // One code a minute to a mailbox, and ten a day for the whole offer, whichever mailboxes are named and in whichever language each signer reads it.
+  const title='Verify your stakeholder mailbox',subject=t(title),subjects=JSON.stringify(clientLocales.map(locale=>clientText(title,locale))),open=`NOT EXISTS(SELECT 1 FROM p_tracking_challenges WHERE proposal_id=? AND email=? AND created_at>?)
+   AND (SELECT COUNT(*) FROM p_mail WHERE proposal_id=? AND subject IN (SELECT value FROM json_each(?)) AND created_at>?)<10`,limit=[c.row.id,address,at-60000,c.row.id,subjects,Date.now()-86400000]
   const wait='Wait before requesting another verification code'
   need(await db.prepare('SELECT 1 WHERE '+open).bind(...limit).first(),wait,429)
   const id=crypto.randomUUID(),bytes=new Uint32Array(1);do crypto.getRandomValues(bytes);while(bytes[0]>=4294000000);const code=String(bytes[0]%1000000).padStart(6,'0')

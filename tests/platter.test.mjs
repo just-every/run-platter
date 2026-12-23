@@ -2895,6 +2895,9 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 role scopes, collaborator rights, pol
  }
  const rule=async condition=>h.cmd('approval.rule',{version:(await h.state()).approvalSettings.policy.version,name:'Manager above $25,000',position:0,condition,approvers:['role:manager']})
  await policy(false);await rule({kind:'totalOver',cents:2500000,currency:'USD'})
+ const monthly=await prepare('manager',{packages:[{id:'main',label:'Care',price:'3000'}],paymentTerms:{netDays:15,milestones:[],retainer:{percent:100,startsOn:'2096-02-01',months:12}}})
+ await h.cmd('proposal.send',{id:monthly.id,version:1},people.manager.cookie,409)
+ assert.match((await current(monthly.id)).approval.steps[0].trigger.detail,/gross total USD 39000\.00/,'Twelve monthly payments count beside the package')
  const small=await prepare('sales',{packages:[{id:'main',label:'Delivery',price:'3000'}]});assert.equal((await h.send('/api/platter/pipeline?nextAction=send',undefined,people.sales.cookie)).value.rows.some(r=>r.id===small.id),true);await h.cmd('proposal.send',{id:small.id,version:1},people.sales.cookie)
  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_approvals WHERE proposal_id=?').bind(small.id).first()).n,0)
  assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_approval_decisions WHERE proposal_id=?').bind(small.id).first()).n,0)

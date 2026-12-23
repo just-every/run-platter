@@ -1,3 +1,5 @@
+import { isCurrency } from '../currency'
+
 /** Money as people and other products write it: `1,200.00`, `1.200,00 €`, `€180`, `USD 45.5`. The mark before the
  * last one or two digits is the decimal mark. Text that can be read two ways is null, never a guess. */
 export function readAmount(text: string): { amount: string; sign: string } | null {
@@ -14,6 +16,8 @@ export function readAmount(text: string): { amount: string; sign: string } | nul
 }
 const signs: Record<string, string[]> = { $: ['USD', 'AUD', 'NZD', 'CAD'], '€': ['EUR'], '£': ['GBP'] }
 export const signFits = (sign: string, currency: string) => !sign || (signs[sign] ?? [sign]).includes(currency)
+/** The currency the amount itself names, where its sign belongs to one alone. A dollar sign can be several. */
+export const namedCurrency = (text: string) => { const sign = readAmount(text)?.sign ?? '', known = signs[sign] ?? (isCurrency(sign) ? [sign] : []); return known.length === 1 ? known[0] : '' }
 export function readCents(text: string): number | null {
  const read = readAmount(text)
  if (!read) return null

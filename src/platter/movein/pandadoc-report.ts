@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { canonicalJson, sha256, type Json, type SourceBundle } from '../../modules/import-kit/src/d1/index.ts'
 import { isCurrency } from '../currency'
-import { readAmount, readCents, signFits } from './amounts'
+import { namedCurrency, readAmount, readCents, signFits } from './amounts'
 import { parseBusinessCsv } from './business-csv'
 import { docusignEnvelopes, envelopeKey, isDocusignReport } from './docusign-report'
 import { documentNamespace, documentSource, type UploadedDocument } from './document-source'
@@ -102,9 +102,11 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
    if (reading && !reading.columns.id) for (let copy = 2; offers.has(documentId) && canonicalJson(offers.get(documentId)!.fields) !== canonicalJson(fields); copy++) documentId = own + '-' + copy
    if (documentId !== own) issue('same_name_twice', 'Another row has the same title, client and creation day. Both are kept. Compare them with the old product.')
    const note = noteFor(documentId, state, status, issue), last = latest(documentId)
+   // With no currency column, one offer to a client abroad can still name its own beside the amount.
+   const stated = reading ? from('currency') || total && (namedCurrency(total) || reading.currency) || '' : cell(columns.currency), currency = stated.toUpperCase()
    const offer: RetainedOffer = { documentId, rowId: sha256(canonicalJson({ [namespace]: documentId, fields, ...(note ? { note } : {}) })), state, status, title, cents: total ? readCents(total) : null,
-    ...(reading ? { currency: (from('currency') || (total ? reading.currency ?? '' : '')).toUpperCase(), recipients: buyer(from('contact') || from('client'), from('email')), manual: false, ...(from('client') ? { client: from('client') } : {}) }
-     : { currency: cell(columns.currency).toUpperCase(), recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)) }), certificate: false,
+    ...(reading ? { currency, recipients: buyer(from('contact') || from('client'), from('email')), manual: false, ...(from('client') ? { client: from('client') } : {}) }
+     : { currency, recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)) }), certificate: false,
     ...(note ? { note } : {}), ...(last === undefined ? {} : { later: last + 1 }) }
    const before = offers.get(documentId)
    if (before) {
@@ -128,6 +130,7 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
    if (total && offer.cents === null) issue('amount_unreadable', `The total “${total}” cannot be read as money. It is kept as written and left out of the sums.`)
    if (offer.cents !== null && !isCurrency(offer.currency)) issue('currency_unknown', `The total is in “${offer.currency}”, which Platter does not price in. It is kept as history.`)
    if (state === 'unknown') issue('unknown_status', `${product} status “${status}” is not one Platter knows. Treat it as still with the buyer until you have looked.`)
+   if (reading?.currency && !from('currency') && offer.cents !== null && currency !== reading.currency.toUpperCase()) issue('own_currency', `The total “${total}” names ${currency} itself, so it counts as ${currency}, apart from the ${reading.currency.toUpperCase()} sums.`)
    if (reading && /[$€£]/.test(total) && offer.cents !== null && !signFits(readAmount(total)!.sign, offer.currency)) issue('currency_disagrees', `The total “${total}” does not look like ${offer.currency}. Check the currency before relying on the sums.`)
    if (/^scheduled$/i.test(status)) issue('sends_itself', 'PandaDoc will send this on its own date. Cancel it there, or leave it there and do not send it from Platter.')
    if (state === 'open' && !offer.recipients.some(person => person.email)) issue('no_recipient_email', 'The report names no email for this open offer, so Platter cannot warn about a second offer by email. ' + (review ? 'It looks for the same client name instead.' : 'Add a note with the address.'))

@@ -60,9 +60,13 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 
 1. `platter.clients.create`, then `platter.drafts.prepare`. Both return the ids the next step needs.
    Until the offer goes out, the draft, its read and the delivery check also say what the buyer meets.
-   `deposit` is there when they cannot pay the deposit on the page: put how to pay in `terms`, in the
-   firm's words, because an agent's answer to a buyer may not carry payment details later. `closes`
-   says when the offer closes unsigned: 60 days after it is sent, unless a person sets something else.
+   `deposit` is there when they cannot pay the deposit on the page: put how to pay in `terms`, account
+   details included, in the firm's words, because an agent's answer to a buyer may not carry payment
+   details later. If you were not told them, ask the owner and leave step 2 until they answer. If a buyer
+   signed without them, ask that buyer for something the job needs with `platter.inputs.request` and draft
+   the message with `platter.inputs.remind`: a person sends it, and only while something you asked for is
+   still open. `closes` says when the offer closes unsigned: 60 days after it is sent, unless a person sets
+   something else.
    A sent offer keeps its words. Leave out what another buyer can take first, such as free dates or
    stock, or say in the offer that it can go before this buyer signs.
 2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps

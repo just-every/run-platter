@@ -158,11 +158,11 @@ export const tools = [
  },
  {
   name: 'platter.offers.suggest', annotations: { destructiveHint: false },
-  description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or optionId and price (the full new package price, up to 2 places) with an optional questionId and note for the owner. ' +
+  description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or optionId and price (the full new package price, up to 2 places), with an optional questionId and note for the owner. For an offer with price lines, such as a monthly fee, pass pricingTables in place of optionId and price: every line of the offer as in prepare_proposal, with what changes, such as a new first day. ' +
    'The buyer keeps the offer they have and sees nothing. A person sends a reply as it is, changes it or dismisses it. A price becomes an unapproved revision that a person approves, edits, rejects or dismisses. ' +
    'A new suggestion replaces your waiting one. Read platter.offers.suggestions for the decision, and for limits: the internal floor and what the buyer was last told. If a reply calls a price final, best or lowest, say which with limitPrice.',
-  inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
-   oneOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], note: ['price'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
+  inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, pricingTables: draftingFields.pricingTables, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
+   oneOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }, { required: ['pricingTables'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
  },
  {
   name: 'platter.buyers.options', annotations: { readOnlyHint: true },
@@ -434,8 +434,8 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
    if (input.since !== undefined) utcMidnight(input.since)
    if (input.cursor !== undefined) need(new RegExp(changeCursor).test(input.cursor), 'Invalid cursor')
   }
-  if (tool.name === 'platter.offers.suggest') need(input.reply !== undefined ? input.questionId !== undefined && ['optionId', 'price', 'note'].every(key => input[key] === undefined)
-   : input.optionId !== undefined && input.price !== undefined && input.limitPrice === undefined && input.limitOptionId === undefined, 'Pass reply with questionId and any limitPrice, or optionId with price')
+  if (tool.name === 'platter.offers.suggest') need(input.reply !== undefined ? input.questionId !== undefined && ['optionId', 'price', 'pricingTables', 'note'].every(key => input[key] === undefined)
+   : (input.pricingTables === undefined ? input.optionId !== undefined && input.price !== undefined : input.optionId === undefined && input.price === undefined) && input.limitPrice === undefined && input.limitOptionId === undefined, 'Pass reply with questionId and any limitPrice, or optionId with price, or pricingTables')
   if (tool.name === 'read_agreement_renewals') input = { period: renewalPeriod(input.renewalFrom, input.renewalTo) }
   if (tool.name === 'platter.proposals.overview' && (input.decidedFrom !== undefined || input.decidedTo !== undefined)) {
    need(input.decidedFrom && input.decidedTo, 'Provide decidedFrom and decidedTo together')

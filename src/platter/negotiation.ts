@@ -16,6 +16,7 @@ import { commit, dollars, exact, hash, need, secret, snapshot, text, type Actor 
 import { dispatchMail } from './mail'
 import { permitted, senders } from './permissions'
 import { editableVariableFields } from './variables'
+import { suggestedLines } from './suggested-lines'
 import { flatQuestionPackages, questionTextTarget, type DraftQuestion } from './question-drafts'
 import { clientLocale, clientText, retireInvitations } from './locales'
 import { changeOrderRecipient } from './change-orders'
@@ -47,9 +48,11 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
    const document=documentOf(current)
    fields.document={...document,blocks:document.blocks.map(block=>block.id===target.blockId?{...block,text:revised}:block)}
   }
+ }else if(agent&&input.pricingTables!==undefined){
+  fields.pricingTables=suggestedLines(typeof current.options==='string'?JSON.parse(current.options):current.options,input.pricingTables)
  }else{
   const option=flatQuestionPackages(current).find(item=>item.id===input.optionId)
-  need(option,agent?'Choose the id of a package with one flat price. A person changes line items, options, discounts and tax on the proposal.':'Choose a flat-price package for this revision')
+  need(option,agent?'Choose the id of a package with one flat price. For a package with price lines pass pricingTables instead. A person changes options, discounts and tax on the proposal.':'Choose a flat-price package for this revision')
   const cents=dollars(input.price)
   need(cents!==option.cents,'Enter a change to the package price')
   fields.packages=fields.packages.map(item=>item.id===option.id?{...item,price:(cents/100).toFixed(2)}:item)

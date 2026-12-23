@@ -178,7 +178,8 @@ and `taxCents`.
 
 ## Negotiate a sent offer
 
-1. `platter.offers.suggest` saves a reply to an open question, or a new price. A reply also needs
+1. `platter.offers.suggest` saves a reply to an open question, or a new price. For an offer with price lines the
+   new price is the whole `pricingTables`, so a monthly fee can start later or cost less. A reply also needs
    `followups.private.read`. The buyer sees nothing and keeps the offer they have. A suggested price is
    not an offer.
 2. A person sends, changes or dismisses the reply, and approves, edits, rejects or dismisses the price,

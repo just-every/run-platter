@@ -675,8 +675,11 @@ one, and no email leaves, until a person sends the reply or the approved
 revision is sent. A new suggestion replaces the key's own waiting one. It never
 replaces a revision a person or another key prepared, or an approved one.
 
-A price suggestion covers packages with one flat price. People change scope,
-terms, line items, options, discounts and tax on the proposal. Saving a price
+A price suggestion covers packages with one flat price. For an offer with price
+lines, pass every line in `pricingTables` with the change, such as a later first
+day of a monthly fee. The person deciding sees each line as it is now and as
+suggested. People change scope, terms, packages, options, payment schedules,
+discounts and tax on the proposal. Saving a price
 raises `version`, so read again before the next step.
 
 Once a person approves the revision, a key with `revisions.deliver` can send

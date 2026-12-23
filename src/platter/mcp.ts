@@ -11,6 +11,7 @@ import { readOverview } from './followup/overview'
 import { need, type Actor, type Refusal } from './model'
 import { inputSummary, proposalInputs } from './inputs'
 import { offerTax } from './tax-summary'
+import { beforeSending } from './before-sending'
 import { callInputTool, inputTools } from './inputs/tools'
 import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
 import { inspectDelivery } from './delivery-intent'
@@ -333,13 +334,16 @@ export async function callTool(env: Bindings, actor: Actor, name: string, input:
 
 const draftingTools = ['prepare_proposal', 'revise_proposal', 'prepare_from_template', 'prepare_from_notes']
 // An outstanding item informs these steps. It never blocks them, and never enters the frozen offer or its digest.
-export async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, given: any) {
+export async function withInputs(env: Bindings, actor: Actor, name: string, input: Record<string, any>, given: any, beforeSend = false) {
  let value = given
  // The tax an offer carries is worked out here, so the agent that drafts or sends it sees the same figures as the client.
  const wholeOffer = name === 'read_proposal' && !input.followupStamp && !input.closedQuestions || name === 'inspect_delivery' && !input.operationKey
  if (value?.id && (wholeOffer || draftingTools.includes(name))) {
   const tax = await offerTax(env.DB, value.id)
   if (tax) value = { ...value, tax }
+  // Only the agent door asks for this. A private key's answers keep the shape its callers already read.
+  const before = beforeSend && await beforeSending(env.DB, value.id)
+  if (before) value = { ...value, ...before }
  }
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)

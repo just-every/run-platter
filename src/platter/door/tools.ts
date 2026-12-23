@@ -152,7 +152,7 @@ const withReminders = (actor: Actor, ctx: ToolContext): Actor => ctx.scopes.incl
 const checking = (needs: readonly string[], check?: typeof revisedOffer) => async (args: Args, { env, actor, ctx }: Call) => {
  await check?.(env, args)
  const only = withReminders({ ...actor, scopes: needs }, ctx)
- return withInputs(env, only, 'inspect_delivery', args, await callTool(env, only, 'inspect_delivery', args))
+ return withInputs(env, only, 'inspect_delivery', args, await callTool(env, only, 'inspect_delivery', args), true)
 }
 /** An email as the person who says yes reads it. The client's own link does not exist before the send. */
 const privateLink = '[the client’s private link to this offer]'
@@ -270,7 +270,7 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
    const actor = await acting(ctx, readOnly ? granted(ctx, ...needs) : [...needs, ...(extra.also ?? []).filter(scope => ctx.scopes.includes(scope))], !readOnly)
    const checked = extra.prepare?.(args) ?? args
    const value = extra.run ? await extra.run(checked, { env, actor, ctx })
-    : await withInputs(env, { ...actor, scopes: [...needs, 'proposals.read'] }, from!, checked, await callTool(env, actor, from!, checked))
+    : await withInputs(env, { ...actor, scopes: [...needs, 'proposals.read'] }, from!, checked, await callTool(env, actor, from!, checked), true)
    const shown = extra.present?.(value) ?? value
    await recordAudit(env.DB, actor, 'mcp.' + (from ?? name), String((value as any)?.id ?? args.id ?? 'proposals'))
    // Native results may carry undefined fields, which JSON leaves out.
@@ -331,7 +331,7 @@ const definitions = [
  write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
   description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
   input: withoutKey('prepare_proposal'),
-  run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) })),
+  run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) }), true),
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
  write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft,
   more: 'A template imported from another product holds no deposit or scope, so give depositPercent and scope for one of those, and price when it has none.',

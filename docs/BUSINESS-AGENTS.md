@@ -59,6 +59,10 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 ## Send an offer
 
 1. `platter.clients.create`, then `platter.drafts.prepare`. Both return the ids the next step needs.
+   Until the offer goes out, the draft, its read and the delivery check also say what the buyer meets.
+   `deposit` is there when they cannot pay the deposit on the page: put how to pay in `terms`, in the
+   firm's words, because an agent's answer to a buyer may not carry payment details later. `closes`
+   says when the offer closes unsigned: 60 days after it is sent, unless a person sets something else.
 2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps
    still apply, and a person completes them in Platter.
 3. `platter.proposals.read` for the new version, then `platter.deliveries.inspect` with that exact id,

@@ -137,3 +137,22 @@ test('PROP-002 the owner reads each price as offered beside the most the offer c
  assert.equal((await h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'once' }, h.owner)).status, 200)
  assert.equal((await s.call('platter.proposals.send', input)).submission, 'accepted')
 })
+
+test('PROP-002 / SEND-004 a draft tells the agent what its buyer will meet: no way to pay the deposit, and the day it closes', async t => {
+ const lab = await businessLab(t), { h, agent } = lab
+ await lab.settings(); await lab.policy([letsSendsGo, autonomous])
+ const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Elm Cafe', email: 'elm@buyer.example', ...once() })
+ const draft = await s.call('platter.drafts.prepare', { clientId, title: 'New counter', scope: 'Supply and fit one counter.', depositPercent: 30, packages: package_, ...once() }), { id } = draft
+ // Nothing on the page says how to pay this deposit, and the closing date is the installation's own.
+ assert.equal(draft.deposit.payOnline, false); assert.match(draft.deposit.note, /cannot pay the deposit on their page.*Put in terms how/)
+ assert.equal(draft.closes.after, '60 days after it is sent'); assert.match(draft.closes.note, /A person changes that/)
+ await h.cmd('expiry.set', { id, revision: 1, version: 1, mode: 'days', days: 30, warningDays: 1 })
+ const { version, closes } = await s.call('platter.proposals.read', { id })
+ assert.equal(closes.after, '30 days after it is sent')
+ await h.cmd('proposal.approve', { id, revision: 1, version })
+ const at = { id, revision: 1, version: version + 1 }, inspected = await s.call('platter.deliveries.inspect', at)
+ assert.deepEqual([inspected.closes.after, inspected.deposit.payOnline], ['30 days after it is sent', false])
+ await s.call('platter.proposals.send', { ...at, digest: inspected.digest, ...once() })
+ const sent = await s.call('platter.proposals.read', { id })
+ assert.deepEqual([sent.status, sent.closes, sent.deposit], ['sent', undefined, undefined])
+})

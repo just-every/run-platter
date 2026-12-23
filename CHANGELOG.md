@@ -12,7 +12,7 @@
 
 **What honest users notice:** an offer with a retainer may now wait for a yes, because every monthly payment counts in the sum. A manager who wants a colleague who is in no team asks an admin. Reader codes and invitations from a public form have a daily limit.
 
-Roles. When the owner takes an admin role back, all admin rights in Platter now end with it and the person becomes Sales. Their time zone stays. A manager changes only people who are already in the manager's own teams, and an owner or admin adds anybody else first. After the update the owner's look at Team is still needed: the update changes nobody's role by itself.
+Roles. When the owner takes an admin role back, all admin rights in Platter now end with it. The person goes back to the role they had in Platter before, for example Manager, or else to Sales, so set another one under Team if that is too much. Their time zone stays. A manager changes only people who are already in the manager's own teams, and an owner or admin adds anybody else first. After the update the owner's look at Team is still needed: the update changes nobody's role by itself.
 
 Approvals. A rule on the total, and the company policy's limit on what an agent may commit to, now count every payment of a monthly retainer. The person who decides reads the full sum and the reason. An offer sent before the update stays open and the client can sign it. Sending it again, or correcting its address, may need the missing yes first: the approver gives it on the sent offer. The same goes for an offer that was approved but not yet sent. Offers without a retainer go as before.
 

@@ -6,8 +6,20 @@ import { actorById } from '../credentials'
 import { currentTime } from '../expiry-time'
 import { activeRequest, flushNotifications, notificationWrite, routeAvailable, requestBody } from './dispatch'
 
+/** A returned email reaches whoever sent the offer, once and only while nobody has settled it. One from before an update is not told late. */
+async function queueReturnedMail(env:Bindings,at:number){
+ const rows=(await env.DB.prepare(`SELECT n.id,n.proposal_id,n.recipient,n.sender_id,p.title FROM p_bounce_notices n JOIN p_proposals p ON p.id=n.proposal_id
+  WHERE n.closed_at IS NULL AND n.read_at IS NULL AND n.created_at>? AND NOT EXISTS(SELECT 1 FROM p_notification_outbox o WHERE o.event_key='returned:'||n.id) ORDER BY n.created_at,n.id LIMIT 100`).bind(at-3*86400000).all<any>()).results
+ for(const row of rows){
+  const person=await actorById(env.DB,row.sender_id);if(!person)continue
+  await notificationWrite(env,'returned:'+row.id,row.proposal_id,'Email returned: '+row.title,
+   'An email to '+row.recipient+' about this offer came back undelivered. They may not have the offer, a code or their copy. Correct the address or close the notice on the proposal:\n'+env.AUTH_ORIGIN+'/app/proposal?id='+encodeURIComponent(row.proposal_id),at,person.email).run()
+ }
+}
+
 export async function runNotifications(env:Bindings){
  const db=env.DB,at=await currentTime(db)
+ await queueReturnedMail(env,at)
  const due=(await db.prepare('SELECT r.* FROM p_approval_requests r JOIN p_notification_authority a ON a.request_id=r.id WHERE r.reminded_at IS NULL AND r.remind_at<=?').bind(at).all<any>()).results
  for(const r of due){
   if(!await activeRequest(env,r))continue

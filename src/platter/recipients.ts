@@ -4,6 +4,7 @@ import { documentOf, fieldSlot, type ProposalDocument } from './documents/blocks
 import type { Bindings } from '../auth.server'
 import { commit, email, exact, need, secret, snapshot, text, type Actor } from './model'
 import { groupRows } from './proposal-rows'
+import { isHeld } from './open-offer'
 import { permitted } from './permissions'
 import { currentTime } from './expiry-time'
 import { invitationMail } from './invitation-mail'
@@ -64,6 +65,7 @@ export async function recipientCommand(env:Bindings,a:Actor,name:string,p:Record
  const plan=recipientPlan(row),at=await currentTime(db)
  if(name==='recipient.share'){
   need(row.status==='sent'&&plan.length,'Send configured recipient roles before creating a shared link',409)
+  need(!await isHeld(db,row.id),'Signing on this revision was stopped, so it gets no new links. Send the new revision first.',409)
   need(p.shareConsent===true||p.shareConsent==='yes','Authorize this recipient and any framing origin')
   const recipient={id:crypto.randomUUID(),name:text(p.recipientName,'a recipient name',200),email:email(p.recipientEmail),role:'viewer' as const,group:1}
   need(!plan.some(r=>r.email===recipient.email),'This mailbox already has a recipient invitation')

@@ -9,6 +9,7 @@ export type Step = 'open' | 'verify' | 'sign' | 'pay'
 // The first match wins. A refusal with no match is kept as other, so a new wording never disappears.
 const reasons: [code: string, told: RegExp | null, words: string][] = [
  ['link_replaced', /^This signer invitation was replaced/, 'This link belongs to an earlier version of the offer or to an earlier signer. The newest link replaced it.'],
+ ['new_version_coming', /^A new version of this offer is coming/, 'The firm stopped signing on this version until the new one is sent. The page says that a new version is coming.'],
  ['offer_expired', /^This proposal has expired/, 'The offer has expired. The firm has to reopen it.'],
  ['field_missing', /^(Complete required field|Enter text for|Choose a valid checkbox)/, 'A required field on the offer was not filled in.'],
  ['field_invalid', /^(Enter a valid calendar date|Enter initials|Use up to 1000 characters|A field does not belong)/, 'A field on the offer was filled in with something it does not accept.'],

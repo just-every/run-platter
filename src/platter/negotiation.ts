@@ -21,6 +21,7 @@ import { suggestedChange } from './suggested-lines'
 import { flatQuestionPackages, questionTextTarget, type DraftQuestion } from './question-drafts'
 import { clientLocale, clientText, retireInvitations } from './locales'
 import { changeOrderRecipient } from './change-orders'
+import { heldRecipients } from './open-offer'
 
 export async function pendingNegotiation(db: D1Database, id: string) {
  return db.prepare('SELECT * FROM p_negotiations WHERE proposal_id=?').bind(id).first<any>()
@@ -128,7 +129,9 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
    db.prepare('UPDATE p_question_reply_keys SET used_at=? WHERE question_id=? AND used_at IS NULL').bind(at,pending.question_id),
   )
  }
- const recipient = invitations ? client.email : await changeOrderRecipient(db,offer.id) ?? client.email
+ // Where signing was stopped the link is gone, and with it a corrected address. The email that carried it still says.
+ const [held] = invitations ? [] : await heldRecipients(db,offer)
+ const recipient = invitations ? client.email : held?.email ?? await changeOrderRecipient(db,offer.id) ?? client.email
  if(intent)need(recipient===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
  const smsOnly=smsOnlyDelivery(env,input,next)
  if(!smsOnly&&await mailLeaves(env,actor.id))for(const address of invitations?recipientPlan(offer).map(person=>person.email):[recipient])if(address)await mayEmail(db,address)

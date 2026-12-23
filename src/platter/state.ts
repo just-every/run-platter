@@ -54,6 +54,7 @@ import { workspaceCurrency } from './currency-setting'
 import { questionState, openQuestions } from './questions'
 import { proposalInputState } from './inputs'
 import { clientMessages } from './client-message'
+import { clientOffers } from './open-offer'
 import { proposalExpiries, currentTime } from './expiry'
 import { pdfState } from './documents/client-pdf'
 import { businessState } from './business-records'
@@ -222,6 +223,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const mailReplies=(await db.prepare('SELECT id,proposal_id,revision,client_id,client_email,claimed_from,spf_result,dkim_result,text,received_at FROM p_mail_replies ORDER BY received_at,id').all<any>()).results
  const mailAttributions=(await db.prepare('SELECT m.*,o.email AS actor_email FROM p_mail_attributions m JOIN oa_operators o ON o.id=m.actor_id ORDER BY m.occurred_at DESC,m.mail_id').all<any>()).results
  const deliveryChanges=(await db.prepare('SELECT * FROM p_delivery_changes ORDER BY occurred_at,sequence').all<any>()).results
+ const clientHas=await clientOffers(db,working.map(w=>w.p.id),a)
  const reminders=await reminderState(db,a),outlookFor=await reminderOutlooks(env,ids,a)
  const replyCapNotices=a.role==='owner'?(await db.prepare('SELECT n.*,p.title FROM p_mail_reply_cap_notices n JOIN p_proposals p ON p.id=n.proposal_id ORDER BY n.created_at DESC,n.mail_id').all<any>()).results:[]
  const proposalFolderNames=await proposalFolders(db,a)
@@ -238,6 +240,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
   const signers = signersFor?.(summary)
   return {...summary,
    ...(signers?{signers}:{}),
+   ...(clientHas.has(p.id)?{clientHas:clientHas.get(p.id)}:{}),
    ...(buyer?{openElsewhere:sameBuyer(oldOffers,buyer)}:{}),
    canChooseClientLanguage:a.role==='owner',
    ...(smsFor&&sendIds.has(p.id)?{sms:await smsFor(p.id)}:{}),

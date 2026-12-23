@@ -18,7 +18,7 @@ export { currentTime } from './expiry-time'
 type Quiet = { quiet_start: number; quiet_end: number }
 /** The one expiry warning is due from the end of quiet hours, that many days before the closing date where the buyer is,
  * as the reminders before expiry are. */
-function warningFrom(deadlineAt: number, days: number, zone: string, policy: Quiet) {
+export function warningFrom(deadlineAt: number, days: number, zone: string, policy: Quiet) {
  const [y, m, d] = addDays(localDate(deadlineAt, zone), -days).split('-').map(Number)
  return localHour(y, m, d, policy.quiet_end, zone)
 }

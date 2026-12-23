@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { monday, tuesday, studio, wednesday } from './proposal-week-lab.mjs'
+import { stoppedSigning } from './stopped-signing.mjs'
 import { laterFirstMonth } from './suggested-lines.mjs'
 
 const first = ['proposals.read', 'proposals.write', 'requests.write', 'proposals.deliver', 'clients.write', 'followups.private.read', 'settlements.read', 'payments.record']
@@ -66,6 +67,9 @@ test('NEG-001 / PROP-002 an agent carries a negotiated price from a suggestion t
  await h.cmd('offer-suggestion.reply', { id, suggestionId: reply.suggestionId, text: 'Again' }, h.owner, 409)
  const states = async () => Object.fromEntries((await agent('platter.offers.suggestions', { id })).suggestions.map(x => [x.suggestionId, x.state]))
  assert.deepEqual(await states(), { [second.suggestionId]: 'waiting', [reply.suggestionId]: 'sent_changed', [price.suggestionId]: 'dismissed' })
+ // Until a revision is sent the client can sign the one before. The firm knows it and can stop it.
+ const outcomes = await stoppedSigning(s, [0, 0, 60, -60])
+ assert.deepEqual([...outcomes].sort(), ['signed', 'stopped'])
 })
 
 test('NEG-001 / PROP-002 an agent matches a price, adds work and rewords an offer made of lines', async t => {

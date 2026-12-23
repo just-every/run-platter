@@ -7,7 +7,7 @@ import { actorById } from './credentials'
 import { commit, exact, hash, need, text, type Actor } from './model'
 import { administrators, permitted, senders } from './permissions'
 import { currentTime, localDate } from './expiry-time'
-import { expiryFor, expiryOpenSql } from './expiry'
+import { expiryFor, expiryOpenSql, warningFrom } from './expiry'
 import { validZone } from './reports/zone'
 import { reminderSlots, reminderQuiet, slotsAhead } from './reminder-schedule'
 export { reminderQuiet } from './reminder-schedule'
@@ -115,7 +115,7 @@ export async function runReminders(env:Bindings,at:number){
 }
 async function dispatchReminders(env:Bindings,leaseId:string){
  const db=env.DB,now=await currentTime(db),policy=await reminderPolicy(db)
- const due=(await db.prepare("SELECT s.*,e.sent_at,e.expires_on,e.deadline_at,EXISTS(SELECT 1 FROM p_bounce_notices n WHERE n.proposal_id=p.id AND n.recipient=s.recipient) AS had_bounced FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version JOIN p_proposals p ON p.id=s.proposal_id AND p.revision=s.revision JOIN p_expiry e ON e.proposal_id=p.id WHERE s.enabled=1 AND p.status='sent' AND e.sent_at IS NOT NULL AND NOT "+bouncedSql('p.id','s.recipient')).all<any>()).results
+ const due=(await db.prepare("SELECT s.*,e.sent_at,e.expires_on,e.deadline_at,e.warning_days,e.warning_sent_at FROM p_reminder_settings s JOIN p_reminder_authority a ON a.proposal_id=s.proposal_id AND a.revision=s.revision AND a.settings_version=s.version JOIN p_proposals p ON p.id=s.proposal_id AND p.revision=s.revision JOIN p_expiry e ON e.proposal_id=p.id WHERE s.enabled=1 AND p.status='sent' AND e.sent_at IS NOT NULL AND NOT "+bouncedSql('p.id','s.recipient')).all<any>()).results
  for(const s of due){
   const at=Date.now()
   const lease=await db.prepare('UPDATE p_reminder_dispatch_lock SET expires_at=? WHERE singleton=1 AND token=? AND expires_at>? RETURNING token').bind(at+900000,leaseId,at).first()
@@ -125,8 +125,11 @@ async function dispatchReminders(env:Bindings,leaseId:string){
   let row:any;try{row=await permitted(db,actor,s.proposal_id,'send')}catch{continue}
   const settings=JSON.parse(s.settings)
   if(!await scheduleAccess(db,s.sender_id,settings))continue
-  // After a pause or a dismissed bounce, missed days are caught up one a day, never several at once.
-  if((settings.agentKey||s.had_bounced)&&await db.prepare("SELECT 1 FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND local_date=?").bind(s.proposal_id,s.recipient,localDate(now,s.time_zone)).first())continue
+  // One letter a day. A second reminder, or one on the day of the expiry warning, goes the next day while the offer is open.
+  const today=localDate(now,s.time_zone)
+  if(await db.prepare("SELECT 1 FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND local_date=?").bind(s.proposal_id,s.recipient,today).first())continue
+  const warned=s.warning_sent_at??(s.warning_days!==null&&s.deadline_at!==null?warningFrom(s.deadline_at,s.warning_days,s.time_zone,policy):null)
+  if(warned!==null&&localDate(warned,s.time_zone)===today&&(s.warning_sent_at!==null||warned>now))continue
   const slots=reminderSlots(settings,s.sent_at,s.time_zone,{date:s.expires_on,deadlineAt:s.deadline_at},policy)
   for(const slot of slots.filter(slot=>slot.at<=now).sort((a,b)=>a.at-b.at)){
    try{const copy=await scheduledReminderCopy(db,actor,row,s);await queueReminder(env,actor,row,{...copy,zone:s.time_zone,kind:'scheduled',slot:slot.id,requestId:crypto.randomUUID(),at:now,settingsVersion:s.version,cap:settings.cap})}catch(error){if([400,403,409,429].includes((error as any).status))continue;throw error}

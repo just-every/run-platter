@@ -8,6 +8,7 @@ import { actorById } from '../credentials'
 import { approvalPlan, approvalTrigger } from '../approvals'
 import { administrators, permitted } from '../permissions'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
+import { clientOffer } from '../open-offer'
 import { need } from '../model'
 
 export function requestBody(env:Bindings,r:any,a:any,overdue=false){
@@ -45,9 +46,10 @@ export async function flushNotifications(env:Bindings) {
   const allowed=async()=>{
    if(row.event_key.startsWith('collab:')){const { activeCollaboration }=await import('../collaboration');if(!await activeCollaboration(env,row))return false}
    if(row.watcher_id&&!await activeWatcher(env,row))return false
+   if(row.event_key.startsWith('returned:')&&!await db.prepare("SELECT 1 FROM p_bounce_notices n JOIN oa_operators o ON o.id=n.sender_id WHERE 'returned:'||n.id=? AND n.closed_at IS NULL AND o.status='active' AND o.email=?").bind(row.event_key,row.recipient).first())return false
    if(row.event_key.startsWith('renewal:')){const { activeRenewalNotice }=await import('./renewal');if(!await activeRenewalNotice(env,row))return false}
    if(row.event_key.startsWith('expiry:')){const { activeExpiryNotice }=await import('./expiry');if(!await activeExpiryNotice(env,row))return false}
-   if(row.request_id){const r=await db.prepare('SELECT r.* FROM p_approval_requests r JOIN p_notification_authority a ON a.request_id=r.id WHERE r.id=?').bind(row.request_id).first<any>();if(!r||!await activeRequest(env,r))return false;body=requestBody(env,r,await actorById(db,r.approver_id),row.event_key.endsWith(':overdue'));if(row.recipient){const person=await actorById(db,r.approver_id);if(person?.email!==row.recipient)return false}}
+   if(row.request_id){const r=await db.prepare('SELECT r.* FROM p_approval_requests r JOIN p_notification_authority a ON a.request_id=r.id WHERE r.id=?').bind(row.request_id).first<any>();if(!r||!await activeRequest(env,r))return false;body=requestBody(env,r,await actorById(db,r.approver_id),row.event_key.endsWith(':overdue'));const has=await clientOffer(db,r.proposal_id);if(has)body+='\n'+has.says;if(row.recipient){const person=await actorById(db,r.approver_id);if(person?.email!==row.recipient)return false}}
    if(row.route_id){const r=await db.prepare('SELECT * FROM p_notification_routes WHERE id=?').bind(row.route_id).first<any>();if(!r||!await routeAvailable(env,r))return false;if(r.kind==='direct'){const person=await actorById(db,r.operator_id);if(!person)return false;try{await permitted(db,person,row.proposal_id)}catch{return false}}}
    return true
   }

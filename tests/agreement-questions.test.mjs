@@ -308,6 +308,19 @@ test('FOLLOW-004 signing closes prior discussion even at a clock tie and isolate
  assert.equal(first.unallottedCents, 12500)
  assert.match(first.note, /pays the agreement as a whole.*nobody has to do that/)
  assert.deepEqual(await gaps(), [])
+ assert.deepEqual((await lab.read({ id }, 'read_settlements', books)).agreements[0].application.limits, ['several_signers'])
+ // A deposit that was given back is missing again, until the client pays it again.
+ await lab.read({ id, revision: 1, paymentId: 'wire-1', returnId: 'back-1', amountCents: 12500, currency: 'USD', reason: 'Sent back', returnedOn: record.receivedOn }, 'platter.payments.return', books)
+ assert.deepEqual(await gaps(), [id])
+ await lab.read({ ...record, paymentId: 'wire-2', reference: 'W2', separate: true }, 'platter.payments.record', books)
+ assert.deepEqual(await gaps(), [])
+ // Nothing dated is left. After a week the overview says that the rest waits for finished work, not before.
+ const daily = async () => (await lab.read({}, 'platter.proposals.overview', books)).open.find(row => row.id === id)
+ assert.notEqual((await daily())?.next.step, 'confirm_finished')
+ await lab.tick(instant + 8 * 86400000)
+ const { next } = await daily()
+ assert.deepEqual([next.step, next.by], ['confirm_finished', 'person'])
+ assert.match(next.why, /375\.00.*once the owner records that its work is finished/)
  // The owner records that the work is done, and the rest falls due.
  assert.deepEqual([rest.amountCents, rest.status], [37500, 'waiting_for_event'])
  await h.db.prepare("INSERT OR IGNORE INTO oa_first_run (singleton,completed_by,completed_at) SELECT 1,id,0 FROM oa_operators WHERE role='owner' LIMIT 1").run()

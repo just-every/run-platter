@@ -18,6 +18,11 @@ export function withdrawnPage(contact:string,locale:ClientLocale='en') {
  return inClientLocale(locale,()=>document(ui('Proposal withdrawn'),panel(ui('Contact the firm'),ui`<p>This proposal has been withdrawn. Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
 }
 
+/** The firm stopped signing while it prepares a new version. It took nothing back. */
+export function newVersionPage(contact:string|null,locale:ClientLocale='en') {
+ return inClientLocale(locale,()=>document(ui('A new version is coming'),panel(ui('Nothing to do now'),ui('<p>The firm is preparing a new version of this offer. This version can no longer be signed. The new version comes with its own link.</p>')+(contact?ui`<p>Questions? Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`:'')),{client:true,status:410}))
+}
+
 /** The answer to a client's own no, which the firm did not withdraw. */
 export function declinedPage(contact:string,locale:ClientLocale='en') {
  return inClientLocale(locale,()=>document(ui('You declined this proposal'),panel(ui('Contact the firm'),ui`<p>The firm has been told. If you change your mind, contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))

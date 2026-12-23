@@ -75,9 +75,10 @@ export default async function prepare({ request, origin, cookie, database }) {
   await command('proposal.send', { id: at.id, version: at.version })
   return { id: at.id, revision: 1, version: at.version + 1 }
  }
- const haggle = await sent('Van livery'), replaced = await sent('Exhibition stand')
+ const haggle = await sent('Van livery'), replaced = await sent('Exhibition stand'), changing = await sent('Door sign')
  await command('proposal.negotiate', { ...work, title: 'Exhibition stand', scope: 'Logo only.', id: replaced.id, version: replaced.version })
  await command('proposal.approve', { id: replaced.id, revision: 2, version: replaced.version + 1 })
+ await command('proposal.negotiate', { ...work, title: 'Door sign', scope: 'Door only.', id: changing.id, version: changing.version })
  const items = (await tool('platter.inputs.read', { id: asked.id })).items, item = name => items.find(entry => entry.name === name)
  // Three PDFs exported from the old product: one looked at, one brought over and one kept.
  const exported = async (title, apply) => {
@@ -100,7 +101,7 @@ export default async function prepare({ request, origin, cookie, database }) {
  const bill = { reference: `${paid.id}/1/USD/deposit`, status: 'issued', currency: 'USD', total_cents: 60000, balance_cents: 60000, as_of: 1,
   invoice: { id: crypto.randomUUID(), number: 'INV-1', issue_date: day(-1), due_date: day(20) }, payments: [], refunds: [], credits: [] }
  return { values: {
-  client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), haggle, revised: { id: replaced.id, revision: 2, version: replaced.version + 2 }, agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
+  client: { id: client.id, next: `next-${client.id}@example.test`, notes: '[04:12] Requirement: SIGN-' + client.id.slice(0, 8) }, draft: await approved('Loyalty cards'), send: await approved('Delivery van'), haggle, changing: { id: changing.id, revision: 2, version: changing.version + 1 }, revised: { id: replaced.id, revision: 2, version: replaced.version + 2 }, agreement: { id: agreement.id, revision: 1, version: agreement.version + 2 }, paid: { id: paid.id },
   asked: { id: asked.id, logo: item('Logo').itemId, answer: item('Logo').answers.at(-1).answerId, brochure: item('Old brochure').itemId, slogan: item('Slogan').itemId },
   movein: { upload: { size: contacts.length, sha256: createHash('sha256').update(contacts).digest('hex'), base64: contacts.toString('base64') }, reviewed: reviewed.id, fingerprint: reviewed.fingerprint, applied: applied.id, title: kept.title, file: kept.sha256, stop: `stop-${client.id}@example.test` },
   payment: { id: crypto.randomUUID(), returned: crypto.randomUUID(), changed: crypto.randomUUID(), issued: [bill],

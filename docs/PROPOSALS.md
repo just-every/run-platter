@@ -199,7 +199,8 @@ person read the message. Cloudflare mail displays “Delivery events unavailable
 with this mail transport”; it has no signed HTTP event intake here.
 
 The sending owner sees a durable bounce notice and open address-correction
-follow-up in Proposals. Reading the notice leaves the task open. Correcting the
+follow-up in Proposals. At the next scheduled run Platter also emails them once,
+unless they have read or closed the notice by then. Reading the notice leaves the task open. Correcting the
 address explicitly sends a fresh invitation, invalidates the old link and
 verification session, and keeps the frozen offer and client record unchanged.
 Verification codes use the corrected invitation address. The follow-up closes

@@ -2,7 +2,7 @@ import { agentAuthority, hash, need, type Actor } from '../model'
 import { takesAllotment } from '../payment-allocations'
 import type { Allocation } from '../payment-application'
 import { prepareSettlements, settlement } from '../reports/recorded-revenue'
-import { applicationStatements, settlementApplication } from '../reports/settlement-application'
+import { applicationStatements, describes, settlementApplication } from '../reports/settlement-application'
 
 type Request = { owner?: string; limit?: number; cursor?: string }
 type Terms = {
@@ -11,7 +11,7 @@ type Terms = {
 }
 
 /** Limits that say only which amount a receipt or a return belonged to, never that the money itself is in doubt. */
-const explained = ['no_frozen_schedule', 'unknown_history', 'unattributed_return']
+const explained = ['no_frozen_schedule', 'several_signers','unknown_history', 'unattributed_return']
 
 // Use the same scoped snapshot and evidence rules as exact settlement reads.
 // No proposal state, private threads or follow-up dates enter this projection.
@@ -44,7 +44,7 @@ export async function readDepositGaps(db: D1Database, actor: Actor, { owner, lim
   const { depositShortfallCents, outstandingCents, overpaidCents, receivedCents, refundedCents, uncertainRefundCents, depositMismatch } = settlement(agreement)
   // Paid in full to the cent: which amount a receipt was for no longer matters. Anything that could still move money keeps the row.
   if (outstandingCents === 0 && overpaidCents === 0 && !disputed && !depositMismatch && !agreement.processingCents && limits.every(l => explained.includes(l))) continue
-  const review = Boolean(disputed || depositMismatch) || remainingDepositCents === null || limits.some(l => l !== 'no_frozen_schedule')
+  const review = Boolean(disputed || depositMismatch) || remainingDepositCents === null || !limits.every(describes)
   // Where no payment can be put on the deposit itself, received money covers it as part of the whole.
   const applied = remainingDepositCents === 0 || snapshot !== null && !takesAllotment(JSON.parse(snapshot))
   if (!review && applied && depositShortfallCents === 0) continue

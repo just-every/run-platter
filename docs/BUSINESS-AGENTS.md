@@ -39,6 +39,7 @@ reviews and the record of every call.
 | `proposals.deliver` | `platter.proposals.send`, for a first invitation | external and commitment |
 | `reminders.schedule` | `platter.reminders.schedule`, and `reminders` on either send | external |
 | `offers.suggest` | `platter.offers.suggest`, `platter.offers.suggestions` | standard |
+| `offers.hold` | `platter.offers.hold`, to [stop signing until a new version is sent](#what-the-client-can-sign-meanwhile) | external |
 | `revisions.deliver` | `platter.revisions.inspect` | standard |
 | `revisions.deliver` | `platter.revisions.send`, for a revised offer a person approved | external and commitment |
 | `followups.private.read` | `platter.followups.inspect`, `platter.questions.closed` | standard |
@@ -172,7 +173,8 @@ signer, so two signers and one start date is an ordinary offer. Each gets their 
 The agreement is complete when everyone has signed.
 
 A person approves the offer as usual. Then only the owner sends it, from the proposal page: an agent's delivery
-check and send are refused. The send is held while any of them is on the do-not-email list, and
+check and send are refused. The answer to the draft says so at once in `sending`, so ask the owner then and promise
+the client no day before they have. The send is held while any of them is on the do-not-email list, and
 `platter.buyers.options` names who. Only the owner adds the firm's own signature, another role or a signing order,
 and after that an agent can no longer change who signs.
 
@@ -236,6 +238,23 @@ and `taxCents`.
    They need `revisions.deliver`, and they never send a first invitation. Give `proposals.deliver` too,
    so the agent can look the send up with `platter.deliveries.lookup`. Company policy may hold this send
    like any other.
+
+### What the client can sign meanwhile
+
+An offer a firm has sent stands until the firm takes it back. So while a changed offer waits for its last yes, the
+client can still sign the revision they have, at its price. `clientHas` says so in the answer to
+`platter.offers.suggest` and in every read of the offer: the `revision`, whether they `canSign` it, and the `prices`.
+The request the owner answers and the proposal page say the same.
+
+If the old price must not be signed, stop it. A person who may withdraw the offer chooses **Stop signing until the
+new version is sent** on the proposal page. An agent calls `platter.offers.hold` with the id, revision and version of
+the waiting change. It needs `offers.hold`, which is new: no agent has it until the owner gives it, and a private
+key cannot have it. The client's link then says that a new version is coming, not that the firm withdrew. No email
+goes, and reminders for the old revision stop. Sending the new revision opens signing on that one. If the change is
+dismissed instead, signing stays stopped until a person sends a fresh link.
+
+If the client signs in the same moment, one of the two happens. When they were first, the call is refused and that
+agreement holds.
 
 `platter.proposals.changes` hands each recorded outcome on once, for another tool to pick up.
 
@@ -360,7 +379,7 @@ Choosing the workspace currency, setting up VAT or GST and the reasons for charg
 and allowing email again to someone who asked for none.
 
 Approving an offer or a suggested price inside Platter, sending a suggested reply, the yes to the first email
-of each kind and taking a lasting yes back, approving a call the policy holds, naming who signs ([where the owner does it](PROPOSALS.md#send-the-offer)), sending an offer that more than one person signs, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
+of each kind and taking a lasting yes back, approving a call the policy holds, setting the closing day, adding the firm's own signature or a signing order ([where the owner does it](PROPOSALS.md#send-the-offer)), sending an offer that more than one person signs, signing, withdrawing a sent offer, sending a reminder by hand, changing a reminder's wording, refunds and card collection, team access and settings.
 
 ## Stop
 

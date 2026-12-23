@@ -18,6 +18,20 @@ files, from what [Proposify lets a company take out](#from-proposify), from Qwil
 | `documents` | The full documents report CSV with the bulk PDF ZIPs | Every report row and PDF, read-only |
 | `documents` with `from: Qwilr` | Qwilr's Pages CSV, one file | Every page with its status and value, read-only |
 
+**None of these ways in has been tried with a real export.** Each was tried with invented files laid out as the old
+product's own help pages describe, so compare before you rely on it:
+
+| From | Tried with | Compare first |
+| --- | --- | --- |
+| PandaDoc | One invented agency's four files | The dates, the recipient of each open document and the PDF beside each row |
+| Proposify | An invented documents table, because Proposify does not publish its columns, with a fee list and PDFs | Which column is which, the stage, the currency and the closing day of each open offer |
+| Qwilr | An invented Pages CSV | Which client each live page belongs to |
+| DocuSign | Invented envelope and recipient reports with PDFs | The dates, and who has already signed an open envelope |
+| Ignition, Better Proposals and other files on the **Import** page | Invented files | The counts, the amounts and a few records of each kind |
+
+Take ten rows, open and signed ones among them, and hold them beside the old product before you apply the preview. Keep
+the old account open until everything agrees. If something differs, undo that move-in and go on in the old product.
+
 For each one the agent uploads the file, previews it, looks, and applies that exact preview.
 `proof.equal` then says whether the counts and money here equal the files. Undo takes one move-in back
 until later work depends on it. After that the same file can be uploaded and imported again.
@@ -69,12 +83,12 @@ and signed agreements as CSV and PDF files. The agent does not see that download
 with `Do not email` and the reason beside anyone on that list. Bring that list to the next product before it sends
 anything. The full backup from `rer export` can only be put back into Platter.
 
-**When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
+**While both products run.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
 brought over. The do-not-email list here does not reach PandaDoc: `platter.movein.status` marks each open offer to
 somebody on it with `askedNotToBeEmailed`, and a person switches off its reminders there. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report
-again when something changes there: only changed rows come in. Close the account when nothing is open, no payment
-is due there and every PDF is here.
+again when something changes there: only changed rows come in. Whether the old account ends is the owner's choice. Do not
+close it before nothing is open, no payment is due there and every PDF is here.
 
 **What a person does.** The owner chooses the workspace currency before the first price or template, because it
 cannot change later. Someone with the PandaDoc login downloads the files, cancels scheduled documents there and
@@ -113,14 +127,16 @@ An owner who brings the table in on the **Import** page gets the same reading: e
 PDF, and an offer still open there is named before a second one goes to that client. The page does not ask for an email
 column, so it knows the client by name.
 
-Templates and library sections do not come over. Copy their text into templates here. Whether a fee is optional is
+Templates do not come over, and neither do library sections. Copy their text into templates here. A signed job from
+Proposify is a record here: Platter does not follow its payments. Bill it, chase it and note what arrives where you
+did before. Whether a fee is optional is
 kept in its record, not in the price list. A fee that repeats without saying how often stays a record only: write
 Monthly, Quarterly or Annually beside it in the file to price it.
 
 An offer marked lost there by mistake leaves the open ones in the next table. Put it right there or offer the work
 again from Platter, never both, and say in a note on the old one which offer replaces it.
 
-**When Proposify stops.** Open offers stay valid there and the client's old link keeps working only while the account
+**If you leave Proposify for good.** You can also keep it beside Platter, or go back to it. Open offers stay valid there and the client's old link keeps working only while the account
 is open. Closing the account deletes its documents. Keep it until no offer is open there, no payment is due there and
 every PDF is here.
 

@@ -5,6 +5,7 @@ import { warningDay } from './expiry'
 import { currentTime, expiryDeadline, localDate } from './expiry-time'
 import { bouncedSql, mailStatusSql } from './mail-outcome'
 import { agentAuthority, type Actor } from './model'
+import { heldSql } from './open-offer'
 import { scope, senders } from './permissions'
 import { upcomingReminders } from './reminder-schedule'
 import { reminderPolicy } from './reminders'
@@ -47,7 +48,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
     EXISTS(SELECT 1 FROM p_reminder_optouts o WHERE o.proposal_id=p.id AND o.revision=p.revision AND o.recipient=COALESCE(sh.recipient,c.email)) AS opted_out,
     ${stoppedSql('COALESCE(sh.recipient,c.email)')} AS stopped,
     ${bouncedSql('p.id', 'COALESCE(sh.recipient,c.email)')} AS bounced,
-    EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AS withdrawn,
+    EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision) AS withdrawn,${heldSql()} AS held,
     EXISTS(SELECT 1 FROM p_outcome_records d WHERE d.proposal_id=p.id AND d.revision=p.revision AND d.kind='declined') AS declined
    FROM p_proposals p JOIN p_clients c ON c.id=p.client_id
    LEFT JOIN p_shares sh ON sh.proposal_id=p.id AND sh.slot_id='client'
@@ -71,7 +72,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
  /** The warning the scheduled run will send for the offer the client has, or for one about to be sent. */
  const warningDue = async (row: any, open: boolean): Promise<Pick<ReminderOutlook, 'expiryWarning'>> => {
   if (row.warning_days === null || row.mode === 'never' || !open && unsent === undefined || row.stopped || row.bounced || mailOff(env)) return {}
-  if (open && (row.opted_out || row.withdrawn || row.declined || row.warning_sent_at !== null || row.warning_hold
+  if (open && (row.opted_out || row.withdrawn || row.held || row.declined || row.warning_sent_at !== null || row.warning_hold
    || !await scheduleAccess(db, row.expiry_owner, JSON.parse(row.warning_agent ?? '{}')))) return {}
   const deadlineAt = open ? row.deadline_at : expiryDeadline(row.mode, row.period_days, row.expires_on, now, zone).deadlineAt
   if (deadlineAt === null || deadlineAt <= now) return {}
@@ -95,6 +96,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
    : `A person who may send this offer gives both ${onPage}.` + (actor.role === 'agent' ? ` An agent needs the ${reminderScope} permission from the owner.` : '')
 
   if ((open || unsent === undefined && row.status === 'withdrawn') && (row.withdrawn || row.declined)) return none(row.declined ? 'The buyer declined the offer.' : 'The offer was withdrawn.', 'No one. A new revision needs its own schedule.')
+  if (open && row.held) return none('Signing on this revision was stopped, so nothing reminds the buyer of it.', 'No one. The new revision needs its own schedule.')
   if (open && row.deadline_at !== null && row.deadline_at <= now) return none('The offer expired.', 'A person extends it or sends a revision.')
   if (JSON.parse(row.recipient_plan ?? '[]').length) return none('Offers with several people to sign get no reminder emails, only expiry warnings.', 'A person writes to them.')
   if (row.stopped) return none('This person asked not to be emailed.', 'Only the owner can lift that, if the person asked for email again.')
@@ -118,7 +120,10 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   const sentAt = open ? row.sent_at : now
   const expiry = open ? { expiresOn: row.expires_on, deadlineAt: row.deadline_at } : expiryDeadline(row.mode ?? 'never', row.period_days, row.expires_on, sentAt, zone)
   const claimed = own.filter((run: any) => run.kind === 'scheduled' && run.recipient === row.recipient).map((run: any) => run.slot)
-  const dates = [...new Set(upcomingReminders(settings, sentAt, row.time_zone, expiry, policy, claimed, now).map(slot => slot.date))]
+  // The buyer gets one letter a day, so a day with the warning or another reminder is taken.
+  const taken = [...own.filter((run: any) => run.recipient === row.recipient).map((run: any) => run.local_date), ...(warning.expiryWarning ? [warning.expiryWarning.on] : []),
+   ...(open && row.warning_sent_at !== null ? [localDate(row.warning_sent_at, row.time_zone)] : [])]
+  const dates = upcomingReminders(settings, sentAt, row.time_zone, expiry, policy, claimed, now, taken).map(slot => slot.date)
   if (!dates.length) return none(claimed.length ? 'No scheduled reminder is left for this offer.' : 'None of the scheduled days falls before the offer closes.', `A person who may send this offer sets more days ${onPage}.`)
   return { revision, willSend: true, nextOn: dates[0], dates, timeZone: row.time_zone, ...(open ? {} : { basis: 'If it is sent today.' }), ...earlier, ...warning }
  }

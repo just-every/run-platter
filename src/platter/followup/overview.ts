@@ -10,6 +10,8 @@ import { awaitingPayment, currentOffers, offerLines } from '../movein/elsewhere'
 import { offerSigners, type OfferSigners } from '../named-signers'
 import { noMailReason, sendByHand, waysWithoutMail, withoutMail, type NoMail } from '../no-mail'
 import { limitsGuide, offerLimits } from '../offer-limits'
+import { clientOffers, wholePrice, type ClientOffer } from '../open-offer'
+import { paymentTerms } from '../payment-terms'
 import { groupRows } from '../proposal-rows'
 import { waitingThreadSql } from '../questions'
 import { reminderOutlooks, reminderScope } from '../reminder-outlook'
@@ -25,7 +27,7 @@ type Request = { decidedFrom?: string; decidedTo?: string; limit?: number; offse
 
 /** Most urgent first. A buyer who is waiting on the studio comes before anything the studio waits for. */
 export const steps = ['answer_question', 'fix_delivery', 'decide_reopening', 'approve_revision', 'send_revision', 'close_payment_request', 'late_payment', 'due_payment', 'settle_items',
- 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'hand_over_link', 'decide_expired', 'returned_money', 'owed_back', 'hand_over_copy', 'check_in', 'wait'] as const
+ 'approve_offer', 'send_offer', 'revise_offer', 'chase_items', 'expiring', 'planned_follow_up', 'hand_over_link', 'decide_expired', 'returned_money', 'owed_back', 'hand_over_copy', 'confirm_finished', 'check_in', 'wait'] as const
 type Step = { step: typeof steps[number]; since: number | null; why: string; by: 'agent' | 'person' | 'buyer'; how: string }
 /** Silence this long after the last recorded contact is worth a person's message. */
 const quietDays = 7
@@ -42,6 +44,8 @@ type Facts = {
  asked?: { state: 'pending' | 'rejected'; at: number }
  /** Set where the offer names who signs it. */
  signers?: OfferSigners
+ /** Set while a changed offer waits: what the client can still sign meanwhile. */
+ clientHas?: ClientOffer
 }
 
 function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string, date: (at: number) => string): Step {
@@ -80,7 +84,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   const held = p.awaitingApproval && facts.request?.status === 'dismissed'
   if (p.approval.rejected || held) return { step: 'revise_offer', since: null, why: held ? `The owner dismissed the review request for revision ${p.revision}.` : `An approver rejected revision ${p.revision}.`,
    by: p.negotiating || !has('proposals.write') ? 'person' : 'agent', how: p.negotiating ? 'A person revises it.' : 'Ask what to change, then use revise_proposal.' }
-  const replaces = p.negotiating ? ` The buyer still has revision ${p.sentRevision}.` : ''
+  const replaces = p.negotiating && facts.clientHas ? ' ' + facts.clientHas.says : ''
   if (p.awaitingApproval) return { step: `approve_${kind}`, since: null, why: `Revision ${p.revision} is waiting for approval.` + replaces, by: 'person',
    how: (facts.request?.status === 'pending' ? 'Review is already requested. An approver decides.'
     : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.')
@@ -96,6 +100,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
    how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' + (has(reminderScope) ? ' Pass reminders with it if the client should be reminded.' : '') + ' Where tools/list says the owner’s yes is needed, the send waits for it.' : facts.signers ? 'Only the owner sends it, because it names who signs.' : 'A person sends it.' }
  }
+ if (!signed && facts.clientHas?.state === 'stopped') return { step: 'fix_delivery', since: null, why: facts.clientHas.says, by: 'person', how: 'A person decides on the proposal page. Until then, do not tell the buyer that they can sign.' }
  const { money } = facts, price = (cents: number) => `${money!.currency} ${(cents / 100).toFixed(2)}`
  const review = money?.review ? ' Finance reviews the uncertain evidence first.' : ''
  // Nothing here knows about a price cut or a cancellation until someone records it.
@@ -135,6 +140,9 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
  }
  if (signed && facts.copyRefusedAt !== null && now - facts.copyRefusedAt < quietDays * 86400000) return { step: 'hand_over_copy', since: facts.copyRefusedAt, why: 'The email with the signed agreement did not go out, so the buyer may have no copy.',
   by: 'person', how: copyByHand }
+ // Everything dated is paid. The rest has no day until the owner gives it one, and nothing else here would ever say so.
+ if (signed && money?.waitingForWorkCents && !inputs.owedByBuyer.length) return { step: 'confirm_finished', since: p.acceptance.acceptedAt, why: `${price(money.waitingForWorkCents)} of the signed price falls due only once the owner records that its work is finished.`,
+  by: 'person', how: 'Ask the owner whether the work is finished. If it is, they choose Record milestone completion on the proposal, and the amount gets its date. If not, nothing is owed yet. Do not bill it before then.' + less }
  const waits: string[] = []
  if (due.length) waits.push(`${price(due.reduce((sum, row) => sum + row.cents, 0))} was asked for and is due by ${due.map(row => row.on).sort()[0]}.`)
  if (inputs.owedByBuyer.length) waits.push(`The buyer owes: ${names(inputs.owedByBuyer)}. Due ${inputs.owedByBuyer.map(item => item.dueOn).sort()[0]}.`)
@@ -153,11 +161,13 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   how: facts.optedOut ? 'A person decides. Do not suggest another reminder email.' : 'Suggest a short message. A person sends it.' }
 }
 
-/** Same package value as the follow-up queue: the first year of recurring fees, otherwise the price. */
+/** The whole price of each package, as the person who approves it reads it. Reports and the follow-up queue count the first year of a repeating fee, so that is named beside it. */
 function offered(p: any) {
  if (!p.options.length) return null
- const cents = p.options.map((o: any) => offerSelection(p.options, p.deposit_bps, o.id, [], p).fees?.firstYearCents ?? packageTotal(o))
- return { currency: p.currency, fromCents: Math.min(...cents), toCents: Math.max(...cents) }
+ const retainer = paymentTerms(p)?.retainer, cents = p.options.map((o: any) => wholePrice(o, retainer))
+ const years = p.options.map((o: any) => offerSelection(p.options, p.deposit_bps, o.id, [], p).fees?.firstYearCents ?? packageTotal(o))
+ return { currency: p.currency, fromCents: Math.min(...cents), toCents: Math.max(...cents),
+  ...(years.some((year: number, i: number) => year !== cents[i]) ? { countedInReportsCents: Math.max(...years) } : {}) }
 }
 
 /** One read for the day's work and for what was decided. It reports records. It changes and sends nothing. */
@@ -206,6 +216,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
  const moneyFor = actor.scopes?.includes('settlements.read') ? await signedMoney(db, actor) : new Map<string, SignedMoney>()
  const itemsFor = await inputItems(db, proposals.map(p => p.id)), questionsFor = groupRows(questions.results, 'proposal_id')
  const changesFor = await agreementChanges(db, proposals.map(p => p.id)), answersWait = await answerWaits(db, actor), signersFor = await offerSigners(db, proposals)
+ const clientHas = await clientOffers(db, proposals.filter(p => !p.acceptance).map(p => p.id), actor)
  const current = (rows: any[], p: any, revision = p.revision) => rows.findLast(row => row.proposal_id === p.id && row.revision === revision)
  const about = (p: any) => ({ id: p.id, title: p.title, clientName: p.clientName })
 
@@ -216,11 +227,13 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const waiting = signed && !canReadPrivateFollowups(actor) ? [] : questionsFor(p.id)
   // A cancelled job asks nothing more of its buyer, whatever was requested for it.
   const summary = inputSummary(items), inputs = changesFor(p.id).at(-1)?.kind === 'cancelled' ? { ...summary, owedByBuyer: [] } : summary
-  const money = signed ? moneyFor.get(p.id) : undefined
+  let money = signed ? moneyFor.get(p.id) : undefined
   const copyRefusedAt = signed ? copies.results.find((row: any) => row.proposal_id === p.id)?.at ?? null : null
+  // A job signed this week is not finished yet.
+  if (money?.waitingForWorkCents && !money.dueCents && !money.lateCents && !money.returnedOpenCents && !money.overpaidCents && !money.oldPaymentRequestOpen && now - p.acceptance.acceptedAt < quietDays * 86400000) money = undefined
   if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length && !(copyRefusedAt !== null && now - copyRefusedAt < quietDays * 86400000)) return []
   const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
-  const next = nextStep(p, { questions: waiting as any, answersWait, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, copyRefusedAt, asked: askedFor(p), signers: signersFor(p), ways: signed ? null : withoutMail(env, p, Boolean(p.publicSigningCompany)), followup: current(followups.results, p), request: current(requests.results, p),
+  const next = nextStep(p, { questions: waiting as any, answersWait, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, copyRefusedAt, asked: askedFor(p), clientHas: clientHas.get(p.id), signers: signersFor(p), ways: signed ? null : withoutMail(env, p, Boolean(p.publicSigningCompany)), followup: current(followups.results, p), request: current(requests.results, p),
    optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, zone, date)
   return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
    next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, ...(money.dueCents ? { dueCents: money.dueCents } : {}), lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, ...(money.overpaidCents ? { overpaidCents: money.overpaidCents } : {}), review: money.review } } : {}),

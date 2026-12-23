@@ -79,5 +79,5 @@ export async function namedSignersThroughDoor({ h, mail, seller, finance, client
  await h.cmd('payment.record', { ...receiptInput(id, 'wire', '150'), revision: exact.revision, receivedOn: new Date().toISOString().slice(0, 10) })
  const [deposit] = await money()
  assert.equal(deposit.status, 'paid')
- assert.match(deposit.note, /^150\.00 is money received for the whole agreement/)
+ assert.match(deposit.note, /^150\.00 of the money received is counted here\. It pays the agreement as a whole: with several signers/)
 }

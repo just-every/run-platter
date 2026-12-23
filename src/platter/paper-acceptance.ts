@@ -1,6 +1,7 @@
 import { discountDeadline } from './discounts'
 import { currentTime } from './expiry-time'
 import { prepareAttachment } from './attachments'
+import { heldRecipients } from './open-offer'
 import { acceptanceTerms } from './signing'
 import { askedDeposit, commit, exact, need, text, type Actor } from './model'
 
@@ -27,6 +28,8 @@ export async function paperAcceptance(db: D1Database, a: Actor, form: FormData) 
  const file = form.get('file')
  need(file instanceof File && file.size > 0, 'Choose the client-signed file')
  need(file.size <= 10 * 1024 * 1024, 'The signed copy must be 10 MB or smaller', 413)
+ // A copy signed before signing was stopped still counts when the owner attests it. The closed link says which address it was for.
+ row.clientEmail = (await heldRecipients(db, row))[0]?.email ?? row.clientEmail
  const at = await currentTime(db), signer = text(form.get('signer'), "the signer's full name", 200), date = signedOn(form.get('signedOn'), at)
  const { option, deposit, frozen } = acceptanceTerms(row, form.get('optionId'), Object.fromEntries(form),at)
  const prepared = await prepareAttachment(db, { filename: file.name, mediaType: file.type, bytes: await file.arrayBuffer() })

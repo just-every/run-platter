@@ -6,6 +6,7 @@ import { documentOf } from './documents/blocks'
 import { mailStatusSql, notSentSql, refusalReason, unreachedSql } from './mail-outcome'
 import { need, type Actor } from './model'
 import { offerSigners } from './named-signers'
+import { clientOffers } from './open-offer'
 import { failureReason } from './payment-failure-notices'
 import { groupRows } from './proposal-rows'
 import { salesReport } from './state'
@@ -80,7 +81,7 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
   db.prepare('SELECT authorized_at AS at FROM p_tracking_authority WHERE singleton=1'),
  ])
  const of = Object.fromEntries(Object.entries({ sends, shares, signatures, mails, payments, views, refusals }).map(([name, { results }]) => [name, groupRows(results, 'proposal_id')])) as Record<string, (id: string) => any[]>
- const signersFor = await offerSigners(db, proposals)
+ const signersFor = await offerSigners(db, proposals), clientHas = await clientOffers(db, proposals.filter(p => !p.acceptance).map(p => p.id))
  const measuredSince = tracking.enabled ? Math.max(began.results[0]?.at ?? 0, now - tracking.retention_days * 86400000) : null
 
  const offers = proposals.flatMap(p => {
@@ -110,7 +111,9 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
   // While another version is being prepared, the row holds that version's fields and not the ones the buyer has.
   const fields = latest && /^field_/.test(latest.reason) && !p.negotiating ? requiredFields(p) : []
   const expired = !signed && p.expiry.expired
+  const has = clientHas.get(p.id)
   const stopped: Stopped | null = signed ? paid?.stopped ?? null
+   : has?.state === 'stopped' ? { step: 'sign', reason: has.says, at: null }
    : expired ? { step: 'sign', reason: `The offer expired unsigned on ${time(p.expiry.deadlineAt)}. Nobody can sign it until a person reopens it or sends a revision.`, at: time(p.expiry.deadlineAt),
     ...(blocking.length ? { also: blocking.map(told) } : {}) }
    : undelivered ? { step: 'delivery', reason: mail.bounced !== null ? 'The email with the link bounced.' : ['The email with the link did not go out.', refusalReason(mail.held_reason)].filter(Boolean).join(' '), at: time(mail.bounced ?? mail.at) }

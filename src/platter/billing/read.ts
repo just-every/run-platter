@@ -9,7 +9,7 @@ import { methodSql, namedMethod } from '../payment-methods'
 import { scope } from '../permissions'
 import { agreementEvidence, agreementStatement, prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
-import { applicationStatements, settlementApplication } from '../reports/settlement-application'
+import { applicationStatements, describes, settlementApplication } from '../reports/settlement-application'
 import { collectedDeposit, collectedNote, saleWithPayment } from './collected'
 import { moneyByMonth } from './months'
 import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
@@ -172,6 +172,7 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
     : bill ? { billed: { status: 'issued', by: 'platter', number: bill.document_number, ...(change && bill.total_cents > row.amountCents ? { differs: differs(bill.total_cents) } : {}) } } : {}) }
  })
  const of = (status: string) => total(result.filter(r => r.status === status).map(r => r.remainingCents - r.returnedCents - (r.processingCents ?? 0)))
+ const waitingCents = of('waiting_for_event')
  const next = result.filter(r => r.status === 'upcoming').sort((a, b) => earlier(a.issueOn, b.issueOn))[0]
  const oldRequest = agreement.openPaymentRequest && change && change.depositCents !== agreement.depositCents
  const limits = [...application.limits, ...(oldRequest ? ['old_payment_request_open'] : [])]
@@ -186,7 +187,9 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
    ...(agreement.mismatch ? { depositMismatch: mismatchOf(agreement.mismatch, withPaymentId)! } : {}),
    lateSince: result.filter(r => r.status === 'late').map(r => r.dueOn!).sort()[0] ?? null, returnedOpenCents: total(result.map(r => r.returnedCents)), nextIssueOn: next?.issueOn ?? null,
    overpaidCents: spare, disputed: Boolean(terms.disputed),
-   review: Boolean(terms.disputed) || limits.some(l => l !== 'no_frozen_schedule') } }
+   // Nothing else is still to come: the rest falls due only once the owner says the work is finished.
+   ...(waitingCents && waitingCents === total(result.map(r => r.remainingCents)) ? { waitingForWorkCents: waitingCents } : {}),
+   review: Boolean(terms.disputed) || !limits.every(describes) } }
 }
 
 export async function readBilling(db: D1Database, actor: Actor, { id, show = 'open', after }: { id?: string; show?: string; after?: string }) {
@@ -331,7 +334,7 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    continue
   }
   last = agreement.id
-  if (show === 'attention' ? !summary.dueCents && !summary.lateCents && !summary.returnedOpenCents && !summary.overpaidCents && !summary.oldPaymentRequestOpen : show === 'late' ? !summary.lateCents
+  if (show === 'attention' ? !summary.dueCents && !summary.lateCents && !summary.returnedOpenCents && !summary.overpaidCents && !summary.oldPaymentRequestOpen && !summary.waitingForWorkCents : show === 'late' ? !summary.lateCents
    : show === 'open' && !summary.remainingCents && !summary.overpaidCents && !summary.processingCents && !summary.billsNotFitting && !summary.review) continue
   const { title, clientId, name } = party.get(agreement.id)!
   rows.push({ title, customer: { id: clientId, name }, ...summary, ...(show === 'attention' ? { due: dueNow(agreement, viewed.rows) } : {}) })
@@ -348,7 +351,7 @@ export async function agreedMoney(db: D1Database, actor: Actor, id: string) {
 }
 
 /** `asked` means a bill was made, or Platter collects the amount itself. Otherwise nothing here shows the buyer was asked. */
-export type SignedMoney = { currency: string; dueCents: number; due: { cents: number; on: string; asked: boolean }[]; lateCents: number; lateSince: string | null; returnedOpenCents: number; overpaidCents: number; oldPaymentRequestOpen?: true; review: boolean }
+export type SignedMoney = { currency: string; dueCents: number; due: { cents: number; on: string; asked: boolean }[]; lateCents: number; lateSince: string | null; returnedOpenCents: number; overpaidCents: number; oldPaymentRequestOpen?: true; waitingForWorkCents?: number; review: boolean }
 
 /** Due, late, returned and overpaid amounts for the day's overview, by agreement, exactly as the billing read reports them. */
 export async function signedMoney(db: D1Database, actor: Actor) {

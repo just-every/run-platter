@@ -10,6 +10,7 @@ import { agentAuthority, email, hash, isUnpriced, need, needKnown, snapshot, typ
 import { openElsewhere, openElsewhereNote } from './movein/elsewhere'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailNext,noMailReason, withoutMail } from './no-mail'
+import { clientOffer, heldSql } from './open-offer'
 import { permitted, scope } from './permissions'
 import { reminderOutlook } from './reminder-outlook'
 import { saidStop, stopped } from './stops'
@@ -114,10 +115,11 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  // The policy version is in the preview. A revised offer's approval step is not derivable after it is sent.
  const digest = await hash(JSON.stringify([env.AUTH_ORIGIN,actor.keyId,raw,preview,snapshot(row),revised?null:plan.plan,row.approved_by,row.approved_at]))
  return { preview:{...preview,digest}, guard:{
-  sql:`(${query.sql}) IS ? AND ${revised?`(SELECT COUNT(*)=1 AND SUM(s.slot_id='client' AND s.revision=p.revision AND COALESCE(s.recipient,c.email)=c.email)=1
-     FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE p.id=?)`:'NOT EXISTS(SELECT 1 FROM p_shares WHERE proposal_id=?)'}
+  // The buyer holds one live link, or signing on it was stopped until this goes out.
+  sql:`(${query.sql}) IS ? AND ${revised?`(EXISTS(SELECT 1 FROM p_proposals p WHERE p.id=? AND ${heldSql()}) OR (SELECT COUNT(*)=1 AND SUM(s.slot_id='client' AND s.revision=p.revision AND COALESCE(s.recipient,c.email)=c.email)=1
+     FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id WHERE p.id=?))`:'NOT EXISTS(SELECT 1 FROM p_shares WHERE proposal_id=?)'}
     AND ?>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,
-  values:[...query.values,raw,row.id,expiry,at],
+  values:[...query.values,raw,...(revised?[row.id]:[]),row.id,expiry,at],
  }}
 }
 
@@ -137,7 +139,8 @@ export async function inspectDelivery(env: Bindings, actor: Actor, input: Record
  const elsewhere = await openElsewhere(env.DB,client!)
  // Beside the digest, never in it: whether later reminders go is not part of the offer.
  const reminders = await reminderOutlook(env,row.id,actor,row.revision)
- return elsewhere.length ? {...preview,reminders,openElsewhere:elsewhere,openElsewhereNote} : {...preview,reminders}
+ const has = await clientOffer(env.DB,row.id,actor), facts = {...preview,reminders,...(has?{clientHas:has}:{})}
+ return elsewhere.length ? {...facts,openElsewhere:elsewhere,openElsewhereNote} : facts
 }
 
 // A pending native invitation can be picked up later by another native action.

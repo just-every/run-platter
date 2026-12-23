@@ -10,6 +10,7 @@ import { need, type Actor } from './model'
 import { offerSigners } from './named-signers'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailReason,waysWithoutMail, withoutMail } from './no-mail'
+import { clientOffer } from './open-offer'
 import { permitted } from './permissions'
 import { waitingThreadSql } from './questions'
 import { recipientPlan } from './recipients'
@@ -36,6 +37,7 @@ async function standing<T>(check: () => Promise<T>): Promise<{ value: T; refused
 export async function readBuyerOptions(env: Bindings, actor: Actor, input: Record<string, any>) {
  need(actor.role === 'agent' && actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  const db = env.DB, offer = await permitted(db, actor, input.id), row = negotiatedView(offer, await pendingNegotiation(db, offer.id))
+ const clientHas = await clientOffer(db, offer.id, actor)
  const has = (scopes: readonly string[]) => scopes.every(scope => actor.scopes?.includes(scope)), mine = offer.sales_owner_id === actor.id
  const client = (await db.prepare('SELECT name,email FROM p_clients WHERE id=?').bind(offer.client_id).first<{ name: string; email: string }>())!
  // An offer that names who signs it goes to each of them, and one who may not be emailed holds the whole send.
@@ -66,6 +68,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
  }
 
  const link = (): Option => offer.status !== 'sent' ? no('send_link_again', offer.status === 'accepted' ? 'This agreement is signed.' : 'The buyer holds no open offer.')
+  : row.negotiating && !clientHas?.canSign ? no('send_link_again', clientHas?.says ?? 'The buyer holds no open offer.')
   : signers?.people.some(person => person.signedAt) ? no('send_link_again', 'Someone has already signed this revision, so no fresh links go out for it. A person writes to whoever has not signed.')
   : stoppedReason && !ways ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
 
@@ -109,7 +112,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
  const accept = ways && undecided ? await signerMethod(db, offer.id, offer.revision) === 'SMS code'
   ? { byLink: true, why: 'Email is off, and this offer asks for a text code instead of an emailed one.' }
   : { byLink: false, why: noMailReason, ways: waysWithoutMail(ways) } : undefined
- return { id: offer.id, revision: row.revision, version: offer.version, status: row.negotiating ? 'negotiating' : offer.status, buyer: { name: client.name, emailStopped }, ...(accept ? { accept } : {}),
+ return { id: offer.id, revision: row.revision, version: offer.version, status: row.negotiating ? 'negotiating' : offer.status, buyer: { name: client.name, emailStopped }, ...(clientHas ? { clientHas } : {}),...(accept ? { accept } : {}),
   options: [await send(), link(), await answer(), await write(), await ask(), await remind()],
   guide: 'Tell the buyer about something only when it is listed here with can true, and as done only once its own tool or status says so. What is not listed, such as an invoice, a payment link or a file, no agent can send from Platter.' }
 }

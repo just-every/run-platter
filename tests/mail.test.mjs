@@ -490,6 +490,12 @@ test('SEND-006 / SEND-002 / SEND-012 signed provider delivery, durable sender no
   assert.equal(notice.closed_at,null);assert.equal(notice.read_at,null);assert.equal(notice.recipient,recipient)
   const inbox=await h.send('/app',undefined,h.owner)
   assert.match(inbox.text,/Bounced invitation to avery@northstar.example/);assert.match(inbox.text,/Open follow-up/)
+  // The next round tells whoever sent the offer, once, wherever they are.
+  const round=async()=>(await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'*/15 * * * *'}),mailed=calls.length
+  await round();await round()
+  const returned=calls.slice(mailed).filter(call=>call.subject.startsWith('Email returned: '))
+  assert.deepEqual(returned.map(call=>call.to),[[h.auth.OWNER_EMAIL]]);assert.match(returned[0].text,/avery@northstar\.example/)
+  assert.equal(calls.length,mailed+1);calls.length=mailed
   await h.cmd('delivery.read',{noticeId:notice.id})
   notice=(await state()).bounceNotices[0];assert.ok(notice.read_at);assert.equal(notice.closed_at,null)
   assert.equal(calls.length,3,'reading or receiving a bounce never sends mail')
@@ -811,7 +817,8 @@ test('SEND-001 / FOLLOW-001 signed-mailbox scheduled reminders honor recipient q
   const timed=(await h.state()).proposals.find(p=>p.id===proposals.timeout.id);await h.cmd('reminder.configure',{id:timed.id,version:timed.version,enabled:false,timeZone:'America/Los_Angeles'})
   await connect('microsoft');await tick('2030-03-13T14:45:00Z');assert.deepEqual(returned(),[0,0],'nothing by itself goes to an address the mail service returned')
   await h.cmd('delivery.dismiss',{noticeId:'returned',reason:'The mailbox works again'})
-  await tick('2030-03-13T15:00:00Z');await tick('2030-03-13T15:15:00Z');assert.deepEqual(returned(),[1,1],'missed days are caught up one a day')
+  await tick('2030-03-13T15:00:00Z');await tick('2030-03-13T15:15:00Z');assert.deepEqual(returned(),[0,1],'the warning is the one letter of its day')
+  await tick('2030-03-14T15:00:00Z');await tick('2030-03-14T15:15:00Z');assert.deepEqual(returned(),[1,1],'missed days are caught up one a day')
   assert.equal(reminders().filter(m=>m.subject==='Reminder: cap').length,2);assert.equal(reminders().findLast(m=>m.subject==='Reminder: cap').provider,'microsoft')
   for(const name of ['accepted','optout','withdrawn','declined','expired','timeout'])assert.equal(reminders().filter(m=>m.subject==='Reminder: '+name).length,1,name+' stops all later reminders')
   assert.equal(reminders().filter(m=>m.subject==='Reminder: disabled').length,0)

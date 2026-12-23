@@ -1,4 +1,5 @@
 import { clientLocale, retireInvitations } from './locales'
+import { isHeld } from './open-offer'
 import { scope, senders, permitted } from './permissions'
 import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
@@ -65,6 +66,8 @@ export async function deliveryCommand(env: Bindings, actor: Actor, name: string,
  const recipient=email(input.email), old=await proposal(db,notice.proposal_id)
  need(old.recipient_plan==='[]','Use signer replacement for a configured recipient',409)
  need(old.status==='sent','Only an unsigned sent offer can have its invitation corrected',409)
+ // A corrected address gets a fresh link at once, which would open signing on the old revision again.
+ need(!await isHeld(db,old.id),'Signing on this revision was stopped. Send the new revision first, then correct the address on it.',409)
  const approval=await approvalPlan(db,old,actor);need(approval.complete,'Approve this revision under the current policy before correcting its invitation',409)
  await mayEmail(db,recipient)
  const token=secret(), shareUrl=env.AUTH_ORIGIN+'/p/'+token

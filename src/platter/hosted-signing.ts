@@ -7,6 +7,7 @@ import { documentMedia } from './documents/media'
 import { currentTime, expiryFor, expiryOpenSql } from './expiry'
 import { clearHostedStep, deviceHandoff, handoffRedirect, hostedCookie, hostedLifetime, hostedPath, type HostedSession } from './hosted-session'
 import { commit, exact, hash, need, secret, snapshot, text, type Actor } from './model'
+import { isHeld } from './open-offer'
 import { permitted, senders } from './permissions'
 import { nextHostedRecipient, recipientContent, recipientPlan } from './recipients'
 import { signerMethod } from './signer-methods'
@@ -53,6 +54,7 @@ async function start(env:Bindings,request:Request,input:Record<string,unknown>){
  exact(row,input)
  need(native&&native.operator.id===host.id,'Sign in to host signing',401)
  need(row.status==='sent'&&!(await expiryFor(db,row)).expired,'Send the current proposal before hosting signing',409)
+ need(!await isHeld(db,row.id),'Signing on this revision was stopped. Send the new revision, or a fresh client link if none is waiting, before hosting signing.',409)
  const publicName=await db.prepare('SELECT name FROM p_public_signing_submissions WHERE proposal_id=?').bind(row.id).first<string>('name')
  const singleSignerName=recipientPlan(row).length?null:publicName??(input.signerName
   ?text(input.signerName,'the name of the person signing',200)

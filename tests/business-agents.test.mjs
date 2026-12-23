@@ -198,6 +198,8 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  const revised = { ...next, digest: preview.digest, ...once() }, { shown, receipt } = await send('platter.revisions.send', revised)
  lost = false
  assert.deepEqual(shown.summary.amount, { value: 110000, currency: 'USD' })
+ // The owner reads what the buyer can sign until they say yes.
+ assert.ok(shown.summary.items.some(item => /the client can still sign revision 1/.test(item)) && shown.summary.items.some(item => /^Revision 1, .*USD 1,200\.00$/.test(item)), JSON.stringify(shown.summary.items))
  assert.deepEqual([receipt.value.submission, mail.length], ['uncertain', count + 1])
  await s.answer('platter.revisions.send', revised)
  await s.refused('record_changed', 'platter.revisions.send', { ...revised, ...once() })
@@ -224,7 +226,16 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  await approve(other)
  const at = await exact(other), sent = await s.call('platter.deliveries.inspect', at)
  await send('platter.proposals.send', { ...at, digest: sent.digest, ...once() })
- await s.call('platter.offers.suggest', { ...await exact(other), optionId: 'one', price: '900.00', ...once() })
+ const lower = await s.call('platter.offers.suggest', { ...await exact(other), optionId: 'one', price: '900.00', ...once() })
+ // The agent hears what the buyer can still sign. Ending that needs a permission of its own, and then nobody can.
+ assert.match(lower.clientHas.says, /can still sign revision 1 at its price: .*USD 1,200\.00/); assert.match(lower.clientHas.howToStop, /a person stops signing on the proposal page/)
+ await s.refused('insufficient_scope', 'platter.offers.hold', { ...await exact(other), ...once() })
+ const holder = watch(agent({ scopes: ['proposals.read', 'offers.hold'] })), stop = { ...await exact(other), ...once() }
+ assert.match((await holder.call('platter.proposals.read', { id: other })).clientHas.howToStop, /platter\.offers\.hold/)
+ const stopped = await holder.call('platter.offers.hold', stop)
+ assert.deepEqual([stopped.stopped, stopped.clientHas.state, (await h.send(link())).status], [true, 'stopped', 410])
+ assert.deepEqual(await holder.call('platter.offers.hold', stop), stopped)
+ await holder.refused('record_changed', 'platter.offers.hold', { ...await exact(other), ...once() })
  await approve(other)
  const ready = await exact(other), go = (await s.call('platter.proposals.overview', {})).open.find(row => row.id === other).next
  assert.deepEqual([go.step, go.by, go.how], ['send_revision', 'agent', 'Use platter.revisions.inspect, then platter.revisions.send. Where tools/list says the owner’s yes is needed, the send waits for it.'])

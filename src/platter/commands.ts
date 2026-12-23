@@ -82,6 +82,7 @@ import { firstRelease } from './currency'
 import { stopHere, toldBeforeErasure } from './stop-round'
 import { sendMessage } from './client-message'
 import { eraseStop } from './stops'
+import { holdOffer } from './open-offer'
 import { currencyGuard, saveWorkspaceCurrency, withCurrency, workspaceCurrency } from './currency-setting'
 
 export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot|null){
@@ -228,6 +229,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name==='outcome.settings')return saveOutcomeSettings(db,a,p)
  if(name==='outcome.crm')return configureCrmOutcome(env,a,p)
  if(name==='outcome.crm.sync'){need(['owner','admin'].includes(a.role),'Only owner and admins synchronize CRM outcomes',403);await synchronizeOutcome(env,text(p.id,'a proposal'));return {saved:true}}
+ if(name==='proposal.hold')return holdOffer(env,a,p)
  if(name==='proposal.withdraw'||name==='proposal.lose'||name==='proposal.win')return withdraw(env,a,p,name==='proposal.lose',name==='proposal.win')
  if(name.startsWith('question.'))return questionCommand(env,a,name,p)
  if(name.startsWith('offer-suggestion.'))return suggestionDecision(env,a,name,p)

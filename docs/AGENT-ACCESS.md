@@ -414,12 +414,18 @@ Money due now on a signed agreement (`due_payment`) comes right after late money
 While email is off, `hand_over_link` follows a planned follow-up: a person passes the client link on.
 `hand_over_copy` stays for seven days when the emailed signed agreement did not
 go out. See [sell without email](BUSINESS-AGENTS.md#sell-without-email).
+`confirm_finished` comes last before a check-in, from a week after signing: all that is left to pay waits for the
+owner to record that the work is finished.
 
 A buyer's question before signing names `agent` only for a key with
 [`offers.answer`](#answer-a-question-before-signing) on its owner's own offer.
 For every other key a person answers. A person also answers while the offer's
 follow-up is closed or saved for later, because agents read and answer
 questions only through the due list.
+
+`offer` is the whole price of the cheapest and the dearest package: the full term of every fee and every monthly
+retainer payment, as the person who approves it reads it. When `countedInReportsCents` is there too, reports and the
+follow-up queue count that instead, the first year of a repeating fee.
 
 With `settlements.read` as well, a signed agreement with money due, late or returned
 is listed with `money` in cents, using the same rules as
@@ -707,6 +713,13 @@ work takes the tax of its package. Where the lines of a package are taxed in
 different ways, a person adds the work. People also change packages, options and
 payment schedules on the proposal. Saving a price or new words raises
 `version`, so read again before the next step.
+
+Until the change is sent, the buyer can still sign the revision they have, at
+its price. `clientHas` in the answer and in `read_proposal` says which revision
+and at what sum. Tell the person who decides. If the old price must not be
+signed, they choose **Stop signing until the new version is sent** on the
+proposal page. The buyer's link then says that a new version is coming, and
+nothing opens again until the new revision, or a fresh link, is sent.
 
 Once a person approves the revision, a key with `revisions.deliver` can send
 it. Call `inspect_delivery` with the new revision and version, check
@@ -1319,8 +1332,8 @@ A job paid in full is left out, whatever its receipts were applied to. That
 means all of this holds: `outstandingCents` is 0, nothing was paid beyond the
 agreed price, no dispute is recorded, no refund is unconfirmed, no online
 deposit is still processing or reported by Stripe with another sum, and `limits`
-holds nothing but `no_frozen_schedule`, `unknown_history` or
-`unattributed_return`. Those three say only which amount a receipt or a return
+holds nothing but `no_frozen_schedule`, `several_signers`, `unknown_history` or
+`unattributed_return`. Those four say only which amount a receipt or a return
 belonged to. `read_settlements` still states them for that job. If one cent is
 missing or too much, or `limits` holds `uncertain_refund`,
 `inconsistent_allocation` or `invalid_schedule`, the two rules around this one
@@ -1721,6 +1734,8 @@ the lifetime of this agreement, even with receipt date filters.
   on a split receipt can leave individual shares unknown. In that case
   `unattributed_return` marks the uncertainty. Review the receipt with
   finance. A full return reverses every share.
+- `several_signers` means money received pays the agreement as a whole. A paid
+  deposit still reads as remaining here. Use `platter.billing.read` for what is due.
 - `no_frozen_schedule` means only the accepted deposit terms are available.
   `unknown_history`, `invalid_schedule` or `inconsistent_allocation` means
   the retained evidence cannot establish a complete application balance.

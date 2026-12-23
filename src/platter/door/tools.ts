@@ -30,6 +30,7 @@ import { switchPreview } from '../movein/switch-preview'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { mailLeaves } from '../no-mail'
 import { changeCursor } from '../offer-changes'
+import { checkHold, clientOffer, holdOffer, holdScope, offeredPrices } from '../open-offer'
 import { oneSuggestion, suggestedParts } from '../suggested-lines'
 import { offlineMethod } from '../payment-methods'
 import { bookingIdentifier } from '../proposal-origin'
@@ -39,7 +40,6 @@ import { fundingPeriod } from '../reports/funded-cohort'
 import { firstSendPeriod, utcMidnight } from '../reports/proposal-cohort'
 import { revenuePeriods } from '../reports/recorded-revenue'
 import { stopHere, stopTools } from '../stop-round'
-import { packageTotal } from '../taxes'
 import { doorActor } from './identity'
 import { doorNames, doorWords, refusal } from './words'
 
@@ -141,14 +141,13 @@ async function offerOf(env: Bindings, args: Args) {
  need(row, 'Proposal not found', 404)
  const saved = JSON.parse(row.snapshot), { options } = saved
  need(!isUnpriced({ options }), 'Ask the owner to send signing documents', 403)
- return { ...row, options, retainer: Boolean(paymentTerms(saved)?.retainer), cents: Number(highestTotal(options, saved)) }
+ return { ...row, options, retainer: paymentTerms(saved)?.retainer, cents: Number(highestTotal(options, saved)) }
 }
-/** Each package at the price the buyer reads. Policy weighs the most the offer could come to, so a higher amount says what it is. */
-function offeredPrices({ options, currency, cents, retainer }: { options: any[]; currency: string; cents: number; retainer: boolean }) {
- const price = (value: number) => `${currency} ${(value / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
- const prices = options.map(option => `${String(option.label).slice(0, 160)}: ${price(packageTotal(option))}`)
- return cents > Math.max(...options.map(packageTotal))
-  ? [...prices, `The amount, ${price(cents)}, is not the price offered. It is the most this offer could come to, with every optional item${retainer ? ', every monthly retainer payment' : ''} and before any discount`] : prices
+const priceItems = (offer: Parameters<typeof offeredPrices>[0]) => { const { prices, most } = offeredPrices(offer); return most ? [...prices, most] : prices }
+/** While a changed offer waits, a person deciding on it reads what the client can still sign, and at what sum. */
+async function meanwhile(env: Bindings, id: string) {
+ const has = await clientOffer(env.DB, id)
+ return !has ? [] : has.canSign ? [`Until a new version is sent, the client can still sign revision ${has.revision}`, ...has.prices.map(price => `Revision ${has.revision}, ${price}`.slice(0, 200))] : [has.says.slice(0, 200)]
 }
 /** A first invitation has its own permission, so this one never opens it. */
 async function revisedOffer(env: Bindings, args: Args) {
@@ -203,7 +202,7 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
   const warning = await warned(env, args.id, { open: false, buyerZone: args.reminders?.timeZone, title: current.title, locale: clientLocale(current) })
   return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
    text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
-   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offeredPrices(offer), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
+   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...priceItems(offer), ...(current.negotiating ? await meanwhile(env, args.id) : []), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }), happened: value => value.happened })
@@ -443,7 +442,15 @@ const definitions = [
   input: schema(nativeTool('platter.offers.suggest').inputSchema.properties, ['id', 'revision', 'version']),
   prepare(args) { oneSuggestion(args); return args },
   summary: async (args, env) => ({ ...await aboutProposal(args, env), items: args.reply ? [String(args.reply).slice(0, 500)]
-   : suggestedParts(args).map(part => part.slice(0, 500)), ...(args.scope || args.terms ? { text: [...(args.scope ? [`New scope:\n${args.scope}`] : []), ...(args.terms ? [`New terms:\n${args.terms}`] : [])].join('\n\n') } : {}) }) }),
+   : [...suggestedParts(args).map(part => part.slice(0, 500)), ...await meanwhile(env, args.id)],...(args.scope || args.terms ? { text: [...(args.scope ? [`New scope:\n${args.scope}`] : []), ...(args.terms ? [`New terms:\n${args.terms}`] : [])].join('\n\n') } : {}) }) }),
+ write('Stop signing until a new version is sent', 'platter.offers.hold', holdScope, { needs: ['proposals.read', holdScope], clauses: ['SEND-010', 'NEG-001'],
+  ...checkedFirst((args, { env, actor }) => checkHold(env, actor, args)),
+  description: 'Stop the client from signing the revision they have while a changed one waits to be sent. An offer stands until the firm takes it back, so without this they can still sign it at its price: clientHas on the offer says which revision and at what sum. Pass id, revision and version of the waiting change from platter.proposals.read. ' +
+   'Their link then says that a new version is coming. No email goes, and the offer is not withdrawn. Signing opens again only when the new revision is sent, so use it when the old price or terms must not be agreed, not as a routine step. Refused when no change is waiting and when the client has signed already: if they signed first, that agreement holds.',
+  input: schema(proposal), output: { ...draft, stopped: { type: 'boolean' } },
+  summary: async (args, env) => ({ ...await aboutProposal(args, env), items: await meanwhile(env, args.id),
+   text: 'The client’s link will say that a new version of the offer is coming. They can sign nothing until it is sent. No email goes out.' }),
+  run: (args, { env, actor }) => holdOffer(env, actor, args), happened: () => 'Signing stopped until the new version is sent' }),
  read('See what became of suggestions', 'platter.offers.suggestions', 'offers.suggest', { from: 'platter.offers.suggestions',
   more: 'Replies are listed only with the followups.private.read permission.' }),
 

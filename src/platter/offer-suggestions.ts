@@ -8,6 +8,7 @@ import { answerOfferQuestion, canReadPrivateFollowups, openOfferQuestion } from 
 import { commit, exact, hash, need, snapshot, text, type Actor } from './model'
 import { negotiatedView, pendingNegotiation, questionRevisionInput } from './negotiation'
 import { limitWrite, offerLimits, statedLimit } from './offer-limits'
+import { clientOffer } from './open-offer'
 import { permitted } from './permissions'
 import { recordAnswer, type OfferReply } from './questions'
 import { changeNote, sameSuggestion, suggestedKind } from './suggested-lines'
@@ -55,13 +56,13 @@ export async function suggestOffer(env: Bindings, actor: Actor, input: Record<st
  // The same submission after a lost response finds the suggestion it already saved. What it left out is as the buyer has it.
  if (changed && mine && offer.version === input.version + 1 && (pending.question_id ?? undefined) === input.questionId && sameSuggestion(snapshot(offer), current, input)) {
   const note = await db.prepare('SELECT id FROM p_internal_threads WHERE proposal_id=? AND block_id=? AND (block_title=?)=?').bind(offer.id, `${pending.prepared_by}:price:${pending.revision}`, wordsTitle, kind === 'words' ? 1 : 0).first<{ id: string }>()
-  if (note) return { id: offer.id, suggestionId: note.id, kind, revision: pending.revision, version: offer.version, sentRevision: offer.revision, state: 'waiting' }
+  if (note) return { id: offer.id, suggestionId: note.id, kind, revision: pending.revision, version: offer.version, sentRevision: offer.revision, state: 'waiting', clientHas: await clientOffer(db, offer.id, actor) }
  }
  need(input.revision === current.revision && input.version === offer.version, 'Read the exact current revision and version first.', 409)
  if (changed) {
   need(!pending || mine && !pending.approved_by, `Revision ${pending?.revision} is already ${pending?.approved_by ? 'approved and waiting to be sent' : 'being prepared by someone else'}. Ask the owner to change or dismiss it first.`, 409)
   const { suggestionId, revision, version } = await command(env, actor, 'offer.suggest', input)
-  return { id: offer.id, suggestionId, kind, revision, version, sentRevision: offer.revision, state: 'waiting' }
+  return { id: offer.id, suggestionId, kind, revision, version, sentRevision: offer.revision, state: 'waiting', clientHas: await clientOffer(db, offer.id, actor) }
  }
  return suggestReply(db, actor, offer, current.revision, { ...input, questionId: question!.id, reply: input.reply })
 }
@@ -162,6 +163,6 @@ export async function readSuggestions(db: D1Database, actor: Actor, input: Recor
    state: note.decision ? 'dismissed' : note.resolved_at ? 'replaced' : offer.revision === revision ? 'sent'
     : pending?.revision === revision ? note.rejected ? 'rejected' : pending.approved_by ? 'approved' : 'waiting' : later ? 'changed' : 'offer_closed' })
  }
- const limits = (await offerLimits(db, actor, [offer.id])).get(offer.id)
- return { id: offer.id, revision: negotiatedView(offer, pending).revision, version: offer.version, status: offer.status, suggestions, ...(limits ? { limits } : {}) }
+ const limits = (await offerLimits(db, actor, [offer.id])).get(offer.id), clientHas = await clientOffer(db, offer.id, actor)
+ return { id: offer.id, revision: negotiatedView(offer, pending).revision, version: offer.version, status: offer.status, suggestions, ...(clientHas ? { clientHas } : {}), ...(limits ? { limits } : {}) }
 }

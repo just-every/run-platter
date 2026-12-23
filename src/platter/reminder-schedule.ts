@@ -14,11 +14,18 @@ export function slotsAhead(settings:{afterDays:number[];beforeDays:number[]},sen
  const ahead=new Set(reminderSlots(settings,sentAt,zone,expiry,policy).filter(slot=>slot.at>now&&(expiry.deadlineAt===null||slot.at<expiry.deadlineAt)).map(slot=>slot.id))
  return {count:ahead.size,afterDays:settings.afterDays.filter(day=>ahead.has('after:'+day)),beforeDays:settings.beforeDays.filter(day=>ahead.has(`before:${expiry.date}:${day}`))}
 }
-type Schedule=[settings:{afterDays:number[];beforeDays:number[];cap:number},sentAt:number,zone:string,expiry:{expiresOn:string|null;deadlineAt:number|null},policy:{quiet_start:number;quiet_end:number},claimed:string[],now:number]
-/** The reminders still to come: unclaimed, after quiet hours, before the offer closes and within the cap. */
-export function reminderTimes(...[settings,sentAt,zone,expiry,policy,claimed,now]:Schedule){
+type Schedule=[settings:{afterDays:number[];beforeDays:number[];cap:number},sentAt:number,zone:string,expiry:{expiresOn:string|null;deadlineAt:number|null},policy:{quiet_start:number;quiet_end:number},claimed:string[],now:number,taken?:string[]]
+/** The reminders still to come: unclaimed, after quiet hours, before the offer closes and within the cap.
+ * One letter a day: a day in `taken`, or one that already has a reminder, moves this one to the next. */
+export function reminderTimes(...[settings,sentAt,zone,expiry,policy,claimed,now,taken=[]]:Schedule){
+ const used=new Set(taken)
  return reminderSlots(settings,sentAt,zone,{date:expiry.expiresOn,deadlineAt:expiry.deadlineAt},policy).filter(slot=>!claimed.includes(slot.id))
-  .map(slot=>({...slot,at:afterQuietHours(Math.max(slot.at,now),zone,policy)})).filter(slot=>expiry.deadlineAt===null||slot.at<expiry.deadlineAt)
+  .map(slot=>{
+   let at=afterQuietHours(Math.max(slot.at,now),zone,policy)
+   while(used.has(localDate(at,zone))){const [y,m,d]=addDays(localDate(at,zone),1).split('-').map(Number);at=afterQuietHours(localHour(y,m,d,0,zone),zone,policy)}
+   used.add(localDate(at,zone))
+   return {...slot,at}
+  }).filter(slot=>expiry.deadlineAt===null||slot.at<expiry.deadlineAt)
   .slice(0,Math.max(0,settings.cap-claimed.length))
 }
 export const upcomingReminders=(...schedule:Schedule)=>reminderTimes(...schedule).map(slot=>({slot:slot.id,date:localDate(slot.at,schedule[2])}))

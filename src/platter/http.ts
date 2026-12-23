@@ -44,7 +44,8 @@ import { libraryReaders } from './library'
 import { permitted, administrators, reporters, senders } from './permissions'
 import { currentTime } from './expiry-time'
 import { previewResponse } from './preview'
-import { declinedPage, withdrawnPage, replacedInvitationPage } from './ui/withdrawal'
+import { declinedPage, newVersionPage, withdrawnPage, replacedInvitationPage } from './ui/withdrawal'
+import { comingVersion } from './open-offer'
 import { openQuestions } from './questions'
 import { downloadInput } from './inputs'
 import { canAnswer } from './inputs/answer'
@@ -135,6 +136,12 @@ export async function platterResponse(request:Request,original:Bindings):Promise
     CASE WHEN p.recipient_plan='[]' AND NOT EXISTS(SELECT 1 FROM p_signer_replacements s WHERE s.proposal_id=l.proposal_id AND s.revision=l.revision) THEN 404 ELSE 410 END AS status
     FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?`).bind(match[1]).first<{id:string;revision:number;client_locale:string;status:number}>()
    if(replaced){
+    const coming=await comingVersion(env.DB,replaced.id)
+    if(coming){
+     const told='A new version of this offer is coming'
+     await recordRefusal(env,replaced,'open',false,410,told).catch(problem=>console.error(problem))
+     return path.endsWith('.json')?json({error:told,...(coming.contact?{contact:coming.contact}:{})},410):newVersionPage(coming.contact,clientLocale(replaced))
+    }
     const told='This signer invitation was replaced'
     await recordRefusal(env,replaced,'open',false,replaced.status,told).catch(problem=>console.error(problem))
     return path.endsWith('.json')?json({error:told},replaced.status):replacedInvitationPage(clientLocale(replaced),replaced.status)
@@ -273,7 +280,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    const p=await body(request,path==='/app/action'&&url.searchParams.get('name')?.startsWith('business-import.')?6_200_000:150000),name=path==='/app/action'?url.searchParams.get('name')??'':String(p.name??''),input=path==='/app/action'?p:p.input as Record<string,unknown>;need(input&&typeof input==='object'&&!Array.isArray(input),'Provide an input object');submitted=input
    if(isAgent)need(['proposal.prepare','proposal.revise','proposal.prepare-discovery','client.save'].includes(name),'No grant for this action',403)
    let result=name==='proposal.origin'?await saveOrigin(env.DB,actor,input):name==='member.invite'?await inviteMember(env,actor,input,request):name==='send-request.resolve'?await resolveSendRequest(env.DB,actor,input):name.startsWith('agent.')?await credentialCommand(env.DB,actor,name,input):name.startsWith('document-import.')?await documentImportCommand(env.DB,actor,name,input):name.startsWith('import.')?await importCommand(env.DB,actor,name,input):await command(env,actor,name,input)
-   const subject=String(name==='member.zone'?actor.id:name==='workspace.defaults'?'installation':(result as any)?.job?.id??(result as any)?.id??input.id??'clients');if(name!=='proposal.origin'&&name!=='dispute.authorize'&&name!=='payment.recovery-send'&&name!=='payment.reverse'&&!name.startsWith('question.')&&!name.startsWith('input.')&&name!=='proposal.withdraw'&&name!=='proposal.lose'&&name!=='proposal.test-mail'&&name!=='signer.owner-code'&&name!=='client.message')await recordAudit(env.DB,actor,name,subject)
+   const subject=String(name==='member.zone'?actor.id:name==='workspace.defaults'?'installation':(result as any)?.job?.id??(result as any)?.id??input.id??'clients');if(name!=='proposal.origin'&&name!=='dispute.authorize'&&name!=='payment.recovery-send'&&name!=='payment.reverse'&&!name.startsWith('question.')&&!name.startsWith('input.')&&name!=='proposal.withdraw'&&name!=='proposal.hold'&&name!=='proposal.lose'&&name!=='proposal.test-mail'&&name!=='signer.owner-code'&&name!=='client.message')await recordAudit(env.DB,actor,name,subject)
    if(path==='/app/action'&&name.startsWith('pricing.delivery.')){
     const location=new URL(back,env.AUTH_ORIGIN)
     location.searchParams.set('deliverySaved',name==='pricing.delivery.apply'?'revision':'evidence')

@@ -1,4 +1,5 @@
 import { discoveryFields, operationPattern } from './discovery-operations'
+import { recipientPlan, requiredRecipient } from './recipients'
 import { agentCatalog } from './catalog'
 import { bookingIdentifier, findBookingProposals, opaqueId, proposalOrigin } from './proposal-origin'
 import type { Bindings } from '../auth.server'
@@ -168,7 +169,7 @@ export const tools = [
   description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or the changed offer: a new title, a new scope (the whole text, as the client will read it), and a new price, any of them together, with an optional questionId and note for the owner. ' +
    'For a price give optionId and price, the full new package price, up to 2 places. The buyer still sees every line: on a package with pricing lines a lower price shows as a discount. For more work at a higher price say in addition what it adds, in words the buyer will read; it becomes a line, or on a package with one price a paragraph of the scope. ' +
    'To change the lines themselves, such as the first day of a monthly fee, pass pricingTables in place of optionId and price: every line of the offer as in prepare_proposal, with what changes. If the scope or terms name what changes, pass the whole new scope or terms too: Platter does not correct them. Leave tax out: every line keeps the tax it has, and added work takes the tax of its package. ' +
-   'The buyer keeps the offer they have and sees nothing. A person sends a reply as it is, changes it or dismisses it. New words or a new price become an unapproved revision that a person approves, edits, rejects or dismisses. When the work changes with the price, send both, or the revised offer promises the old work for the new price. ' +
+   'The buyer keeps the offer they have, sees nothing and can still sign it: clientHas in the answer says which revision and at what sum. Tell the person who decides. A person sends a reply as it is, changes it or dismisses it. New words or a new price become an unapproved revision that a person approves, edits, rejects or dismisses. When the work changes with the price, send both, or the revised offer promises the old work for the new price. ' +
    'A new suggestion replaces your waiting one and starts from the offer the buyer has, so repeat what should stay. Read platter.offers.suggestions for the decision, and for limits: the internal floor and what the buyer was last told. If a reply calls a price final, best or lowest, say which with limitPrice.',
   inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, addition: string, pricingTables: draftingFields.pricingTables, title: string, scope: fields.scope, terms: draftingFields.terms, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
    anyOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }, { required: ['pricingTables'] }, { required: ['title'] }, { required: ['scope'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], addition: ['price'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
@@ -352,8 +353,11 @@ export async function withInputs(env: Bindings, actor: Actor, name: string, inpu
  const wholeOffer = name === 'read_proposal' && !input.followupStamp && !input.closedQuestions || name === 'inspect_delivery' && !input.operationKey
  if (value?.id && (wholeOffer || draftingTools.includes(name))) {
   // Only the agent door asks for US sales tax, the deposit and the closing date. A private key's answers keep the shape its callers already read.
-  const [tax, deposit, closes] = await Promise.all([offerTax(env.DB, value.id, beforeSend), ...(beforeSend ? [depositPayment(env.DB, value.id), closingDate(env.DB, value.id)] as const : [])])
-  value = { ...value, ...(tax ? { tax } : {}), ...(deposit ? { depositPayment: deposit } : {}), ...(closes ? { closes } : {}) }
+  const [tax, deposit, closes, plan] = await Promise.all([offerTax(env.DB, value.id, beforeSend), ...(beforeSend ? [depositPayment(env.DB, value.id), closingDate(env.DB, value.id),
+   env.DB.prepare('SELECT recipient_plan FROM p_proposals WHERE id=?').bind(value.id).first<{ recipient_plan: string }>()] as const : [])])
+  const several = plan && draftingTools.includes(name) ? recipientPlan(plan).filter(requiredRecipient).length : 0
+  value = { ...value, ...(tax ? { tax } : {}), ...(deposit ? { depositPayment: deposit } : {}), ...(closes ? { closes } : {}),
+   ...(several ? { sending: { by: 'person', why: `This offer names who signs it (${several}), so no agent can send it. Once it is approved, only the owner sends it, from the proposal page. Ask them now, and do not promise the client a day before they have.` } } : {}) }
  }
  if (value?.id && draftingTools.includes(name) && actor.scopes?.includes('proposals.read')) {
   const elsewhere = await openElsewhereFor(env.DB, value.id)

@@ -14,6 +14,7 @@ import { dispatchMail } from './mail'
 import { commit, exact, isUnpriced, need, proposal, secret, snapshot, type Actor } from './model'
 import { negotiatedView, negotiationCommand, pendingNegotiation } from './negotiation'
 import { mailLeaves } from './no-mail'
+import { heldRecipients } from './open-offer'
 import { recipientInvitations, recipientPlan } from './recipients'
 import { fulfilRequests } from './send-requests'
 import { mayEmail } from './stops'
@@ -63,7 +64,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
   const client = await db.prepare("SELECT c.email,s.recipient FROM p_clients c LEFT JOIN p_shares s ON s.proposal_id=? AND s.slot_id='client' WHERE c.id=?")
    .bind(row.id,row.client_id).first<{email:string;recipient:string|null}>()
   need(client,'Client not found',404)
-  const recipient = client.recipient ?? await changeOrderRecipient(db,row.id)
+  const recipient = client.recipient ?? (await heldRecipients(db,row))[0]?.email ?? await changeOrderRecipient(db,row.id)
   // With email off nothing is written to them. The sender passes the link on in person.
   if (!smsOnly && await mailLeaves(env,actor.id)) await mayEmail(db,recipient??client.email)
   if (intent) need(!recipient && client.email===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)

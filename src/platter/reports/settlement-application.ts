@@ -22,7 +22,10 @@ export function applicationStatements(db: D1Database, actor: Actor, id?: string)
  ]
 }
 
-type Obligation = { kind: string; amountCents: number; signedAmountCents?: number; rowIndex: number | null; obligationRef: string }
+/** Limits that only say how the agreement was made. Every other one asks a person to look at the money. */
+export const describes = (limit: string) => ['no_frozen_schedule', 'several_signers'].includes(limit)
+
+type Obligation ={ kind: string; amountCents: number; signedAmountCents?: number; rowIndex: number | null; obligationRef: string }
 type Entry = Awaited<ReturnType<typeof allocationEvidence>>
 
 export async function settlementApplication(agreement: Agreement, snapshot: string | null, records: Allocation[]) {
@@ -31,6 +34,8 @@ export async function settlementApplication(agreement: Agreement, snapshot: stri
  const schedule = frozenSchedule(frozen, depositCents), agreed = agreedRows(frozen, depositCents)
  const limits = new Set<string>()
  if (!schedule) limits.add(!frozen || frozen.paymentSchedule ? 'invalid_schedule' : 'no_frozen_schedule')
+ // Money received pays such an agreement as a whole. Nothing is applied to one amount, so each still reads as remaining here.
+ if (frozen?.recipient_plan?.length) limits.add('several_signers')
  // The acceptance itself records the deposit even without a schedule.
  const obligations: Obligation[] = (schedule?.rows ?? [{ kind: 'deposit', amountCents: depositCents }])
   .map(({ kind, amountCents }, index) => {

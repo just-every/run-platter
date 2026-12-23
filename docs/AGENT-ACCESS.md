@@ -1938,6 +1938,16 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
+### Moves from Qwilr, Proposify and DocuSign, and offers without a deposit in 0.1.33
+
+An agent moves a company in from Qwilr, Proposify or DocuSign with the files as they are: `from` names the product on the first `platter.movein.upload`. `platter.movein.compare` is new and needs `movein.read`. No permission is new. List the tools again: `platter.billing.read` takes `show: "by_month"` and `show: "collected"`, `platter.offers.suggest` takes `title`, `scope`, `terms`, `addition` and `pricingTables`, and drafts take `paymentTerms`, `paymentDays` and a deposit of 0.
+
+A private key's answer with `offers.answer` now waits for a person while Platter's approvals are on. A request to a client that holds the firm's bank details is refused.
+
+Apply migration 0143 and keep the same database and bindings. It only adds columns. Send requests waiting at the update send nothing when approved, so ask again.
+
+To undo, first withdraw every sent, unsigned offer without a deposit: v0.1.32 asks 0.01 percent as a deposit when one is signed there, and that amount stays owed after you go forward. Then run signed v0.1.32 on the same database, keeping 0143. Do not approve or send a draft without a deposit there. It leaves out the days to pay, saving Workspace defaults there drops them with the choice to collect deposits, and it can mark the next monthly fee as returned after a payment made twice was sent back.
+
 ### The first yes, expiry warnings and buyer reads in 0.1.32
 
 Under a paired Business an agent's first email of each kind to a client waits for the owner's yes: a first offer, a revised offer, reminders and an answer. The request shows the words, the amount and the address, and names the expiry warning with its day where the offer has one. A lasting yes covers later ones of that kind. A company rule that names customer sends and says autonomous is already the yes.

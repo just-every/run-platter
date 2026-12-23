@@ -297,11 +297,15 @@ test('FOLLOW-004 signing closes prior discussion even at a clock tie and isolate
  assert.equal((await buyer.send('question.acknowledge', ack)).status, 200)
  // With several people on the offer money pays the agreement as a whole. The bill says so and gives nobody work.
  const books = await lab.issue(['proposals.read', 'settlements.read', 'payments.record'])
- const record = { id, revision: 1, currency: 'USD', paymentId: 'wire-1', amountCents: 10000, method: 'wire', reference: 'W1', receivedOn: new Date(instant).toISOString().slice(0, 10) }
- await lab.read(record, 'platter.payments.record', books)
+ const record = { id, revision: 1, currency: 'USD', paymentId: 'wire-1', amountCents: 12500, method: 'wire', reference: 'W1', receivedOn: new Date(instant).toISOString().slice(0, 10) }
+ const gaps = async () => (await agent(h, books).tool('platter.followups.list', { view: 'depositGaps' })).rows.map(row => row.id)
+ assert.deepEqual(await gaps(), [id])
+ const { deposit, ...told } = await lab.read(record, 'platter.payments.record', books)
+ assert.match(JSON.stringify([deposit, told]), /because several people signed it\. The money counts toward the whole agreement/)
  const [first] = (await lab.read({ id }, 'platter.billing.read', books)).obligations
- assert.equal(first.unallottedCents, 10000)
+ assert.equal(first.unallottedCents, 12500)
  assert.match(first.note, /pays the agreement as a whole.*nobody has to do that/)
+ assert.deepEqual(await gaps(), [])
 })
 
 test('AI-003 answer scope is elected independently of delivery, drafts, private reads and settlement', async t => {

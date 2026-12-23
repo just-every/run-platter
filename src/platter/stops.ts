@@ -20,7 +20,7 @@ export const nextPlace = `(SELECT COALESCE(MAX(json_extract(n.data_json,'$.seq')
 /** True when the address held by this SQL expression asked not to be emailed. The transport also knows other spellings and erased people. */
 export const stoppedSql = (address: string) => `EXISTS(SELECT 1 FROM p_contacts stopped WHERE stopped.id='stop:'||lower(trim(${address})) AND ${active('stopped')})`
 
-export interface KnownStop { id: string; active: boolean; erased: boolean; at: string; said_to: string; elsewhere: boolean; yes_at: string | null }
+export interface KnownStop { id: string; active: boolean; erased: boolean; at: string; said_to: string; elsewhere: boolean; told: string | null; yes_at: string | null }
 const iso = (time: number) => new Date(time).toISOString()
 /** What the list holds about these people, by their one spelling. */
 export async function knownStops(db: D1Database, addresses: readonly string[]): Promise<Map<string, KnownStop>> {
@@ -30,7 +30,7 @@ export async function knownStops(db: D1Database, addresses: readonly string[]): 
  for (const { id, data_json } of results) {
   // A record of an earlier release has only its reason and the time it was made.
   const data = JSON.parse(data_json), at = data.at ?? iso(data.recorded_at), address = asked.get(id)!, on = data.do_not_contact === true
-  if (!found.get(address)?.active) found.set(address, { id, active: on, erased: !data.email, at, said_to: data.said_to ?? 'Platter: ' + data.reason, elsewhere: data.elsewhere === true, yes_at: on ? null : data.lifted_at ?? at })
+  if (!found.get(address)?.active) found.set(address, { id, active: on, erased: !data.email, at, said_to: data.said_to ?? 'Platter: ' + data.reason, elsewhere: data.elsewhere === true, told: data.told ?? null, yes_at: on ? null : data.lifted_at ?? at })
  }
  return found
 }
@@ -65,7 +65,8 @@ export const erasedStops = async (db: D1Database) => await db.prepare(`SELECT CO
 /** `elsewhere` marks a stop said to another tool or to the mail service, not to Platter. */
 export interface HeardStop { email: string; at: string; said_to: string; elsewhere?: true; reason?: string; recordedAt: number; by?: string; told?: string | null }
 const erasedWords = 'Platter, before their record was erased'
-/** Adds stops. One that stands keeps its first day and words. One that was lifted starts again, unless the person said it before the yes. */
+/** Adds stops. One that stands moves to a later time and a new place, since a yes to another tool may lie between. The same or an earlier
+ * time changes nothing. A stop that was said to Platter itself stays one. One that was lifted starts again, unless the person said it before the yes. */
 export async function saveStops(db: D1Database, people: readonly HeardStop[]) {
  const known = await knownStops(db, people.map(person => person.email))
  const rows = people.map(({ email: address, at, said_to, elsewhere, reason, recordedAt, by, told }) => {
@@ -73,8 +74,10 @@ export async function saveStops(db: D1Database, people: readonly HeardStop[]) {
   return { id: row?.id ?? 'stop:' + spelled(address), company_id: null, version: 1, do_not_contact: true, recorded_at: recordedAt, at, ...names, elsewhere, by, told }
  })
  return db.prepare(`INSERT INTO p_contacts(id,data_json,version) SELECT json_extract(value,'$.id'),json_set(value,'$.seq',${nextPlace}+key),1 FROM json_each(?) WHERE true
-  ON CONFLICT(id) DO UPDATE SET version=p_contacts.version+1,data_json=json_set(excluded.data_json,'$.version',p_contacts.version+1)
-  WHERE NOT ${active('p_contacts')} AND COALESCE(json_extract(p_contacts.data_json,'$.lifted_at'),json_extract(p_contacts.data_json,'$.at'),'')<=json_extract(excluded.data_json,'$.at')`).bind(JSON.stringify(rows))
+  ON CONFLICT(id) DO UPDATE SET version=p_contacts.version+1,data_json=json_set(excluded.data_json,'$.version',p_contacts.version+1,
+   '$.elsewhere',json(CASE WHEN json_extract(excluded.data_json,'$.elsewhere')=1 AND NOT (${active('p_contacts')} AND json_extract(p_contacts.data_json,'$.elsewhere') IS NOT 1) THEN 'true' ELSE 'false' END))
+  WHERE CASE WHEN ${active('p_contacts')} THEN json_extract(p_contacts.data_json,'$.at')<json_extract(excluded.data_json,'$.at')
+   ELSE COALESCE(json_extract(p_contacts.data_json,'$.lifted_at'),json_extract(p_contacts.data_json,'$.at'),'')<=json_extract(excluded.data_json,'$.at') END`).bind(JSON.stringify(rows))
 }
 
 /** Leaves only the one-way mark of a person whose record is erased. `erase` keeps their old record out of later restores. */

@@ -70,16 +70,22 @@ test('FOLLOW-012 stops travel between tools with their day and place, and only a
  assert.deepEqual(heard.stops.map(({ email, at, said_to }) => [email, at.slice(0, 10), said_to]),
   [['ana@example.test', today, 'Platter, recorded by an agent: Said so on the phone'], ['ben@example.test', today, 'Platter, recorded on Clients: Asked not to be emailed']])
 
- // Taken from elsewhere: another spelling is the same person, a repeat changes nothing, and the first day and words stay.
+ // Taken from elsewhere: another spelling is the same person, and the same or an earlier time changes nothing.
  const first = await take([{ email: ' Cara Lee <CARA@Example.test> ', at: day(20), said_to: 'Another tool, the stop link in a message' }, { email: 'ana@example.test', at: day(3), said_to: 'Another tool' },
   { email: 'nobody', at: day(3), said_to: 'x' }, { email: 'dan@example.test', at: '31.12.2025', said_to: 'x' }], { since: heard.mark })
  assert.deepEqual([first.taken, first.already, first.newer_yes, first.unreadable], [1, 1, [], [{ row: 2, why: 'address' }, { row: 3, why: 'day' }]])
  assert.deepEqual([first.stops, first.more], [[], false], 'what was just given does not come back')
- assert.equal((await take([{ email: 'cara@example.test', at: day(1), said_to: 'Later words' }])).already, 1)
- const cara = (await read(heard.mark)).stops
- assert.deepEqual(cara, [{ email: 'cara@example.test', at: endOf(day(20)), said_to: 'Another tool, the stop link in a message' }])
+ assert.deepEqual((await read(heard.mark)).stops, [{ email: 'cara@example.test', at: endOf(day(20)), said_to: 'Another tool, the stop link in a message' }])
  assert.deepEqual((await read(first.mark)).stops, [], 'the mark covers what the same call gave')
- assert.equal((await h.state()).stops.find(stop => stop.email === 'cara@example.test').at, endOf(day(20)))
+ // Cara said yes to another tool in between and says stop again. Whoever holds an old mark hears it once, however often it is given.
+ const repeat = { email: 'cara@example.test', at: day(3), said_to: 'The company, by letter' }, cara = [{ ...repeat, at: endOf(day(3)) }]
+ assert.equal((await take([repeat])).taken, 1)
+ const second = await read(first.mark)
+ assert.deepEqual(second.stops, cara)
+ await Promise.all([take([repeat]), take([{ ...repeat, at: day(20) }])])
+ assert.deepEqual([(await take([repeat])).already, (await read(second.mark)).stops], [1, []])
+ assert.deepEqual((await take([{ ...repeat, at: day(20) }], { since: first.mark })).stops, cara, 'a carrier with the earlier stop learns the later one')
+ assert.equal((await h.state()).stops.find(stop => stop.email === 'cara@example.test').at, endOf(day(3)))
  // Who carried it is kept, and the audit names the agent.
  const carried = await h.db.prepare("SELECT json_extract(data_json,'$.by') AS agent FROM p_contacts WHERE id='stop:cara@example.test'").first('agent')
  assert.ok(await h.db.prepare("SELECT 1 FROM p_audit WHERE action='mcp.platter.stops.take' AND actor_id=?").bind(carried).first())
@@ -91,12 +97,13 @@ test('FOLLOW-012 stops travel between tools with their day and place, and only a
  assert.equal((await read()).stops.some(stop => stop.email === 'cara@example.test'), false)
  assert.equal((await take([{ email: 'cara@example.test', at: new Date().toISOString(), said_to: 'The company, by phone' }])).taken, 1)
  assert.deepEqual((await read(first.mark)).stops.map(stop => [stop.email, stop.said_to]), [['cara@example.test', 'The company, by phone']], 'a new stop has a new place in the order')
+ assert.equal((await take([{ email: 'cara@example.test', at: today, said_to: 'The company, by phone' }])).already, 1, 'today given as a day is the same stop')
 
  // An erased client leaves a one-way mark, which no later stop turns back into an address.
  const gone = 'erin@example.test', { id } = await h.cmd('client.save', { name: 'Erin Fox', email: gone })
  await take([{ email: gone, at: day(5), said_to: 'Another tool' }])
  await h.cmd('client.erase', { id, confirmName: 'Erin Fox' })
- assert.equal((await take([{ email: 'Erin@example.test', at: day(1), said_to: 'Another tool' }])).already, 1)
+ assert.equal((await take([{ email: 'Erin@example.test', at: day(1), said_to: 'Another tool' }])).taken, 1)
  const kept = JSON.stringify((await h.db.prepare("SELECT * FROM p_contacts WHERE id LIKE 'stop:%'").all()).results)
  assert.ok(!kept.includes('erin'), kept)
  const all = await read()
@@ -106,7 +113,7 @@ test('FOLLOW-012 stops travel between tools with their day and place, and only a
  const again = await h.cmd('client.save', { name: 'Erin Fox', email: gone }), next = await h.cmd('proposal.prepare', { clientId: again.id, title: 'Next', scope: 'New site', depositPercent: 25, packages: package_ })
  await h.cmd('proposal.approve', { id: next.id, revision: 1, version: 1 })
  const refused = await act('proposal.send', { id: next.id, version: 2 })
- assert.equal(refused.status, 409); assert.match(refused.text, new RegExp(`asked not to be emailed on ${day(5)} .*Nothing was sent`))
+ assert.equal(refused.status, 409); assert.match(refused.text, new RegExp(`asked not to be emailed on ${day(1)} .*Nothing was sent`))
  await h.cmd('client.unstop', { email: gone, confirm: 'yes' })
  assert.equal((await take([{ email: gone, at: day(4), said_to: 'An old list' }])).newer_yes.length, 1)
  assert.equal((await act('proposal.send', { id: next.id, version: 2 })).status, 200)
@@ -224,6 +231,10 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  relay.up = true
  await cron(); await cron()
  assert.deepEqual(about('ben@example.test'), [{ email: 'ben@example.test', at: endOf(day(9)) }])
+ // Ben says it again after a yes to another tool. The relay hears the later time once.
+ for (let n = 0; n < 2; n++) await take([{ email: 'ben@example.test', at: day(2), said_to: 'Another tool' }])
+ await cron()
+ assert.deepEqual(about('ben@example.test').map(stop => stop.at), [endOf(day(9)), endOf(day(2))])
 
  // A stop the relay heard from another tool: the letter is not sent, and nobody tells the relay its own stop.
  const dana = 'dana@buyer.example', clientId = await client(dana), said = '2026-03-04T10:00:00.000Z'
@@ -273,6 +284,14 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  relay.up = true
  await h.cmd('client.erase', { id, confirmName: 'Finn Lake' })
  assert.equal(about('finn@example.test').length, 1)
+ // Finn says stop again. No address is kept to tell the relay later, so whoever names Finn is asked to repeat it.
+ relay.up = false
+ const untold = await act('client.stop', { email: 'finn@example.test' })
+ assert.equal(untold.status, 409); assert.match(untold.text, /Give the same again/)
+ relay.up = true
+ assert.equal((await act('client.stop', { email: 'finn@example.test' })).status, 200)
+ assert.equal(about('finn@example.test').length, 2)
+ assert.ok(!JSON.stringify((await h.db.prepare('SELECT * FROM p_contacts').all()).results).includes('finn'))
 
  // A letter through a person's own mailbox does not pass the relay, so it waits for the relay's answer.
  const start = await h.send('/api/platter/mailbox/authorize', { provider: 'gmail', mailboxEmail: mailbox, consent: true }, h.owner)

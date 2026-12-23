@@ -249,7 +249,9 @@ A person who tells one tool of the company not to write to them should get no le
 ```
 
 `at` is when the person said it: a day, or a time with its zone. For an old list without days, use the day of the
-list. Pass `said_to` on as you read it. One call takes up to 1,000 people, and a repeat changes nothing.
+list. Pass `said_to` on as you read it. One call takes up to 1,000 people. A repeat
+with the same or an earlier time changes nothing, and a later one counts as `taken` and is listed again, because the
+person may have said yes to another tool in between.
 
 `newer_yes` lists people for whom the owner recorded a wish for email again after that day. Their yes stays.
 `unreadable` names rows by position, and the other rows still count. `address_unknown` counts erased people:

@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { readStops, RELAY_STOPS, relayStops, STOP_CALLS, STOP_ROUND, STOP_SCOPES, stopAddress, STOPS_AT_ONCE } from './company-stops'
+import { readStops, RELAY_STOPS, relayStops, STOP_CALLS, STOP_ROUND, STOP_SCOPES, stopAddress, STOPS_AT_ONCE, type Stop } from './company-stops'
 import { currentTime } from './expiry-time'
 import { heldByStop, heldByStopSql, refusalReason, refusedForGoodSql } from './mail-outcome'
 import { mailPurpose } from './mail-purpose'
@@ -40,8 +40,8 @@ async function placeOlder(env: Bindings) {
  }
 }
 
-/** Every stop recorded here after the mark, in the order they were recorded, without the people named in `given`. */
-export async function stopsSince(env: Bindings, since: string | undefined, given: readonly string[] = []) {
+/** Every stop recorded here after the mark, in the order they were recorded, without those just `given`. One that is later than given is new to the giver. */
+export async function stopsSince(env: Bindings, since: string | undefined, given: readonly Stop[] = []) {
  need(/^\d{0,15}$/.test(since ?? ''), 'Give since as this tool returned it in mark, or leave it out')
  await placeOlder(env)
  const db = env.DB, last = await db.prepare(`SELECT ${nextPlace}-1 AS last`).first<number>('last')
@@ -49,49 +49,50 @@ export async function stopsSince(env: Bindings, since: string | undefined, given
  const from = Number(since ?? 0) > last! ? 0 : Number(since ?? 0)
  const { results } = await db.prepare(`SELECT id,data_json FROM p_contacts c WHERE ${listed('c')} AND ${active('c')} AND json_extract(data_json,'$.seq')>? ORDER BY json_extract(data_json,'$.seq') LIMIT ${STOPS_AT_ONCE + 1}`).bind(from).all<{ id: string; data_json: string }>()
  const page = results.slice(0, STOPS_AT_ONCE).map(row => ({ id: row.id, ...JSON.parse(row.data_json) }))
- const without = new Set(given), names = new Map<string, string>()
+ const without = new Map(given.map(stop => [stop.email, stop.at])), names = new Map<string, string>()
  // An erased person who is a client again has a name here again.
  if (page.some(row => !row.email)) {
   for (const { email } of (await db.prepare('SELECT email FROM p_clients').all<{ email: string }>()).results) names.set(await stopMark(email), email)
-  for (const email of given) names.set(await stopMark(email), email)
+  for (const { email } of given) names.set(await stopMark(email), email)
  }
- const known = page.map(row => ({ email: row.email ?? names.get(row.id), at: row.at, said_to: row.said_to })).filter(row => !without.has(row.email))
+ const known = page.map(row => ({ email: row.email ?? names.get(row.id), at: row.at, said_to: row.said_to })).filter(row => !(row.at <= without.get(row.email)!))
  return { stops: known.filter(row => row.email), mark: String(page.at(-1)?.seq ?? from), more: results.length > STOPS_AT_ONCE, address_unknown: known.filter(row => !row.email).length }
 }
 
-/** Takes what people said elsewhere. It only adds, and a yes given here after the stop stays. */
+/** Takes what people said elsewhere. It only adds, and a yes given here after the stop stays. A later stop counts, as the person may have said
+ * yes to another tool in between. Today given as a day means now, so the same words again on that day are the same stop. */
 export async function takeStops(env: Bindings, actor: Actor, input: { stops?: unknown; since?: string }) {
  need(Array.isArray(input.stops) && input.stops.length <= STOPS_AT_ONCE, `Give at most ${STOPS_AT_ONCE} stops in one call`)
  need(/^\d{0,15}$/.test(input.since ?? ''), 'Give since as this tool returned it in mark, or leave it out')
  const db = env.DB, now = await currentTime(db), { stops, unreadable } = readStops(input.stops as unknown[], now)
  await placeOlder(env)
- const known = await knownStops(db, stops.map(stop => stop.email)), newer_yes: { email: string; yes_at: string }[] = [], taken: HeardStop[] = []
+ const people = stops.map(stop => stop.email), days = new Set((input.stops as any[]).map(row => String(row?.at).length === 10 && stopAddress(row.email)))
+ const known = await knownStops(db, people), newer_yes: { email: string; yes_at: string }[] = [], taken: HeardStop[] = []
  for (const stop of stops) {
   const row = known.get(stop.email)
-  if (row?.active) continue
+  if (row?.active && (row.at >= stop.at || stop.at === new Date(now).toISOString() && days.has(stop.email) && row.at.slice(0, 10) === stop.at.slice(0, 10) && row.said_to === stop.said_to)) continue
   if (row?.yes_at && row.yes_at > stop.at) newer_yes.push({ email: stop.email, yes_at: row.yes_at })
   else taken.push({ ...stop, elsewhere: true, recordedAt: now, by: carrier(actor) })
  }
- if (taken.length) {
-  await commit(db, actor, [await saveStops(db, taken)])
-  await tellRelay(env)
- }
+ if (taken.length) await commit(db, actor, [await saveStops(db, taken)])
+ if (taken.length || [...known.values()].some(row => row.erased && row.active)) await tellGiven(env, people)
  const answer = { taken: taken.length, already: stops.length - taken.length - newer_yes.length, newer_yes, unreadable }
- return input.since === undefined ? answer : { ...answer, ...await stopsSince(env, input.since, stops.map(stop => stop.email)) }
+ return input.since === undefined ? answer : { ...answer, ...await stopsSince(env, input.since, stops) }
 }
 
-/** Tells the relay each stop heard here, once, with its own time. What it does not take now waits for the schedule. */
-export async function tellRelay(env: Bindings) {
+/** Tells the relay each stop heard here, once, with its own time. What it does not take now waits for the schedule.
+ * The address of an erased person is known only while somebody names them, in `given`. */
+export async function tellRelay(env: Bindings, given: readonly string[] = []) {
  const relay = relayStops(env)
  if (!relay) return
  try {
   await placeOlder(env)
-  const db = env.DB, id = await relayId(env)
+  const db = env.DB, id = await relayId(env), names = new Map(await Promise.all(given.map(async email => [await stopMark(email), spelled(email)] as const))), marks = JSON.stringify([...names.keys()])
   for (let batch = 0; batch < 10; batch++) {
    const { results } = await db.prepare(`SELECT id,version,json_extract(data_json,'$.email') AS email,json_extract(data_json,'$.at') AS at FROM p_contacts c
-    WHERE ${listed('c')} AND ${active('c')} AND email IS NOT NULL AND json_extract(data_json,'$.told') IS NOT ? ORDER BY json_extract(data_json,'$.seq') LIMIT ${STOPS_AT_ONCE}`).bind(id).all<{ id: string; version: number; email: string; at: string }>()
+    WHERE ${listed('c')} AND ${active('c')} AND (email IS NOT NULL OR c.id IN (SELECT value FROM json_each(?))) AND json_extract(data_json,'$.told') IS NOT ? ORDER BY email IS NOT NULL,json_extract(data_json,'$.seq') LIMIT ${STOPS_AT_ONCE}`).bind(marks, id).all<{ id: string; version: number; email: string | null; at: string }>()
    if (!results.length) return
-   const answer = await relay.tell(results)
+   const answer = await relay.tell(results.map(row => ({ email: row.email ?? names.get(row.id)!, at: row.at })))
    if ('problem' in answer) return answer.problem
    // An address the relay cannot read is not offered again.
    await db.prepare(`UPDATE p_contacts SET data_json=json_set(data_json,'$.told',?) FROM json_each(?) t WHERE p_contacts.id=json_extract(t.value,'$.id') AND p_contacts.version=json_extract(t.value,'$.version')`)
@@ -103,10 +104,19 @@ export async function tellRelay(env: Bindings) {
  }
 }
 
-/** What the owner or an agent records about one person here. A stop is on the list first and told after, so it never fails for the relay. */
+/** Tells the relay about people just named. The schedule cannot repeat it for one who was erased, so whoever named them is asked to. */
+async function tellGiven(env: Bindings, given: readonly string[]) {
+ const problem = await tellRelay(env, given)
+ if (problem !== 'unreachable' && problem !== 'wait') return
+ const relay = await relayId(env), untold = [...(await knownStops(env.DB, given)).values()].some(row => row.erased && row.active && row.told !== relay)
+ need(!untold, 'Every stop you gave is recorded here and holds. One is of a person who was erased, so their address is not kept, and the company’s mail relay could not be told just now. Give the same again in a few minutes.', 409)
+}
+
+/** What the owner or an agent records about one person here. A stop is on the list first and told after, so it stands whatever the relay answers. */
 export async function stopHere(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>) {
+ await placeOlder(env)
  const result = await stopCommand(env.DB, actor, name, input)
- if (name === 'client.stop') await tellRelay(env)
+ if (result.stopped) await tellGiven(env, result.stopped)
  return result
 }
 
@@ -118,9 +128,12 @@ export async function toldBeforeErasure(env: Bindings, address: string) {
  need(problem !== 'unreachable' && problem !== 'wait', 'This person asked not to be emailed, and the company’s mail relay could not be told just now. Nothing was erased. Try again in a few minutes.', 409)
 }
 
-/** `at` is null where the relay names no day. Then nobody knows whether a yes given here is newer, so the yes stays and the relay goes on refusing. */
+/** `at` is null where the relay names no day. Then nobody knows whether a yes given here is newer, so the yes stays and the relay goes on refusing.
+ * Without a day a stop that stands stays as it is. */
 async function learned(env: Bindings, address: string, reason: string, at?: string | null) {
- if (at === null && (await knownStops(env.DB, [address])).get(spelled(address))?.yes_at) return
+ await placeOlder(env)
+ const row = (await knownStops(env.DB, [address])).get(spelled(address))
+ if (!at && row?.active || at === null && row?.yes_at) return
  const now = await currentTime(env.DB), said = Math.min(at ? Date.parse(at) : now, now)
  await (await saveStops(env.DB, [{ email: address, reason, said_to: relayName, elsewhere: true, at: new Date(said).toISOString(), recordedAt: now, told: await relayId(env) }])).run()
 }

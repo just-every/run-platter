@@ -146,7 +146,7 @@
       "executable": false
     },
     "docs/BUSINESS-AGENTS.md": {
-      "sha256": "d209db70cad526589fed44c3e1f0ce90c306513819efbf48f2ca9db49e64c6e0",
+      "sha256": "75140363478467a09699e4455621feaab6dc1aa86850fe623f5d27a34328bdb4",
       "executable": false
     },
     "docs/CLAIMS.md": {
@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "f81dd7cbf21a08e72119290af1b8f7319c0d4fe563984804ab4561ebd5edc537",
+      "sha256": "65eeec6a56ddde020171976158f8df1ddd0c56d718080fbbba8116785e04b921",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -4442,11 +4442,11 @@
       "executable": false
     },
     "src/platter/stop-round.ts": {
-      "sha256": "cf29da9eebb1d9cb18378dc820d052546646cf1b61d222e8ecb2ed06945538ae",
+      "sha256": "6ef641c7ccf6b8d5608cf0d6b70bdb73be80a28e0646e4eb6466cd7dee7c1abf",
       "executable": false
     },
     "src/platter/stops.ts": {
-      "sha256": "89fa6d1a80130e668bba859312f884880e78804f88ba980702691bb8694fc30d",
+      "sha256": "7af89f701ab40e0daeac2876e7a33cd21fc2d7e8af8020f7e4f4d08e6929d16e",
       "executable": false
     },
     "src/platter/suggested-lines.ts": {
@@ -5582,7 +5582,7 @@
       "executable": false
     },
     "tests/stop-everywhere.test.mjs": {
-      "sha256": "d621f40161d91edbddf2b0f4920abff2e25e5872297856caf3742054da89d4b2",
+      "sha256": "205b8098de5bcd5d74807bec6b9fab675c84a1f29a026681b32350c54cf6daba",
       "executable": false
     },
     "tests/stop-list.test.mjs": {

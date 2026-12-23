@@ -1384,6 +1384,11 @@ Without it, `charged` is false and `ratesSavedFor` names the places the owner
 saved rates for. Nothing there says that this client owes no tax: ask the owner
 before the offer goes out. The request to approve the email says it too.
 
+`depositPayment` stands beside `tax` until the offer is sent. `online` false
+means that the client will see the deposit and no way to pay it. The owner or an
+admin turns on Deposit collection on the proposal, only before it is sent. If
+nobody does, tell the client how to pay.
+
 Every line of a ready bill says `taxable` true or false, and `lines` are always
 before tax. A bill from a taxed offer carries `tax` with its label, rate and
 amount, so lines plus tax are the signed `total`. Whether the prices were typed

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { autonomous, businessLab, letsSendsGo, once, selling } from './business-lab.mjs'
+import { depositEdge } from './collection-journey.mjs'
 import { pdfPages } from './pdf-document.mjs'
 import { configureTaxes, taxRequest } from './taxes-fixture.mjs'
 
@@ -83,15 +84,16 @@ test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters 
  assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(id).first()).snapshot, signed)
 })
 
-test('PRICE-005 a US studio’s agent and owner see before an offer goes out that it has no sales tax', { timeout: 120_000 }, async t => {
- const { h, settings, policy, agent } = await businessLab(t)
+test('PRICE-005 a US studio’s agent and owner see before an offer goes out that it has no sales tax and no way to pay the deposit', { timeout: 120_000 }, async t => {
+ const { h, settings, policy, agent } = await businessLab(t, { payments: depositEdge().outboundService })
  await settings(); await policy([letsSendsGo, autonomous])
  const a = agent({ scopes: selling }), { id: clientId } = await a.call('platter.clients.create', { name: 'Harbor Books', email: 'books@example.test', ...once() })
  const job = { clientId, title: 'Brand', scope: 'The work', depositPercent: 50, packages: [{ id: 'main', label: 'Brand', price: '6000' }] }
  const bare = await a.call('platter.drafts.prepare', { ...job, ...once() })
- assert.deepEqual([bare.tax.charged, bare.tax.ratesSavedFor], [false, []])
+ assert.deepEqual([bare.tax.charged, bare.tax.ratesSavedFor, bare.depositPayment.online, bare.depositPayment.stripeConnected], [false, [], false, false])
  await configureTaxes(h.cmd)
- // The approval request names it while it can still be put right.
+ await h.cmd('provider.connect', { provider: 'stripe', version: 0, token: 'synthetic-key', publishableKey: 'synthetic-publishable', consent: true })
+ // The approval request names both while they can still be put right.
  const send = async id => {
   const { version, revision } = await a.call('platter.proposals.read', { id })
   await h.cmd('proposal.approve', { id, version, revision })
@@ -103,13 +105,15 @@ test('PRICE-005 a US studio’s agent and owner see before an offer goes out tha
  }
  const missing = await send(bare.id)
  assert.match(missing.inspected.tax.note, /Austin, TX.*only the owner adds it/)
- assert.deepEqual(missing.items.slice(0, 1), ['No sales tax is on this offer'])
- // The owner adds it. The agent then reads the same cents the client signs: 8.25% of 6,000.00.
+ assert.match(missing.inspected.depositPayment.note, /before it is sent/)
+ assert.deepEqual(missing.items.slice(0, 2), ['No sales tax is on this offer', 'The client cannot pay the deposit online: Deposit collection is off'])
+ // The owner adds both. The agent then reads the same cents the client signs: 8.25% of 6,000.00.
  const drafted = await a.call('platter.drafts.prepare', { ...job, title: 'Brand with tax', ...once() })
  const taxed = await h.cmd('proposal.revise', { ...job, id: drafted.id, version: 1, title: 'Brand with tax', packages: [{ ...job.packages[0], taxable: true, taxCode: 'synthetic-platter-service' }], tax: taxRequest() })
+ await h.cmd('payment.collection', { id: taxed.id, version: taxed.version, completion: 'due', paymentMethods: ['card'] })
  const whole = await send(taxed.id), [main] = whole.inspected.tax.packages
- assert.deepEqual([main.netCents, main.taxCents, main.totalCents, main.depositCents], [600000, 49500, 649500, 324750])
- assert.ok(!whole.items.some(item => /sales tax/i.test(item)))
+ assert.deepEqual([main.netCents, main.taxCents, main.totalCents, main.depositCents, whole.inspected.depositPayment], [600000, 49500, 649500, 324750, { online: true, completion: 'due', methods: ['card'] }])
+ assert.ok(!whole.items.some(item => /sales tax|deposit/i.test(item)))
 })
 
 /** Prices entered with GST: the client pays exactly those. */

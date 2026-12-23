@@ -10,6 +10,7 @@ import { answerAgreementQuestion, answerOfferQuestion, canReadPrivateFollowups, 
 import { readOverview } from './followup/overview'
 import { need, type Actor, type Refusal } from './model'
 import { inputSummary, proposalInputs } from './inputs'
+import { depositPayment } from './deposit-payment'
 import { offerTax } from './tax-summary'
 import { callInputTool, inputTools } from './inputs/tools'
 import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
@@ -338,8 +339,8 @@ export async function withInputs(env: Bindings, actor: Actor, name: string, inpu
  // The tax an offer carries is worked out here, so the agent that drafts or sends it sees the same figures as the client.
  const wholeOffer = name === 'read_proposal' && !input.followupStamp && !input.closedQuestions || name === 'inspect_delivery' && !input.operationKey
  if (value?.id && (wholeOffer || draftingTools.includes(name))) {
-  const tax = await offerTax(env.DB, value.id)
-  if (tax) value = { ...value, tax }
+  const [tax, deposit] = await Promise.all([offerTax(env.DB, value.id), depositPayment(env.DB, value.id)])
+  value = { ...value, ...(tax ? { tax } : {}), ...(deposit ? { depositPayment: deposit } : {}) }
  }
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)

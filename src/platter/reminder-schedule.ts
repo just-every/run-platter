@@ -9,12 +9,14 @@ export function reminderSlots(settings:{afterDays:number[];beforeDays:number[]},
  if(expiry.date)for(const day of settings.beforeDays){const [y,m,d]=addDays(expiry.deadlineAt===null?expiry.date:localDate(expiry.deadlineAt,zone),-day).split('-').map(Number);slots.push({id:'before:'+expiry.date+':'+day,at:localHour(y,m,d,policy.quiet_end,zone)})}
  return slots.sort((a,b)=>a.at-b.at)
 }
+type Schedule=[settings:{afterDays:number[];beforeDays:number[];cap:number},sentAt:number,zone:string,expiry:{expiresOn:string|null;deadlineAt:number|null},policy:{quiet_start:number;quiet_end:number},claimed:string[],now:number]
 /** The reminders still to come: unclaimed, after quiet hours, before the offer closes and within the cap. */
-export function upcomingReminders(settings:{afterDays:number[];beforeDays:number[];cap:number},sentAt:number,zone:string,expiry:{expiresOn:string|null;deadlineAt:number|null},policy:{quiet_start:number;quiet_end:number},claimed:string[],now:number){
+export function reminderTimes(...[settings,sentAt,zone,expiry,policy,claimed,now]:Schedule){
  return reminderSlots(settings,sentAt,zone,{date:expiry.expiresOn,deadlineAt:expiry.deadlineAt},policy).filter(slot=>!claimed.includes(slot.id))
   .map(slot=>({...slot,at:afterQuietHours(Math.max(slot.at,now),zone,policy)})).filter(slot=>expiry.deadlineAt===null||slot.at<expiry.deadlineAt)
-  .slice(0,Math.max(0,settings.cap-claimed.length)).map(slot=>({slot:slot.id,date:localDate(slot.at,zone)}))
+  .slice(0,Math.max(0,settings.cap-claimed.length))
 }
+export const upcomingReminders=(...schedule:Schedule)=>reminderTimes(...schedule).map(slot=>({slot:slot.id,date:localDate(slot.at,schedule[2])}))
 export function reminderQuiet(at:number,zone:string,p:{quiet_start:number;quiet_end:number}){const hour=Number(new Intl.DateTimeFormat('en-US',{timeZone:zone,hour:'numeric',hourCycle:'h23'}).format(at));return p.quiet_start<p.quiet_end?hour>=p.quiet_start&&hour<p.quiet_end:hour>=p.quiet_start||hour<p.quiet_end}
 export function afterQuietHours(at:number,zone:string,p:{quiet_start:number;quiet_end:number}){
  if(!reminderQuiet(at,zone,p))return at

@@ -289,6 +289,7 @@ const steps = [
  'Record who asked not to be emailed with platter.clients.stop before anything can be sent.',
  'For contacts, catalog, templates (after the catalog) and documents: platter.movein.upload, platter.movein.preview, look, platter.movein.apply. Put what the exports leave out in notes on the documents.',
  'Read this status again. proof.equal is true when what is here equals what the files held.',
+ 'Read platter.movein.compare and show the owner what a past month would have looked like here, beside what PandaDoc recorded.',
  'Agree the cutover with the owner, then start new offers here.',
 ]
 const cutover = 'Offers already with a buyer finish in PandaDoc, with its links, reminders, signatures and payments. Every new offer goes from Platter only. So nothing is sent, chased or charged twice. Before the first new offer, someone in PandaDoc cancels scheduled documents and leaves drafts unsent. Import the report again when an open offer changes: only changed rows come in. Close the PandaDoc account when no offer is open there, no payment is due there and every PDF is here.'

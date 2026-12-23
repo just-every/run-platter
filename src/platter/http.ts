@@ -6,6 +6,8 @@ import { offlineAccountingState } from './offline-accounting'
 import { financeRoles } from './payment-allocations'
 import { captureLearning, learningVersions, readLearning, learningSource } from './reports/template-learning'
 import { templateLearningPage } from './ui/template-learning'
+import { switchPreview } from './movein/switch-preview'
+import { switchPreviewPage } from './ui/switch-preview'
 import { hubspotCardData, hubspotCardResponse } from './crm/hubspot-card'
 import { crmDraftSources } from './crm/hubspot-draft'
 import { driveAuthorize, driveCallback } from './drive-oauth'
@@ -79,7 +81,7 @@ import type { Feedback } from './ui/shared'
 import { need,fail,type Actor } from './model'
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers})
-const pages=new Set(['/app/template-learning','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
+const pages=new Set(['/app/template-learning','/app/switch-preview','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
 async function renderPrivateApp(env:Bindings,actor:Actor,path:string,feedback?:Feedback){
  const current=await state(env,actor),url=new URL(path,env.AUTH_ORIGIN)
  if(url.pathname!=='/app/proposal')return renderApp(current,path,feedback)
@@ -167,6 +169,11 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    need(request.method==='GET','Use the provider callback',405)
    const id=await driveCallback(env,actor,url);await recordAudit(env.DB,actor,'drive.connected',id)
    return new Response(null,{status:303,headers:{...headers,location:'/app/settings'}})
+  }
+  if(path==='/app/switch-preview'){
+   need(actor.role==='owner','Only the owner reads imported history',403);need(request.method==='GET','Read this page with GET',405)
+   const shown=await switchPreview(env,actor,Object.fromEntries(url.searchParams))
+   return document('If you had already switched',switchPreviewPage(shown),{actor,path,zone:shown.zone})
   }
   if(path==='/app/template-learning'||path==='/api/platter/template-learning'||path==='/api/platter/template-learning/source'){
    need(actor.role==='owner','Only the owner reads template learning',403)

@@ -21,6 +21,7 @@ import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../m
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
 import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload } from '../movein/agent'
 import { openElsewhere } from '../movein/elsewhere'
+import { switchPreview } from '../movein/switch-preview'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { mailLeaves } from '../no-mail'
 import { changeCursor } from '../offer-changes'
@@ -457,6 +458,11 @@ const definitions = [
   description: 'Search agreements, offers and drafts brought over from another product, by title, person, email or document id. Accents do not matter. state is open (still with the buyer there), signed, draft, closed or unknown. Dates are UTC with the workspace’s own day beside them. Read a PDF with platter.movein.file.',
   input: schema({ query: string, state: { type: 'string', enum: ['open', 'signed', 'draft', 'closed', 'unknown'] }, limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 }, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }, []),
   run: (args, { env, actor }) => moveinRecords(env.DB, actor, args) }),
+ read('Compare a past period with the old product', 'platter.movein.compare', 'movein.read', { ...moveinReads, clauses: ['MIG-001'],
+  description: 'What would have happened in a past period if the company had already switched to Platter. Replays the offers PandaDoc’s report holds through this workspace’s closing dates, reminder days and do-not-email list, adds up the price lines in their PDFs again, and puts the result beside what the old service recorded. from and to are whole UTC days, both included. Without them it reads last calendar month. Give the owner the headline, the worst examples, not_compared and the url, where they see every offer. null means the records do not hold it, never that all was well. Needs the documents report imported first. Changes nothing and emails nobody.',
+  input: schema({ from: { ...string, format: 'date' }, to: { ...string, format: 'date' } }, []),
+  output: { schema: string, basis: string, cases: { type: 'integer' }, headline: { type: 'string' }, url: { type: 'string' } },
+  run: async (args, { env, actor }) => (await switchPreview(env, actor, args)).answer }),
  read('Read a retained PDF', 'platter.movein.file', 'movein.read', { ...moveinReads, clauses: ['MIG-001'],
   description: 'Read one original PDF by the fileId from platter.movein.records, with its signature certificate pages if it has them. Returns base64 in parts. Pass nextOffset as offset until null, then check sha256.',
   input: schema({ fileId: string, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }, ['fileId']), run: (args, { env, actor }) => moveinFile(env.DB, actor, args as { fileId: string; offset?: number }) }),

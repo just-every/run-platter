@@ -21,7 +21,10 @@ const code = (kind, n) => createHash('sha256').update(kind + n).digest('base64ur
 const pad = n => String(n).padStart(2, '0')
 const utc = at => at === undefined ? '' : new Date(at).toISOString().slice(0, 19).replace('T', ' ')
 const amount = cents => (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })
-const csv = (rows, mark) => rows.map(row => row.map(cell => /["\r\n]/.test(cell = String(cell ?? '')) || cell.includes(mark) ? '"' + cell.replaceAll('"', '""') + '"' : cell).join(mark)).join('\r\n') + '\r\n'
+export const csv = (rows, mark) => rows.map(row => row.map(cell => /["\r\n]/.test(cell = String(cell ?? '')) || cell.includes(mark) ? '"' + cell.replaceAll('"', '""') + '"' : cell).join(mark)).join('\r\n') + '\r\n'
+
+export const reportColumns = ['Workspace', 'User name', 'User email', 'Document name', 'Template name', 'Template folder', 'Document recipients', 'Document status', ...['Created', 'Updated', 'Approved', 'Sent', 'Viewed', 'Completed', 'Paid', 'Expired', 'Declined', 'Removed'].map(word => word + ' date (UTC+0)'),
+ 'Total', 'Paid', 'Total currency', 'Time to sent (seconds)', 'Time to view (seconds)', 'Time to complete (seconds)', 'Viewed to completed (seconds)', 'Status changed manually', 'Signed in person', 'Document URL']
 
 const first = ['Inês', 'João', 'Beatriz', 'Zoë', 'François', 'Søren', 'María', 'Jürgen', 'Chloé', 'Tomás', 'Ana', 'Núria', 'Liam', 'Aoife', 'Björn']
 const last = ['Gonçalves', 'Álvarez', "O'Brien", 'Müller', 'Lefèvre', 'Østergaard', 'da Conceição', 'Nuñez', 'Smith-Hall', 'Correia', 'Sá', 'Duarte']
@@ -76,8 +79,6 @@ export async function studio(now = Date.now()) {
  add('Scheduled', 'Spring lookbook', people[160], 150_000, { created: ago(1) })
  add('Completed', 'Logo, first version', people[161], 90_000, { created: ago(1500), sent: ago(1499), completed: ago(1490) }, { currency: 'USD' })
 
- const reportColumns = ['Workspace', 'User name', 'User email', 'Document name', 'Template name', 'Template folder', 'Document recipients', 'Document status', ...['Created', 'Updated', 'Approved', 'Sent', 'Viewed', 'Completed', 'Paid', 'Expired', 'Declined', 'Removed'].map(word => word + ' date (UTC+0)'),
-  'Total', 'Paid', 'Total currency', 'Time to sent (seconds)', 'Time to view (seconds)', 'Time to complete (seconds)', 'Viewed to completed (seconds)', 'Status changed manually', 'Signed in person', 'Document URL']
  const seconds = (from, to) => from === undefined || to === undefined ? '' : Math.round((to - from) / 1000)
  const recipient = (person, i) => i % 10 === 7 ? name(person) : `${name(person)} (${person.email})`
  const reportRow = (d, i) => {

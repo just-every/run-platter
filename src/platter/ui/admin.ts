@@ -60,7 +60,7 @@ function takeawayPanel(state: any) {
   const moves = (state.documentMoveins ?? []).filter((move: any) => move.state === 'completed' && move.provider !== 'qwilr')
   return panel('Download your records', '<p>Take your clients, prices, proposals, payments and signed agreements as CSV and PDF files that a spreadsheet or another service can read. Nothing here changes.</p><ul>'
     + Array.from({ length: parts }, (_, i) => link(parts === 1 ? '' : '?part=' + (i + 1), parts === 1 ? 'All records' : i ? 'Signed agreements, part ' + (i + 1) + ' of ' + parts : 'All records, with signed agreements part 1 of ' + parts)).join('')
-    + moves.map((move: any) => link('?movein=' + encodeURIComponent(move.id), 'Files kept from ' + move.label)).join('') + '</ul>')
+    + moves.map((move: any) => link('?movein=' + encodeURIComponent(move.id), 'Files kept from ' + move.label + ': ' + (move.uploads ?? []).map((u: any) => u.filename).join(', '))).join('') + '</ul>')
 }
 
 export function importPage(state: any, feedback?: Feedback): string {

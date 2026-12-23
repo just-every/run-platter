@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { zipSync, strToU8, type Zippable } from 'fflate'
 import type { Bindings } from '../auth.server'
 import { agreementArtifact } from './documents/agreement'
-import { localDate } from './expiry-time'
+import { addDays, localDate } from './expiry-time'
 import { cell } from './invoices'
 import { need, type Actor } from './model'
 import { currentOffers } from './movein/elsewhere'
@@ -85,10 +85,10 @@ export async function businessFiles(env: Bindings, actor: Actor, query: URLSearc
   const address = new Map(people.results.map(c => [c.id, c.email])), dates = new Map(expiry.results.map(e => [e.proposal_id, e]))
   files['clients.csv'] = csv(await clients(db))
   files['prices.csv'] = csv(await prices(db, currency))
-  files['proposals.csv'] = csv([['Made in', 'Reference', 'Title', 'Client', 'Email', 'Status', 'Currency', 'Value', 'Deposit percent', 'Deposit', 'Sent', 'Open until', 'Signed', 'Signed by', 'Scope', 'Terms', 'Note'],
+  files['proposals.csv'] = csv([['Made in', 'Reference', 'Title', 'Client', 'Email', 'Status', 'Currency', 'Value', 'Deposit percent', 'Deposit', 'Sent', 'Last day open', 'Signed', 'Signed by', 'Scope', 'Terms', 'Note'],
    ...report.proposals.map((p: any) => {
     const a = signed.find(row => row.proposal_id === p.id), at = dates.get(p.id), value = a ? a.total_cents : p.options.length ? Math.max(...p.options.map(packageTotal)) : null
-    return ['Platter', p.id, p.title, p.clientName, address.get(p.client_id), a ? 'signed' : p.pipelineStatus, p.currency, decimal(value), value === null ? '' : percent.get(p.id), a ? decimal(a.deposit_cents) : '', ['sent', 'accepted'].includes(p.status) || a ? day(at?.sent_at) : '', a ? '' : at?.expires_on, day(a?.accepted_at), a?.name, p.scope, p.terms, '']
+    return ['Platter', p.id, p.title, p.clientName, address.get(p.client_id), a ? 'signed' : p.pipelineStatus, p.currency, decimal(value), value === null ? '' : percent.get(p.id), a ? decimal(a.deposit_cents) : '', ['sent', 'accepted'].includes(p.status) || a ? day(at?.sent_at) : '', a || !at?.expires_on ? '' : addDays(at.expires_on, -1), day(a?.accepted_at), a?.name, p.scope, p.terms, '']
    }),
    ...earlier.map(({ title, offer }) => ['earlier service', offer.documentId, title, offer.client ?? '', offer.recipients.map(r => r.email).filter(Boolean).join('; '), offer.status, offer.currency, decimal(offer.cents), '', '', offer.sent?.slice(0, 10), offer.due?.slice(0, 10), offer.state === 'signed' ? offer.completed?.slice(0, 10) : '', '', '', '', offer.note])])
   files['proposal-lines.csv'] = csv([['Reference', 'Title', 'Package', 'Item', 'Description', 'Quantity', 'Unit', 'Unit price', 'Line total', 'Currency', 'Billed'],

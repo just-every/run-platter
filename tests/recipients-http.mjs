@@ -48,6 +48,8 @@ export async function signingOrderHttp(h){
  assert.equal((await h.db.prepare("SELECT count(*) n FROM p_mail WHERE proposal_id=? AND subject LIKE 'Agreement complete:%'").bind(sequential.id).first()).n,3,'replay cannot repeat completion')
  const accepted=await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(sequential.id).first()
  assert.deepEqual(JSON.parse(accepted.snapshot).signatures.map(s=>s.slotId),['ceo','cfo','owner'])
+ // The agreement names the customer by the customer's own address, not by the first signer's.
+ assert.equal(JSON.parse(accepted.snapshot).clientEmail,address(1000))
  for(const first of ['ceo','cfo']){
   const plan=roles(h.auth.OWNER_EMAIL).map(r=>r.id==='cfo'?{...r,group:1}:r)
   const p=await recipientFixture(h,'Parallel leadership '+first,plan),second=first==='ceo'?'cfo':'ceo',sessions={}

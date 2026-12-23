@@ -146,8 +146,8 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
   }
  }
  for (const id of Object.keys(sameAs)) if (!keys.has(id)) fail('invalid_report_choice', 409, 'sameAs: names a document that is not in this report: ' + id)
- // The documents table lists everything, so an open offer that is missing from it was renamed or deleted there.
- if (reading && offers.size) for (const gone of here.last.values()) if (['open', 'unknown'].includes(gone.state) && !offers.has(gone.documentId)) {
+ // A later copy of the documents table lists everything again, so an open offer that is missing from it was renamed or deleted there.
+ if (reading && [...offers.keys()].some(id => here.last.has(id))) for (const gone of here.last.values()) if (['open', 'unknown'].includes(gone.state) && !offers.has(gone.documentId)) {
   const like = [...offers.values()].map(entry => entry.offer).filter(offer => !here.last.has(offer.documentId) && offer.client === gone.client && offer.created === gone.created)
   issues.push({ line: null, title: gone.title, code: 'not_in_this_report', message: `It was open at the last report (${gone.documentId}) and is not in this one, so it still counts as open here. ${like.length ? 'New for the same client and creation day: ' + like.map(offer => `“${offer.title}” (${offer.documentId})`).join(', ') + '. If it was renamed, both count until you say so' + (review ? '. An agent can say it with sameAs.' : ` in sameAs, such as {"${like[0].documentId}":"${gone.documentId}"}.`) : 'Look in ' + product + ' whether it was renamed or deleted.'}` })
  }

@@ -69,7 +69,10 @@ export async function runDueReports(env: Bindings, at: number) {
   if (!claimed.meta.changes) continue
   const person=await actorById(db,s.owner_id),owner=person&&['owner','admin'].includes(person.role)?person:undefined
   const runId = crypto.randomUUID(), people = await activePeople(db), ids: string[] = JSON.parse(s.recipients)
-  const to = owner ? people.filter(p => ids.includes(p.id)) : [], skipped = owner ? ids.filter(id => !to.some(p => p.id === id)).map(() => 'no longer active') : ['schedule owner is no longer an active owner']
+  // Named while they had a wider role: the figures were shared with that role, so a reduced one needs a fresh choice.
+  const reduced = (await db.prepare(`SELECT o.id FROM oa_operators o LEFT JOIN p_members m ON m.operator_id=o.id WHERE o.id IN (SELECT value FROM json_each(?)) AND o.role='member' AND COALESCE(m.role,'sales')<>'admin'
+   AND EXISTS(SELECT 1 FROM p_audit x WHERE x.subject=o.id AND x.action IN ('native.auth.operator.role','member.reduced') AND x.occurred_at>=?)`).bind(s.recipients, s.created_at).all<any>()).results.map(r => r.id)
+  const to = owner ? people.filter(p => ids.includes(p.id) && !reduced.includes(p.id)) : [], skipped = owner ? ids.filter(id => !to.some(p => p.id === id)).map(id => people.some(p => p.id === id) ? 'role reduced since this schedule was made; schedule it again to include them' : 'no longer active') : ['schedule owner is no longer an active owner']
   // With email off nothing is queued, so no receipt can read as a send that may have happened.
   const off = mailOff(env)
   if (off && to.length) skipped.push('email is off for this company, so nothing was sent')

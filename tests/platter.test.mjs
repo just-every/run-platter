@@ -1733,6 +1733,10 @@ test('FOLLOW-005 / EDIT-016 / REPORT-005 / REPORT-006 / FOLLOW-002 / TEAM-004 pi
  s=(await h.state()).reportSchedules.find(x=>x.id===created.id); assert.ok([7*86400000,7*86400000-3600000,7*86400000+3600000].includes(s.nextRunAt-next));assert.equal(s.runs.length,1);assert.equal(s.runs[0].count,2)
  const gaps=[];for(let i=0;i<30&&!gaps.some(g=>g!==7*86400000);i++){const before=s.nextRunAt;await fire(before);s=(await h.state()).reportSchedules.find(x=>x.id===created.id);gaps.push(s.nextRunAt-before);assert.deepEqual(newYork(s.nextRunAt),{weekday:'Monday',hour:'08',minute:'00'},'every run stays at 8 a.m. New York time')}
  assert.ok(gaps.some(g=>g===7*86400000+3600000||g===7*86400000-3600000),'a daylight saving change moves the UTC instant by one hour')
+ // A manager who becomes a sales person no longer gets the figures of the whole company until the owner names them again.
+ const colleague=(await h.db.prepare("SELECT id FROM oa_operators WHERE email='colleague@studio.example'").first()).id
+ await h.cmd('member.set',{operatorId:colleague,role:'manager',version:0,teams:[]});await h.cmd('member.set',{operatorId:colleague,role:'sales',version:1,teams:[]})
+ await fire(s.nextRunAt);s=(await h.state()).reportSchedules.find(x=>x.id===created.id);assert.match(s.runs[0].skipped[0],/role reduced/);assert.deepEqual(s.runs[0].mail.map(m=>m.recipient),['owner@studio.example'])
  await h.db.prepare("UPDATE oa_operators SET status='inactive' WHERE email='colleague@studio.example'").run()
  await fire(s.nextRunAt);s=(await h.state()).reportSchedules.find(x=>x.id===created.id);assert.deepEqual(s.runs[0].skipped,['no longer active']);assert.deepEqual(s.runs[0].mail.map(m=>m.recipient),['owner@studio.example'])
  await h.cmd('report.unschedule',{id:created.id});assert.equal((await h.state()).reportSchedules.length,0)

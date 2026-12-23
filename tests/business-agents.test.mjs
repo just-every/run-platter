@@ -31,6 +31,7 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  // Prepare. The overview says who acts next, and nothing can be sent before Platter's own approval.
  const { id: clientId } = await seller.call('platter.clients.create', { name: 'Avery Buyer', email: 'avery@buyer.example', ...once() })
  const draft = await seller.call('platter.drafts.prepare', { clientId, title: 'Site refresh', scope: 'New site', depositPercent: 25, packages: package_, ...once() })
+ assert.match(draft.depositOnThePage, /cannot pay the deposit on the page/)
  assert.deepEqual((await seller.call('platter.proposals.overview', {})).open.map(row => [row.id, row.next.by]), [[draft.id, 'person']])
  await seller.refused('approval_needed', 'platter.deliveries.inspect', draft)
  await seller.call('platter.proposals.request_review', { id: draft.id, revision: 1, ...once() })

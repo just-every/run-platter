@@ -8,7 +8,8 @@ import { reminderScope } from '../reminder-outlook'
 import { recordAudit } from '../audit'
 import { newMoney } from '../billing/sync'
 import { currencies } from '../currency'
-import { inspectDelivery } from '../delivery-intent'
+import { collectionPolicy } from '../collection-policy'
+import { depositWords, inspectDelivery } from '../delivery-intent'
 import { deliveryOperation } from '../delivery-receipt'
 import { openAgreementQuestion, openOfferQuestion, readClosedQuestions } from '../followup/agent'
 import { downloadInput } from '../inputs'
@@ -87,6 +88,11 @@ const withoutKey = (from: string): Schema => {
 }
 
 const draft = { id: string, revision: integer, version: integer }
+/** A new offer says whether its deposit can be paid where it is signed, while a person can still change that before approving it. */
+const withDeposit = async (env: Bindings, answer: any) => {
+ const row = answer?.id && await env.DB.prepare('SELECT deposit_bps,json_array_length(options) AS priced FROM p_proposals WHERE id=?').bind(answer.id).first<{ deposit_bps: number; priced: number }>()
+ return row && row.deposit_bps > 0 && row.priced > 0 ? { ...answer, depositOnThePage: depositWords(await collectionPolicy(env.DB, answer.id)) } : answer
+}
 const standard = async (): Promise<ClassAndFacts[]> => [{ class: 'standard', facts: { measure: 1 } }]
 // A repeat of a call the door already holds or answered comes from the door's own record, whatever has changed since.
 const repeated = async ({ env, ctx }: Call) => Boolean(ctx.idempotencyKey && !ctx.approvers.length
@@ -328,7 +334,7 @@ const definitions = [
  write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', output: draft,
   description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
   input: withoutKey('prepare_proposal'),
-  run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) })),
+  run: async (args, { env, actor, ctx }) => withDeposit(env, await withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) }))),
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
  write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft,
   more: 'A template imported from another product holds no deposit or scope, so give depositPercent and scope for one of those, and price when it has none.',

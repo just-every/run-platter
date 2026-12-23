@@ -1,7 +1,7 @@
 import { readCents } from './amounts'
 import { products, type Product } from './old-product'
 import type { RetainedOffer } from './pandadoc-report'
-import { stoppedAmong } from '../stops'
+import { stoppedAmong, stoppedSql } from '../stops'
 
 export type Retained = { id: string; product: Product; moveinId: string; sha256: string; filename: string; title: string; disposition: string; offer: RetainedOffer
  /** What PandaDoc's report says was paid there so far, such as a deposit. */
@@ -23,10 +23,14 @@ export async function currentOffers(db: D1Database, state?: string): Promise<Ret
 }
 export const offerLine = ({ product, title, offer, paidCents }: Retained) => ({ ...(paidCents ? { paidCents } : {}), documentId: offer.documentId, product, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), ...(offer.expires && offer.state === 'open' ? { runsOut: offer.expires } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
-/** The same lines, marked where somebody named on them is on the do-not-email list here. The old product does not read that list. */
+/** The same lines, marked where somebody named on them is on the do-not-email list here. The old product does not read that list.
+ * An offer that names nobody yet is marked by the name of a client on the list in its title, and says so. */
 export async function offerLines(db: D1Database, offers: Retained[]) {
  const stopped = await stoppedAmong(db, offers.flatMap(entry => entry.offer.recipients.flatMap(person => person.email || [])))
- return offers.map(entry => ({ ...offerLine(entry), ...(entry.offer.recipients.some(person => stopped.has(person.email)) ? { askedNotToBeEmailed: true } : {}) }))
+ const clients = offers.some(entry => !entry.offer.recipients.length)
+  ? (await db.prepare(`SELECT c.name,c.email,c.variable_fields FROM p_clients c WHERE ${stoppedSql('c.email')}`).all<Buyer>()).results.map(buyerNames) : []
+ return offers.map(entry => ({ ...offerLine(entry), ...(entry.offer.recipients.some(person => stopped.has(person.email)) ? { askedNotToBeEmailed: true }
+  : !entry.offer.recipients.length && clients.some(names => inTitle(entry.title, names)) ? { askedNotToBeEmailed: true, matchedBy: 'title' } : {}) }))
 }
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'
@@ -39,6 +43,7 @@ const inTitle = (title: string, names: string[]) => { const words = ` ${plain(ti
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
 /** Offers another product still has open with this client. Matched by email, or by name where the export gave no email. */
 type Buyer = { name: string; email: string; variable_fields?: string | null }
+const buyerNames = (client: Buyer) => [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
 export const openElsewhere = async (db: D1Database, client: Buyer) => sameBuyer(await stillOpen(db), client)
 export const openElsewhereNote = 'This buyer already has these offers from the product you moved from. If this one is for the same work, do not send it: finish the old one there, or have it voided there first.'
 /** The same question about the buyer of one offer here, so that whoever drafts it hears before asking a person for a yes. */
@@ -48,7 +53,7 @@ export async function openElsewhereFor(db: D1Database, proposalId: string) {
 }
 export const stillOpen = async (db: D1Database) => (await currentOffers(db)).filter(entry => ['open', 'unknown'].includes(entry.offer.state))
 export function sameBuyer(open: Retained[], client: Buyer) {
- const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
+ const names = buyerNames(client)
  return open.flatMap(entry => {
   const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && [person.name, entry.offer.client ?? ''].some(name => names.includes(plain(name)))) ? 'name'
    : !entry.offer.recipients.length && inTitle(entry.title, names) ? 'title' : null

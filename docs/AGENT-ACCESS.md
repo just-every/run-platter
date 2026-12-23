@@ -778,7 +778,12 @@ refused while signing in person on the firm's own device are not recorded.
 
 ### Hand outcomes to another tool
 
-With `changes.read`, `platter.proposals.changes` lists what happened to visible
+First ask whether the owner has connected the tool that keeps the deals. If so,
+Platter tells it about each offer, signature and payment by itself, and there is
+nothing to carry: read the deals there. The owner does this once in Settings,
+[as described here](PROPOSALS.md#show-offers-on-your-deals).
+
+Without that connection you carry them yourself. With `changes.read`, `platter.proposals.changes` lists what happened to visible
 offers: `approved`, `sent`, `revised`, `asked`, `answered`, `signed`,
 `declined`, `expired`, `withdrawn`, and `won` or `lost` as a person recorded
 them. It needs no webhook. One outcome is one change: a decline is not listed

@@ -68,6 +68,6 @@ Remove the temporary journal only after the restore finishes. Keep the original 
 
 ## Reconnect access
 
-For each restored sent proposal, open it as the owner and choose **Send fresh client link**. This issues new access while keeping its frozen terms. Create replacement credentials in **Agent access** for agents that still need them. See [proposals](PROPOSALS.md) and [agent access](AGENT-ACCESS.md).
+For each restored sent proposal, open it as the owner and choose **Send fresh client link**. This issues new access while keeping its frozen terms. Create replacement credentials in **Agent access** for agents that still need them. Connect [the tool that keeps your deals](PROPOSALS.md#show-offers-on-your-deals) again. See [proposals](PROPOSALS.md) and [agent access](AGENT-ACCESS.md).
 
 These instructions cover local archives. See the [local command reference](../RUN-LOCALLY.md) for transfer flags and limitations, and the [README](../README.md) for Platter-specific ownership and deployment instructions.

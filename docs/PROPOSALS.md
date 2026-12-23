@@ -290,6 +290,28 @@ when those execution capabilities ship.
 The follow-up queue ranks package values using one-off value plus the first
 year of recurring fees, retaining separate currency totals.
 
+## Show offers on your deals
+
+An owner connects Orbit once, and each offer, signature and payment then shows on its deal by itself. Nobody copies it.
+
+1. In Orbit, open **Settings › Capture › Website and app events**. Connect a source, choose **Calls, offers and payments from another tool**, and copy the connection. It is one text: an address, a `#` and a private secret.
+2. In Platter, open **Settings → The tool that keeps your deals**, paste it and choose **Connect**. Platter checks it before keeping it. Tick **Also tell it about the last 30 days** to include recent offers and payments.
+
+To end it, choose **Disconnect** in Platter, or remove the source in Orbit. Either is enough, and what the deals already show stays there.
+
+Platter tells the other tool when an offer is sent, opened, changed, signed, declined, withdrawn or expired, and when a payment is recorded or returned:
+
+- the client's name and email address, the offer's title and revision, a link for a teammate, and the reason a person gave for refusing, withdrawing or closing it. It sends no line items, notes, questions or files, and never a client's private link;
+- the amount with its tax, deposit and currency, in the smallest unit. An offer with several packages or optional items has no single price until it is signed, so its amount is left out;
+- **opened** only once for each sending, and only when the client confirmed their mailbox. A mail scanner or a colleague does not count;
+- an offer you mark as won without a signature as withdrawn, with that reason, because nothing was signed.
+
+It tells a change right after it is made, in order. When the other tool is away, for a day or longer, Platter keeps its place, tries at the next change and every 15 minutes, and then tells everything it missed. Settings shows since when there is a problem. Offers, signatures and payments never wait for it.
+
+The other tool decides which deal an offer belongs to and never guesses. Being told sends nothing to a client and moves no money. Backups leave the connection out, so connect again after a restore.
+
+Another tool that keeps deals can take the same events: its address must accept Orbit's [documented request](https://github.com/just-every/run-orbit/blob/main/SIGNALS-AND-OUTREACH.md#calls-offers-and-payments-from-another-tool), its signature and the empty check. For any other receiver, use the public API's webhooks or [the list of changes](AGENT-ACCESS.md#hand-outcomes-to-another-tool).
+
 ## Provider connection recovery
 
 Settings shows a broken workspace connection when a provider confirms that its credential was revoked or lacks the requested access. Reconnect explicitly. Held archive jobs, CRM attempts, chat messages and refunds stay available for review and never restart merely because a connection was replaced. Confirm the provider outcome before starting new work; refunds and uncertain writes retain their original reservations.

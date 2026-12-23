@@ -12,6 +12,7 @@ import { documentBrandCss } from './blocks'
 import { catalogPage } from './catalog'
 import { foldersPanel } from './folders'
 import { connectionsPanel } from './connections'
+import { salesConnectionPanel } from './sales-connection'
 import { workspacePanel } from './workspace'
 import { libraryPage } from './library'
 import { teamPage } from './team'
@@ -52,7 +53,7 @@ export function renderApp(state: any, path: string, feedback?: Feedback): Respon
       case '/app/library': title='Content library'; content=libraryPage(state,url.searchParams); break
       case '/app/team': title='Team'; content=teamPage(state)+foldersPanel(state)+connectionsPanel(state,true); break
       case '/app/approvals': title='Approvals'; content=approvalsPage(state); break
-      case '/app/settings': title = 'Settings'; above = eyebrow('Defaults for new proposals'); content = currencyPanel(state)+failureNoticesSettings(state)+expiryNoticeDefaults(state)+clientLanguageSettings(state)+trackingPanel(state)+vendorSettings(state)+workspacePanel(state)+connectionsPanel(state,false)+notificationSettings(state)+archivePanel(state)+xeroAccounting(state,feedback)+collaborationSettings(state)+crmSettings(state,feedback); break
+      case '/app/settings': title = 'Settings'; above = eyebrow('Defaults for new proposals'); content = currencyPanel(state)+failureNoticesSettings(state)+expiryNoticeDefaults(state)+clientLanguageSettings(state)+trackingPanel(state)+vendorSettings(state)+workspacePanel(state)+salesConnectionPanel(state)+connectionsPanel(state,false)+notificationSettings(state)+archivePanel(state)+xeroAccounting(state,feedback)+collaborationSettings(state)+crmSettings(state,feedback); break
       case '/app/crm-card': title='HubSpot deal'; content=crmCardPage(state,url.searchParams,feedback)+crmStartPanel(state,feedback,url.searchParams); break
       case '/app': title = 'Proposals'; above = eyebrow(`Pipeline · ${count((state.proposals ?? []).length, 'proposal')} · ${count((state.clients ?? []).length, 'client')}`); layout = 'proposals-page'; content = proposalsPage(state, url.searchParams, feedback?.command === 'proposal.prepare-discovery' ? feedback : composerRefusal)+crmStartPanel(state,feedback); break
       case '/app/proposal': {

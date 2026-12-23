@@ -1,6 +1,7 @@
 import { heldCallErasure } from '../modules/agent-door/index.ts'
 import { signedNext } from './agreement-change-model'
 import { publicSigningCommand } from './public-signing'
+import { salesConnectionCommand } from './sales-connection'
 import { providerSyncCommand } from './crm/provider-sync'
 import { proposalReferenceWrites } from './customization'
 import { failureNoticeCommand } from './payment-failure-notices'
@@ -239,6 +240,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),address,JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
  }
  if(name==='client.stop'||name==='client.unstop')return stopCommand(db,a,name,p)
+ if(name.startsWith('sales.'))return salesConnectionCommand(env,a,name,p)
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');
   const unused=`NOT EXISTS(SELECT 1 FROM p_proposals WHERE client_id=?) AND NOT EXISTS(SELECT 1 FROM p_import_client_revisions WHERE client_id=?)`

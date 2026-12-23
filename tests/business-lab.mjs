@@ -13,7 +13,7 @@ export const autonomous = { id: 'all', class: '*', do: 'autonomous' }
 /** The company names client sends and lets them go, so no first email of a kind waits for the owner. */
 export const letsSendsGo = { id: 'sends', class: 'external', do: 'autonomous' }
 export const package_ = [{ id: 'one', label: 'Site', price: '1200.00' }]
-export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true, provider = 'resend', store = {}, payments } = {}) {
+export async function businessLab(t, { worker = 'dist/server/index.js', answered = () => true, provider = 'resend', store = {}, payments, sales } = {}) {
  const origin = 'https://studio.example', issuer = 'https://business.example', installation = randomUUID(), business = 'northstar'
  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), kid = 'business-1'
  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey), mail = []
@@ -22,6 +22,7 @@ export async function businessLab(t, { worker = 'dist/server/index.js', answered
    RER_OWNER_CLAIM_APP_ORIGIN: origin, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [kid]: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y } }) },
   outboundService: async request => {
    if (payments && new URL(request.url).hostname === 'api.stripe.com') return payments(request)
+   if (sales && new URL(request.url).hostname === 'sales.example.com') return sales(request)
    assert.equal(request.url, 'https://api.resend.com/emails')
    mail.push(await request.json())
    // False loses the answer. A response is the mail service's own, such as a refusal.

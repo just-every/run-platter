@@ -1,6 +1,7 @@
 import { runCompletionMail } from './platter/mail'
 import { runArchives } from './platter/archiving/jobs'
 import { runWebhooks } from './platter/api/webhooks'
+import { runSales } from './platter/sales-connection'
 import { purgeTracking } from './platter/tracking'
 import { runSms } from './platter/sms'
 import { watchDeposits } from './platter/collection-watch'
@@ -37,16 +38,26 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
+// The tool that keeps the deals hears of a change right after it is made. Nobody waits for it, and what it misses the next run tells.
+const tellSales = (env: Bindings) => runSales(runtimeBindings(env)).catch((error: unknown) => console.error('The sales tool was not told', error))
+const changesSales = (request: Request) => request.method === 'POST' || new URL(request.url).pathname.startsWith('/p/')
+
 export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
     const door = await agentDoorResponse(request, env)
-    if (door) return door
+    if (door) {
+      if (changesSales(request)) execution.waitUntil(tellSales(env))
+      return door
+    }
     const auth = await authResponse(request, env)
     if (auth) return auth
     const platter = await platterResponse(request, env)
-    if (platter) return platter
+    if (platter) {
+      if (changesSales(request)) execution.waitUntil(tellSales(env))
+      return platter
+    }
     // The installed variant: the Lobby at / and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
@@ -62,6 +73,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       console.error('Agent door clean-up failed', error)
       return { error }
     })
+    // First, so no other job can hold it up, and again at the end for a deposit or an ended offer the jobs below find.
+    await tellSales(env)
     await purgeTracking(env.DB,controller.scheduledTime)
     await collectRefusedStops(env.DB)
     await runExpiry(runtimeBindings(env), controller.scheduledTime)
@@ -74,6 +87,7 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     await runWebhooks(runtimeBindings(env),controller.scheduledTime)
     await runArchives(runtimeBindings(env))
     await runCompletionMail(runtimeBindings(env))
+    await tellSales(env)
     if (doorCleanup) throw doorCleanup.error
   },
 } satisfies ExportedHandler<Bindings>, { seed: seedDemo })

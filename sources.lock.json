@@ -182,7 +182,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "6c5bb71a6e3f858388b1e7f885d569dd080f7ff8e74277543712135d2c7efa74",
+      "sha256": "08616a2752ef2bee3bb847fd3532a9a1247d5b9a684ec7db041510427981923c",
       "executable": false
     },
     "docs/notifications.md": {
@@ -242,7 +242,7 @@
       "executable": false
     },
     "fixtures/business/pandadoc-november.mjs": {
-      "sha256": "eecd0da2704a15547d42aba351f1c194e3fc086658bc883350f6b17834df75aa",
+      "sha256": "7f3953f5759468d61e283199968750c116a8a5447e8e01bd3a0744830b456e67",
       "executable": false
     },
     "fixtures/business/pandadoc-studio.mjs": {
@@ -3770,7 +3770,7 @@
       "executable": false
     },
     "src/platter/door/tools.ts": {
-      "sha256": "dadc00db74cf5b22d527ceeed8ad3a89f9c1b9f0c04ddfc7ba1d9117217adf0b",
+      "sha256": "081bcc81658c67001a5d2651435b2c312f2fd2b03227fc341011c8e520fcc21a",
       "executable": false
     },
     "src/platter/door/words.ts": {
@@ -3822,7 +3822,7 @@
       "executable": false
     },
     "src/platter/followup/overview.ts": {
-      "sha256": "fd53c09cd200b43b193cf1a90c3236225619b24eb1ecac569fffe2a39fc74bbc",
+      "sha256": "73c4991a10a97a2e300d41db5d75389221510834b6024d487cb0e0ccaf58e9fc",
       "executable": false
     },
     "src/platter/followup/queue.ts": {
@@ -3982,7 +3982,7 @@
       "executable": false
     },
     "src/platter/movein/agent.ts": {
-      "sha256": "28a32fef677cd5b229576cc3c41c97e8ee70cefd69685d93071968b1494c694a",
+      "sha256": "093d0905210818fe5d065ccd6dde554fdfa28b25b24d00f9761a616ce15d3a05",
       "executable": false
     },
     "src/platter/movein/amounts.ts": {
@@ -4066,7 +4066,7 @@
       "executable": false
     },
     "src/platter/movein/elsewhere.ts": {
-      "sha256": "29f25333b30dad7f322729c8769f9ba3b7dec79fd395468372b5f16e1db7ae3e",
+      "sha256": "879ae24859b0aebd9aff5416b1c3673cbc4649ab6673494b72cf766cbf152f22",
       "executable": false
     },
     "src/platter/movein/errors.ts": {
@@ -4114,11 +4114,11 @@
       "executable": false
     },
     "src/platter/movein/steps.ts": {
-      "sha256": "5d4a5d14517bb8f3a57c570f415f3418764fa5126265618b4d6299673396b3cc",
+      "sha256": "dab4916133fa79c8d69e98d9cc1e4bf48f0bed173bf59483da4b643b0c473c4a",
       "executable": false
     },
     "src/platter/movein/switch-preview.ts": {
-      "sha256": "21864c326902d8a86f420b15ad2388d0d1664b950f532335abff4fe657fad3c4",
+      "sha256": "4e5983fc4383fcb12a26dff3926fd294b96a022a8471eabefae122e60a16b40e",
       "executable": false
     },
     "src/platter/movein/targets.ts": {
@@ -4746,7 +4746,7 @@
       "executable": false
     },
     "src/platter/ui/switch-preview.ts": {
-      "sha256": "2bd6c1b09bf6bd1936eba46ba91c923905fa4bc8bc117bfac525d0d2f57e10bb",
+      "sha256": "c53904d99df4dc1999a31bf216fcd82fbd0917eb03a9eb2f592741a65d55160d",
       "executable": false
     },
     "src/platter/ui/taxes.ts": {
@@ -4903,6 +4903,126 @@
     },
     "src/site/run.json": {
       "sha256": "107d75b35cc9ed96e3714942991a5895dac3b0578d8d80a87c917c14fcaf5d80",
+      "executable": false
+    },
+    "switch-key/MARKS.md": {
+      "sha256": "6b8b507e1f5700e7d6d0becab2a77caa02d3492f5f33a117221818b91e303138",
+      "executable": false
+    },
+    "switch-key/out/compare-after.txt": {
+      "sha256": "6bb7b6a39c6db0a36e1260ec547bb7b4866c552047247869b9f3b8e99349bb10",
+      "executable": false
+    },
+    "switch-key/out/compare-before.txt": {
+      "sha256": "946bb486d7c8e64094dca8f98d536984feba291b3c7084dde229d3e7a72e2fca",
+      "executable": false
+    },
+    "switch-key/out/compare-new.txt": {
+      "sha256": "20185f28a8cc832998aeb06db9a674433ef7af33edcdb1a9b6a85c730e61d458",
+      "executable": false
+    },
+    "switch-key/out/expected-new.txt": {
+      "sha256": "4aedf5f716960b09c5d6babedafca8a154520dadb6b21176f6407ed4a854b3e9",
+      "executable": false
+    },
+    "switch-key/out/expected.txt": {
+      "sha256": "5b390fee90fa5e90045f0bf042799275de502e46c5f5d73f1b0b12231532692d",
+      "executable": false
+    },
+    "switch-key/out/marks-after.txt": {
+      "sha256": "9acfd1f3ee7b59faac09969b10c8f78912b378d771090d00db28a45ffafb0b15",
+      "executable": false
+    },
+    "switch-key/out/marks-before.txt": {
+      "sha256": "2dd8370c10a284586117a38e25e8a5a50c05970a012be63fde90254691bdb5b8",
+      "executable": false
+    },
+    "switch-key/out/marks-new.txt": {
+      "sha256": "559a1c62d3a07f3e16632f7fe70781e2b1fffd60de215b2ee85dd1b935a5ed48",
+      "executable": false
+    },
+    "switch-key/out/switch.txt": {
+      "sha256": "8783ae1427c3695dc2cd09e77e2ca6f2ff090f2e0280879ca5476616b14fed31",
+      "executable": false
+    },
+    "switch-key/out/true-answers-new.txt": {
+      "sha256": "d802d9ecbf5d431d8f6817d42844b38c5bfc9c9c85d3bb8091036ab34d145dfb",
+      "executable": false
+    },
+    "switch-key/out/true-answers.txt": {
+      "sha256": "d07d1c011d8bd10f0ebc5c51250dc3951013950a714bfafb1e278887718fb425",
+      "executable": false
+    },
+    "switch-key/page-after.md": {
+      "sha256": "e52895fb90e15273293e991cb10040df64343914309140f3c4c027fecc53d128",
+      "executable": false
+    },
+    "switch-key/page-before.md": {
+      "sha256": "e9db332a7b13c94328c1228bb4d12e1bf8b5fa6350bfdbfd6791835ccc72172c",
+      "executable": false
+    },
+    "switch-key/README.md": {
+      "sha256": "559f324baafbe5c026c8e0781127437963fa530570f0f9344fd1b9133b5948e6",
+      "executable": false
+    },
+    "switch-key/REPORT.md": {
+      "sha256": "96021214af02ccec6a5ffbc99a87c105f9165fb3b2abeca1fbf372f87054c396",
+      "executable": false
+    },
+    "switch-key/run/ask-door.mjs": {
+      "sha256": "690b942e8d6c6d35dc15dc2b944a65ccd846dcabeeec5abbd3a5a76bf182f62c",
+      "executable": false
+    },
+    "switch-key/run/clock-worker.mjs": {
+      "sha256": "4fe6347c884486c104336738696ece1ecf15edd3882ea678c2201f6a9a19d5d4",
+      "executable": false
+    },
+    "switch-key/run/door.mjs": {
+      "sha256": "97519fe320b0d265be80d844c3034ea29a0b0f5ad78c0da7e0dd2bc0c04fa760",
+      "executable": false
+    },
+    "switch-key/run/expected.mjs": {
+      "sha256": "812a06b06c8dd2582cc3ed8e4e3d7c248c5d44f4580a8df567c6ff21786ce326",
+      "executable": false
+    },
+    "switch-key/run/files.mjs": {
+      "sha256": "18b2163edb5e35333c61ed9adf509d601364e129657f9348f9a53f8271687588",
+      "executable": false
+    },
+    "switch-key/run/lab.mjs": {
+      "sha256": "e5fbe79ec157303c688eb9a941753c684e5d2016347ae21f515a18487dfff469",
+      "executable": false
+    },
+    "switch-key/run/mark.mjs": {
+      "sha256": "ff252be56796d98e7b8212e17843502bc10da90b3bcf075045e63981ff3544e3",
+      "executable": false
+    },
+    "switch-key/run/month-new.mjs": {
+      "sha256": "0336d79c17378882c00b1280fa0f2f45cee101d440dd89ab5074f05341ac4261",
+      "executable": false
+    },
+    "switch-key/run/month.mjs": {
+      "sha256": "c48233555478fafd9e28b0576f34135467fd567ad660bf91da2b6af8a3b5c9e8",
+      "executable": false
+    },
+    "switch-key/run/play.mjs": {
+      "sha256": "fd411695418ed00d8907abe3018a116ea937e9a40bff30d447cd008bc7760b6e",
+      "executable": false
+    },
+    "switch-key/run/shards.sh": {
+      "sha256": "6622fada57ca1c927f708b43f84795c66692c12ef1054ae4d41ce631ccf8c470",
+      "executable": false
+    },
+    "switch-key/run/show.mjs": {
+      "sha256": "4a86df8b668d74cda404b853f3b6d1525ee85c880956fae04d1e0fa129b0e803",
+      "executable": false
+    },
+    "switch-key/run/switch.mjs": {
+      "sha256": "bcaa42bc26ecd0f89ad0c7e00317db845a5a6b97e5767bf2cf00b5f2a924af1a",
+      "executable": false
+    },
+    "switch-key/run/write-files.mjs": {
+      "sha256": "da00bced38c51558c92b1e8132ff807c59039efd9d4c4ef3df30a70049f22bbe",
       "executable": false
     },
     "test-budget.json": {
@@ -5350,7 +5470,7 @@
       "executable": false
     },
     "tests/pandadoc-movein.test.mjs": {
-      "sha256": "c55c8ff6b95d71880d0dd697935a3cfb9eedaa925087e91c67b9a3cbc08e682e",
+      "sha256": "bed78853d3cabaae7c593c4cb343a744c824f2bba5de2e2e2f4e98a9a350c84b",
       "executable": false
     },
     "tests/pandadoc-mover.mjs": {

@@ -25,6 +25,8 @@ export type RetainedOffer = { documentId: string; rowId: string; state: OfferSta
  expires?: string; reason?: string
  /** Which import of this document it is, after the first. Rows with the same updated date are told apart by it, also after a restore. */
  later?: number
+ /** Other keys this document had in later reports, because it was renamed there. */
+ alias?: string[]
  /** The company, where the report names it apart from the person. */
  client?: string
  /** The last day the old product lets the buyer sign, as its report says. */
@@ -68,7 +70,11 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
  if (review && !prepared.canApply) return { ...prepared, files: prepared.documents }
  const issues: Issue[] = [], offers = new Map<string, { offer: RetainedOffer; fields: Record<string, string>; line: number; source: string }>()
  const notes = Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith('note:')).map(([key, note]) => [key.slice(5), note]))
- const choices = Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith('note:')))
+ const sameAs = Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith('same:')).map(([key, id]) => [key.slice(5), id]))
+ const choices = Object.fromEntries(Object.entries(rest).filter(([key]) => !/^(note|same):/.test(key)))
+ // Without an id in the report a document is known by its title, so one renamed there is only the same if somebody says so. That answer holds for later reports.
+ const renamed = new Map([...oldestFirst.flatMap(offer => (offer.alias ?? []).map(key => [key, offer.documentId] as const)), ...Object.entries(sameAs)]), keys = new Set<string>()
+ for (const id of Object.values(sameAs)) if (!here.last.has(id)) fail('invalid_report_choice', 409, 'sameAs: no document here has the id ' + id)
  let sourceRows = 0, repeated = 0
  // A note stays with its document until the document moves on.
  const waits = (text: string) => /^(a)?waiting/i.test(text), paid = (text: string) => /^paid$/i.test(text)
@@ -98,16 +104,18 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
    const issue = (code: string, message: string) => issues.push({ line: row.line, title, code, message })
    const own = reading ? from('id') || 'row-' + sha256([title, from('client'), from('contact'), from('created')].join('\n')).slice(0, 22) : /([A-Za-z0-9_-]+)\/?(?:\?.*)?$/.exec(cell(columns.url))?.[1] || 'row-' + sha256(title + cell(dateColumn('created'))).slice(0, 22)
    // Without an id in the report, two different rows with one title, client and creation day are two documents.
-   let documentId = own
-   if (reading && !reading.columns.id) for (let copy = 2; offers.has(documentId) && canonicalJson(offers.get(documentId)!.fields) !== canonicalJson(fields); copy++) documentId = own + '-' + copy
-   if (documentId !== own) issue('same_name_twice', 'Another row has the same title, client and creation day. Both are kept. Compare them with the old product.')
+   let documentId = reading ? renamed.get(own) ?? own : own
+   keys.add(own)
+   if (reading && !reading.columns.id && documentId === own) for (let copy = 2; offers.has(documentId) && canonicalJson(offers.get(documentId)!.fields) !== canonicalJson(fields); copy++) documentId = own + '-' + copy
+   const alias = renamed.has(own) ? [...new Set([...here.last.get(documentId)?.alias ?? [], own])] : here.last.get(documentId)?.alias
+   if (documentId.startsWith(own + '-')) issue('same_name_twice', 'Another row has the same title, client and creation day. Both are kept. Compare them with the old product.')
    const note = noteFor(documentId, state, status, issue), last = latest(documentId)
    // With no currency column, one offer to a client abroad can still name its own beside the amount.
    const stated = reading ? from('currency') || total && (namedCurrency(total) || reading.currency) || '' : cell(columns.currency), currency = stated.toUpperCase()
    const offer: RetainedOffer = { documentId, rowId: sha256(canonicalJson({ [namespace]: documentId, fields, ...(note ? { note } : {}) })), state, status, title, cents: total ? readCents(total) : null,
     ...(reading ? { currency, recipients: buyer(from('contact') || from('client'), from('email')), manual: false, ...(from('client') ? { client: from('client') } : {}) }
      : { currency, recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)) }), certificate: false,
-    ...(note ? { note } : {}), ...(last === undefined ? {} : { later: last + 1 }) }
+    ...(note ? { note } : {}), ...(alias ? { alias } : {}), ...(last === undefined ? {} : { later: last + 1 }) }
    const before = offers.get(documentId)
    if (before) {
     if (!reading && before.fields[dateColumn('created')] !== fields[dateColumn('created')] || reading && from('created') !== before.fields[reading.columns.created ?? '']?.trim() && reading.columns.created) fail('invalid_pandadoc_report', 400, `Lines ${before.line} and ${row.line} of ${row.source} are different documents with the same ${reading ? 'id' : 'Document URL'}. Export the report again.`)
@@ -136,6 +144,12 @@ export async function reportedDocuments(files: UploadedDocument[], given: Record
    if (state === 'open' && !offer.recipients.some(person => person.email)) issue('no_recipient_email', 'The report names no email for this open offer, so Platter cannot warn about a second offer by email. ' + (review ? 'It looks for the same client name instead.' : 'Add a note with the address.'))
    offers.set(documentId, { offer, fields, line: row.line, source: row.source })
   }
+ }
+ for (const id of Object.keys(sameAs)) if (!keys.has(id)) fail('invalid_report_choice', 409, 'sameAs: names a document that is not in this report: ' + id)
+ // The documents table lists everything, so an open offer that is missing from it was renamed or deleted there.
+ if (reading && offers.size) for (const gone of here.last.values()) if (['open', 'unknown'].includes(gone.state) && !offers.has(gone.documentId)) {
+  const like = [...offers.values()].map(entry => entry.offer).filter(offer => !here.last.has(offer.documentId) && offer.client === gone.client && offer.created === gone.created)
+  issues.push({ line: null, title: gone.title, code: 'not_in_this_report', message: `It was open at the last report (${gone.documentId}) and is not in this one, so it still counts as open here. ${like.length ? 'New for the same client and creation day: ' + like.map(offer => `“${offer.title}” (${offer.documentId})`).join(', ') + '. If it was renamed, both count until you say so' + (review ? '. An agent can say it with sameAs.' : ` in sameAs, such as {"${like[0].documentId}":"${gone.documentId}"}.`) : 'Look in ' + product + ' whether it was renamed or deleted.'}` })
  }
  for (const id of Object.keys(notes)) if (!offers.has(id)) fail('invalid_report_choice', 409, 'note: names a document that is not in this report: ' + id)
 

@@ -27,7 +27,7 @@ const kinds: Record<string, string> = { contacts: 'pandadoc-contacts', catalog: 
 const kindOf = (move: Move) => move.provider === 'qwilr' ? 'qwilr' : Object.keys(kinds).find(kind => kinds[kind] === move.kind)
 type Move = { id: string; provider: string; kind: string; label: string; fingerprint: string | null; choices_json: string; report_json: string; job_id: string | null }
 export type Review = { leaveOut?: number[]; units?: Record<string, string>; leaveUnpriced?: string[]; choices?: Record<string, string>; notes?: Record<string, string>
- columns?: Record<string, string>; dateOrder?: DateOrder; currency?: string }
+ sameAs?: Record<string, string>; columns?: Record<string, string>; dateOrder?: DateOrder; currency?: string }
 /** The label an upload was given names its product. A report that was read names it better. */
 const productOf = (move: Move): Product => {
  const read = move.kind === kinds.documents && JSON.parse(move.report_json || '{}').provider
@@ -60,12 +60,13 @@ async function moveOf(db: D1Database, actor: Actor, id: string) {
  need(move && kindOf(move), 'Move-in not found. platter.movein.status lists them.', 404)
  return move
 }
-const allowed: Record<string, (keyof Review)[]> = { contacts: ['leaveOut', 'columns'], catalog: ['leaveOut', 'units', 'leaveUnpriced', 'columns'], templates: [], documents: ['choices', 'notes', 'columns', 'dateOrder', 'currency'], qwilr: [] }
+const allowed: Record<string, (keyof Review)[]> = { contacts: ['leaveOut', 'columns'], catalog: ['leaveOut', 'units', 'leaveUnpriced', 'columns'], templates: [], documents: ['choices', 'notes', 'sameAs', 'columns', 'dateOrder', 'currency'], qwilr: [] }
 function reviewOf(move: Move, given: Review): Review {
  const kind = kindOf(move)!, from = productOf(move)
  const used = (Object.keys(given) as (keyof Review)[]).filter(key => given[key] !== undefined), wrong = used.filter(key => !allowed[kind].includes(key))
  need(!wrong.length, `${wrong.join(', ')} does not apply to ${kind}`)
  const extra = used.filter(key => ['columns', 'dateOrder', 'currency'].includes(key))
+ need(!given.sameAs || from === 'Proposify', 'sameAs is for a documents table from Proposify, which has no ids. ' + from + '’s documents are known by theirs')
  need(!extra.length || from === 'Proposify' || kind !== 'documents' && from !== 'PandaDoc', `${extra.join(', ')} is for files whose layout is not known, such as a documents table from Proposify or a company’s own address book. ${from}’s own columns are read as they are`)
  if (kind === 'documents') for (const field of Object.keys(given.columns ?? {})) need((reportColumns as readonly string[]).includes(field), `${field} is not something a documents report is read for. Choose from: ${reportColumns.join(', ')}`)
  return Object.fromEntries(used.map(key => [key, given[key]]))
@@ -149,7 +150,7 @@ async function prices(db: D1Database, actor: Actor, move: Move, review: Review) 
  }
  return { input, preview, currency, priced, unpriced, fingerprint: sha256(canonicalJson({ catalog: preview.fingerprint, currency, priced })) }
 }
-const choicesOf = (move: Move, review: Review) => ({ ...(productOf(move) === 'Proposify' ? readingChoices({ product: 'Proposify', columns: (review.columns ?? {}) as Partial<Record<ReportColumn, string>>, dateOrder: review.dateOrder, currency: review.currency }) : {}), ...review.choices, ...Object.fromEntries(Object.entries(review.notes ?? {}).map(([id, note]) => ['note:' + id, note])) })
+const choicesOf = (move: Move, review: Review) => ({ ...(productOf(move) === 'Proposify' ? readingChoices({ product: 'Proposify', columns: (review.columns ?? {}) as Partial<Record<ReportColumn, string>>, dateOrder: review.dateOrder, currency: review.currency }) : {}), ...review.choices, ...Object.fromEntries(Object.entries(review.notes ?? {}).map(([id, note]) => ['note:' + id, note])), ...Object.fromEntries(Object.entries(review.sameAs ?? {}).map(([id, known]) => ['same:' + id, known])) })
 const messages = (diagnostics: any[], severity: string) => {
  const found = new Map<string, { message: string; lines: number[]; count: number }>()
  for (const entry of diagnostics) if (entry.severity === severity) {

@@ -160,6 +160,7 @@ test('MIG-001 an owner sees what last month would have looked like here, against
  assert.ok(shown.examples.length <= 12 && shown.not_compared.length <= 6)
  const unknown = shown.not_compared.join('\n')
  assert.match(unknown, /for 1, its PDF adds tax, which Platter works out from the rates its owner sets/)
+ assert.match(unknown, /for 1, a line of its PDF names a price that repeats/)
  // Nobody is named, and nothing a buyer or the old service wrote is repeated.
  assert.doesNotMatch(JSON.stringify(shown), /Buyer|@|Job |In limbo|last Tuesday/)
 

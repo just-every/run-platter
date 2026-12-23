@@ -2,7 +2,7 @@
 
 Proposals and quotes for a small Australian agency or studio. Prepare two priced options, approve the exact offer, let a client accept one after email verification, and keep the agreement and a once-only deposit invoice export.
 
-New offers use **USD**. Existing first-release offers and agreements retain their **GST-free AUD** amounts and invoice files without conversion. USD proposals include Stripe deposit collection after signing; current wallet and bank-verification qualification gaps are recorded under PAY-001. US sales tax uses rates the owner enters; a company in the United Kingdom, Ireland, Australia or New Zealand can [charge its VAT or GST](docs/PROPOSALS.md#charge-vat-or-gst). [ACCEPTANCE.md](ACCEPTANCE.md) names the supported jobs.
+New offers use **USD** until the owner chooses EUR, GBP, AUD, NZD or CAD under **Vendor documents → Workspace currency** at `/app/settings`. Choose before the first proposal, priced catalog item or template: the currency is fixed after that. Card deposits, Xero invoices and US sales tax work in USD only; bank transfers can be recorded in every currency. Existing first-release offers and agreements retain their **GST-free AUD** amounts and invoice files without conversion. USD proposals include Stripe deposit collection after signing; current wallet and bank-verification qualification gaps are recorded under PAY-001. US sales tax uses rates the owner enters; a company in the United Kingdom, Ireland, Australia or New Zealand can [charge its VAT or GST](docs/PROPOSALS.md#charge-vat-or-gst). [ACCEPTANCE.md](ACCEPTANCE.md) names the supported jobs.
 
 ## Run from a fresh clone
 

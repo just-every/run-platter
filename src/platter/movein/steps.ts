@@ -27,4 +27,12 @@ export const guides: Record<Product, { steps: string[]; cutover: string }> = {
    stops, 'Upload the Pages CSV with from: Qwilr, then platter.movein.preview, look, platter.movein.apply. Upload the address book as contacts with from: Qwilr too: its first preview lists the columns and you say what each one holds. The owner imports the PDFs of accepted pages under Import.', proved, compare, agree],
   cutover: finish('Qwilr') + ' Leave Qwilr drafts unpublished. Upload a new Pages CSV when an offer changes there, and once more before the account closes: only changed pages come in. Close the account when no offer is open there, no payment is due there and every accepted page’s PDF is kept.',
  },
+ // DocuSign signs documents that were written somewhere else. It holds no price list, no contacts worth moving and no amounts.
+ DocuSign: {
+  steps: [currency('the prices the company keeps itself'),
+   'Ask the company for these from DocuSign, for the whole time the account was used: the Envelope Report with the columns Status, Recipient Email and Expiration Date added, the Envelope Recipient Report, and the PDFs of completed and open envelopes with their certificates (ZIP).',
+   'People and prices live elsewhere, for example in Outlook and a spreadsheet. Write them as CSV files with these headings. contacts: email, first_name, last_name, company, phone, title, street_address, city, postal_code, country, state, notes, with commas or semicolons; notes stay with the source record only. catalog, with commas: Name, SKU, Type, SKUs_in_bundle, Category, Price, Cost, Currency, Description, Images, Billing_frequency, with Type product.',
+   stops, 'For contacts, catalog and documents: platter.movein.upload with from: DocuSign on the first file, platter.movein.preview, look, platter.movein.apply. Both reports and all PDFs go into one documents move-in, unchanged. DocuSign does not know these, so ask for them and put them in notes on the documents: amounts, deposits and what is still due, offers only sent by email or signed on paper, and offers never sent.', proved, compare, agree],
+  cutover: 'Envelopes already with a buyer finish in DocuSign. Every new offer goes from Platter only. DocuSign voids an open envelope on its expiration date, shown as runsOut. To offer the same work from here, first void the envelope there. Upload both reports again to a new move-in when something changes. Close the account when no envelope is open there and every completed PDF is here with its certificate.',
+ },
 }

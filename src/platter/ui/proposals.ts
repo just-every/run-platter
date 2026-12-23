@@ -107,7 +107,7 @@ function changeOrderPanel(state: any, p: any, feedback?: Feedback): string {
   const input = feedback?.command === 'proposal.change-order' ? feedback.input : undefined
   const options = items.map((item: any) => {
     const value = item.id + ':' + item.version
-    return `<option value="${escape(value)}"${value === input?.catalogItem ? ' selected' : ''}>${escape(item.name)} · ${money(item.unit_cents, 'USD')} / ${escape(item.unit)}</option>`
+    return `<option value="${escape(value)}"${value === input?.catalogItem ? ' selected' : ''}>${escape(item.name)} · ${money(item.unit_cents, state.workspaceCurrency)} / ${escape(item.unit)}</option>`
   }).join('')
   const draftForm = items.length ? form('proposal.change-order', proposalPath(p.id),
     hidden('id', p.id) + hidden('version', p.version)

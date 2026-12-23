@@ -14,7 +14,7 @@ export async function currentOffers(db: D1Database, state?: string): Promise<Ret
   FROM p_imported_documents d WHERE json_extract(d.data_json,'$.offer.documentId') IS NOT NULL) WHERE newest=1 AND (? IS NULL OR json_extract(offer,'$.state')=?) ORDER BY title,id`)
   .bind(state ?? null, state ?? null).all<Omit<Retained, 'offer' | 'product'> & { offer: string; provider: string | null }>()).results.map(({ provider, ...row }) => ({ ...row, product: products.find(product => product.toLowerCase() === provider) ?? 'PandaDoc', offer: JSON.parse(row.offer) }))
 }
-export const offerLine = ({ product, title, offer }: Retained) => ({ documentId: offer.documentId, product, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
+export const offerLine = ({ product, title, offer }: Retained) => ({ documentId: offer.documentId, product, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), ...(offer.expires && offer.state === 'open' ? { runsOut: offer.expires } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
 export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'

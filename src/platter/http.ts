@@ -4,6 +4,7 @@ import { publicSigningPage, publicSigningSubmitted } from './ui/public-signing'
 import { clientOfflineInvoices } from './offline-invoice-view'
 import { offlineAccountingState } from './offline-accounting'
 import { financeRoles } from './payment-allocations'
+import { agreedMoney } from './billing/read'
 import { captureLearning, learningVersions, readLearning, learningSource } from './reports/template-learning'
 import { templateLearningPage } from './ui/template-learning'
 import { switchPreview } from './movein/switch-preview'
@@ -89,6 +90,7 @@ async function renderPrivateApp(env:Bindings,actor:Actor,path:string,feedback?:F
  if(url.pathname!=='/app/proposal')return renderApp(current,path,feedback)
  const draft=current.proposals.find(p=>p.id===url.searchParams.get('id'))
  if(draft?.canEdit)Object.assign(current,{bookingOrigin:await proposalOrigin(env.DB,actor,draft.id,draft.revision)})
+ if(draft?.status==='accepted'&&draft.acceptance&&draft.options.length&&financeRoles.includes(actor.role))Object.assign(current,{agreedMoney:await agreedMoney(env.DB,actor,draft.id)})
  if(actor.role!=='owner'||!draft?.canEdit||!['draft','approved'].includes(draft.status))return renderApp(current,path,feedback)
  const context=await deliveryReviewContext(env.DB,draft.currency,draft.options,draft.document)
  if(!feedback&&url.searchParams.has('reviewDelivery')){

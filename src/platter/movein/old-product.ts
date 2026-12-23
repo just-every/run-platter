@@ -1,7 +1,7 @@
 import type { OfferState } from './pandadoc-report'
 
 /** The products an agent can move a company in from. Each file names its product when its upload starts. */
-export const products = ['PandaDoc', 'Proposify', 'Qwilr'] as const
+export const products = ['PandaDoc', 'Proposify', 'Qwilr', 'DocuSign'] as const
 export type Product = typeof products[number]
 export const productNames = products.slice(0, -1).join(', ') + ' or ' + products.at(-1)
 

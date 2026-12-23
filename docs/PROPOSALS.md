@@ -129,8 +129,14 @@ Wallet availability depends on the device, wallet and Stripe account configurati
 
 ## Apply a received payment
 
-On a tax-free, single-client agreement with a frozen payment schedule and
-online collection off, an owner, admin or billing user can apply an existing
+At the top of **Payments and refunds** on a signed proposal, owner, admin and
+billing users see each agreed amount, what is still open on it and what is
+recorded in all. A payment that was not applied to one amount counts toward the
+earliest one there. So a deposit that arrives short shows the missing sum, also
+when several people signed.
+
+On a single-client agreement without US sales tax, with a frozen payment
+schedule and online collection off, an owner, admin or billing user can apply an existing
 payment received outside Platter. In **Payments and refunds**, find the receipt or
 record money already received. For a card terminal, another processor, cash or
 a bank transfer outside the US, choose **Other** and name it. If the same

@@ -45,7 +45,8 @@ test('Built Worker delivery — lost MCP body, restart, exact replay, later clie
  assert.deepEqual(updated,{...original,clientResponse:'declined',withdrawn:true,
   reminders:{revision:1,willSend:false,missing:'The buyer declined the offer.',who:'No one. A new revision needs its own schedule.'}})
  assert.deepEqual(await l.call(deliver,input),updated)
- assert.equal(l.mail.length,2,'Only the invitation and verification mail')
+ assert.deepEqual(l.mail.slice(2).map(m=>[[m.to].flat(),m.subject.split(':')[0]]),[[['owner@studio.example'],'Proposal declined']],'One notice to the owner follows the invitation and verification mail')
+ assert.equal(l.mail.length,3)
  assert.equal(await l.count('p_acceptances'),0)
  await l.h.cmd('agent.revoke',{id:l.key.id})
  assert.equal((await l.transport(rpc(inspect,{operationKey:input.operationKey}))).status,401)

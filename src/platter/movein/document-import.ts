@@ -11,7 +11,9 @@ import { documentDestination, documentTargets } from './document-targets'
 import { betterProposalsExport, betterProposalsReview } from './betterproposals-export'
 import { qwilrPagesExport } from './qwilr-export'
 import { earlierPages } from './qwilr-offer'
-import { isPandadocReport, pandadocDocuments } from './pandadoc-report'
+import { installationZone } from '../reports/report-state'
+import { isDocusignReport } from './docusign-report'
+import { isPandadocReport, reportedDocuments } from './pandadoc-report'
 import { readingOf } from './old-product'
 import { businessImportConflicts } from './business-import'
 import { fail, requiredText } from './errors'
@@ -149,10 +151,10 @@ export async function documentImportCommand(db:D1Database,actor:Actor,name:strin
    if(qwilr&&name==='document-import.apply'&&await db.prepare('SELECT 1 '+otherActiveQwilr).bind(actor.id,id).first()){
     fail('import_conflict',409,'Finish the other Qwilr move-in, then preview this export again.')
    }
-   const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,pageIds=>earlierPages(db,actor.id,id,pageIds)):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):!review&&(files.some(isPandadocReport)||readingOf(selected).reading)?await pandadocDocuments(files,selected,id,movein.kind==='pandadoc-documents'?actor.id:undefined,
+   const prepared=qwilr?await qwilrPagesExport(files,id,actor.id,pageIds=>earlierPages(db,actor.id,id,pageIds)):movein.source_kind==='betterproposals'?await betterProposalsExport(files,selected,id,review as ReturnType<typeof betterProposalsReview>):!review&&(files.some(file=>isPandadocReport(file)||isDocusignReport(file))||readingOf(selected).reading)?await reportedDocuments(files,selected,id,movein.kind==='pandadoc-documents'?actor.id:undefined,
     // A later export repeats most of an earlier one. Only what changed since is new. This move-in's own rows are not "earlier".
     (await db.prepare("SELECT d.id,json_extract(d.data_json,'$.sha256')<>'' AS hasFile,json_extract(d.data_json,'$.provider') AS provider,json_extract(d.data_json,'$.offer') AS offer FROM p_imported_documents d JOIN p_document_moveins m ON m.id=json_extract(d.data_json,'$.moveinId') WHERE m.owner_id=? AND m.id<>? ORDER BY d.rowid").bind(actor.id,id).all<{id:string;hasFile:number;provider:string|null;offer:string|null}>()).results
-     .map(row=>({...row,offer:row.offer?JSON.parse(row.offer):null}))
+     .map(row=>({...row,offer:row.offer?JSON.parse(row.offer):null})),await installationZone(db)
    ):await documentSource(files,selected,id,review as ReturnType<typeof proposifyReview> | undefined,movein.kind==='pandadoc-documents'?actor.id:undefined)
    const plan=await planD1Import(prepared.source,mapping,kit)
    // A second import never replaces an already retained original or its attribution.

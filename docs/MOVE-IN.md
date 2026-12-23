@@ -6,7 +6,8 @@ Bring an existing client list into Platter with a reviewed CSV import. Open
 ## Move in with an agent
 
 An agent with `movein.read`, `movein.manage` and `clients.write` can move a company from PandaDoc's own export
-files, from what [Proposify lets a company take out](#from-proposify), or from Qwilr's Pages CSV. It calls
+files, from what [Proposify lets a company take out](#from-proposify), from Qwilr's Pages CSV, or from
+[DocuSign's reports, with offers written in Word](#move-in-from-docusign-with-offers-written-in-word). It calls
 `platter.movein.status` first, with `from` naming the product, and follows the steps there.
 
 | Upload as | File | What arrives |
@@ -98,6 +99,33 @@ kept in its record, not in the price list.
 **When Proposify stops.** Open offers stay valid there and the client's old link keeps working only while the account
 is open. Closing the account deletes its documents. Keep it until no offer is open there, no payment is due there and
 every PDF is here.
+
+### Move in from DocuSign, with offers written in Word
+
+DocuSign signs documents. It holds no price list and no amounts, so a move from it has two halves: what DocuSign
+knows, and what the company keeps itself. The agent names `from: DocuSign`. A DocuSign report is also recognised by
+its columns.
+
+| Upload as | File | What arrives |
+| --- | --- | --- |
+| `documents` | **Envelope Report** and **Envelope Recipient Report** (CSV) with the ZIPs of completed and open PDFs, all unchanged in one move-in | Every envelope with its status, who has signed, when it runs out and its PDF, read-only |
+| `contacts` | People from the address book, as a CSV with the headings `platter.movein.status` lists, separated by commas or semicolons | Contacts, and one client for each email. Two people who share an email come in as one row |
+| `catalog` | The current prices from the spreadsheet, as a CSV with the headings listed there | The price list |
+
+Before exporting the Envelope Report, set its dates to cover the whole time the account was used and add the columns
+**Status**, **Recipient Email** and **Expiration Date**. Download the PDFs with their certificate of completion.
+A report over 1,000 rows needs more than one export and move-in. The owner can also choose the same files on
+**Import**, as other exported documents.
+
+A PDF finds its envelope by the envelope ID written in it, then by name. Dates are read in the workspace's time
+zone, because the report names none. If nothing in a file says whether the day or the month comes first, its dates stay
+as written and are listed. Amounts stay unknown, never zero. A company that keeps them elsewhere can add the columns
+**Total** and **Total currency** to the Envelope Report, or put them in notes.
+
+**What does not come along.** Amounts, deposits, what is still due, and anything DocuSign never saw: offers sent as a
+PDF by email, signed on paper, or not sent yet. Put these in notes, or write the open ones again as new offers.
+Envelopes already with a buyer finish in DocuSign, which voids them on their expiration date. Void one there before
+offering the same work from Platter. Upload both reports again when something changes: only that comes in.
 
 ## Reviewed PandaDoc move-in (`MIG-001`)
 

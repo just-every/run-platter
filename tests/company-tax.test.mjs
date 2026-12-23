@@ -51,6 +51,14 @@ test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters 
  assert.deepEqual(uk.signed, [165332, 82666])
  shows(uk.copies, '1,433.32', '220.00', '1,653.32', '826.66', 'GB 123 4567 89')
  assert.deepEqual(uk.obligations.map(split), [['deposit', 82666, 71666, 11000], ['balance', 82666, 71666, 11000]])
+ // One more window after signing. The price list and the agreement are both in pounds, and the client signs for 495.00 with its VAT.
+ const extra = await h.cmd('catalog.save', { sku: 'WIN', name: 'Extra window', unit: 'each', unitPrice: '495.00' }), offers = async () => (await h.state()).proposals
+ const change = await h.cmd('proposal.change-order', { id, version: (await offers()).find(p => p.id === id).version, catalogItem: extra.id + ':' + extra.version, request: 'One more window', quantity: '1' })
+ const order = (await offers()).find(p => p.id === change.id)
+ assert.deepEqual([order.currency, (await a.call('platter.proposals.read', { id: change.id })).tax.packages[0].totalCents], ['GBP', 59400])
+ await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
+ const page = text((await h.send('/app/proposal?id=' + id, undefined, h.owner)).text)
+ assert.ok(page.includes('Extra window · £495.00 / each'), page.slice(page.indexOf('Change orders'), page.indexOf('Change orders') + 300))
  // Only the owner writes a reason; the agent uses a saved one.
  assert.match((await a.answer('platter.drafts.prepare', { clientId, scope: 'The work', ...site, tax: { charge: 'none', reason: 'Because I say so' }, ...once() })).text, /Only the owner writes a new reason/)
  const none = await agree((await draft({ ...site, title: 'Abroad', tax: { charge: 'none', reason: abroad } })).id)

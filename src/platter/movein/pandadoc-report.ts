@@ -3,6 +3,7 @@ import { canonicalJson, sha256, type Json, type SourceBundle } from '../../modul
 import { isCurrency } from '../currency'
 import { readAmount, readCents, signFits } from './amounts'
 import { parseBusinessCsv } from './business-csv'
+import { docusignEnvelopes, envelopeKey, isDocusignReport } from './docusign-report'
 import { documentNamespace, documentSource, type UploadedDocument } from './document-source'
 import { fail } from './errors'
 import { proposifyStates, readingOf, writtenDay } from './old-product'
@@ -18,7 +19,9 @@ export type OfferState = 'open' | 'signed' | 'draft' | 'closed' | 'unknown'
 const states: Record<string, OfferState> = { sent: 'open', viewed: 'open', 'external review': 'open', completed: 'signed', paid: 'signed', 'waiting for payment': 'signed', 'waiting payment': 'signed',
  draft: 'draft', 'waiting for approval': 'draft', 'waiting approval': 'draft', approved: 'draft', rejected: 'draft', scheduled: 'draft',
  expired: 'closed', voided: 'closed', declined: 'closed', removed: 'closed', deleted: 'closed' }
-export type RetainedOffer = { documentId: string; rowId: string; state: OfferState; status: string; title: string; cents: number | null; currency: string; recipients: { name: string; email: string }[]
+export type RetainedOffer = { documentId: string; rowId: string; state: OfferState; status: string; title: string; cents: number | null; currency: string; recipients: { name: string; email: string; signed?: boolean }[]
+ /** DocuSign's reports also say when an open envelope runs out there and why a closed one ended. */
+ expires?: string; reason?: string
  /** Which import of this document it is, after the first. Rows with the same updated date are told apart by it, also after a restore. */
  later?: number
  /** The company, where the report names it apart from the person. */
@@ -48,19 +51,34 @@ const buyer = (name: string, email: string) => name || email ? [{ name, email: p
 // The download writes a title as a file name: some characters become _, and a repeated name gets a number.
 const named = (text: string) => text.normalize('NFC').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim().toLowerCase()
 
-export async function pandadocDocuments(files: UploadedDocument[], given: Record<string, string>, moveinId: string, folderOwner: string | undefined,
- earlier: { id: string; hasFile: number; provider: string | null; offer: RetainedOffer | null }[]) {
- const { reading, rest } = readingOf(given), product = reading?.product ?? 'PandaDoc', namespace = product.toLowerCase()
+/** One reader for the reports of PandaDoc, Proposify and DocuSign, so an offer brought over means the same from each. */
+export async function reportedDocuments(files: UploadedDocument[], given: Record<string, string>, moveinId: string, folderOwner: string | undefined,
+ earlier: { id: string; hasFile: number; provider: string | null; offer: RetainedOffer | null }[], zone: string) {
+ const { reading, rest } = readingOf(given), envelopes = reading ? [] : files.filter(isDocusignReport), product = reading?.product ?? (envelopes.length ? 'DocuSign' : 'PandaDoc'), namespace = product.toLowerCase()
  // Another product may use the same document id for another offer. The same PDF is the same file wherever it came from.
  const same = earlier.filter(row => row.provider === namespace), oldestFirst = same.flatMap(row => row.offer ?? []).sort((a, b) => (a.updated ?? '').localeCompare(b.updated ?? '') || (a.later ?? 0) - (b.later ?? 0))
  const here = { rows: new Set(same.map(row => row.offer?.rowId)), pdfs: new Set(earlier.map(row => row.id)), last: new Map(oldestFirst.map(offer => [offer.documentId, offer])),
   files: new Set(same.flatMap(row => row.hasFile && row.offer ? [row.offer.documentId] : [])), certified: new Set(same.flatMap(row => row.offer?.certificate ? [row.offer.documentId] : [])) }
  const reports = files.filter(reading ? csvFile : isPandadocReport), texts = new Map<string, string>()
- const prepared = await documentSource(files.filter(file => !reports.includes(file)), {}, moveinId, undefined, folderOwner, texts)
+ if (reports.length && envelopes.length) fail('two_products', 409, 'These files hold a PandaDoc report and a DocuSign report. Use one move-in for each.')
+ const prepared = await documentSource(files.filter(file => !reports.includes(file) && !envelopes.includes(file)), {}, moveinId, undefined, folderOwner, texts)
  const issues: Issue[] = [], offers = new Map<string, { offer: RetainedOffer; fields: Record<string, string>; line: number; source: string }>()
  const notes = Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith('note:')).map(([key, note]) => [key.slice(5), note]))
  const choices = Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith('note:')))
  let sourceRows = 0, repeated = 0
+ // A note stays with its document until the document moves on.
+ const waits = (text: string) => /^(a)?waiting/i.test(text), paid = (text: string) => /^paid$/i.test(text)
+ const noteFor = (documentId: string, state: OfferState, status: string, issue: (code: string, message: string) => void) => {
+  const last = here.last.get(documentId), note = notes[documentId] ?? (last && last.state === state && waits(last.status) === waits(status) && paid(last.status) === paid(status) ? last.note : undefined)
+  if (last?.note && !note) issue('note_ended', `The status went from ${last.status} to ${status}, so the note kept with this document ends here: “${last.note}” If part of it still holds, pass it again in notes under ${documentId}.`)
+  return note
+ }
+ const latest = (documentId: string) => here.last.has(documentId) ? Math.max(...oldestFirst.map(offer => offer.documentId === documentId ? offer.later ?? 0 : 0)) : undefined
+ if (envelopes.length) {
+  const read = docusignEnvelopes(envelopes, zone, noteFor, latest, documentId => here.last.get(documentId))
+  for (const [id, entry] of read.offers) offers.set(id, entry)
+  issues.push(...read.issues); sourceRows = read.sourceRows; repeated = read.repeated
+ }
  for (const file of reports) {
   const parsed = parseBusinessCsv(Buffer.from(file.bytes).toString('utf8'), ',')
   for (const name of reading ? Object.values(reading.columns) : [...Object.values(columns), ...dates.map(dateColumn)]) if (!parsed.headers.includes(name)) fail(reading ? 'invalid_report_columns' : 'invalid_pandadoc_report', 400, `${file.filename} has no “${name}” column. ${reading ? 'Its columns are: ' + parsed.headers.join(', ') : 'Export the full documents report as CSV.'}`)
@@ -76,14 +94,11 @@ export async function pandadocDocuments(files: UploadedDocument[], given: Record
    let documentId = own
    if (reading && !reading.columns.id) for (let copy = 2; offers.has(documentId) && canonicalJson(offers.get(documentId)!.fields) !== canonicalJson(fields); copy++) documentId = own + '-' + copy
    if (documentId !== own) issue('same_name_twice', 'Another row has the same title, client and creation day. Both are kept. Compare them with the old product.')
-   // A note stays with its document until the document moves on.
-   const last = here.last.get(documentId), waits = (text: string) => /^(a)?waiting/i.test(text), paid = (text: string) => /^paid$/i.test(text)
-   const note = notes[documentId] ?? (last && last.state === state && waits(last.status) === waits(status) && paid(last.status) === paid(status) ? last.note : undefined)
-   if (last?.note && !note) issue('note_ended', `The status went from ${last.status} to ${status}, so the note kept with this document ends here: “${last.note}” If part of it still holds, pass it again in notes under ${documentId}.`)
+   const note = noteFor(documentId, state, status, issue), last = latest(documentId)
    const offer: RetainedOffer = { documentId, rowId: sha256(canonicalJson({ [namespace]: documentId, fields, ...(note ? { note } : {}) })), state, status, title, cents: total ? readCents(total) : null,
     ...(reading ? { currency: (from('currency') || (total ? reading.currency ?? '' : '')).toUpperCase(), recipients: buyer(from('contact') || from('client'), from('email')), manual: false, ...(from('client') ? { client: from('client') } : {}) }
      : { currency: cell(columns.currency).toUpperCase(), recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)) }), certificate: false,
-    ...(note ? { note } : {}), ...(last ? { later: 1 + Math.max(...oldestFirst.map(offer => offer.documentId === documentId ? offer.later ?? 0 : 0)) } : {}) }
+    ...(note ? { note } : {}), ...(last === undefined ? {} : { later: last + 1 }) }
    const before = offers.get(documentId)
    if (before) {
     if (!reading && before.fields[dateColumn('created')] !== fields[dateColumn('created')] || reading && from('created') !== before.fields[reading.columns.created ?? '']?.trim() && reading.columns.created) fail('invalid_pandadoc_report', 400, `Lines ${before.line} and ${row.line} of ${file.filename} are different documents with the same ${reading ? 'id' : 'Document URL'}. Export the report again.`)
@@ -116,8 +131,10 @@ export async function pandadocDocuments(files: UploadedDocument[], given: Record
 
  // Match each PDF to its row by name, then by what is written in it.
  const certificate = (pdf: { signatureEvidence: { kind: string }[] }) => pdf.signatureEvidence.some(evidence => evidence.kind === 'certificate')
+ // DocuSign writes the envelope's ID into the PDF, which is surer than a name.
+ const inside = new Map(envelopes.length ? [...texts].map(([id, text]) => [id, envelopeKey(text)]) : []), holds = (id: string, documentId: string) => Boolean(inside.get(id)?.includes(envelopeKey(documentId))), claimed = new Set([...offers.keys()].flatMap(documentId => [...inside.keys()].filter(id => holds(id, documentId))))
  const rows = [...offers.values()].map(entry => ({ ...entry, id: entry.offer.rowId, pdf: null as string | null,
-  candidates: prepared.documents.filter(pdf => { const stem = named(pdf.filename.split('/').at(-1)!.replace(/\.pdf$/i, '')); return [named(pdf.title), stem, stem.replace(/ \(\d+\)$/, '')].includes(named(entry.offer.title)) }).map(pdf => pdf.id) }))
+  candidates: envelopes.length && prepared.documents.some(pdf => holds(pdf.id, entry.offer.documentId)) ? prepared.documents.filter(pdf => holds(pdf.id, entry.offer.documentId)).map(pdf => pdf.id) : prepared.documents.filter(pdf => !claimed.has(pdf.id)).filter(pdf => { const stem = named(pdf.filename.split('/').at(-1)!.replace(/\.pdf$/i, '')); return [named(pdf.title), stem, stem.replace(/ \(\d+\)$/, '')].includes(named(entry.offer.title)) }).map(pdf => pdf.id) }))
  for (const [rowId, pdf] of Object.entries(choices)) {
   const row = rows.find(row => row.id === rowId)
   if (!row || pdf !== 'unmapped' && !row.candidates.includes(pdf)) fail('invalid_report_choice', 409, 'Choose a PDF offered for a row of this report')
@@ -171,9 +188,10 @@ export async function pandadocDocuments(files: UploadedDocument[], given: Record
   sourceRows, repeatedRows: repeated, unchangedRows: unchanged.length, totals, issues,
   rows: rows.map(row => ({ id: row.id, source: row.source, line: row.line, title: row.offer.title, client: row.offer.client ?? row.offer.recipients[0]?.name ?? '', date: row.offer.created?.slice(0, 10) ?? '', fields: row.fields, candidates: row.candidates, selected: row.pdf, requiresChoice: ambiguous.includes(row) })),
   notes: ['The report says what is signed, open, closed or still a draft. A certificate page in a PDF is source evidence, not a validated signature.', 'Every row is kept, with or without a PDF. Offers that are open in ' + product + ' stay there: their links, reminders and payments are ' + product + '’s.',
-   'The export leaves out who has already signed a half-signed document, ' + (reading?.columns.due ? 'deposits' : 'deposits and due dates') + ', comments, attachments, collected files and reminder settings.'] }
+   envelopes.length ? 'The report names no time zone, so its dates are read in the workspace’s own. It leaves out amounts, deposits and due dates, comments, attachments and reminder settings. DocuSign records nothing about what was signed on paper or sent by email.'
+    : 'The export leaves out who has already signed a half-signed document, ' + (reading?.columns.due ? 'deposits' : 'deposits and due dates') + ', comments, attachments, collected files and reminder settings.'] }
  const artifacts = [...prepared.source.artifacts.filter(artifact => artifact.name !== 'reviewed-report-choices.json')], put = (name: string, bytes: Uint8Array) => { artifacts.push({ name, sha256: sha256(bytes), size: bytes.length, original: { status: 'available', base64: Buffer.from(bytes).toString('base64') } }) }
- for (const file of reports) put('uploads/' + file.sha256 + '/' + file.filename, file.bytes)
+ for (const file of [...reports, ...envelopes]) put('uploads/' + file.sha256 + '/' + file.filename, file.bytes)
  const reviewed = Buffer.from(canonicalJson({ choices: given, report }))
  put('reviewed-report-choices.json', reviewed)
  const source: SourceBundle = { artifacts, diagnostics: ambiguous.map(row => ({ severity: 'error', code: 'ambiguous_report', message: `Choose a PDF for “${row.offer.title}”`, location: { artifact: 'uploads/' + files.find(file => file.filename === row.source)!.sha256 + '/' + row.source, row: row.line } })),

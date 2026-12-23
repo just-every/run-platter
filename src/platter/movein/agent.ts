@@ -25,8 +25,11 @@ const kindOf = (move: Move) => move.provider === 'qwilr' ? 'qwilr' : Object.keys
 type Move = { id: string; provider: string; kind: string; label: string; fingerprint: string | null; choices_json: string; report_json: string; job_id: string | null }
 export type Review = { leaveOut?: number[]; units?: Record<string, string>; leaveUnpriced?: string[]; choices?: Record<string, string>; notes?: Record<string, string>
  columns?: Record<string, string>; dateOrder?: DateOrder; currency?: string }
-/** The label an upload was given names its product. */
-const productOf = (move: Move): Product => products.find(product => move.label.startsWith(product + ' ')) ?? 'PandaDoc'
+/** The label an upload was given names its product. A report that was read names it better. */
+const productOf = (move: Move): Product => {
+ const read = move.kind === kinds.documents && JSON.parse(move.report_json || '{}').provider
+ return products.find(product => product.toLowerCase() === read) ?? products.find(product => move.label.startsWith(product + ' ')) ?? 'PandaDoc'
+}
 const all = Number.MAX_SAFE_INTEGER
 
 const reading = /^\s*SELECT\b/i
@@ -125,7 +128,7 @@ async function people(db: D1Database, actor: Actor, move: Move, review: Review) 
 }
 async function prices(db: D1Database, actor: Actor, move: Move, review: Review) {
  const csv = await csvOf(db, move), mapping = { delimiter: headings(csv).delimiter, ...(review.columns ? { columns: review.columns } : {}),...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) }
- const input = { kind: 'catalog', format: productOf(move).toLowerCase(), csv, mapping }
+ const input = { kind: 'catalog', format: productOf(move) !== 'DocuSign' ? productOf(move).toLowerCase() : review.columns ? 'mapping' : 'pandadoc', csv, mapping }
  const preview = await businessImportCommand(db, ownerOf(actor), 'business-import.preview', input, { allowUnfetched: true }) as any
  const currency = await workspaceCurrency(db), byId = new Map<string, any>(preview.catalog.map((record: any) => [record.id, record])), leave = new Set(review.leaveUnpriced ?? [])
  const existing = new Map((await db.prepare('SELECT lower(sku) AS sku,source_id FROM p_priced_catalog').all<{ sku: string; source_id: string | null }>()).results.map(row => [row.sku, row.source_id]))
@@ -159,7 +162,7 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
  const move = await moveOf(db, actor, id), kind = kindOf(move)!, from = productOf(move), review = reviewOf(move, given), base = { id, kind, from }
  need(!move.fingerprint, 'This move-in was applied, or is part way. platter.movein.status shows it.', 409)
  // What a column holds is for whoever knows the file to say, so the headings come back first.
- if (!review.columns && (kind === 'contacts' && from !== 'PandaDoc' || kind === 'documents' && from === 'Proposify')) {
+ if (!review.columns && (kind === 'contacts' && !['PandaDoc', 'DocuSign'].includes(from) || kind === 'documents' && from === 'Proposify')) {
   const reports = (await uploaded(db, id)).filter(file => /\.csv$/i.test(file.filename))
   if (reports.length) return { ...base, canApply: false, files: reports.map(file => ({ filename: file.filename, columns: headings(Buffer.from(file.bytes).toString('utf8')).columns })),
    next: 'Look at the file, then preview again with columns: for each of ' + (kind === 'contacts' ? 'first_name, last_name, email, company_name, phone and title' : reportColumns.join(', ')) + ' that the file has, the exact heading of its column.' + (kind === 'documents' ? ' Give dateOrder for days written in numbers and currency when no column says it.' : '') }
@@ -187,10 +190,10 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
  // A note is given by document id, and not every report prints one. These are the offers a note is most often about.
  const unfinished = preview.documents.filter((document: any) => document.offer && (['open', 'unknown'].includes(document.offer.state) || awaitingPayment(document)))
   .map(({ title, offer }: any) => ({ documentId: offer.documentId, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.note ? { note: offer.note } : {}) }))
- return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.sourceRows ?? 0, repeatedRows: report.repeatedRows ?? 0, unchangedRows: report.unchangedRows ?? 0, totals: report.totals ?? null, records: preview.documents.length,
+ return { ...base, from: products.find(product => product.toLowerCase() === report.provider) ?? from, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.sourceRows ?? 0, repeatedRows: report.repeatedRows ?? 0, unchangedRows: report.unchangedRows ?? 0, totals: report.totals ?? null, records: preview.documents.length,
   pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, ...(unfinished.length ? { unfinishedThere: unfinished } : {}), problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
   chooseFor: report.rows.filter((row: any) => row.requiresChoice).map((row: any) => ({ rowId: row.id, title: row.title, client: row.client, pdfs: row.candidates.map((pdf: string) => ({ id: pdf, filename: (files.get(pdf) as any)?.filename ?? null })) })), notes: report.notes,
-  ...(report.sourceRows === undefined ? { next: 'Upload ' + from + '’s documents report (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
+  ...(report.sourceRows === undefined ? { next: 'Upload ' + from + '’s ' + (from === 'DocuSign' ? 'Envelope Report' : 'documents report') + ' (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
 }
 
 type Saved = { review: Review; expected: Record<string, unknown>; jobs: string[] }
@@ -334,13 +337,13 @@ export async function moveinStatus(db: D1Database, actor: Actor, input: { from?:
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 export async function moveinRecords(db: D1Database, actor: Actor, input: { query?: string; state?: string; limit?: number; offset?: number }) {
  const zone = await installationZone(db), { offset = 0, limit = 50 } = input, words = plain(input.query ?? '').split(/\s+/).filter(Boolean)
- const files = (await db.prepare(`SELECT id,json_extract(data_json,'$.offer.documentId') AS documentId,json_extract(data_json,'$.title') AS title,json_extract(data_json,'$.client') AS client,json_extract(data_json,'$.filename') AS filename,json_array_length(json_extract(data_json,'$.signatureEvidence')) AS certificate,json_extract(data_json,'$.disposition') AS disposition
+ const files = (await db.prepare(`SELECT id,json_extract(data_json,'$.provider') AS provider,json_extract(data_json,'$.offer.documentId') AS documentId,json_extract(data_json,'$.title') AS title,json_extract(data_json,'$.client') AS client,json_extract(data_json,'$.filename') AS filename,json_array_length(json_extract(data_json,'$.signatureEvidence')) AS certificate,json_extract(data_json,'$.disposition') AS disposition
   FROM p_imported_documents WHERE json_extract(data_json,'$.provider') IS NOT 'qwilr' AND json_extract(data_json,'$.sha256')<>'' ORDER BY certificate>0 DESC,COALESCE(json_extract(data_json,'$.offer.later'),0) DESC,rowid DESC`).all<any>()).results
  const file = (row: any) => ({ fileId: row.id, filename: row.filename.split('/').at(-1), certificate: row.certificate > 0 })
  // A report that writes only a day already says the day.
  const day = (at?: string) => !at ? null : at.length === 10 ? { at, on: at } : { at, on: localDate(Date.parse(at), zone) }
- const rows = [...(await currentOffers(db)).map(({ title, offer }) => ({ documentId: offer.documentId as string | null, title, state: offer.state as string, status: offer.status, totalCents: offer.cents, currency: offer.currency, recipients: offer.recipients, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}),
-   sent: day(offer.sent), completed: day(offer.completed), paid: day(offer.paid), closedByHand: offer.manual, note: offer.note ?? null, files: files.filter(row => row.documentId === offer.documentId).map(file) })),
+ const rows = [...(await currentOffers(db)).map(({ product, title, offer }) => ({ documentId: offer.documentId as string | null, product, title, state: offer.state as string, status: offer.status, totalCents: offer.cents, currency: offer.currency, recipients: offer.recipients, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), ...(offer.expires && offer.state === 'open' ? { runsOut: day(offer.expires) } : {}), ...(offer.reason ? { reason: offer.reason } : {}),
+   sent: day(offer.sent), completed: day(offer.completed), paid: day(offer.paid), closedByHand: offer.manual, note: offer.note ?? null, files: files.filter(row => row.documentId === offer.documentId && row.provider === product.toLowerCase()).map(file) })),
   ...files.filter(row => !row.documentId).map(row => ({ documentId: null, title: row.title, state: row.disposition === 'retained-agreement' ? 'signed' : 'unknown', status: null, recipients: row.client ? [{ name: row.client, email: '' }] : [], files: [file(row)] }))]
   .filter(row => (!input.state || row.state === input.state) && words.every(word => plain([row.title, row.documentId, 'client' in row ? row.client : '', ...row.recipients.flatMap(person => [person.name, person.email])].join('\n')).includes(word)))
  return { timeZone: zone, count: rows.length, records: rows.slice(offset, offset + limit), nextOffset: offset + limit < rows.length ? offset + limit : null }

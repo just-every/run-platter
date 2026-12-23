@@ -243,10 +243,11 @@ What a waiting call carried is deleted once the call is settled: run, declined, 
 request ended by **Stop agent access** or a withdrawal keeps it until someone answers or it expires. The
 decision and its outcome stay.
 
-## Move a company in from PandaDoc, Proposify or Qwilr
+## Move a company in from PandaDoc, Proposify, Qwilr or DocuSign
 
 Start with `platter.movein.status`. It lists the steps, compares each upload with what is here, and says when
-the old product stops. [Move in with an agent](MOVE-IN.md#move-in-with-an-agent) has the whole path.
+the old product stops. [Move in with an agent](MOVE-IN.md#move-in-with-an-agent) has the whole path, and
+[Move in from DocuSign](MOVE-IN.md#move-in-from-docusign-with-offers-written-in-word) the one for offers written in Word.
 
 ## What stays with a person
 

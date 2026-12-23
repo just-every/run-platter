@@ -84,8 +84,10 @@ imported agreements stay in PandaDoc.
 **Going back.** Start new offers in the old product again. Its repeating fees go on where they are billed now, and a
 fee agreed in Platter stays in the books. An offer sent from Platter
 stays open, with any reminders a person said yes to, until it is signed, closes or is withdrawn, so a buyer can still
-sign it here after the switch. Withdrawing it emails that buyer. Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. They do
-not move to the old product. **Import > Download your records** gives the owner clients, prices, proposals, payments
+sign it here after the switch. Before the same work goes out from the other product, withdraw it here with
+**Withdraw proposal**, so that nobody can sign both. Whoever withdraws it chooses whether the buyer gets a notice.
+Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. They do
+not move to the old product. **Import**, then **All records**, gives the owner clients, prices, proposals, payments
 and signed agreements as CSV and PDF files. The agent does not see that download: `READ-ME.txt` in it names each file.
 
 **Taking people elsewhere.** **Clients > Download people CSV** gives the owner every client and imported contact once,

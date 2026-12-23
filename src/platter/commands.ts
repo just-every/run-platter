@@ -69,7 +69,7 @@ import { refreshVendorDocuments } from './attachment-commands'
 import type { Bindings } from '../auth.server'
 import { createPortability } from '@runeditrun/rer/modules/portability'
 import archivePolicy from './archive-policy.mjs'
-import { need,fail,text,email,dollars,exact,commit,proposal,snapshot,isUnpriced,type Actor } from './model'
+import { need,needKnown,fail,text,email,dollars,exact,commit,proposal,snapshot,isUnpriced,type Actor } from './model'
 import { sendProposal } from './proposal-send'
 import { exportInvoice } from './invoices'
 import { suggestionCommand } from './suggestions'
@@ -247,9 +247,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  }
  if(name==='proposal.negotiate'||name==='proposal.revise'){
   const current=await proposal(db,p.id),historical=firstRelease(current.currency,workspace)
-  if(a.role==='agent'&&!suggestion&&!['draft','approved'].includes(current.status))need(false,current.status==='accepted'?signedNext:current.status!=='sent'?'This offer is closed and stays as it is. Ask the owner about a new offer or a change order.':
+  if(a.role==='agent'&&!suggestion&&!['draft','approved'].includes(current.status))needKnown(false,current.status==='accepted'?signedNext:current.status!=='sent'?'This offer is closed and stays as it is. Ask the owner about a new offer or a change order.':
    'The buyer has this offer, so it is frozen as sent. '+(a.scopes?.includes('offers.suggest')?'Save a revised price or a reply with platter.offers.suggest. The buyer sees nothing until a person approves it.'
-    :'Give the owner the change to prepare as a revised offer on the proposal, or ask for a key with offers.suggest to save it there yourself.'),409)
+    :'Give the owner the change to prepare as a revised offer on the proposal, or ask for a key with offers.suggest to save it there yourself.'),{code:'record_changed',next:'Do not call this again for the same offer. Reading it again does not make it a draft.'})
   if(a.role==='agent')need(p.clientId===current.client_id,'An agent revision must retain the client',403)
   if(!isUnpriced(current)&&p.pricingTables!==undefined&&tableInputs(p.pricingTables).length)need(!historical,'Historical AUD proposals keep their original pricing form',409)
   if(!isUnpriced(current)&&p.packages!==undefined&&historical){const requested=packageInputs(p.packages,[]);need(requested.length===2&&requested.every((o:any,i:number)=>o.id===['one','two'][i]&&!o.optionalItems?.length&&!o.discountBps&&!o.discountFixedCents&&!o.concealDiscount&&!o.discountExpiresOn),'Historical AUD proposals keep their original pricing form',409)}

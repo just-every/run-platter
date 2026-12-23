@@ -26,7 +26,7 @@ export type Measure = { label: string; old: string | null; new: string | null; b
 export type Example = { at: string; title: string; old: string | null; new: string | null; better: Better; note?: string; url?: string }
 /** One offer. A null time or reason is something the export does not hold. */
 type Total = { cents: number; differs: number } | { reason: string; printed?: number }
-export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; undated: { end: 'declined' | 'expired'; inside: boolean } | null; paid: boolean; paidPart: number | null
+export type SwitchCase = { id: string; documentId: string; title: string; client: string; status: string; sentAt: number; signedAt: number | null; signed: boolean; signedUnknown: boolean; endedUnknown: boolean; declinedAt: number | null; expiredAt: number | null; undated: { end: 'declined' | 'expired'; inside: boolean } | null; paid: boolean; paidPart: number | null
  cents: number | null; currency: string; foreign: boolean; total: Total; closesAt: number | null; reopened: number | null; resent: boolean; late: boolean; ranOutHere: boolean; reminders: number[] | null; warning: number | null; afterNo: number[]; noReminders: string | null; stopped: number | null; billable: number | null; url: string }
 
 const count = (n: number, one: string, many = one + 's') => n + ' ' + (n === 1 ? one : many)
@@ -163,7 +163,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   const warning = goes(warnAt) ? warnAt : null, ranOutHere = dated && deadlineAt !== null && within(deadlineAt) && deadlineAt < until, last = answeredAt ?? expiredAt ?? (unanswered ? known : updated)
   if (sentAt >= end || last < start && !ranOutHere && !reminders?.length && warning === null) return []
   const afterNo = [...reminders ?? [], ...warning === null ? [] : [warning]].filter(at => noes.some(no => no.id !== entry.id && no.at <= at && to.includes(no.email))).sort((a, b) => a - b)
-  return [{ entry, value: { id: entry.id, documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
+  return [{ entry, value: { id: entry.id, documentId: offer.documentId, title: entry.title, client: offer.recipients.map(person => person.name || person.email).join(', '), status: offer.status, sentAt, signedAt: within(signedAt) ? signedAt : null, signed: signed && inside, signedUnknown: signed && !inside && signedAt === null, endedUnknown: sentAt < start && !unanswered && answeredAt === null, declinedAt: within(declinedAt) ? declinedAt : null, expiredAt: within(expiredAt) ? expiredAt : null,
    undated: saidNo(offer) && declinedAt === null ? { end: 'declined' as const, inside } : expired && expiredAt === null ? { end: 'expired' as const, inside } : null,
    // The status is Paid once a deposit is in, so the amount says more than the status.
    paid: signed && !part && (is('paid') || Boolean(offer.paid) || Boolean(entry.paidCents)), paidPart: part ? entry.paidCents : null, cents: offer.cents, currency: offer.currency, foreign, closesAt: deadlineAt, reopened, resent, late: signedAt !== null && reopened === null && deadlineAt !== null && within(signedAt) && signedAt >= deadlineAt, ranOutHere, reminders, warning, afterNo, noReminders, stopped: stop, url: page + '#case-' + encodeURIComponent(offer.documentId) } }]
@@ -180,6 +180,8 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
   ['This covers only what the old product’s report holds.', ...ends, ...omitted.length ? [`Left out: ${omitted.join(' and ')}.`] : []])
 
  const same = cases.filter(row => 'cents' in row.total && !row.total.differs), differ = cases.filter(row => 'cents' in row.total && row.total.differs), unread = cases.length - same.length - differ.length
+ // With no day for its end, an earlier offer may have been over before this period began. The export of Qwilr gives none.
+ const earlier = cases.filter(row => row.endedUnknown).length
  const signed = cases.filter(row => row.signed), late = cases.filter(row => row.late), declined = cases.filter(row => row.declinedAt !== null), expired = cases.filter(row => row.expiredAt !== null), ranOut = cases.filter(row => row.ranOutHere)
  const reopened = cases.filter(row => within(row.reopened)), alike = ranOut.filter(row => row.reopened !== null)
  // An end the old product gives no day for still happened, so it is counted and named, never left out.
@@ -196,7 +198,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  }
  const due = signed.filter(row => row.cents !== null && row.cents > 0), bill = cases.flatMap(row => row.billable === null ? [] : [{ cents: row.billable, currency }]), paid = due.filter(row => row.paid).length, parts = due.flatMap(row => row.paidPart === null ? [] : [{ cents: row.paidPart, currency: row.currency }])
  const measures: Measure[] = [
-  { label: 'Offers looked at', old: String(cases.length), new: String(cases.length), better: 'same' },
+  { label: 'Offers looked at', old: String(cases.length) + (earlier ? `, ${earlier} of them sent earlier and ended on an unknown day, perhaps before this period` : ''), new: String(cases.length), better: 'same' },
   { label: 'Totals worked out again from the PDF price lines', old: `${count(cases.filter(row => row.cents !== null).length, 'total')} recorded`, better: unread || differ.length ? null : 'same',
    new: `${same.length} the same, ${differ.length} different${differ.length ? ` (by ${cash(differ.reduce((sum, row) => sum + Math.abs(gap(row)), 0), currency)} in all)` : ''}, ${unread} not worked out` },
   { label: 'Signed', old: tally(signed.length, signed.filter(row => row.signedAt === null).length, cases.filter(row => row.signedUnknown).length), new: late.length ? `${count(late.length, 'of these', 'of these')} came after the offer would have closed here` : null, better: late.length ? 'old' : null },
@@ -243,5 +245,6 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  const facts = [foreign ? `${count(foreign, 'offer')} could not have been made here in ${foreign === 1 ? 'its' : 'their'} currency` : '', late.length ? `${count(late.length, 'signature')}${late.some(row => row.cents) ? ` worth ${sums(late.flatMap(row => row.cents ? [{ cents: row.cents, currency: row.currency }] : []))}` : ''} would have come after the offer closed, unless changed and sent again on the way` : '', unansweredHere ? `${count(unansweredHere, 'offer')} would have run out with no answer` : '', alike.length ? `${count(alike.length, 'offer')} would have closed and had to be opened again, as in the old service` : '', differ.length ? `${count(differ.length, 'total')} would have differed` : '',
   reminders.length ? `${count(reminders.length, 'reminder email')} would have gone if a person had said yes to all of them, and more for an offer changed on the way` : '', unread ? `${count(unread, 'total')} could not be checked` : ''].filter(Boolean)
  const joined = facts.length > 1 ? facts.slice(0, -1).join(', ') + ' and ' + facts.at(-1) : facts[0] ?? 'nothing in the report would have gone differently'
- return answer(`Of ${count(cases.length, 'offer')} with a buyer ${span}, had they gone from Platter, ${joined}.`, cases, measures, examples, not_compared)
+ const subject = earlier === cases.length ? `Of ${count(earlier, 'offer')} sent earlier that ended on an unknown day, perhaps before ${on(start)}` : `Of ${count(cases.length - earlier, 'offer')} with a buyer ${span}${earlier ? ` and ${earlier} sent earlier that ended on an unknown day, perhaps before it` : ''}`
+ return answer(`${subject}, had they gone from Platter, ${joined}.`, cases, measures, examples, not_compared)
 }

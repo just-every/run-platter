@@ -38,7 +38,13 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.deepEqual(await need('platter.proposals.send'), ['needed'])
  const first = await offer('Shop signs'), no = await send(first.input)
  assert.ok(no.pending, no.text)
+ // The day's list tells of the request while it waits and after a no, and never offers the send as the agent's next step.
+ const next = async () => (await s.call('platter.proposals.overview', {})).open.find(row => row.id === first.id).next
+ let step = await next()
+ assert.deepEqual([step.step, step.by], ['send_offer', 'person']); assert.match(step.why, /still waits for the owner’s yes/)
  await answer(no, 'reject', { reason: 'Call them first.' })
+ step = await next()
+ assert.deepEqual([step.step, step.by], ['send_offer', 'person']); assert.match(step.why, /the owner said no when an agent asked to send it\. Nothing was sent\./)
  const declined = await send(first.input)
  assert.equal(declined.code, 'approval_rejected'); assert.match(declined.text, /Call them first\./)
  assert.equal(to(first.email).length, 0)

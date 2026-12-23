@@ -1307,6 +1307,8 @@ currency. A later receipt, application or return can change the answer.
 | `outstandingCents` | Whole accepted price less that same credit, floored at zero |
 
 A positive gap in either deposit measure brings the agreement into the list.
+With several signers or sales tax no payment is put on the deposit itself, so
+there only `depositShortfallCents` counts: recorded money clears the row.
 A USD 600 agreement with a USD 180 deposit starts at 18000, 18000, 60000.
 Recording a USD 180 wire gives 18000, 0, 42000. Applying all of it to the
 deposit clears the row even though USD 420 remains outstanding. On USD 500

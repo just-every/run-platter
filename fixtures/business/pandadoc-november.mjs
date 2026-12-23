@@ -30,8 +30,8 @@ export const offers = {
  library: { status: 'Completed', to: person(9) + ', ' + person(10), total: '900.00', sent: '2026-11-12 09:00:00', completed: '2026-11-18 09:00:00', lines: [line('Bookcase', '€500.00', '2', '€1,000.00')], discount: '€100.00' },
  // In another currency.
  export: { status: 'Completed', to: person(11), total: '700.00', currency: 'USD', sent: '2026-11-03 12:00:00', completed: '2026-11-04 09:00:00' },
- // Signed on a day the report does not give.
- floor: { status: 'Waiting for payment', to: person(12), total: '1,000.00', sent: '2026-11-10 09:00:00', updated: '2026-11-16 09:00:00' },
+ // Signed on a day the report does not give. One of its prices comes back every month.
+ floor: { status: 'Waiting for payment', to: person(12), total: '1,000.00', sent: '2026-11-10 09:00:00', updated: '2026-11-16 09:00:00', lines: [line('Oak floor', '€960.00', '1', '€960.00'), line('Waxing, each month', '€40.00', '1', '€40.00')] },
  voided: { status: 'Voided', to: person(13), total: '450.00', sent: '2026-11-02 08:00:00', updated: '2026-11-25 08:00:00' },
  // 1.200 is 1.20 to some people and 1,200.00 to others.
  door: { status: 'Completed', to: person(14), total: '1.200', sent: '2026-11-11 09:00:00', completed: '2026-11-12 09:00:00' },

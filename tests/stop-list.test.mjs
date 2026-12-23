@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { businessLab } from './business-lab.mjs'
+import { pdfPages } from './pdf-document.mjs'
 
 const once = () => ({ idempotency_key: randomUUID() }), dana = 'dana@buyer.example'
 const packages = [{ id: 'one', label: 'Site', price: '1200.00' }]
@@ -56,6 +57,8 @@ test('FOLLOW-012 nothing a person or an agent sends reaches someone who said sto
  assert.match(handed.notMailed, /Pass this link on to the client yourself/)
  assert.equal((await h.send(new URL(handed.shareUrl).pathname)).status, 200)
  assert.equal(await queued(), waitingMail)
+ const paperOf = async id => (await pdfPages(await (await h.mf.dispatchFetch(h.origin + '/api/platter/document-export?format=pdf&id=' + id, { headers: { cookie: h.owner } })).arrayBuffer())).join(' ')
+ assert.match(await paperOf(next.id), /Sign to accept this offer/)
  await h.cmd('client.stop', { email: 'new@buyer.example' })
  await refused('signer.replace', { id: withdrawn.id, version: await version(withdrawn.id), recipient: 'new@buyer.example', reason: 'Left' })
  await h.db.prepare("INSERT INTO p_bounce_notices(id,proposal_id,sender_id,recipient,created_at) SELECT 'bounce',proposal_id,sender_id,recipient,1 FROM p_mail WHERE proposal_id=? AND sender_id IS NOT NULL").bind(bounced.id).run()

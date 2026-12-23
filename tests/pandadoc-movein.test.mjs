@@ -158,6 +158,8 @@ test('MIG-001 an owner sees what last month would have looked like here, against
  assert.deepEqual(example('repair').map(row => [row.old, row.new]), [['€83.32', '€83.33']])
  assert.equal(example('bench')[0].new, 'Closed on 2026-11-14 with no answer')
  assert.ok(shown.examples.length <= 12 && shown.not_compared.length <= 6)
+ const unknown = shown.not_compared.join('\n')
+ assert.match(unknown, /for 1, its PDF adds tax, which Platter works out from the rates its owner sets/)
  // Nobody is named, and nothing a buyer or the old service wrote is repeated.
  assert.doesNotMatch(JSON.stringify(shown), /Buyer|@|Job |In limbo|last Tuesday/)
 

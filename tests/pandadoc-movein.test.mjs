@@ -166,6 +166,11 @@ test('MIG-002 MIG-006 an agent brings a studio over from Proposify with the file
  const found = await call('platter.movein.records', { query: 'marsh', state: 'signed' })
  assert.deepEqual([found.count, found.records[0].files[0].filename, found.records[0].sent.on], [1, 'Site.pdf', '2026-01-03'])
 
+ // The deposit was paid there. The note about it ends with the status, and the preview says so before the import.
+ const won = await upload('documents', [['table.csv', heading + open + rest.replace('Awaiting Payment', 'Won')]], from), ended = (await call('platter.movein.preview', { id: won, ...review })).problems.filter(problem => problem.code === 'note_ended')
+ assert.equal(ended.length, 1)
+ assert.match(ended[0].message, new RegExp(`Deposit of \\$800\\.00 still to be paid there.*${due.documentId}`))
+
  // Signed there since: the same table again brings only that row, and the offer is no longer open.
  const later = await upload('documents', [['table.csv', heading + open.replace('Viewed', 'Won') + rest]], from), change = await call('platter.movein.preview', { id: later, ...review })
  assert.equal(change.records, 1)

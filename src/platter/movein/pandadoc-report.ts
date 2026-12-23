@@ -78,6 +78,7 @@ export async function pandadocDocuments(files: UploadedDocument[], given: Record
    // A note stays with its document until the document moves on.
    const last = here.last.get(documentId), waits = (text: string) => /^(a)?waiting/i.test(text), paid = (text: string) => /^paid$/i.test(text)
    const note = notes[documentId] ?? (last && last.state === state && waits(last.status) === waits(status) && paid(last.status) === paid(status) ? last.note : undefined)
+   if (last?.note && !note) issue('note_ended', `The status went from ${last.status} to ${status}, so the note kept with this document ends here: “${last.note}” If part of it still holds, pass it again in notes under ${documentId}.`)
    const offer: RetainedOffer = { documentId, rowId: sha256(canonicalJson({ [namespace]: documentId, fields, ...(note ? { note } : {}) })), state, status, title, cents: total ? readCents(total) : null,
     ...(reading ? { currency: (from('currency') || (total ? reading.currency ?? '' : '')).toUpperCase(), recipients: buyer(from('contact') || from('client'), from('email')), manual: false, ...(from('client') ? { client: from('client') } : {}) }
      : { currency: cell(columns.currency).toUpperCase(), recipients: people(cell(columns.recipients)), manual: /^(yes|true)$/i.test(cell(columns.manual)) }), certificate: false,

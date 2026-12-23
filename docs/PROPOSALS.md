@@ -204,7 +204,9 @@ address explicitly sends a fresh invitation, invalidates the old link and
 verification session, and keeps the frozen offer and client record unchanged.
 Verification codes use the corrected invitation address. The follow-up closes
 only when the provider accepts that correction, or the owner logs a dismissal
-reason; an uncertain sending result stays open. Business notices and logged
+reason; an uncertain sending result stays open. While it is open, no scheduled
+reminder or expiry warning goes to the returned address. If the owner closes it
+because the address is good, missed reminders follow one a day. Business notices and logged
 resolutions travel in RER archives; mail bodies, invitation links, delivery
 attempts and provider event receipts remain installation-local.
 

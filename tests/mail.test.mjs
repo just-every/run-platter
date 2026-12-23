@@ -779,12 +779,16 @@ test('SEND-001 / FOLLOW-001 signed-mailbox scheduled reminders honor recipient q
   const connect=async value=>{provider=value;const auth=await h.send('/api/platter/mailbox/authorize',{provider,consent:true},h.owner);assert.equal(auth.status,303,auth.text);const state=new URL(auth.headers.get('location')).searchParams.get('state');assert.equal((await h.send('/api/platter/mailbox/callback?'+new URLSearchParams({state,code:'synthetic-platter-6009'}),undefined,h.owner)).status,303)}
   await connect('gmail');await tick('2030-03-08T14:00:00Z') // 6 am Pacific before the DST change.
   const client=await h.cmd('client.save',{name:'Reminder recipient',email:recipient}),proposals={}
-  for(const name of ['cap','accepted','optout','withdrawn','declined','expired','disabled','timeout','fallback']){
+  for(const name of ['cap','accepted','optout','withdrawn','declined','expired','disabled','timeout','fallback','bounced']){
    const p=await h.cmd('proposal.prepare',{...offer,title:name,clientId:client.id})
    await h.cmd('reminder.configure',{id:p.id,version:1,enabled:name!=='disabled',consent:true,timeZone:'America/Los_Angeles',afterDays:[2,5,9],beforeDays:[],cap:name==='cap'?2:3})
    const result=await h.cmd('proposal.send',{id:p.id,version:2});proposals[name]={id:p.id,path:new URL(result.shareUrl).pathname}
   }
   const reminders=()=>sent.filter(m=>m.subject.startsWith('Reminder:'))
+  // The mail service returned this offer: no reminder and no expiry warning goes to that address while the notice is open.
+  const returned=()=>[reminders().filter(m=>m.subject==='Reminder: bounced').length,installation.filter(m=>m.subject==='Expiry warning: bounced').length]
+  await h.db.prepare("INSERT INTO p_bounce_notices(id,proposal_id,sender_id,recipient,created_at) SELECT 'returned',proposal_id,sender_id,recipient,1 FROM p_mail WHERE proposal_id=? AND sender_id IS NOT NULL").bind(proposals.bounced.id).run()
+  const closing=(await h.state()).proposals.find(p=>p.id===proposals.bounced.id);await h.cmd('expiry.set',{id:closing.id,version:closing.version,mode:'date',date:'2030-03-20',warningDays:8})
   assert.deepEqual((await h.state()).proposals.find(p=>p.id===proposals.cap.id).deliveryPreview.reminders.map(r=>r.slot),['after:2','after:5'],'send preview excludes reminders beyond the cap')
   await tick('2030-03-10T13:00:00Z');assert.equal(reminders().length,0,'a 6 am Pacific due time waits, including across DST')
   await tick('2030-03-10T14:59:00Z');assert.equal(reminders().length,0)
@@ -805,7 +809,9 @@ test('SEND-001 / FOLLOW-001 signed-mailbox scheduled reminders honor recipient q
   // Hold timeout's slot without enabling any blind retry. Disconnecting its mailbox does not replay it.
   assert.equal((await h.state()).proposals.find(p=>p.id===proposals.timeout.id).reminderRuns[0].transport_status,'uncertain')
   const timed=(await h.state()).proposals.find(p=>p.id===proposals.timeout.id);await h.cmd('reminder.configure',{id:timed.id,version:timed.version,enabled:false,timeZone:'America/Los_Angeles'})
-  await connect('microsoft');await tick('2030-03-13T15:00:00Z')
+  await connect('microsoft');await tick('2030-03-13T14:45:00Z');assert.deepEqual(returned(),[0,0],'nothing by itself goes to an address the mail service returned')
+  await h.cmd('delivery.dismiss',{noticeId:'returned',reason:'The mailbox works again'})
+  await tick('2030-03-13T15:00:00Z');await tick('2030-03-13T15:15:00Z');assert.deepEqual(returned(),[1,1],'missed days are caught up one a day')
   assert.equal(reminders().filter(m=>m.subject==='Reminder: cap').length,2);assert.equal(reminders().findLast(m=>m.subject==='Reminder: cap').provider,'microsoft')
   for(const name of ['accepted','optout','withdrawn','declined','expired','timeout'])assert.equal(reminders().filter(m=>m.subject==='Reminder: '+name).length,1,name+' stops all later reminders')
   assert.equal(reminders().filter(m=>m.subject==='Reminder: disabled').length,0)

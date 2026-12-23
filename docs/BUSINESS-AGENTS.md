@@ -63,13 +63,16 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
    `deposit` is there when they cannot pay the deposit on the page: put how to pay in `terms`, in the
    firm's words, because an agent's answer to a buyer may not carry payment details later. `closes`
    says when the offer closes unsigned: 60 days after it is sent, unless a person sets something else.
+   A sent offer keeps its words. Leave out what another buyer can take first, such as free dates or
+   stock, or say in the offer that it can go before this buyer signs.
 2. `platter.proposals.request_review` puts the draft in front of a person. Platter's own approval steps
    still apply, and a person completes them in Platter.
 3. `platter.proposals.read` for the new version, then `platter.deliveries.inspect` with that exact id,
    revision and version. It returns the recipient, terms and a digest.
 4. `platter.proposals.send` with those values, the digest and a new `idempotency_key`.
    The first one waits for the owner (see [The first email of each kind](#the-first-email-of-each-kind)), and
-   company policy may hold any. Give the person the approval link and stop.
+   company policy may hold any. Give the person the approval link and leave that send until they
+   answer. Other offers need not wait for it: ask for each now, and each gets its own yes.
 5. Once approved, repeat the same call with the same key. It returns the same held request and then its
    receipt, also after the agent has signed in again, and never sends twice.
    `platter.deliveries.lookup` finds only sends made under the current sign-in. `submission: accepted`
@@ -101,7 +104,8 @@ so it does not count as this yes.
 | `platter.offers.answers` | `platter.offers.answer` | an answer to a question the client asked on an offer |
 
 The owner can say yes to this one only, yes to later ones too, or no. After a no nothing is sent and the
-agent gets the reason, if the owner gave one. A lasting yes is listed under **Business agents**, where the
+agent gets the reason, if the owner gave one. A lasting yes counts for what is asked after it: each request
+that already waits still needs its own answer. It is listed under **Business agents**, where the
 owner takes it back. The next email of that kind then waits again. Reminders that an agent set on that
 lasting yes are held too, and every answer about the offer says so. Reminders the owner said yes to by
 themselves keep going.

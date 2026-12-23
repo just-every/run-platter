@@ -52,6 +52,12 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  // A lasting yes to the exact words, pressed twice, sends once. Today shows the owner the same words and address.
  const again = { ...first.input, ...once() }, held = await send(again), shown = await today(held)
  assert.partialDeepStrictEqual(shown, { state: 'pending', standing: true, ask: { title: 'Send an offer to its client', subject: 'Shop signs', to: [first.email] } })
+ // A client on the older protocol reads the wait in words. They hold up this send and no other offer.
+ const plain = await h.send('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'platter.proposals.send', arguments: again } }, '', { accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25',
+  authorization: 'Bearer ' + await lab.sign('at+jwt', { iss: 'https://business.example', aud: origin + '/mcp', sub: 'person-owner', email: h.auth.OWNER_EMAIL, act: { sub: s.id, name: 'Sales agent', specialist: 'sales' }, client_id: 'chat',
+   scope: [...selling, 'offers.answer', 'followups.private.read', 'reminders.schedule'].join(' '), business: 'northstar', consent: s.consent, jti: randomUUID(), iat: lab.now(), exp: lab.now() + 300 }) })
+ const waits = JSON.parse(plain.value.result.content[0].text)
+ assert.equal(waits.code, 'approval_required'); assert.match(waits.next, /Do not ask for this one again in another way\. Work on other offers can go on/)
  const { revision, summary_sha256, summary } = await approval(held.pending.id), press = () => h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'standing' }, owner)
  await Promise.all([press(), press()])
  assert.equal((await s.call('platter.proposals.send', again)).submission, 'accepted')

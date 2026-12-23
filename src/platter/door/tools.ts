@@ -21,6 +21,7 @@ import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../m
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
 import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload } from '../movein/agent'
 import { openElsewhere } from '../movein/elsewhere'
+import { dateOrders, products } from '../movein/old-product'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { mailLeaves } from '../no-mail'
 import { changeCursor } from '../offer-changes'
@@ -271,18 +272,22 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
  })
 }
 
+const product = { type: 'string', enum: [...products] }
 const moveinId = { ...string, description: 'The id platter.movein.upload returned' }
 const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
  leaveOut: { type: 'array', maxItems: 1000, items: { type: 'integer', minimum: 2 }, description: 'contacts, catalog: line numbers of the file that are not records to keep' },
  units: { type: 'object', additionalProperties: { type: 'string', enum: ['hour', 'day', 'month', 'project', 'each'] }, description: 'catalog: unit by SKU. Others are priced each' },
  leaveUnpriced: { type: 'array', maxItems: 1000, items: string, description: 'catalog: SKUs to keep as records only, such as retired prices' },
+ columns: { type: 'object', additionalProperties: string, description: 'Files from Proposify: the exact heading of the column that holds each thing. documents: title, status, id, client, contact, email, total, currency, created, updated, sent, viewed, closed, due. contacts: first_name, last_name, email, company_name, phone, title. catalog: only when the file is not laid out as Proposify’s fee import' },
+ dateOrder: { type: 'string', enum: [...dateOrders], description: 'documents from Proposify: how days written in numbers are written' },
+ currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'documents from Proposify: the currency of the amounts when no column says it. Ask the owner, do not guess' },
  choices: { type: 'object', additionalProperties: string, description: 'documents: PDF id, or unmapped, by the rowId in chooseFor' },
- notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by PandaDoc document id. For example who signed a half-signed document, a deposit and its due date, or a lower price or cancellation agreed since. A new note replaces the old one' },
+ notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by document id. For example who signed a half-signed document, a deposit and its due date, or a lower price or cancellation agreed since. A new note replaces the old one' },
 }).filter(([name]) => names.includes(name)))
-const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'choices', 'notes']
+const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'columns', 'dateOrder', 'currency', 'choices', 'notes']
 const movein: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.manage'], clauses: ['IMPORT-001', 'MIG-006', 'MIG-007'] }
 const moveinReads: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.read'], clauses: ['MIG-006'] }
-const files = (env: Bindings, args: Args) => env.DB.prepare('SELECT kind,(SELECT group_concat(filename,\', \') FROM p_document_uploads WHERE movein_id=m.id) AS files FROM p_document_moveins m WHERE id=?').bind(args.id ?? '').first<{ kind: string; files: string }>()
+const files = (env: Bindings, args: Args) => env.DB.prepare('SELECT label,(SELECT group_concat(filename,\', \') FROM p_document_uploads WHERE movein_id=m.id) AS files FROM p_document_moveins m WHERE id=?').bind(args.id ?? '').first<{ label: string; files: string }>()
 
 const definitions = [
  read('See what to do next', 'platter.proposals.overview', 'proposals.read', { from: 'platter.proposals.overview',
@@ -433,12 +438,12 @@ const definitions = [
  write('Record whether an item fits', 'platter.inputs.check', 'inputs.manage', { from: 'platter.inputs.check', ...askable('platter.inputs.check') }),
  write('Draft a reminder for a person to send', 'platter.inputs.remind', 'inputs.manage', { from: 'platter.inputs.remind' }),
 
- read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({}),
-  description: 'Start here to move a company in from PandaDoc. Returns the steps, what each upload held beside what is here now, offers still open with buyers in PandaDoc, and the cutover rule. openElsewhere and paymentDueThere follow PandaDoc’s status and total as last reported, not what the buyer owes now: read each note before acting. A lower price or cancellation agreed since is recorded in PandaDoc, and here with notes on a new preview of the report. Changes nothing.',
-  run: (_args, { env, actor }) => moveinStatus(env.DB, actor) }),
+ read('See how a move-in stands', 'platter.movein.status', 'movein.read', { ...moveinReads, input: schema({ from: { ...product, description: 'Whose steps to show. Without it, those of the latest upload, or PandaDoc’s' } }, []),
+  description: 'Start here to move a company in from PandaDoc or Proposify. Returns the steps, what each upload held beside what is here now, offers still open with buyers in the old product, and the cutover rule. openElsewhere and paymentDueThere follow the old product’s status and total as last reported, not what the buyer owes now: read each note before acting. A lower price or cancellation agreed since is recorded in the old product, and here with notes on a new preview of the report. Changes nothing.',
+  run: (args, { env, actor }) => moveinStatus(env.DB, actor, args) }),
  write('Upload an exported file', 'platter.movein.upload', 'movein.manage', { ...movein, output: { id: string, received: { type: 'integer' }, complete: { type: 'boolean' } },
-  description: 'Send one PandaDoc export file as base64. One call takes a whole file of up to 5 MiB (5,242,880 bytes before base64). If a person must approve uploads, send parts of up to 1,300,000 bytes, each its own call. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the bulk PDF ZIPs. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',
-  input: schema({ id: moveinId, kind: { type: 'string', enum: ['contacts', 'catalog', 'templates', 'documents'] }, filename: string, size: integer, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'SHA-256 of the whole file' },
+  description: 'Send one file exported from PandaDoc or Proposify, or the company’s own CSV, as base64. from names the product on the first file. One call takes a whole file of up to 5 MiB (5,242,880 bytes before base64). If a person must approve uploads, send parts of up to 1,300,000 bytes, each its own call. The first part of the first file names the kind and gets an id. Pass that id for later parts and for other files of the same move-in. contacts and catalog take one CSV each. templates takes Word files. documents takes the documents report CSV together with the PDFs, best in ZIPs. Files up to 5 MiB, 20 MiB and 32 files per move-in. Nothing is imported by an upload.',
+  input: schema({ id: moveinId, from: { ...product, description: 'PandaDoc when left out' }, kind: { type: 'string', enum: ['contacts', 'catalog', 'templates', 'documents'] }, filename: string, size: integer, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$', description: 'SHA-256 of the whole file' },
    position: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Byte offset of this part. 0 for the first' }, base64: { type: 'string', minLength: 4, maxLength: 6_990_508 } }, ['filename', 'size', 'sha256', 'position', 'base64']),
   summary: async args => ({ target: { name: args.filename } }), run: (args, { env, actor }) => moveinUpload(env.DB, actor, args as Parameters<typeof moveinUpload>[2]) }),
  read('Look before importing', 'platter.movein.preview', 'movein.read', { ...moveinReads, output: { id: string, canApply: { type: 'boolean' } },
@@ -447,11 +452,11 @@ const definitions = [
  write('Import what was reviewed', 'platter.movein.apply', 'movein.manage', { ...movein, output: { id: string, done: { type: 'boolean' } },
   description: 'Import exactly what the preview showed. Pass its fingerprint and the same choices. contacts makes contacts, companies and clients. catalog makes records and the price list. templates makes the owner’s templates. documents keeps every report row and PDF read-only, never as something to send. When done is false, call again with a new idempotency_key. proof compares the files with what is here. Emails nobody.',
   input: schema({ id: moveinId, fingerprint: string, ...reviewed(reviewNames) }, ['id', 'fingerprint']),
-  async summary(args, env) { const found = await files(env, args); return { target: { id: args.id, name: found?.kind.replace('pandadoc-', 'PandaDoc ') }, items: [String(found?.files ?? '').slice(0, 500), 'Reviewed preview ' + args.fingerprint.slice(0, 12)] } },
+  async summary(args, env) { const found = await files(env, args); return { target: { id: args.id, name: found?.label }, items: [String(found?.files ?? '').slice(0, 500), 'Reviewed preview ' + args.fingerprint.slice(0, 12)] } },
   run: ({ id, fingerprint, ...review }, { env, actor }) => moveinApply(env.DB, actor, id, fingerprint, review) }),
  write('Take an import back', 'platter.movein.undo', 'movein.manage', { ...movein, output: { id: string, done: { type: 'boolean' } }, classes: ['destructive'], classify: async () => [{ class: 'destructive', facts: { measure: 1 } }],
   description: 'Remove the records one move-in added. Refused when later work depends on them or changed them. The uploaded originals and the journal stay.',
-  input: schema({ id: moveinId }), async summary(args, env) { const found = await files(env, args); return { target: { id: args.id, name: found?.kind.replace('pandadoc-', 'PandaDoc ') }, items: [String(found?.files ?? '').slice(0, 500)] } },
+  input: schema({ id: moveinId }), async summary(args, env) { const found = await files(env, args); return { target: { id: args.id, name: found?.label }, items: [String(found?.files ?? '').slice(0, 500)] } },
   run: ({ id }, { env, actor }) => moveinUndo(env.DB, actor, id) }),
  read('Find a document from the old product', 'platter.movein.records', 'movein.read', { ...moveinReads, clauses: ['MIG-001'],
   description: 'Search agreements, offers and drafts brought over from another product, by title, person, email or document id. Accents do not matter. state is open (still with the buyer there), signed, draft, closed or unknown. Dates are UTC with the workspace’s own day beside them. Read a PDF with platter.movein.file.',

@@ -6,7 +6,7 @@ Bring an existing client list into Platter with a reviewed CSV import. Open
 ## Move in with an agent
 
 An agent with `movein.read`, `movein.manage` and `clients.write` can move a company from PandaDoc's own export
-files. It calls `platter.movein.status` first and follows the steps there.
+files, or from what [Proposify lets a company take out](#from-proposify). It calls `platter.movein.status` first and follows the steps there.
 
 | Upload as | PandaDoc file | What arrives |
 | --- | --- | --- |
@@ -51,6 +51,32 @@ it sends parts of up to 1,300,000 bytes, because a call that waits for a person 
 Catalog images, comments, attachments, collected files, reminder settings and
 reading history do not come over. The report's columns and statuses follow PandaDoc's documentation. Dates and the
 recipient column are read in the forms its exports are known to use, and anything unreadable is listed, not guessed.
+
+### From Proposify
+
+The path is the same. The agent names `from: Proposify` on the first file of each move-in and sends the files as the
+company got them.
+
+| Upload as | What the company has | What arrives |
+| --- | --- | --- |
+| `contacts` | Its own address book as CSV. Proposify documents no contact download | Contacts, companies and one client for each person with an email |
+| `catalog` | The fee list as CSV, laid out as Proposify's fee import | Every fee as a record, and the price list. A fee without a SKU gets one from its name |
+| `documents` | The documents table under **Reports** as CSV, with the PDF of each signed and open document | Every row and PDF, read-only |
+
+Proposify does not publish the column names of that table. The first preview lists them and changes nothing. The agent
+then says in `columns` which one holds the title, stage, client, amount and each date, in `dateOrder` how days are
+written, and in `currency` what the amounts are in. A stage it does not know counts as still with the buyer.
+
+PDFs are downloaded one at a time there, so put them together in ZIP files. A won document whose PDF shows no signature
+is named in the preview. A document without an id is recognised by its title, client, contact and creation day, so do not rename
+documents there between two reports.
+
+Templates and library sections do not come over. Copy their text into templates here. Whether a fee is optional is
+kept in its record, not in the price list.
+
+**When Proposify stops.** Open offers stay valid there and the client's old link keeps working only while the account
+is open. Closing the account deletes its documents. Keep it until no offer is open there, no payment is due there and
+every PDF is here.
 
 ## Reviewed PandaDoc move-in (`MIG-001`)
 

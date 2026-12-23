@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { studio } from '../fixtures/business/pandadoc-studio.mjs'
 import { businessLab, letsSendsGo } from './business-lab.mjs'
 import { hash, mover, moverScopes, once } from './pandadoc-mover.mjs'
@@ -123,4 +124,50 @@ test('MIG-007 PAY-001 a moved document takes no money or price change, and its d
  await bring('documents', [['documents.csv', s.reportAfter({ [document.title]: { status: 'Paid', dates: { paid: Date.now() } } })]])
  const paid = await kept()
  assert.deepEqual([paid.status, paid.note], ['Paid', null])
+})
+
+test('MIG-002 MIG-006 an agent brings a studio over from Proposify with the files as they are', async t => {
+ const { settings, policy, agent, mail } = await businessLab(t)
+ await settings({ display_name: 'Larch Studio', timezone: 'America/New_York' })
+ await policy([letsSendsGo, { id: 'all', class: '*', do: 'autonomous' }])
+ const { call, answer } = agent({ scopes: moverScopes }), { upload, apply } = mover(call), from = { from: 'Proposify' }
+ const pdf = async lines => { const doc = await PDFDocument.create(), page = doc.addPage(), font = await doc.embedFont(StandardFonts.Helvetica); lines.forEach((text, i) => page.drawText(text, { x: 40, y: 700 - i * 20, size: 11, font })); return Buffer.from(await doc.save()) }
+
+ // The fee file has no SKU, one price written with a comma and one fee charged each month.
+ const fees = await upload('catalog', [['fees.csv', 'Name,Price,Quantity,Description,Type,Optional for clients,Adjustable,Tags\nWebsite build,"6,900.00",1,<p>All <b>pages</b></p>,Fixed,No,No,web\nWebsite care,180.00,1,,Monthly,No,No,\n']], from)
+ const priced = await call('platter.movein.preview', { id: fees })
+ assert.deepEqual(priced.priced.map(({ sku, unitCents, every }) => [sku, unitCents, every]), [['WEBSITE-BUILD', 690000, 'one-off'], ['WEBSITE-CARE', 18000, 'monthly']])
+ await apply(fees, priced.fingerprint)
+ const people = await upload('contacts', [['book.csv', 'Given,Family,Firm,Mail\nAda,Marsh,Marsh Tiles,ada@example.com\nBen,Cole,Cole Joinery,ben@example.com\n']], from)
+ assert.deepEqual((await call('platter.movein.preview', { id: people })).files[0].columns, ['Given', 'Family', 'Firm', 'Mail'])
+ const book = { columns: { first_name: 'Given', last_name: 'Family', company_name: 'Firm', email: 'Mail' } }
+ assert.equal((await apply(people, (await call('platter.movein.preview', { id: people, ...book })).fingerprint, book)).clients, 2)
+
+ const heading = 'Document,Stage,Client,Contact,Contact email,Value,Created,Sent,Due date,Closed\n'
+ const open = 'Rebrand,Viewed,Marsh Tiles,Ada Marsh,ada@example.com,"$5,200.00",03/04/2026,03/05/2026,04/03/2026,\n'
+ const rest = 'Site,Won,Cole Joinery,Ben Cole,ben@example.com,"$1,000.00",01/02/2026,01/03/2026,,01/09/2026\nSite,Awaiting Payment,Marsh Tiles,Ada Marsh,ada@example.com,"$2,000.00",01/02/2026,01/03/2026,,01/10/2026\nPoster,Lost,Marsh Tiles,Ada Marsh,ada@example.com,$90.00,01/02/2026,01/03/2026,,01/11/2026\nIdea,Draft,,,,,02/02/2026,,,\nSign,Paused,Cole Joinery,Ben Cole,ben@example.com,$70.00,02/02/2026,,,\n'
+ const how = { columns: { title: 'Document', status: 'Stage', client: 'Client', contact: 'Contact', email: 'Contact email', total: 'Value', created: 'Created', sent: 'Sent', due: 'Due date', closed: 'Closed' }, currency: 'USD' }
+ const signed = [['Site.pdf', await pdf(['Site', 'Total $2,000.00', 'Signed by: Ada Marsh', 'ada@example.com'])], ['Site (1).pdf', await pdf(['Site', 'Total $1,000.00', 'ben@example.com'])]]
+ const first = await upload('documents', [['table.csv', heading + open + rest], ...signed], from)
+ // Nobody has said yet what the columns hold, so nothing can be imported from them.
+ assert.equal((await call('platter.movein.preview', { id: first })).canApply, false)
+ assert.ok((await call('platter.movein.preview', { id: first, ...how })).problems.some(problem => problem.code === 'date_unreadable'))
+ const review = { ...how, dateOrder: 'month-day-year' }, preview = await call('platter.movein.preview', { id: first, ...review })
+ assert.deepEqual(preview.problems.map(problem => [problem.title, problem.code]).sort(), [['Rebrand', 'open_without_pdf'], ['Sign', 'unknown_status'], ['Site', 'signed_without_signature']])
+ const kept = await apply(first, preview.fingerprint, review)
+ assert.deepEqual([kept.signed.amounts.USD.cents, kept.open.amounts.USD.cents, kept.unknown.amounts.USD.cents, kept.closed.documents, kept.draft.withoutTotal], [300000, 520000, 7000, 1, 1])
+ const status = await call('platter.movein.status', {})
+ assert.deepEqual(status.openElsewhere.map(offer => [offer.title, offer.openUntil ?? null]), [['Rebrand', '2026-04-03'], ['Sign', null]])
+ assert.deepEqual(status.paymentDueThere.map(offer => [offer.title, offer.client, offer.totalCents]), [['Site', 'Marsh Tiles', 200000]])
+ assert.match(status.cutover, /finish in Proposify/)
+ const found = await call('platter.movein.records', { query: 'marsh', state: 'signed' })
+ assert.deepEqual([found.count, found.records[0].files[0].filename, found.records[0].sent.on], [1, 'Site.pdf', '2026-01-03'])
+
+ // Signed there since: the same table again brings only that row, and the offer is no longer open.
+ const later = await upload('documents', [['table.csv', heading + open.replace('Viewed', 'Won') + rest]], from), change = await call('platter.movein.preview', { id: later, ...review })
+ assert.equal(change.records, 1)
+ await apply(later, change.fingerprint, review)
+ assert.deepEqual((await call('platter.movein.status', {})).openElsewhere.map(offer => offer.title), ['Sign'])
+ assert.match((await answer('platter.movein.upload', { id: later, ...from, from: 'PandaDoc', filename: 'x.csv', size: 1, sha256: hash('x'), position: 0, base64: 'eA==', ...once() })).text, /is from Proposify/)
+ assert.equal(mail.length, 0)
 })

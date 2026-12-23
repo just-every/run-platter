@@ -7,11 +7,11 @@ export const moverScopes = ['movein.read', 'movein.manage', 'clients.write', 'te
 
 /** What an agent does with one group of exported files: upload in parts, then apply the exact preview until it is done. */
 export function mover(call) {
- const upload = async (kind, files) => {
+ const upload = async (kind, files, from = {}) => {
   let id
   for (const [filename, body] of files) {
    const bytes = Buffer.from(body)
-   for (let position = 0; position < bytes.length; position += 480_000) ({ id } = await call('platter.movein.upload', { ...(id ? { id } : { kind }), filename, size: bytes.length, sha256: hash(bytes), position, base64: bytes.subarray(position, position + 480_000).toString('base64'), ...once() }))
+   for (let position = 0; position < bytes.length; position += 480_000) ({ id } = await call('platter.movein.upload', { ...(id ? { id } : { kind, ...from }), filename, size: bytes.length, sha256: hash(bytes), position, base64: bytes.subarray(position, position + 480_000).toString('base64'), ...once() }))
   }
   return id
  }

@@ -9,10 +9,10 @@ export async function currentOffers(db: D1Database, state?: string): Promise<Ret
   FROM p_imported_documents d WHERE json_extract(d.data_json,'$.offer.documentId') IS NOT NULL) WHERE newest=1 AND (? IS NULL OR json_extract(offer,'$.state')=?) ORDER BY title,id`)
   .bind(state ?? null, state ?? null).all<Omit<Retained, 'offer'> & { offer: string }>()).results.map(row => ({ ...row, offer: JSON.parse(row.offer) }))
 }
-export const offerLine = ({ title, offer }: Retained) => ({ documentId: offer.documentId, title, status: offer.status, sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
+export const offerLine = ({ title, offer }: Retained) => ({ documentId: offer.documentId, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.due && offer.state !== 'signed' ? { openUntil: offer.due } : {}), sent: offer.sent ?? null, viewed: offer.viewed ?? null, totalCents: offer.cents, currency: offer.currency,
  recipients: offer.recipients, ...(offer.note ? { note: offer.note } : {}) })
 /** Signed there, with money still to come there. Asking for it here would ask twice. */
-export const awaitingPayment = ({ offer }: Retained) => /^waiting/i.test(offer.status) && offer.state === 'signed'
+export const awaitingPayment = ({ offer }: Retained) => /^(a)?waiting/i.test(offer.status) && offer.state === 'signed'
 const plain = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
 /** Offers another product still has open with this client. Matched by email, or by name where the export gave no email. */
 type Buyer = { name: string; email: string; variable_fields?: string | null }
@@ -21,7 +21,7 @@ export const stillOpen = async (db: D1Database) => (await currentOffers(db)).fil
 export function sameBuyer(open: Retained[], client: Buyer) {
  const names = [client.name, JSON.parse(client.variable_fields || '{}').contactName ?? ''].map(plain).filter(Boolean)
  return open.flatMap(entry => {
-  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && names.includes(plain(person.name))) ? 'name' : null
+  const by = entry.offer.recipients.some(person => person.email === client.email.toLowerCase()) ? 'email' : entry.offer.recipients.some(person => !person.email && [person.name, entry.offer.client ?? ''].some(name => names.includes(plain(name)))) ? 'name' : null
   return by ? [{ ...offerLine(entry), matchedBy: by }] : []
  })
 }

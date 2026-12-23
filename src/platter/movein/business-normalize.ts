@@ -39,6 +39,8 @@ export function normalizeBusinessRecord(kind: 'contacts' | 'catalog', format: st
       value.bundle_components = components
       value.package = true
     } else if (fields.type?.toLowerCase() === 'bundle') diagnostic('error', 'empty_bundle', 'Bundle has no SKU components', 'bundle_components')
+    // Proposify keeps how often a fee is charged in its Type column.
+    if (format === 'proposify' && /^(weekly|monthly|quarterly|annual|yearly)$/i.test(fields.type?.trim() ?? '')) value.billing_frequency = fields.type.trim().toLowerCase().replace('yearly', 'annual')
     value.pricing_status = 'retained-for-review'
   }
   if (fields.tax_exempt) {

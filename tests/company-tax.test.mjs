@@ -101,7 +101,8 @@ test('PRICE-005 a US studio’s agent and owner see before an offer goes out tha
   await policy([{ id: 'hold', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'P30D' }, autonomous])
   const { pending } = await a.answer('platter.proposals.send', { id, revision, version: offer.version, digest: inspected.digest, ...once() })
   await policy([letsSendsGo, autonomous])
-  return { inspected, items: (await h.send('/agents/api/approvals/' + pending.id, undefined, h.owner)).value.approval.summary.items }
+  const { items, amount } = (await h.send('/agents/api/approvals/' + pending.id, undefined, h.owner)).value.approval.summary
+  return { inspected, items, amount }
  }
  const missing = await send(bare.id)
  assert.match(missing.inspected.tax.note, /Austin, TX.*only the owner adds it/)
@@ -114,6 +115,7 @@ test('PRICE-005 a US studio’s agent and owner see before an offer goes out tha
  const whole = await send(taxed.id), [main] = whole.inspected.tax.packages
  assert.deepEqual([main.netCents, main.taxCents, main.totalCents, main.depositCents, whole.inspected.depositPayment], [600000, 49500, 649500, 324750, { online: true, completion: 'due', methods: ['card'] }])
  assert.ok(!whole.items.some(item => /sales tax|deposit/i.test(item)))
+ assert.deepEqual([missing.amount.value, whole.amount.value], [600000, 649500], 'The owner is asked about the amount the client signs, and limits count it')
 })
 
 /** Prices entered with GST: the client pays exactly those. */

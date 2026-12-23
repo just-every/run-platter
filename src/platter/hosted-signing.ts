@@ -60,7 +60,7 @@ async function start(env:Bindings,request:Request,input:Record<string,unknown>){
  const requireMailbox=Boolean(publicName)||input.requireMailbox==='yes'||input.requireMailbox===true
  // Refuse before the workspace locks: a code that cannot be sent would strand the signer on this device.
  need(!mailOff(env)||!requireMailbox||!publicName&&!recipientPlan(row).length&&await signerMethod(db,row.id,row.revision)==='SMS code',
-  publicName?'This client came from a public form, so they need an emailed code to sign here, and email is off. Record a signed paper copy, or turn on email.'
+  publicName?'This client came from a public form, so they need an emailed code to sign here, and email is off. Record a signed copy, or turn on email.'
    :'Email is off, so signers cannot get an emailed code. Start in-person signing without requiring one, or turn on email.',409)
  const device=secret(),at=Date.now(),logical=await currentTime(db)
  await commit(db,host,[

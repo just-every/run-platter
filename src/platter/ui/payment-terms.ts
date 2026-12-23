@@ -1,13 +1,13 @@
 import { ui } from '../locales'
 import { includedTaxNote } from '../company-tax'
 import { moneyText } from '../currency'
-import { editableTerms, netTerms, shownRows } from '../payment-terms'
+import { editableTerms, netTerms, scheduleNote, shownRows } from '../payment-terms'
 import { escape, field, money, panel } from './shared'
 export function schedulePanel(schedule:any,currency:string,total?:number):string {
  if(!schedule)return ''
  const rows=shownRows(schedule,total),deposit=rows.find(r=>r.kind==='deposit')
  const due=deposit?.label==='Deposit'&&!deposit.netDays?ui`<p>Net ${escape(schedule.netDays)} terms: milestones and retainers are due ${escape(schedule.netDays)} days after each listed date or event. The deposit is due at acceptance.</p>`:'<p>'+ui('Each amount is due the number of days shown beside it as net, counted from its date or event.')+'</p>'
- return panel(ui('Payment schedule'),ui`<p>Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.</p>${due}<ol>${rows.map((r:any)=>ui`<li>${escape(['deposit','retainer','balance'].includes(r.kind)?ui(r.label):r.label)} · <time>${escape(r.date??(['deposit','balance'].includes(r.kind)?ui(r.event):r.event))}</time> · ${money(r.amountCents,currency)}${r.tax?.taxCents?' ('+escape(includedTaxNote(r.tax,cents=>moneyText(cents,currency),ui))+')':''}${r.prepaidCents?ui` (deposit credit ${money(r.prepaidCents,currency)})`:""} · net ${escape(r.netDays)}</li>`).join('')}</ol>`)
+ return panel(ui('Payment schedule'),ui`<p>${ui(scheduleNote(schedule))}</p>${due}<ol>${rows.map((r:any)=>ui`<li>${escape(['deposit','retainer','balance'].includes(r.kind)?ui(r.label):r.label)} · <time>${escape(r.date??(['deposit','balance'].includes(r.kind)?ui(r.event):r.event))}</time> · ${money(r.amountCents,currency)}${r.tax?.taxCents?' ('+escape(includedTaxNote(r.tax,cents=>moneyText(cents,currency),ui))+')':''}${r.prepaidCents?ui` (deposit credit ${money(r.prepaidCents,currency)})`:""} · net ${escape(r.netDays)}</li>`).join('')}</ol>`)
 }
 export function scheduleEditor(row:any):string {
  const t=editableTerms(row),select=(label:string,name:string,values:string[],value:string)=>`<label for="schedule-${name}">${label}</label><select id="schedule-${name}" name="${name}">${values.map(v=>`<option value="${v}"${v===value?' selected':''}>${escape(v)}</option>`).join('')}</select>`

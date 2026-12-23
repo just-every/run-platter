@@ -229,6 +229,7 @@ export default {
  " once for ": " uma vez por ",
  "% and ": "% e ",
  "Payment schedule": "Cronograma de pagamento",
+ "No money is taken automatically.": "Nada é cobrado automaticamente.",
  "Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.": "Cronograma informativo. Nenhuma cobrança nem fatura automática. As parcelas recorrentes estão incluídas no total do período; qualquer honorário mensal configurado separadamente é adicional.",
  "Net ": "Prazo líquido de ",
  " terms: milestones and retainers are due ": " dias: os marcos e honorários vencem ",

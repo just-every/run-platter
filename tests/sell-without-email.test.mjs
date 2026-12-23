@@ -28,7 +28,7 @@ test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client acce
  assert.match(refused.text, /Nothing changed, so do not read or call again\..*In-person signing/)
  const { accept } = await seller.call('platter.buyers.options', { id: draft.id })
  assert.equal(accept.byLink, false)
- assert.deepEqual(accept.ways.map(way => way.split(':')[0]), ['In person', 'On paper'])
+ assert.deepEqual(accept.ways.map(way => way.split(':')[0]), ['In person', 'On a copy'])
  const step = async () => (await seller.call('platter.proposals.overview', {})).open.find(row => row.id === draft.id)
  assert.deepEqual((({ step, by }) => [step, by])((await step()).next), ['send_offer', 'person'])
 

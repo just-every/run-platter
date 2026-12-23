@@ -3,7 +3,7 @@ import { companyPricesSentence, isCompanyTax, lineTaxNote } from '../company-tax
 import { firstRelease, isCurrency, pricesSentence } from '../currency'
 import { fixedPagesPdf } from './import-export'
 import { feeLines } from '../recurring'
-import { depositCents, paymentDaysSentence, paymentTerms, scheduleLines, upFront } from '../payment-terms'
+import { depositCents, paymentDaysSentence, paymentTerms, scheduleLines, scheduleNote, upFront } from '../payment-terms'
 import { displayOptions } from '../discounts'
 import { documentOf } from './blocks'
 import { documentSelection } from '../selection'
@@ -59,7 +59,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  dueOnSigning(selected.cents)
  for(const line of taxLines(selection.tax,currency))pdf.text(line)
  for(const line of feeLines(selection.fees,currency))pdf.text(line)
- if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text('Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.');for(const line of scheduleLines(selection.paymentSchedule,currency,selected.cents))pdf.text(line)}
+ if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text(scheduleNote(selection.paymentSchedule));for(const line of scheduleLines(selection.paymentSchedule,currency,selected.cents))pdf.text(line)}
  if(selection.items.length){pdf.heading('Selected optional items');for(const item of selection.items)pdf.text(`${item.label}: ${item.quantity} x ${amount(item.unitCents,currency)}${item.recurrence?` x ${item.recurrence.term} installments`:""} = ${amount(item.totalCents,currency)}`)}
  }else if(signer)pdf.text('No amount agreed.')
 
@@ -127,6 +127,11 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
   if (attachment.size != null) pdf.text(`Size: ${attachment.size} bytes`, 9)
   if (attachment.sha256) pdf.text(`SHA-256: ${attachment.sha256}`, 9)
   pdf.gap(6)
+ }
+ if(view.signHere&&!signer){
+  pdf.heading('Sign to accept this offer')
+  pdf.text('Fill this in on screen or on paper and return the whole document. I accept the scope, the terms, the price and the payments above.')
+  for(const line of [...(options.length>1?['Option chosen']:[]),'Full name','Signature','Date']){pdf.gap(14);pdf.text(line+': '+'_'.repeat(40))}
  }
  if(signer)for(const signed of view.signatures??[signer]){
   pdf.heading(signed.role==='approver'?'Client approval':'Signature')

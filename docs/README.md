@@ -1,6 +1,6 @@
 # Platter docs
 
-Prepare two priced options, send an approved offer, and keep your client's acceptance and deposit invoice together. New proposals use US dollars. First-release proposals and agreements retain their original GST-free Australian dollar amounts and invoice files, without conversion.
+Prepare two priced options, send an approved offer, and keep your client's acceptance and deposit invoice together. New offers use US dollars until the owner chooses another currency: euro, pound sterling, Australian, New Zealand or Canadian dollar. Choose it in **Settings**, under **Workspace currency**, before the first offer, priced catalog item or template exists. After that it is fixed. First-release proposals and agreements retain their original GST-free Australian dollar amounts and invoice files, without conversion.
 
 ## Start here
 

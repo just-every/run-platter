@@ -19,7 +19,7 @@ export const mailLeaves = async (env: Bindings, senderId: string) => !mailOff(en
 export const fromPublicForm = async (db: D1Database, id: string) => Boolean(await db.prepare('SELECT 1 FROM p_public_signing_submissions WHERE proposal_id=?').bind(id).first())
 
 const inPerson = 'In person: under In-person signing on the proposal page a person hands their own device to the client, who chooses and signs there.'
-const onPaper = 'On paper: the client signs a copy, and the owner uploads it under Record acceptance signed outside Platter on the proposal page.'
+const onPaper = 'On a copy: a person downloads Export A4 PDF or Export US Letter PDF on the proposal page once the offer is sent, and sends it to the client. The client signs it on screen or on paper and sends it back, and the owner uploads it under Record acceptance signed outside Platter.'
 const byText = 'By text code: text messages are set up. Once a person records the client’s consent to verification texts and requires a text code, both under SMS Settings on the proposal page, the client can accept by link.'
 
 /** The ways this offer can be accepted without email, in words for an agent to pass on. */

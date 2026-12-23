@@ -68,6 +68,10 @@ export function paymentSchedule(total:number,deposit:number,t:any,tax?:any,days=
 export const upFrontLabel=(deposit:number,total:number)=>deposit>0&&deposit===total?'Full price':'Deposit'
 /** The amounts as a person reads them: nothing up front has no line. */
 export const shownRows=(schedule:any,total?:number):any[]=>schedule.rows.filter((r:any)=>r.kind!=='deposit'||r.amountCents).map((r:any)=>r.kind==='deposit'?{...r,label:upFrontLabel(r.amountCents,total!)}:r)
+/** Say what recurring parts mean only to a client whose schedule has one. */
+export const scheduleNote=(schedule:any):string=>schedule.rows.some((r:any)=>['retainer','recurring'].includes(r.kind))
+ ?'Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.'
+ :'No money is taken automatically.'
 export function scheduleLines(schedule:any,currency:string,total?:number):string[]{return shownRows(schedule,total).map((r:any)=>`${r.label}: ${currency} ${(r.amountCents/100).toFixed(2)}${r.tax?.taxCents?` (${includedTaxNote(r.tax,cents=>currency+' '+(cents/100).toFixed(2))})`:''} · ${r.date??r.event}${r.prepaidCents?` · deposit credit ${currency} ${(r.prepaidCents/100).toFixed(2)}`:""} · net ${r.netDays}`)}
 /** How long the client has to pay, as they read and sign it. A payment schedule states its own days beside each amount. */
 export const paymentDaysSentence=(row:any,tr:Words=value=>value)=>row?.payment_days>0&&!paymentTerms(row)

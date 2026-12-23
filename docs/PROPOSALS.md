@@ -1,13 +1,13 @@
 # Proposals and acceptance
 
-Each Platter offer has a scope of work, two USD prices (or the original GST-free AUD prices on a first-release proposal) and a deposit percentage. The workspace's approval rules apply to the exact revision before sending. Sending freezes the offer.
+Each Platter offer has a scope of work, two prices in your workspace currency (or the original GST-free AUD prices on a first-release proposal) and a deposit percentage. The workspace's approval rules apply to the exact revision before sending. Sending freezes the offer.
 
 ## Prepare an offer
 
 1. Add the client in **Clients**, or use an existing client.
 2. Open **Proposals** and find **Prepare a proposal**.
 3. Choose the client and enter the **Proposal title** and **Scope of work**.
-4. Give each option a label and a **Price in USD** (or **Price in AUD** on a first-release proposal), then enter the **Deposit percentage**.
+4. Give each option a label and a price, then enter the **Deposit percentage**.
 5. Choose **Prepare proposal**, then open the proposal from **Your proposals**.
 
 For example, a Brand photography offer can have Essentials at $2,400.00 and Campaign at $4,200.00. A 25% deposit is $600.00 for Essentials or $1,050.00 for Campaign. The client accepts one option.
@@ -90,10 +90,10 @@ Codes expire after ten minutes, allow five attempts and have a one-minute resend
 
 ### Accept without email
 
-The code above goes by email. These ways need none. Open the sent proposal and use one of them:
+The code above goes by email. While email is off the client can read the offer at the link but cannot accept it there. These ways need no email. Open the sent proposal and use one of them:
 
 - **In-person signing.** Enter the name of the person signing, choose **Start in-person signing** and hand over your device. The client chooses an option and signs there. They then see what they accepted and can open the signed PDF. Your workspace stays locked until you sign in again.
-- **Record acceptance signed outside Platter.** The client signs a copy on paper or in their own system. The owner uploads it with the signer's name and date. Platter keeps the file and does not check the signature.
+- **Record acceptance signed outside Platter.** This also works from the client's home. Once the offer is sent, download **Export A4 PDF** or **Export US Letter PDF** on the proposal and send it to the client. They sign it on screen, on paper or in their own system and send it back. The owner uploads it with the signer's name and date. Platter keeps the file and does not check the signature.
 - **SMS Settings**, where text messages are set up. Record the client's consent to verification texts, then choose **Require a text code to accept by link**. The client gets the code by text and accepts at the link.
 
 A proposal with its own recipient list offers only the first way. A firm countersigner still needs an emailed code, so that agreement completes once email is on. A client who came from a public signing form also needs an emailed code; use a paper copy.

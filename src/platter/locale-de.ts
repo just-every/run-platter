@@ -229,6 +229,7 @@ export default {
  " once for ": " einmal für ",
  "% and ": "% und ",
  "Payment schedule": "Zahlungsplan",
+ "No money is taken automatically.": "Es wird nichts automatisch abgebucht.",
  "Informational schedule. No automatic charges or invoices. Recurring pricing installments are included in the term total; any separately configured monthly retainer is additional.": "Informativer Zahlungsplan. Keine automatischen Abbuchungen oder Rechnungen. Wiederkehrende Preisraten sind im Gesamtbetrag der Laufzeit enthalten; ein gesondertes monatliches Honorar kommt hinzu.",
  "Net ": "Zahlungsziel von ",
  " terms: milestones and retainers are due ": " Tagen: Meilensteine und Honorare sind fällig ",

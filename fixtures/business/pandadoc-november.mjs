@@ -72,7 +72,7 @@ export async function november() {
   const sum = offer.lines.reduce((total, cells) => total + Number(cells[3].replace(/[€,]/g, '')), 0), money = value => '€' + value.toLocaleString('en-US', { minimumFractionDigits: 2 })
   const total = offer.discount ? sum - Number(offer.discount.slice(1)) : sum
   const rows = offer.lines.length ? [['Name', 'Price', 'QTY', 'Subtotal'], ...offer.lines, ['Subtotal', '', '', money(sum)], ...(offer.discount ? [['Discount', '', '', '-' + offer.discount]] : []), ['Total', '', '', money(total)]] : [['Total EUR ' + offer.total]]
-  for (const [i, cells] of [['Job ' + name], ['Prepared for the buyer named in the report'], ...rows, ['Payment in 14 days.']].entries()) write(cells, i)
+  for (const [i, cells] of [['Job ' + name], ['Prepared for the buyer named in the report'], ...rows, ['The rest in 14 days.']].entries()) write(cells, i)
   if (offer.completed) file.addPage().drawText('Signature Certificate', { x: 48, y: 780, size: 11, font })
   files['Job ' + name + '.pdf'] = await file.save({ useObjectStreams: false })
  }

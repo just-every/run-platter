@@ -42,7 +42,8 @@ function sums(rows: { cents: number; currency: string }[]) {
 const amount = String.raw`-?(?:[$€£]|[A-Z]{3} ?)?\d[\d.,'’]*[.,]\d{2}(?: ?(?:€|[A-Z]{3}(?![A-Za-z])))?`
 const heading = /(?:^|\s)(?:name|item|product|description) (?:unit )?(?:price|rate) (?:qty|quantity) (?:subtotal|total|amount)(?=\s)/gi
 const line = new RegExp(String.raw`\s*(.{1,400}?) (${amount}) (\d{1,7}(?:\.\d{1,4})?) (${amount})(?=\s|$)`, 'y')
-const foot = new RegExp(String.raw`\s*(subtotal|discount|total)\s*:? (${amount})(?=\s|$)`, 'iy')
+// Without the i flag: it would take the first word of the next sentence, such as "The", for a currency code.
+const foot = new RegExp(String.raw`\s*([Ss]ubtotal|SUBTOTAL|[Dd]iscount|DISCOUNT|[Tt]otal|TOTAL)\s*:? (${amount})(?=\s|$)`, 'y')
 /** The printed price table worked out again by Platter's own pricing. Text that does not add up as printed is never guessed at. */
 export function priceAgain(pages: string[], currency: string): { cents: number; printed: number } | { reason: string } {
  const text = pages.join('\n').replace(/\s+/g, ' '), heads = [...text.matchAll(heading)], unread = { reason: 'its PDF shows no price table that can be read' }

@@ -12,5 +12,5 @@ export async function depositPayment(db: D1Database, id: string) {
  return { online: false as const, stripeConnected: connected, note: 'The client sees the deposit but no way to pay it on the offer. '
   + (row.currency !== 'USD' ? 'Platter collects deposits online in US dollars only.'
    : (connected ? '' : 'The owner or an admin first connects Stripe in Settings. ') + 'To take it by card, the owner or an admin turns on Deposit collection on the proposal before it is sent. It cannot be turned on afterwards. Workspace defaults in Settings turn it on for every new offer.')
-  + ' Otherwise put in terms how the firm takes it, in the firm’s own words, before the offer goes out. Ask the owner for them if you were not told.' }
+  + ' Otherwise put in terms how the firm takes it, with the account details, in the firm’s own words, before the offer goes out. If you were not told them, ask the owner now and wait with the request for review until they answer: an approved offer needs a new approval to change.' }
 }

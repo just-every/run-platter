@@ -37,6 +37,8 @@ type Facts = {
  request?: { status: string }; optedOut: boolean; fromBuyer: number | null; inputs: InputSummary; money?: SignedMoney
  /** Set while the firm's email is off. */
  ways: NoMail | null; copyRefusedAt: number | null
+ /** The last request to email the approved revision that went to the owner, while it waits or after a no. */
+ asked?: { state: 'pending' | 'rejected'; at: number }
 }
 
 function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string, date: (at: number) => string): Step {
@@ -81,6 +83,12 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
     : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.')
     + (ways ? ' Email is off, so say now that this client cannot accept by link: accept in platter.buyers.options has the other ways.' : '') }
   if (ways) return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces + ' ' + noMailReason, by: 'person', how: sendByHand(ways) }
+  // Approving an offer settles what it says. Whether an agent may email it is the owner's own answer, kept with the held call.
+  const { asked } = facts
+  if (asked?.state === 'rejected') return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} is approved, but the owner said no when an agent asked to send it. Nothing was sent.` + replaces,
+   by: 'person', how: 'Repeat the held call with its own key for the reason, if you have it. Ask the owner what to change. Do not ask to send this revision again unless the owner wants it sent.' }
+  if (asked?.state === 'pending') return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} is approved and has not been sent. An agent asked to send it on ${date(asked.at)}, and that request still waits for the owner’s yes.` + replaces,
+   by: 'person', how: 'The owner answers it under Business agents. Do not ask again.' }
   const deliver = p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver', ...(p.negotiating ? ['revisions.deliver'] : []))
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
    how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' + (has(reminderScope) ? ' Pass reminders with it if the client should be reminded.' : '') + ' Where tools/list says the owner’s yes is needed, the send waits for it.' : 'A person sends it.' }
@@ -178,6 +186,16 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   // A buyer's or signer's signed copy that certainly did not leave.
   read(`SELECT c.proposal_id,MIN(m.created_at) AS at FROM p_completion_mail c JOIN p_mail m ON m.id=c.mail_id WHERE c.proposal_id ${listed} AND c.party<>'firm' AND ${refusedSql()} GROUP BY c.proposal_id`),
  ])
+ const approvedUnsent = proposals.filter(p => p.approved_at !== null && (p.negotiating || p.status === 'approved')).map(p => p.id)
+ const asks = approvedUnsent.length ? (await db.prepare(`SELECT json_extract(a.saved,'$.summary.target.id') AS proposal_id,a.state,json_extract(a.saved,'$.expires_at') AS expires,u.at
+  FROM agent_door_approvals a JOIN agent_door_audit u ON u.id=json_extract(a.saved,'$.decision_id')
+  WHERE json_extract(a.saved,'$.tool') IN ('platter.proposals.send','platter.revisions.send') AND json_extract(a.saved,'$.summary.target.id') IN (SELECT value FROM json_each(?)) ORDER BY u.sequence`)
+  .bind(JSON.stringify(approvedUnsent)).all<{ proposal_id: string; state: string; expires: string; at: string }>()).results : []
+ // An approval given after the request is for a later revision, so the old answer no longer speaks for it.
+ const askedFor = (p: any): Facts['asked'] => {
+  const last = asks.findLast(row => row.proposal_id === p.id && Date.parse(row.at) >= p.approved_at)
+  return last?.state === 'rejected' || last?.state === 'pending' && Date.parse(last.expires) > now ? { state: last.state, at: Date.parse(last.at) } : undefined
+ }
  const zone = zones.results[0]?.time_zone ?? await installationZone(db), date = (at: number) => localDate(at, zone)
  // Money due, late or returned needs the same grant as the billing read. Other keys never learn of it.
  const moneyFor = actor.scopes?.includes('settlements.read') ? await signedMoney(db, actor) : new Map<string, SignedMoney>()
@@ -197,7 +215,7 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   const copyRefusedAt = signed ? copies.results.find((row: any) => row.proposal_id === p.id)?.at ?? null : null
   if (signed && !money && !waiting.length && !inputs.owedByBuyer.length && !inputs.owedByFirm.length && !(copyRefusedAt !== null && now - copyRefusedAt < quietDays * 86400000)) return []
   const bouncedAt = signed ? null : bounces.results.find((row: any) => row.proposal_id === p.id)?.at ?? null
-  const next = nextStep(p, { questions: waiting as any, answersWait, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, copyRefusedAt, ways: signed ? null : withoutMail(env, p, Boolean(p.publicSigningCompany)), followup: current(followups.results, p), request: current(requests.results, p),
+  const next = nextStep(p, { questions: waiting as any, answersWait, bouncedAt, refused: signed ? null : refusals.results.find((row: any) => row.proposal_id === p.id) ?? null, inputs, money, copyRefusedAt, asked: askedFor(p), ways: signed ? null : withoutMail(env, p, Boolean(p.publicSigningCompany)), followup: current(followups.results, p), request: current(requests.results, p),
    optedOut: Boolean(current(optouts.results, p)), fromBuyer: contacts.results.find((row: any) => row.proposal_id === p.id)?.at ?? null }, actor, now, zone, date)
   return [{ ...about(p), revision: p.revision, version: p.version, status: p.negotiating ? 'negotiating' : p.status, ownerId: p.sales_owner_id,
    next: { ...next, since: next.since === null ? null : date(next.since) }, offer: signed ? null : offered(p), ...(money ? { money: { currency: money.currency, ...(money.dueCents ? { dueCents: money.dueCents } : {}), lateCents: money.lateCents, returnedOpenCents: money.returnedOpenCents, ...(money.overpaidCents ? { overpaidCents: money.overpaidCents } : {}), review: money.review } } : {}),

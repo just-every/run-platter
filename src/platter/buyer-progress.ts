@@ -46,7 +46,7 @@ function payment(row: Payment, refused: Refused[]): { payment: Record<string, un
    : 'The buyer confirmed the payment and it has not gone through. No refusal is recorded.', at: time(row.authorized_at ?? row.started_at), by: 'buyer' }
   : null
  return { payment: { state, onlinePayment: Boolean(offered?.enabled), ...deposit, ...(failed ? { failed } : {}),
-  ...(offered?.enabled ? {} : { note: 'The buyer cannot pay this deposit on their page. A person bills it or tells them how to pay.' }) }, stopped }
+  ...(offered?.enabled ? {} : { note: 'The buyer cannot pay this deposit on their page. A person bills it or tells them how to pay. You can write that message for them: ask the buyer for something the job needs, then draft it as a reminder. A person sends it.' }) }, stopped }
 }
 
 /** How far each buyer got and what Platter refused them on the way. It reports records. It changes and sends nothing. */

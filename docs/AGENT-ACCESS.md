@@ -1427,9 +1427,11 @@ before the offer goes out. The request to approve the email says it too.
 means that the client will see the deposit and no way to pay it. The owner or an
 admin turns on Deposit collection on the proposal, only before it is sent, or
 once for all new offers under Workspace defaults in Settings. If nobody does,
-put in `terms` how the firm takes the deposit, in the firm's own words, before
-the offer goes out. The private-key MCP leaves out `depositPayment` and says
-nothing in `tax` about US sales tax, so its answers keep their shape.
+put in `terms` how the firm takes the deposit, with the account details, in the
+firm's own words, before the offer goes out. `closes` says there when the offer
+closes unsigned, which a person can still change. The private-key MCP leaves out
+`depositPayment` and `closes` and says nothing in `tax` about US sales tax, so
+its answers keep their shape.
 
 Every line of a ready bill says `taxable` true or false, and `lines` are always
 before tax. A bill from a taxed offer carries `tax` with its label, rate and

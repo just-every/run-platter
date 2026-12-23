@@ -151,7 +151,8 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  }
  assert.equal((await buyer('question.create', { revision: 1, section: 'pricing', text: 'Could it be 1,100?' })).status, 200)
  const questionId = await h.db.prepare('SELECT id FROM p_questions').first('id'), original = await page(), count = mail.length
- assert.match((await s.refused('record_changed', 'platter.drafts.revise', { ...fields, id, version: first.version + 1, ...once() })).text, /platter\.offers\.suggest/)
+ const frozen = (await s.refused('record_changed', 'platter.drafts.revise', { ...fields, id, version: first.version + 1, ...once() })).text
+ assert.match(frozen, /platter\.offers\.suggest/); assert.match(frozen, /Do not call this again for the same offer/); assert.doesNotMatch(frozen, /current identifiers/)
 
  // A permission nobody granted stays ungranted, whatever the shared identity row holds.
  const plain = watch(agent({ scopes: selling })), narrow = watch(agent({ scopes: ['proposals.read', 'offers.suggest'] }))

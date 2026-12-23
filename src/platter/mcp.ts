@@ -10,6 +10,7 @@ import { answerAgreementQuestion, canReadPrivateFollowups, cursorPattern, readAg
 import { readOverview } from './followup/overview'
 import { need, type Actor, type Refusal } from './model'
 import { inputSummary, proposalInputs } from './inputs'
+import { closingDate } from './closing-date'
 import { depositPayment } from './deposit-payment'
 import { offerTax } from './tax-summary'
 import { openElsewhereFor, openElsewhereNote } from './movein/elsewhere'
@@ -345,9 +346,9 @@ export async function withInputs(env: Bindings, actor: Actor, name: string, inpu
  // The tax an offer carries is worked out here, so the agent that drafts or sends it sees the same figures as the client.
  const wholeOffer = name === 'read_proposal' && !input.followupStamp && !input.closedQuestions || name === 'inspect_delivery' && !input.operationKey
  if (value?.id && (wholeOffer || draftingTools.includes(name))) {
-  // Only the agent door asks for US sales tax and the deposit. A private key's answers keep the shape its callers already read.
-  const [tax, deposit] = await Promise.all([offerTax(env.DB, value.id, beforeSend), beforeSend ? depositPayment(env.DB, value.id) : undefined])
-  value = { ...value, ...(tax ? { tax } : {}), ...(deposit ? { depositPayment: deposit } : {}) }
+  // Only the agent door asks for US sales tax, the deposit and the closing date. A private key's answers keep the shape its callers already read.
+  const [tax, deposit, closes] = await Promise.all([offerTax(env.DB, value.id, beforeSend), ...(beforeSend ? [depositPayment(env.DB, value.id), closingDate(env.DB, value.id)] as const : [])])
+  value = { ...value, ...(tax ? { tax } : {}), ...(deposit ? { depositPayment: deposit } : {}), ...(closes ? { closes } : {}) }
  }
  if (value?.id && draftingTools.includes(name) && actor.scopes?.includes('proposals.read')) {
   const elsewhere = await openElsewhereFor(env.DB, value.id)

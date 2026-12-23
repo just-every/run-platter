@@ -38,7 +38,13 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.deepEqual(await need('platter.proposals.send'), ['needed'])
  const first = await offer('Shop signs'), no = await send(first.input)
  assert.ok(no.pending, no.text)
+ // The day's list tells of the request while it waits and after a no, and never offers the send as the agent's next step.
+ const next = async () => (await s.call('platter.proposals.overview', {})).open.find(row => row.id === first.id).next
+ let step = await next()
+ assert.deepEqual([step.step, step.by], ['send_offer', 'person']); assert.match(step.why, /still waits for the owner’s yes/)
  await answer(no, 'reject', { reason: 'Call them first.' })
+ step = await next()
+ assert.deepEqual([step.step, step.by], ['send_offer', 'person']); assert.match(step.why, /the owner said no when an agent asked to send it\. Nothing was sent\./)
  const declined = await send(first.input)
  assert.equal(declined.code, 'approval_rejected'); assert.match(declined.text, /Call them first\./)
  assert.equal(to(first.email).length, 0)
@@ -46,6 +52,12 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  // A lasting yes to the exact words, pressed twice, sends once. Today shows the owner the same words and address.
  const again = { ...first.input, ...once() }, held = await send(again), shown = await today(held)
  assert.partialDeepStrictEqual(shown, { state: 'pending', standing: true, ask: { title: 'Send an offer to its client', subject: 'Shop signs', to: [first.email] } })
+ // A client on the older protocol reads the wait in words. They hold up this send and no other offer.
+ const plain = await h.send('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'platter.proposals.send', arguments: again } }, '', { accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25',
+  authorization: 'Bearer ' + await lab.sign('at+jwt', { iss: 'https://business.example', aud: origin + '/mcp', sub: 'person-owner', email: h.auth.OWNER_EMAIL, act: { sub: s.id, name: 'Sales agent', specialist: 'sales' }, client_id: 'chat',
+   scope: [...selling, 'offers.answer', 'followups.private.read', 'reminders.schedule'].join(' '), business: 'northstar', consent: s.consent, jti: randomUUID(), iat: lab.now(), exp: lab.now() + 300 }) })
+ const waits = JSON.parse(plain.value.result.content[0].text)
+ assert.equal(waits.code, 'approval_required'); assert.match(waits.next, /Do not ask for this one again in another way\. Work on other offers can go on/)
  const { revision, summary_sha256, summary } = await approval(held.pending.id), press = () => h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'standing' }, owner)
  await Promise.all([press(), press()])
  assert.equal((await s.call('platter.proposals.send', again)).submission, 'accepted')
@@ -116,4 +128,46 @@ test('PROP-002 / FOLLOW-001 / FOLLOW-012 the owner says yes to the exact words o
  assert.deepEqual(twice, [])
  assert.equal(`Subject: ${warning.subject}\n\n${warning.text}`.replace(/https:\/\/studio\.example\/p\/[a-f0-9]{64}/, '[the client’s private link to this offer]').replace(last.expires_on, '[the expiry date]'), told)
  assert.equal(warnings(film).length, 0)
+})
+
+test('PROP-002 the owner reads each price as offered beside the most the offer could come to', async t => {
+ const lab = await businessLab(t), { h, agent } = lab
+ await lab.settings(); await lab.policy([autonomous])
+ const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Ash Bakery', email: 'ash@buyer.example', ...once() })
+ const fields = { clientId, title: 'New oven', scope: 'Supply and fit one oven.', depositPercent: 30, packages: [
+  { id: 'one', label: 'Oven', price: '1.00', discountAmount: '100.00', optionalItems: [{ id: 'old', label: 'Take the old one away', unitPrice: '180.00', min: 1, max: 1, quantity: 1, editable: false }] },
+  { id: 'two', label: 'Oven, no fitting', price: '2500.00' }], pricingTables: [{ optionId: 'one', name: 'Work', lines: [{ name: 'Oven and fitting', quantity: '1', unit: 'job', unitPrice: '3050.00' }] }] }
+ const { id } = await s.call('platter.drafts.prepare', { ...fields, ...once() })
+ await h.cmd('proposal.approve', { id, revision: 1, version: 1 })
+ const at = { id, revision: 1, version: 2 }, { digest } = await s.call('platter.deliveries.inspect', at)
+ const input = { ...at, digest, ...once() }, held = await s.answer('platter.proposals.send', input)
+ const { summary, revision, summary_sha256 } = (await h.send('/agents/api/approvals/' + held.pending.id, undefined, h.owner)).value.approval
+ // Policy weighs the most it could come to. The owner also reads what the client reads.
+ assert.deepEqual(summary.amount, { value: 323000, currency: 'USD' })
+ assert.deepEqual(summary.items.slice(-3), ['Oven: USD 2,950.00', 'Oven, no fitting: USD 2,500.00',
+  'The amount, USD 3,230.00, is not the price offered. It is the most this offer could come to, with every optional item and before any discount'])
+ assert.equal((await h.send(`/agents/api/approvals/${held.pending.id}/approve`, { revision, summary_sha256, yes: 'once' }, h.owner)).status, 200)
+ assert.equal((await s.call('platter.proposals.send', input)).submission, 'accepted')
+})
+
+test('PROP-002 / SEND-004 a draft tells the agent what its buyer will meet: no way to pay the deposit, and the day it closes', async t => {
+ const lab = await businessLab(t), { h, agent } = lab
+ await lab.settings(); await lab.policy([letsSendsGo, autonomous])
+ const s = agent({ scopes: selling }), { id: clientId } = await s.call('platter.clients.create', { name: 'Elm Cafe', email: 'elm@buyer.example', ...once() })
+ const draft = await s.call('platter.drafts.prepare', { clientId, title: 'New counter', scope: 'Supply and fit one counter.', depositPercent: 30, packages: package_, ...once() }), { id } = draft
+ // Nothing on the page says how to pay this deposit, and the closing date is the installation's own.
+ assert.equal(draft.depositPayment.online, false); assert.match(draft.depositPayment.note, /no way to pay it on the offer.*put in terms how the firm takes it, with the account details/)
+ const extra = await s.answer('platter.drafts.prepare', { clientId, title: 'Counter and sink', scope: 'One counter.', depositPercent: 30, ...once(),
+  packages: [{ ...package_[0], optionalItems: [{ id: 'sink', label: 'Fit the sink', unitPrice: '180.00', min: 0, max: 1, quantity: 1, editable: false }] }] })
+ assert.match(JSON.stringify(extra), /starts unselected, so it needs no minimum of 0/)
+ assert.equal(draft.closes.after, '60 days after it is sent'); assert.match(draft.closes.note, /A person changes that/)
+ await h.cmd('expiry.set', { id, revision: 1, version: 1, mode: 'days', days: 30, warningDays: 1 })
+ const { version, closes } = await s.call('platter.proposals.read', { id })
+ assert.equal(closes.after, '30 days after it is sent')
+ await h.cmd('proposal.approve', { id, revision: 1, version })
+ const at = { id, revision: 1, version: version + 1 }, inspected = await s.call('platter.deliveries.inspect', at)
+ assert.deepEqual([inspected.closes.after, inspected.depositPayment.online], ['30 days after it is sent', false])
+ await s.call('platter.proposals.send', { ...at, digest: inspected.digest, ...once() })
+ const sent = await s.call('platter.proposals.read', { id })
+ assert.deepEqual([sent.status, sent.closes, sent.depositPayment], ['sent', undefined, undefined])
 })

@@ -99,7 +99,7 @@ export function packageInputs(input: unknown, tables: any[]) {
    const id = text(extra.id, 'an optional-item id', 80)
    need(/^[a-zA-Z0-9_-]+$/.test(id) && !itemIds.has(id), 'Optional-item ids must be unique letters, numbers, hyphens or underscores')
    itemIds.add(id)
-   const integer = (value: unknown) => { need(/^\d+$/.test(String(value)), 'Quantity limits must be positive whole numbers'); const n = Number(value); need(Number.isSafeInteger(n) && n >= 1 && n <= 1000000, 'Quantity limits must be from 1 to 1,000,000'); return n }
+   const integer = (value: unknown) => { need(/^\d+$/.test(String(value)), 'Quantity limits must be positive whole numbers'); const n = Number(value); need(Number.isSafeInteger(n) && n >= 1 && n <= 1000000, 'Quantity limits must be from 1 to 1,000,000. An optional item starts unselected, so it needs no minimum of 0'); return n }
    const min = integer(extra.min), max = integer(extra.max), quantity = integer(extra.quantity)
    need(min <= quantity && quantity <= max, 'Default quantity must be within its minimum and maximum')
    need(typeof extra.editable === 'boolean', 'Choose whether quantity is client-editable')

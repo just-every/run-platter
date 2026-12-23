@@ -37,6 +37,7 @@ import { fundingPeriod } from '../reports/funded-cohort'
 import { firstSendPeriod, utcMidnight } from '../reports/proposal-cohort'
 import { revenuePeriods } from '../reports/recorded-revenue'
 import { stopCommand } from '../stops'
+import { packageTotal } from '../taxes'
 import { doorActor } from './identity'
 import { doorNames, doorWords, refusal } from './words'
 
@@ -138,6 +139,13 @@ async function offerOf(env: Bindings, args: Args) {
  need(!isUnpriced({ options }), 'Ask the owner to send signing documents', 403)
  return { ...row, options, cents: Number(highestTotal(options)) }
 }
+/** Each package at the price the buyer reads. Policy weighs the most the offer could come to, so a higher amount says what it is. */
+function offeredPrices({ options, currency, cents }: { options: any[]; currency: string; cents: number }) {
+ const price = (value: number) => `${currency} ${(value / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+ const prices = options.map(option => `${String(option.label).slice(0, 160)}: ${price(packageTotal(option))}`)
+ return cents > Math.max(...options.map(packageTotal))
+  ? [...prices, `The amount, ${price(cents)}, is not the price offered. It is the most this offer could come to, with every optional item and before any discount`] : prices
+}
 /** A first invitation has its own permission, so this one never opens it. */
 async function revisedOffer(env: Bindings, args: Args) {
  need(await env.DB.prepare('SELECT 1 FROM p_negotiations WHERE proposal_id=? AND revision=?').bind(args.id, args.revision).first(),
@@ -191,7 +199,7 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
   const warning = await warned(env, args.id, { open: false, buyerZone: args.reminders?.timeZone, title: current.title, locale: clientLocale(current) })
   return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
    text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
-   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
+   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offeredPrices(offer), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }), happened: value => value.happened })

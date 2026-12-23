@@ -10,7 +10,7 @@ import { limitStatements, requestDatabase } from '../../modules/import-kit/src/d
 import { businessImportCommand } from './business-import'
 import { businessSource } from './business-source'
 import { chunkBytes, documentImportCommand, importedOriginal, maxFileBytes, uploaded } from './document-import'
-import { awaitingPayment, currentOffers, offerLine } from './elsewhere'
+import { awaitingPayment, currentOffers, offerLine, offerLines } from './elsewhere'
 import { importCommand } from './index'
 import { offerTotals } from './offer-totals'
 import { parseBusinessCsv } from './business-csv'
@@ -329,10 +329,9 @@ export async function moveinStatus(db: D1Database, actor: Actor, input: { from?:
  }
  const from = input.from ?? (moves.length ? productOf(moves.at(-1)!) : 'PandaDoc')
  const offers = await currentOffers(db), open = offers.filter(entry => ['open', 'unknown'].includes(entry.offer.state)), drafts = offers.filter(entry => entry.offer.state === 'draft')
- const stops = await readStops(db), stopped = new Set(stops.map(stop => stop.email))
  return { workspaceCurrency: await workspaceCurrency(db), timeZone: await installationZone(db),
-  here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: stops.length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: offerTotals(offers.map(entry => entry.offer)) },
-  moveIns: listed, openElsewhere: open.map(entry => ({ ...offerLine(entry), ...(entry.offer.recipients.some(person => stopped.has(person.email)) ? { askedNotToBeEmailed: true } : {}) })), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), from, ...guides[from], otherProducts: products.filter(product => product !== from) }
+  here: { clients: await count('p_clients'), contacts: await count('p_contacts WHERE ' + noStops), askedNotToBeEmailed: (await readStops(db)).length, catalogRecords: await count('p_catalog_items'), pricedItems: await count('p_priced_catalog'), templates: await count('p_personal_templates'), retainedDocuments: offerTotals(offers.map(entry => entry.offer)) },
+  moveIns: listed, openElsewhere: await offerLines(db, open), paymentDueThere: offers.filter(awaitingPayment).map(offerLine), notSentThere: drafts.map(offerLine), from, ...guides[from], otherProducts: products.filter(product => product !== from) }
 }
 
 const plain = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()

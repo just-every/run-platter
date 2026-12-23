@@ -6,14 +6,15 @@ Bring an existing client list into Platter with a reviewed CSV import. Open
 ## Move in with an agent
 
 An agent with `movein.read`, `movein.manage` and `clients.write` can move a company from PandaDoc's own export
-files. It calls `platter.movein.status` first and follows the steps there.
+files, or its offers from Qwilr's Pages CSV. It calls `platter.movein.status` first and follows the steps there.
 
-| Upload as | PandaDoc file | What arrives |
+| Upload as | File | What arrives |
 | --- | --- | --- |
 | `contacts` | The contacts CSV its support team sends | Contacts, companies and one client for each person with an email |
 | `catalog` | Catalog CSV | Every row as a record, and the price list in the workspace currency |
 | `templates` | One Word file for each template | Your personal templates, with prices linked to the price list |
 | `documents` | The full documents report CSV with the bulk PDF ZIPs | Every report row and PDF, read-only |
+| `qwilr` | Qwilr's Pages CSV, one file | Every page with its status and value, read-only |
 
 For each one the agent uploads the file, previews it, looks, and applies that exact preview.
 `proof.equal` then says whether the counts and money here equal the files. Undo takes one move-in back
@@ -22,6 +23,11 @@ until later work depends on it. After that the same file can be uploaded and imp
 **What the exports leave out.** Ask the company who asked not to be emailed, who already signed a half-signed
 document, and which deposits are due. `platter.clients.stop` records the first. `notes` on a documents preview
 keep the rest with the document, through later reports, until its status moves on.
+
+**From Qwilr.** Upload the Pages CSV again when a page changes there: only the pages that changed come in, and the
+preview shows the status before. The CSV names no buyer until someone accepts, so an open page is matched to a client
+by the name in its title. It says nothing about the monthly part of a retainer, which signed deals still run or what
+was paid. Ask the company, and keep those deals in the books. The owner imports page PDFs under **Import**.
 
 **A lower price or a cancelled job there.** A moved document is a read-only record, so `platter.agreements.change`
 cannot act on it. Record the change in PandaDoc. Then upload the report to a new move-in and preview it with a note on

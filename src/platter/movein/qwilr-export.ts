@@ -4,6 +4,7 @@ import { canonicalJson, sha256, type Diagnostic, type SourceBundle } from '../..
 import { parseBusinessCsv } from './business-csv.ts'
 import { documentNamespace, type UploadedDocument } from './document-source.ts'
 import { fail } from './errors.ts'
+import { offerTotals } from './offer-totals'
 import { qwilrChanged, qwilrOffer, type EarlierPage } from './qwilr-offer'
 
 export const qwilrPageDisposition = 'retained-qwilr-page'
@@ -112,6 +113,6 @@ export async function qwilrPagesExport(files: UploadedDocument[], moveinId: stri
       }
     }),
   }
-  const report = { provider: 'qwilr' as const, totalRows: rows.length, retainedPages: documents.length, changedPages: documents.filter(page => 'previousStatus' in page).length, omittedColumns: [...omittedColumns], issues }
+  const report = { provider: 'qwilr' as const, totals: offerTotals(documents.flatMap(page => page.offer ?? [])), totalRows: rows.length, retainedPages: documents.length, changedPages: documents.filter(page => 'previousStatus' in page).length, omittedColumns: [...omittedColumns], issues }
   return { source, documents, report, canApply: documents.length > 0 }
 }

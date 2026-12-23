@@ -3,8 +3,8 @@ import { autonomous, businessLab, letsSendsGo } from './business-lab.mjs'
 import { mover, moverScopes, once } from './pandadoc-mover.mjs'
 
 const header = 'Page name,Page ID,Status,Created date,Published date,Is template,Currency,Page value,Acceptance status,Accepted total,Accepter name/email,Public/shareable URL,Total views'
-const page = (name, id, status, value, { acceptance = '', total = '', by = '', template = 'false', views = 1 } = {}) =>
- [name, id, status, '2026-12-02T17:20:00Z', '2026-12-03T17:20:00Z', template, 'USD', value, acceptance, total, by, 'https://pages.example/' + id, views].map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')
+const page = (name, id, status, value, { acceptance = '', total = '', by = '', template = 'false', views = 1, sent = '2026-12-03' } = {}) =>
+ [name, id, status, '2026-12-02T17:20:00Z', sent + 'T17:20:00Z', template, 'USD', value, acceptance, total, by, 'https://pages.example/' + id, views].map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')
 const csv = rows => [['pages.csv', [header, ...rows, ''].join('\n')]]
 
 /** MIG-004: an agent moves a freelancer’s offers from Qwilr, is told what is still open there, and brings a later answer over. */
@@ -16,7 +16,7 @@ export async function fromQwilr(t) {
  const signed = page('Harbor Bakery social', 'harbor-1', 'Accepted', '2450.00', { acceptance: 'Accepted', total: '2450.00', by: 'Lena Fischer (Lena.Harbor@example.com)' })
  const byHand = page('Copper Kettle launch', 'copper-1', 'Accepted', '2250.00', { acceptance: 'Manually accepted', total: '0' })
  const template = page('TEMPLATE retainer', 'template-1', 'Draft', '', { template: 'true' })
- const quarry = (status, extra) => page('Quarry Road Climbing\nMembership campaign', 'quarry-1', status, '2850.00', extra)
+ const quarry = (status, extra) => page('Quarry Road Climbing\nMembership campaign', 'quarry-1', status, '2850.00', { sent: '2026-12-05', ...extra })
  const first = await bring('qwilr', csv([signed, byHand, quarry('Live'), template]))
  assert.deepEqual(first.here, { pages: 4, totals: { signed: { documents: 2, withoutTotal: 0, amounts: { USD: { documents: 2, cents: 470000 } } }, open: { documents: 1, withoutTotal: 0, amounts: { USD: { documents: 1, cents: 285000 } } } } })
  assert.equal(JSON.stringify(first.preview).includes('pages.example'), false, 'no sharing link is kept')
@@ -26,6 +26,9 @@ export async function fromQwilr(t) {
  assert.deepEqual(status.moveIns.map(move => [move.kind, move.state]), [['qwilr', 'complete']])
  const { records } = await call('platter.movein.records', { query: 'lena.harbor@example.com' })
  assert.deepEqual([records.length, records[0].state, records[0].closedByHand], [1, 'signed', false])
+
+ // Qwilr gives no day for a yes or a no, so an earlier page is not counted as one that was with a buyer in the period.
+ assert.match((await call('platter.movein.compare', { from: '2026-12-05', to: '2026-12-05' })).headline, /^Of 1 offer with a buyer between 2026-12-05 and 2026-12-05 and 2 sent earlier that ended on an unknown day, perhaps before it, had they gone/)
 
  // The same buyer is about to get a second offer from here.
  const { id: clientId } = await call('platter.clients.create', { name: 'Quarry Road Climbing', email: 'sanne@quarry.example', ...once() })

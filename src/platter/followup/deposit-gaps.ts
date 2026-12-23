@@ -1,4 +1,5 @@
 import { agentAuthority, hash, need, type Actor } from '../model'
+import { takesAllotment } from '../payment-allocations'
 import type { Allocation } from '../payment-application'
 import { prepareSettlements, settlement } from '../reports/recorded-revenue'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
@@ -39,7 +40,9 @@ export async function readDepositGaps(db: D1Database, actor: Actor, { owner, lim
   const { remainingDepositCents, unappliedCents, limits } = await settlementApplication(agreement, snapshot, allocations.get(id) ?? [])
   const { depositShortfallCents, outstandingCents, receivedCents, refundedCents, uncertainRefundCents } = settlement(agreement)
   const review = Boolean(disputed) || remainingDepositCents === null || limits.some(l => l !== 'no_frozen_schedule')
-  if (!review && remainingDepositCents === 0 && depositShortfallCents === 0) continue
+  // Where no payment can be put on the deposit itself, received money covers it as part of the whole.
+  const applied = remainingDepositCents === 0 || snapshot !== null && !takesAllotment(JSON.parse(snapshot))
+  if (!review && applied && depositShortfallCents === 0) continue
   rows.push({ id, revision, ownerId, acceptedAt, sentAt, offerDeadlineAt, currency, totalCents, depositCents,
    ...(agreement.change ? { currentTotalCents: agreement.change.totalCents, currentDepositCents: agreement.change.depositCents } : {}), receivedCents, refundedCents, uncertainRefundCents, unappliedCents, remainingDepositCents, depositShortfallCents, outstandingCents,
    ...(agreement.processingCents ? { processingCents: agreement.processingCents } : {}), limits, disputed: Boolean(disputed), review })

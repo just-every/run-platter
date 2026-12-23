@@ -3,7 +3,7 @@ import { latestChange } from '../agreement-change-model'
 import { agreementPosition } from '../agreement-position'
 import { localDate, currentTime } from '../expiry-time'
 import { fail, hash, need, type Actor } from '../model'
-import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion } from '../payment-allocations'
+import { allocatableRows, allocatePayment, financeRoles, paymentRequestId, requiresCompletion, takesAllotment } from '../payment-allocations'
 import { obligationRef } from '../payment-application'
 import { likelySame, offlineMethod, twinColumns, twinWords, type Twin } from '../payment-methods'
 import { upFrontLabel } from '../payment-terms'
@@ -100,12 +100,17 @@ export async function paymentPart(db: D1Database, input: Record<string, any>): P
  return [`${code} ${amount(cents)} of it for ${label}, ${when} (${code} ${amount(agreed!.owed[index])} agreed)`, ...same]
 }
 
-const untied = 'This agreement has no separate amount to apply to (no deposit or schedule, tax, several signers or card collection). The money counts toward the whole agreement.'
+/** Why no payment can be applied to one amount of this agreement, in its own case. */
+function untied(accepted: any) {
+ const frozen = JSON.parse(accepted.snapshot)
+ const cause = accepted.collection ? 'its deposit is collected on the offer itself' : frozen.recipient_plan?.length ? 'several people signed it' : takesAllotment(frozen) ? 'it has no deposit or schedule' : 'it has sales tax'
+ return `No payment is applied to one amount of this agreement, because ${cause}. The money counts toward the whole agreement, and nobody has to do more.`
+}
 
 /** Without a named amount, apply the payment only where one agreed amount can be meant. Otherwise name the choices and who decides. */
 async function applyOnlyFit(env: Bindings, actor: Actor, accepted: any, receiptId: string, input: Record<string, any>) {
  const db = env.DB, agreed = allocatableRows(accepted), none = (why: string) => ({ appliedCents: 0, why })
- if (!agreed) return none(untied)
+ if (!agreed) return none(untied(accepted))
  const refOf = (index: number) => obligationRef(accepted.proposal_id, accepted.revision, accepted.currency, agreed.scheduled ? index : null)
  const [mine, all, receipt] = await db.batch<any>([
   db.prepare('SELECT row_index,cents FROM p_payment_allocations WHERE payment_id=? ORDER BY allocated_at,id').bind(receiptId),
@@ -135,7 +140,7 @@ export async function apply(env: Bindings, actor: Actor, accepted: any, receiptI
  const db = env.DB, ref: string = input.obligationRef, agreed = allocatableRows(accepted), last = ref.split('/').at(-1)!
  const index = agreed && !agreed.scheduled && last === 'deposit' ? 0 : agreed?.scheduled ? Number(last) : NaN, row = agreed?.rows[index]
  const none = (why: string) => ({ appliedCents: 0, why })
- if (!row || row.amountCents <= 0) return none(agreed ? 'This amount has no agreed date or event, so a payment cannot be applied to it. The money counts toward the whole agreement.' : untied)
+ if (!row || row.amountCents <= 0) return none(agreed ? 'This amount has no agreed date or event, so a payment cannot be applied to it. The money counts toward the whole agreement.' : untied(accepted))
  const requestId = 'bill-' + await hash(JSON.stringify([receiptId, ref]))
  const before = await db.prepare('SELECT cents FROM p_payment_allocations WHERE id=?').bind(requestId).first<{ cents: number }>()
  if (before) {

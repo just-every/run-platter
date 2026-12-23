@@ -41,6 +41,10 @@ Someone the mail service refuses for good joins the same list. The owner sees it
 lift it. Lifting it here does not change the mail service's own list. The list goes into an export and comes back
 with an import.
 
+**Taking people elsewhere.** **Clients > Download people CSV** gives the owner every client and imported contact once,
+with `Do not email` and the reason beside anyone on that list. Bring that list to the next product before it sends
+anything. The full backup from `rer export` can only be put back into Platter.
+
 **When the old product stops.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
 brought over. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report

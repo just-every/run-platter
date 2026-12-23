@@ -40,5 +40,6 @@ export function clientsPage(state: any): string {
   if (state.actor?.role !== 'owner') return ownerOnly()
   const clients = state.clients ?? []
   const add = panel('Add a client', form('client.save', '/app/clients', field('Client name', 'name', '', 'required autocomplete="organization"') + field('Client email', 'email', '', 'type="email" required autocomplete="email"') + field('Contact name (optional)','contactName','')+field('Contact title (optional)','title','')+field('Postal address (optional)','address','')+ '<button>Add client</button>', 'client-new'), 'slim-form')
-  return add + stopList(state) + (clients.length ? `<div class="client-grid">${clients.map((client: any) => card(state, client)).join('')}</div>` : empty('No clients have been added.'))
+  const download = panel('Address book for another program', '<p>Every client and imported contact once, and who is not to be emailed. Keep the file private.</p><p><a href="/api/platter/people.csv" download>Download people CSV</a></p>')
+  return add + stopList(state) + download + (clients.length ? `<div class="client-grid">${clients.map((client: any) => card(state, client)).join('')}</div>` : empty('No clients have been added.'))
 }

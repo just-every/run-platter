@@ -220,7 +220,7 @@ test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr,
  const status = await call('platter.movein.status', {})
  assert.deepEqual(status.openElsewhere.map(offer => [offer.title, offer.openUntil ?? null]), [['Rebrand', '2026-04-03'], ['Sign', null]])
  assert.deepEqual(status.paymentDueThere.map(offer => [offer.title, offer.client, offer.totalCents, offer.note]), [['Site', 'Marsh Tiles', 200000, notes[due.documentId]]])
- assert.match(status.cutover, /finish in Proposify/)
+ assert.match(status.cutover, /finish in Proposify.*To go back to Proposify, start new offers there again/)
  // The same comparison reads this product's words: Won is signed, and Lost is a no.
  const month = await call('platter.movein.compare', { from: '2026-01-01', to: '2026-01-31' })
  assert.deepEqual([month.cases, ...['Signed', 'Declined'].map(label => month.measures.find(row => row.label === label).old)], [3, '2', '1'])

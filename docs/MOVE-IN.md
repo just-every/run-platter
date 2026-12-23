@@ -49,9 +49,16 @@ do-not-email list, and adds up the price lines in their PDFs again. Pass `from` 
 recorded beside what Platter would have done, names the worst cases without naming a person, says where PandaDoc did
 better, and lists what it cannot show. Its `url` opens **If you had already switched**, where the owner sees every offer.
 A total is worked out again only from a retained PDF whose table reads Name, Price, QTY and Subtotal and adds up as
-printed. Any other total is counted as not worked out. Up to 200 PDFs from 8 move-ins are read at once, newest first.
+printed. Any other total is counted as not worked out, with the reason: added tax, a price that repeats or another
+currency. An offer that ran out in PandaDoc and was opened again there is counted apart. The report shows one sent
+day for an offer that was changed and sent again, so Platter may have closed it later than shown. Up to 200 PDFs from 8 move-ins are read at once, newest first.
 PandaDoc's export does not hold the reminders it sent, so that side stays empty. Reading it changes nothing, and the
 imported agreements stay in PandaDoc.
+
+**Going back.** Start new offers in PandaDoc again. An offer sent from Platter stays open, with any reminders a
+person said yes to, until it is signed, closes or is withdrawn. Withdrawing it emails that buyer. Offers signed in
+Platter, with their payments, finish in Platter, so keep it until they are paid. **Import > Download your records**
+gives the owner clients, prices, proposals, payments and signed agreements as CSV and PDF files.
 
 **Taking people elsewhere.** **Clients > Download people CSV** gives the owner every client and imported contact once,
 with `Do not email` and the reason beside anyone on that list. Bring that list to the next product before it sends

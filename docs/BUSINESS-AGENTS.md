@@ -257,6 +257,12 @@ person may have said yes to another tool in between.
 `unreadable` names rows by position, and the other rows still count. `address_unknown` counts erased people:
 Platter still holds their mail back and cannot name them.
 
+A later stop of an erased person can come back as `409` with `Every stop you gave is recorded here and holds`. All
+stops of that call are recorded and Platter writes to none of these people. Only the company's mail relay did not
+answer, and Platter keeps no address to tell it later. Give the same stops again in a few minutes, until the call
+goes through. Until then the relay does not know this later stop, so do not write to that person from another tool.
+`platter.stops.read` still gives you what others said in the meantime. `platter.clients.stop` answers the same way.
+
 A stop ends letters. Verification codes, answers to the client's own questions and notices about their own payment
 still go. So does their signed copy after a stop said elsewhere. After a stop recorded in Platter itself, on
 Clients or with `platter.clients.stop`, the emailed signed copy is held and a person hands it over.

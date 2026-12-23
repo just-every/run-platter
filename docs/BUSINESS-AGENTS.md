@@ -60,7 +60,8 @@ Recording a payment moves no money: it writes down what a bank or billing tool a
 ## Send an offer
 
 1. `platter.clients.create`, then `platter.drafts.prepare`. Both return the ids the next step needs.
-   Until the offer goes out, the draft, its read and the delivery check also say what the buyer meets.
+   For a client who is already here, a moved one included, `platter.clients.create` with that email creates nothing,
+   and its refusal names the id to use. Until the offer goes out, the draft, its read and the delivery check also say what the buyer meets.
    `depositPayment` with `online` false says that they cannot pay the deposit on the page: put how to pay in
    `terms`, account details included, in the firm's words, because an agent's answer to a buyer may not carry payment
    details later. If you were not told them, ask the owner and leave step 2 until they answer. If a buyer

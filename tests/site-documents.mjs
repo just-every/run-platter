@@ -84,7 +84,7 @@ test('EDIT-010 desktop and phone upload vendor defaults and MSA, download frozen
     const page=await context.newPage(),capture=async name=>{await page.waitForLoadState('load');await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(screenshots)await page.screenshot({path:join(screenshots,`EDIT-010-${name}-${width}.png`),fullPage:true})}
     assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})).status(),303)
     await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
-    await page.getByRole('link',{name:'Vendor documents',exact:true}).click()
+    await page.getByRole('link',{name:'Settings',exact:true}).click()
     const header = page.getByRole('banner')
     await header.locator('[data-rer-name]').evaluate(brand => { brand.textContent = 'Ashgrove Catering Collective' })
     const layoutIssues = await header.evaluate(async header => {
@@ -109,7 +109,7 @@ test('EDIT-010 desktop and phone upload vendor defaults and MSA, download frozen
     const form=page.locator('form:has(input[name="file"])');await form.getByLabel('Document file').setInputFiles({name:'Northstar-MSA.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF client MSA')});await form.getByRole('button',{name:'Attach document',exact:true}).click();assert.equal(await page.getByRole('alert').count(),0);await capture('draft-attachments')
     assert.match(await page.locator('.proposal-status').innerText(),/draft.*Revision 2/is)
     await page.getByRole('button',{name:'Approve this revision'}).click();await page.getByRole('button',{name:'Send approved proposal'}).click();const clientPath=await page.getByRole('link',{name:'Open client proposal',exact:true}).getAttribute('href');await capture('sent-attachments')
-    await page.getByRole('link',{name:'Vendor documents',exact:true}).click();await uploadDefault('w9','Northstar-W9-replacement.pdf','%PDF new W9');await uploadDefault('insurance','Northstar-insurance-replacement.pdf','%PDF new insurance');await capture('replacement-settings')
+    await page.getByRole('link',{name:'Settings',exact:true}).click();await uploadDefault('w9','Northstar-W9-replacement.pdf','%PDF new W9');await uploadDefault('insurance','Northstar-insurance-replacement.pdf','%PDF new insurance');await capture('replacement-settings')
     await page.goto(app.origin+clientPath)
     for(const [filename,bytes] of [['Northstar-W9.pdf','%PDF original W9'],['Northstar-insurance.pdf','%PDF original insurance'],['Northstar-MSA.pdf','%PDF client MSA']]){const link=page.getByRole('link',{name:new RegExp(filename.replaceAll('.','\\.'))});const response=await context.request.get(app.origin+await link.getAttribute('href'));assert.equal(response.status(),200);assert.equal((await response.body()).toString(),bytes);assert.match(response.headers()['content-disposition'],/^attachment;/)}
     assert.equal(await page.getByRole('link',{name:/replacement/}).count(),0);await capture('client-originals')

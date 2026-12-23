@@ -16,7 +16,7 @@ rer dev
 ```
 
 Open the private owner link in the terminal and finish setup. Under
-**Vendor documents → Workspace defaults** (`/app/settings`), set **Default
+**Settings → Workspace defaults** (`/app/settings`), set **Default
 expiry days after sending** to **7** and click **Save workspace defaults**.
 Do this before preparing a quote. Existing proposals retain their own settings.
 For a real owner, use [the owner setup commands](../../RUN-LOCALLY.md#install-for-a-real-owner)

@@ -94,12 +94,14 @@ export function docusignEnvelopes(files: UploadedDocument[], zone: string, noteF
    const known = [...recipients].find(([, person]) => person.name.toLowerCase() === name.toLowerCase() && (!email || !person.email || person.email === email))
    if (known) { known[1].email ||= email; continue }
    if (!name && !email) continue
-   const did = cell(line, 'action')
-   recipients.set(name + '\n' + email, { name, email, ...(line.people ? { signed: /^(?:signed|completed)$/i.test(did) || Boolean(cell(line, 'completed on')) } : {}) })
+   const action = cell(line, 'action')
+   recipients.set(name + '\n' + email, { name, email, ...(line.people ? { signed: /^(?:signed|completed)$/i.test(action) || Boolean(cell(line, 'completed on')) } : {}) })
   }
-  const people = [...recipients.values()], signed = people.filter(person => person.signed), waiting = people.filter(person => person.signed === false)
+  // The Envelope Report alone does not say who has signed. Whoever had signed by an earlier report still has.
+  const before = known(documentId), did = new Set(before?.recipients.flatMap(person => person.signed ? person.name + '\n' + person.email : []))
+  const people = [...recipients.values()].map(person => person.signed === undefined && did.has(person.name + '\n' + person.email) ? { ...person, signed: true } : person), signed = people.filter(person => person.signed), waiting = people.filter(person => person.signed === false)
   // What an envelope is worth does not change with its status, so an amount added to an earlier report stays.
-  const total = any('total'), before = known(documentId), cents = total ? readCents(total) : before?.cents ?? null, currency = total ? any('total currency').toUpperCase() : before?.currency ?? '', reason = any('voided reason') || any('envelope voided reason') || any('reason for declining') || any('declined reason')
+  const total = any('total'), cents = total ? readCents(total) : before?.cents ?? null, currency = total ? any('total currency').toUpperCase() : before?.currency ?? '', reason = any('voided reason') || any('envelope voided reason') || any('reason for declining') || any('declined reason')
   const last = laterThan(documentId), note = noteFor(documentId, state, status, issue)
   const when = Object.fromEntries((Object.keys(dates) as (keyof typeof dates)[]).flatMap(name => { const value = at(name) ?? (name === 'completed' && state === 'signed' ? at(name, lines) : undefined); return value ? [[name, value]] : [] })) as Partial<Record<keyof typeof dates, string>>
   const { voided, ...kept } = when
@@ -117,7 +119,7 @@ export function docusignEnvelopes(files: UploadedDocument[], zone: string, noteF
   if (total && cents === null) issue('amount_unreadable', `The total “${total}” cannot be read as money. It is kept as written and left out of the sums.`)
   if (total && cents !== null && !isCurrency(currency)) issue('currency_unknown', `The total is in “${currency}”, which is not a currency Platter prices in. Write its code, such as GBP, in the column Total currency.`)
   if (state === 'open' && signed.length && waiting.length) issue('partly_signed', `Signed: ${signed.map(person => person.name).join(', ')}. Not yet: ${waiting.map(person => person.name).join(', ')}. It is not agreed until all have signed, and that happens in DocuSign.`)
-  if (state === 'open' && people.length > 1 && people.some(person => person.signed === undefined)) issue('who_signed_unknown', 'Several people are on this envelope and this report does not say who has signed. Upload the Envelope Recipient Report to the same move-in too.')
+  if (state === 'open' && people.length > 1 && people.some(person => person.signed === undefined)) issue('who_signed_unknown', (signed.length ? `Signed by an earlier report: ${signed.map(person => person.name).join(', ')}. This report does not say who has signed since. Upload` : 'Several people are on this envelope and this report does not say who has signed. Upload') + ' the Envelope Recipient Report to the same move-in too.')
   if (state === 'open' && !people.some(person => person.email)) issue('no_recipient_email', 'The report names no email for this open offer, so Platter cannot warn about a second offer by email. Add the Recipient Email column, or a note with the address.')
   const fields: Record<string, string> = {}
   for (const line of lines) for (const [header, value] of Object.entries(line.fields)) { const known = (fields[header] ?? '').split(' | ').filter(Boolean); fields[header] = value && !known.includes(value) ? [...known, value].join(' | ') : known.join(' | ') }

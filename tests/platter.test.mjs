@@ -2832,6 +2832,11 @@ test('TEAM-001 / APPROVE-003 / APPROVE-001 role scopes, collaborator rights, pol
   const s=await h.state(people[role].cookie);assert.equal(s.proposals.some(p=>p.id===outside.id),expected,role+' view scope');assert.equal(s.revisions.some(r=>r.proposal_id===outside.id),expected,role+' revision scope')
   if(!expected)await unchanged(()=>h.cmd('proposal.revise',{...offer,clientId:client.id,id:outside.id,version:1},people[role].cookie,403))
  }
+ // A client's details follow the offers a person may see; who prepares offers still finds every client by name and email.
+ const west=await h.cmd('client.save',{name:'Synthetic west client',email:'west@synthetic-platter.example',address:'1 West Street'})
+ for(const [role,seen] of [['admin','details'],['manager','name'],['sales','name'],['content_editor','name'],['viewer','nothing'],['billing','nothing']]){
+  const row=(await h.state(people[role].cookie)).clients.find(c=>c.id===west.id);assert.equal(!row?'nothing':JSON.stringify(row).includes('West Street')?'details':'name',seen,role+' client scope')
+ }
  assert.equal((await h.send('/api/platter/pipeline?q=Private',undefined,people.sales.cookie)).value.count,0)
  await h.cmd('proposal.share',{id:outside.id,operatorId:people.sales.id},people.other.cookie)
  assert.equal((await h.state(people.sales.cookie)).proposals.some(p=>p.id===outside.id),true)

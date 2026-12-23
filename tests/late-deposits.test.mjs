@@ -146,8 +146,8 @@ test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, 
  // The deposit is in payments once, beside the agreement it belongs to. A formula in a title stays text.
  assert.equal(read('payments.csv').match(/Brand photography deposit/g).length, 1)
  assert.match(read('payments.csv'), new RegExp(`${p.id},USD,600\\.00,0\\.00,0\\.00,ach`))
- assert.match(read('proposals.csv'), new RegExp(`Platter,${p.id},Brand photography deposit,Northstar Coffee,avery@northstar\\.example,signed,USD,2400\\.00,600\\.00`))
- assert.match(read('proposals.csv'), /'=Tiles,.*,awaiting-approval,USD,3000\.00/)
+ assert.match(read('proposals.csv'), new RegExp(`Platter,${p.id},Brand photography deposit,Northstar Coffee,avery@northstar\\.example,signed,USD,2400\\.00,25,600\\.00`))
+ assert.match(read('proposals.csv'), /'=Tiles,.*,awaiting-approval,USD,3000\.00,40,,/)
  await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
  assert.match((await h.send('/app/import', undefined, h.owner)).text, /company-records\.zip" download>All records/)
 })

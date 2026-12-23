@@ -1,11 +1,11 @@
 import { addDays, localDate } from '../expiry-time'
 import { isCompanyTax, type TaxPart, type TaxSplit } from '../company-tax'
 import { agentAuthority, need, type Actor } from '../model'
-import { requiresCompletion } from '../payment-allocations'
+import { financeRoles, requiresCompletion } from '../payment-allocations'
 import { add, obligationRef, type Allocation } from '../payment-application'
 import { methodSql, namedMethod } from '../payment-methods'
 import { scope } from '../permissions'
-import { prepareSettlements, type Agreement } from '../reports/recorded-revenue'
+import { agreementEvidence, agreementStatement, prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
 import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
@@ -171,9 +171,12 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
 }
 
 export async function readBilling(db: D1Database, actor: Actor, { id, show = 'open', after }: { id?: string; show?: string; after?: string }) {
- need(actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
+ // A signed-in person who handles money reads the same figures on the proposal page.
+ const person = actor.role !== 'agent' && financeRoles.includes(actor.role)
+ need(person || actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  need(!id || (show === 'open' && !after), 'Read one agreement with only id')
- const source = await prepareSettlements(db, actor, id), guard = agentAuthority(actor), visible = scope(actor, 'view')
+ const visible = scope(actor, 'view'), source = person ? { statement: agreementStatement(db, visible, id), project: agreementEvidence } : await prepareSettlements(db, actor, id)
+ const guard = person ? { sql: '1=1', values: [] } : agentAuthority(actor)
  const recorder = Boolean(id && actor.scopes?.includes(recordScope))
  const where = `p.status='accepted' AND (${visible.sql})${id ? ' AND p.id=?' : ''}`, values = [...visible.values, ...(id ? [id] : [])]
  const [access, money, terms, records, parties, completions, bills, collected, changes, payments, returns] = await db.batch([
@@ -285,6 +288,14 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
   rows.push({ title, customer: { id: clientId, name }, ...summary, ...(show === 'attention' ? { due: dueNow(agreement, viewed.rows) } : {}) })
  }
  return { today, timeZone: zone, agreements: rows, nextAfter: null, syncedUpTo }
+}
+
+/** What one signed agreement still owes, for the person who opens its page. */
+export async function agreedMoney(db: D1Database, actor: Actor, id: string) {
+ const read = await readBilling(db, actor, { id }) as { currency: string; overpaidCents: number; receivedCents: number; review: boolean
+  obligations: { label: string; amountCents: number; remainingCents: number; status: string; dueOn: string | null }[] }
+ return { currency: read.currency, receivedCents: read.receivedCents, overpaidCents: read.overpaidCents, review: read.review,
+  rows: read.obligations.map(({ label, amountCents, remainingCents, status, dueOn }) => ({ label, amountCents, remainingCents, status, dueOn })) }
 }
 
 /** `asked` means a bill was made, or Platter collects the amount itself. Otherwise nothing here shows the buyer was asked. */

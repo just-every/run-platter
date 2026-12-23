@@ -1322,6 +1322,11 @@ billing once the old online request is closed.
    names the agreement that a change order changes.
 3. `reference` is the `obligationRef`: agreement, revision, currency and row.
    It never changes, so the billing tool can refuse a second bill for it.
+   `show: "by_month"` answers "what comes in each month": what signed offers
+   still bring in by the month it falls due, for two years. Late money and
+   money with no date yet stand beside it in `notInAMonth`, and `repeating`
+   lists each weekly, monthly, quarterly or yearly fee with its end. It is
+   agreed, not received, and a deal signed in another product is not in it.
 4. Read the bills back from the billing tool and pass them, unchanged, as
    `billed` to `platter.billing.sync`: up to 40 a call, for one agreement or
    for all. When there are none, there is nothing to send.

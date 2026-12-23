@@ -8,10 +8,11 @@ import { scope } from '../permissions'
 import { prepareSettlements, type Agreement } from '../reports/recorded-revenue'
 import { installationZone } from '../reports/report-state'
 import { applicationStatements, settlementApplication } from '../reports/settlement-application'
+import { moneyByMonth } from './months'
 import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
 
 export const recordScope = 'payments.record'
-export const shows = ['open', 'late', 'all', 'to_bill'] as const
+export const shows = ['open', 'late', 'all', 'to_bill', 'by_month'] as const
 const pageSize = 200, billPage = 20
 
 type Terms = { id: string; snapshot: string | null; disputed: number }
@@ -259,6 +260,15 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
      returns: (returns.results as Return[]).filter(f => f.payment_id === p.receiptId).map(f => ({ returnId: f.id, amountCents: f.cents, returnedOn: f.refunded_on, status: f.status, reason: f.reason })) }
    }) } : {}),
   }
+ }
+
+ if (show === 'by_month') {
+  need(!after, 'by_month answers for every agreement at once: leave after out')
+  const signed = await Promise.all(agreements.map(async agreement => {
+   const { frozen, summary, rows } = await view(agreement), { title, clientId, name } = party.get(agreement.id)!
+   return { title, customer: { id: clientId, name }, summary, rows, fees: frozen?.selection?.fees?.recurring ?? [] }
+  }))
+  return { today, timeZone: zone, ...moneyByMonth(signed, today) }
  }
 
  const start = after ? agreements.findIndex(a => a.id === after) + 1 : 0

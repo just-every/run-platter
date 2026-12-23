@@ -13,7 +13,7 @@ import { inputSummary, proposalInputs } from './inputs'
 import { closingDate } from './closing-date'
 import { depositPayment } from './deposit-payment'
 import { offerTax } from './tax-summary'
-import { openElsewhereFor, openElsewhereNote } from './movein/elsewhere'
+import { elsewhereFor } from './movein/elsewhere'
 import { callInputTool, inputTools } from './inputs/tools'
 import { billingTools, callBillingTool, isBillingTool } from './billing/tools'
 import { inspectDelivery } from './delivery-intent'
@@ -355,10 +355,7 @@ export async function withInputs(env: Bindings, actor: Actor, name: string, inpu
   const [tax, deposit, closes] = await Promise.all([offerTax(env.DB, value.id, beforeSend), ...(beforeSend ? [depositPayment(env.DB, value.id), closingDate(env.DB, value.id)] as const : [])])
   value = { ...value, ...(tax ? { tax } : {}), ...(deposit ? { depositPayment: deposit } : {}), ...(closes ? { closes } : {}) }
  }
- if (value?.id && draftingTools.includes(name) && actor.scopes?.includes('proposals.read')) {
-  const elsewhere = await openElsewhereFor(env.DB, value.id)
-  if (elsewhere.length) value = { ...value, openElsewhere: elsewhere, openElsewhereNote }
- }
+ if (value?.id && draftingTools.includes(name) && actor.scopes?.includes('proposals.read')) value = { ...value, ...await elsewhereFor(env.DB, value.id) }
  if (!['revise_proposal', 'request_send', 'inspect_delivery'].includes(name) || !input.id || !actor.scopes?.includes('proposals.read')) return value
  const items = await proposalInputs(env.DB, input.id)
  return items.length ? { ...value, inputs: inputSummary(items) } : value

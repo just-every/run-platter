@@ -23,7 +23,7 @@ import { proposalMail } from '../mail'
 import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../model'
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
 import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload, newOffers } from '../movein/agent'
-import { openElsewhere } from '../movein/elsewhere'
+import { buyerElsewhere } from '../movein/elsewhere'
 import { dateOrders, productNames, products } from '../movein/old-product'
 import { switchPreview } from '../movein/switch-preview'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
@@ -196,13 +196,14 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
   return [{ class: 'external', facts: { measure: emails, counterparty } }, { class: 'commitment', facts: { measure: offer.cents, currency: offer.currency, counterparty } }]
  },
  async summary(args, env) {
-  const [row, offer, missing] = await Promise.all([details(env, args.id), offerOf(env, args), offerGaps(env.DB, args.id)]), elsewhere = row ? await openElsewhere(env.DB, row) : []
+  const [row, offer, missing] = await Promise.all([details(env, args.id), offerOf(env, args), offerGaps(env.DB, args.id)]), elsewhere = row ? await buyerElsewhere(env.DB, row) : {}
   const current = negotiatedView(await savedOffer(env.DB, args.id), await pendingNegotiation(env.DB, args.id))
   const later = args.reminders && await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, args.id, args.reminders)), mail: await reminderMail(env.DB, current, args.reminders, privateLink, true) }))
   const warning = await warned(env, args.id, { open: false, buyerZone: args.reminders?.timeZone, title: current.title, locale: clientLocale(current) })
   return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
    text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
-   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offeredPrices(offer), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
+   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offeredPrices(offer), ...(elsewhere.openElsewhere ?? []).map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200)),
+    ...(elsewhere.signedElsewhere?.offers ?? []).map(signed => `This buyer already accepted in the old product: ${signed.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }), happened: value => value.happened })

@@ -30,6 +30,12 @@ export async function fromQwilr(t) {
  // Qwilr gives no day for a yes or a no, so an earlier page is not counted as one that was with a buyer in the period.
  assert.match((await call('platter.movein.compare', { from: '2026-12-05', to: '2026-12-05' })).headline, /^Of 1 offer with a buyer between 2026-12-05 and 2026-12-05 and 2 sent earlier that ended on an unknown day, perhaps before it, had they gone/)
 
+ // What the same buyer accepted there is said too, so that nobody is offered agreed work again.
+ const { id: bakery } = await call('platter.clients.create', { name: 'Harbor Bakery', email: 'lena.harbor@example.com', ...once() })
+ const repeat = await call('platter.drafts.prepare', { clientId: bakery, title: 'Harbor Bakery social', scope: 'Social posts', depositPercent: 25, packages: [{ id: 'one', label: 'Social', price: '2450.00' }], ...once() })
+ assert.deepEqual([repeat.openElsewhere, repeat.signedElsewhere.count, repeat.signedElsewhere.offers.map(signed => [signed.documentId, signed.matchedBy])], [undefined, 1, [['harbor-1', 'email']]])
+ await h.cmd('proposal.approve', { id: repeat.id, revision: 1, version: repeat.version })
+ assert.match((await call('platter.deliveries.inspect', { id: repeat.id, revision: 1, version: repeat.version + 1 })).signedElsewhereNote, /agreed already/)
  // The same buyer is about to get a second offer from here.
  const { id: clientId } = await call('platter.clients.create', { name: 'Quarry Road Climbing', email: 'sanne@quarry.example', ...once() })
  // A stop recorded here is shown on their open page there, which names them only in its title.

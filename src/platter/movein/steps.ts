@@ -1,6 +1,6 @@
 import type { Product } from './old-product'
 
-const currency = (where: string) => `Currency first: the owner sets the workspace currency in Settings before the first price, template or proposal exists. It cannot change after that. Compare it with ${where}.`
+const currency = (where: string) => `Currency first: the owner sets the workspace currency in Settings before the first price, template or proposal exists. It cannot change after that, and every new offer here is in it: ask whether the company also sells in another one, because those offers stay in the old product. Compare it with ${where}.`
 const stops = 'Record who asked not to be emailed with platter.clients.stop before anything can be sent.'
 const proved = 'Read this status again. proof.equal is true when what is here equals what the files held.'
 const compare = 'Read platter.movein.compare and show the owner what a past month would have looked like here, beside what the old product recorded.'
@@ -18,7 +18,7 @@ export const guides: Record<Product, { steps: string[]; cutover: string }> = {
  },
  Proposify: {
   steps: [currency('the amounts in the documents table'),
-   'Ask the company for what Proposify lets it take out: the documents table under Reports as CSV, the fee list it imported or keeps as CSV, and the PDF of each signed and open document, downloaded one at a time and put together in ZIP files. Proposify documents no download of contacts, sections or templates: ask for the address book the company keeps, and copy sections by hand. Ask too for what no file holds: who asked not to be emailed, who already signed a half-signed document, which deposits are due, and the link of each open offer.',
+   'Ask the company for what Proposify lets it take out: the documents table under Reports as CSV, the fee list it imported or keeps as CSV, and the PDF of each signed and open document, downloaded one at a time and put together in ZIP files. Proposify documents no download of contacts, sections or templates: ask for the address book the company keeps, and copy sections by hand. Ask too for what no file holds: who asked not to be emailed, who already signed a half-signed document, which deposits are due, the link of each open offer, and who else works in Proposify: they must not rename a document there between two tables.',
    stops, 'For contacts, catalog and documents: platter.movein.upload with from: Proposify on the first file, platter.movein.preview, look, platter.movein.apply. Proposify does not publish the column names of its table, so the first preview lists them and you say in columns what each one holds. Send the files as the company got them. Put what they leave out in notes on the documents.', proved, compare, agree],
   cutover: finish('Proposify') + ' Leave Proposify drafts unsent. Import the documents table again when an open offer changes: only changed rows come in. Closing a Proposify account deletes its documents, and the links stop with it. Keep it until no offer is open there, no payment is due there and every PDF is here.' + back('Proposify'),
  },

@@ -207,6 +207,13 @@ test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, 
  assert.equal(await notice('payment_intent.succeeded', p.intent), 200)
  const open = await h.cmd('client.save', { name: 'Marsh, "Tiles"', email: 'ada@marsh.example' })
  await h.cmd('proposal.prepare', { clientId: open.id, title: '=Tiles', scope: 'Two walls,\nboth white.', optionOne: 'Shoot', priceOne: '1500', optionTwo: 'Campaign', priceTwo: '3000', depositPercent: '40' })
+ // One offer without a deposit, taken back after it went out, and one whose deposit is an amount.
+ const flat = { clientId: open.id, scope: 'One wall.', packages: [{ id: 'wall', label: 'Wall', price: '500.00' }] }
+ const back = await h.cmd('proposal.prepare', { ...flat, title: 'Taken back', depositPercent: '0' })
+ await h.cmd('proposal.approve', { id: back.id, version: 1, revision: 1 })
+ await h.cmd('proposal.send', { id: back.id, version: 2 })
+ await h.cmd('proposal.withdraw', { id: back.id, version: 3, reason: 'No longer needed', notice: 'no' })
+ await h.cmd('proposal.prepare', { ...flat, title: 'Fixed deposit', paymentTerms: { depositFixed: '200', netDays: 14, milestones: [{ label: 'Rest', percent: '100', event: 'Work finished' }] } })
  await h.cmd('client.stop', { email: 'gone@marsh.example', reason: 'Asked in May' })
  const download = (query = '', cookie = h.owner) => h.mf.dispatchFetch(h.origin + '/api/platter/company-records.zip' + query, { headers: { cookie } })
  assert.equal((await download('', '')).status, 401)
@@ -225,6 +232,8 @@ test('PAY-004 / MIG-006 a company that leaves takes its people, prices, offers, 
  assert.match(read('payments.csv'), new RegExp(`${p.id},USD,600\\.00,0\\.00,0\\.00,ach`))
  assert.match(read('proposals.csv'), new RegExp(`Platter,${p.id},Brand photography deposit,Northstar Coffee,avery@northstar\\.example,signed,USD,2400\\.00,25,600\\.00`))
  assert.match(read('proposals.csv'), /'=Tiles,.*,awaiting-approval,USD,3000\.00,40,,/)
+ assert.match(read('proposals.csv'), /Taken back,.*,withdrawn,USD,500\.00,0,,\d{4}-\d{2}-\d{2},/)
+ assert.match(read('proposals.csv'), /Fixed deposit,.*,awaiting-approval,USD,500\.00,,,/)
  await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
  assert.match((await h.send('/app/import', undefined, h.owner)).text, /company-records\.zip" download>All records/)
  await addressBook(t)

@@ -43,9 +43,9 @@ export async function businessFiles(env: Bindings, actor: Actor, query: URLSearc
  const signed = (await db.prepare('SELECT a.*,p.title FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id ORDER BY a.accepted_at,a.proposal_id').all<any>()).results
  const parts = Math.max(1, Math.ceil(signed.length / agreementsPerPart)), files: Zippable = {}, missing: string[] = []
  need(part <= parts, `There are ${parts} parts`, 404)
- const names = new Set<string>()
+ const names = new Set<string>(), zone = await installationZone(db), day = (at: unknown) => typeof at === 'number' ? localDate(at, zone) : ''
  for (const a of signed.slice((part - 1) * agreementsPerPart, part * agreementsPerPart)) {
-  let name = `${new Date(a.accepted_at).toISOString().slice(0, 10)} ${safe(a.title)}`
+  let name = `${day(a.accepted_at)} ${safe(a.title)}`
   if (names.has(name.toLowerCase())) name += ' ' + a.proposal_id.slice(0, 8)
   names.add(name.toLowerCase())
   try {
@@ -56,22 +56,22 @@ export async function businessFiles(env: Bindings, actor: Actor, query: URLSearc
   }
  }
  if (part === 1) {
-  const zone = await installationZone(db), day = (at: unknown) => typeof at === 'number' ? localDate(at, zone) : ''
   const report = await salesReport(env, actor, 'pipeline'), currency = await workspaceCurrency(db)
   const [people, money, earlier, expiry, asked] = await Promise.all([db.prepare('SELECT id,email FROM p_clients').all<any>(),
    db.prepare(`SELECT r.*,p.title,c.name AS client,c.email,i.method AS online,i.fee_cents,(SELECT SUM(f.cents) FROM p_refunds f WHERE f.payment_id=r.id AND f.status='succeeded') AS refunded,
     (SELECT COUNT(*) FROM p_refunds f WHERE f.payment_id=r.id AND f.status<>'succeeded') AS uncertain
     FROM p_payment_records r JOIN p_proposals p ON p.id=r.proposal_id JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_collection_intents i ON i.id=r.id ORDER BY r.received_on,r.recorded_at`).all<any>(),
    currentOffers(db), db.prepare('SELECT proposal_id,sent_at,expires_on FROM p_expiry').all<any>(),
-   db.prepare('SELECT id,deposit_bps FROM p_proposals').all<any>()])
-  const percent = new Map(asked.results.map(r => [r.id, r.deposit_bps / 100]))
+   // A fixed deposit has no percentage, and the column cannot hold 0.
+   db.prepare("SELECT id,CASE WHEN json_extract(payment_terms,'$.depositFixedCents') IS NOT NULL THEN NULL WHEN no_deposit=1 THEN 0 ELSE deposit_bps END AS bps FROM p_proposals").all<any>()])
+  const percent = new Map(asked.results.map(r => [r.id, r.bps === null ? '' : r.bps / 100]))
   const address = new Map(people.results.map(c => [c.id, c.email])), dates = new Map(expiry.results.map(e => [e.proposal_id, e]))
   files['clients.csv'] = strToU8('\ufeff' + await peopleCsv(db, actor))
   files['prices.csv'] = csv(await prices(db, currency))
   files['proposals.csv'] = csv([['Made in', 'Reference', 'Title', 'Client', 'Email', 'Status', 'Currency', 'Value', 'Deposit percent', 'Deposit', 'Sent', 'Last day open', 'Signed', 'Signed by', 'Scope', 'Terms', 'Note'],
    ...report.proposals.map((p: any) => {
     const a = signed.find(row => row.proposal_id === p.id), at = dates.get(p.id), value = a ? a.total_cents : p.options.length ? Math.max(...p.options.map(packageTotal)) : null
-    return ['Platter', p.id, p.title, p.clientName, address.get(p.client_id), a ? 'signed' : p.pipelineStatus, p.currency, decimal(value), value === null ? '' : percent.get(p.id), a ? decimal(a.deposit_cents) : '', ['sent', 'accepted'].includes(p.status) || a ? day(at?.sent_at) : '', a || !at?.expires_on ? '' : addDays(at.expires_on, -1), day(a?.accepted_at), a?.name, p.scope, p.terms, '']
+    return ['Platter', p.id, p.title, p.clientName, address.get(p.client_id), a ? 'signed' : p.pipelineStatus, p.currency, decimal(value), value === null ? '' : percent.get(p.id), a ? decimal(a.deposit_cents) : '', ['sent', 'accepted', 'expired', 'withdrawn'].includes(p.status) || a ? day(at?.sent_at) : '', a || !at?.expires_on ? '' : addDays(at.expires_on, -1), day(a?.accepted_at), a?.name, p.scope, p.terms, '']
    }),
    ...earlier.map(({ title, offer }) => ['earlier service', offer.documentId, title, offer.client ?? '', offer.recipients.map(r => r.email).filter(Boolean).join('; '), offer.status, offer.currency, decimal(offer.cents), '', '', offer.sent?.slice(0, 10), offer.due?.slice(0, 10), offer.state === 'signed' ? offer.completed?.slice(0, 10) : '', '', '', '', offer.note])])
   files['proposal-lines.csv'] = csv([['Reference', 'Title', 'Package', 'Item', 'Description', 'Quantity', 'Unit', 'Unit price', 'Line total', 'Currency', 'Billed'],

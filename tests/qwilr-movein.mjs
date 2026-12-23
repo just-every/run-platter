@@ -12,7 +12,7 @@ export async function fromQwilr(t) {
  const { h, settings, policy, agent, mail } = await businessLab(t)
  await settings({ display_name: 'Juniper Lane Marketing', timezone: 'America/Denver' })
  await policy([letsSendsGo, autonomous])
- const { call, answer } = agent({ scopes: moverScopes }), { bring, undo } = mover(call)
+ const { call, answer } = agent({ scopes: moverScopes }), { upload, apply, bring, undo } = mover(call)
  const signed = page('Harbor Bakery social', 'harbor-1', 'Accepted', '2450.00', { acceptance: 'Accepted', total: '2450.00', by: 'Lena Fischer (Lena.Harbor@example.com)' })
  const byHand = page('Copper Kettle launch', 'copper-1', 'Accepted', '2250.00', { acceptance: 'Manually accepted', total: '0' })
  const template = page('TEMPLATE retainer', 'template-1', 'Draft', '', { template: 'true' })
@@ -57,6 +57,17 @@ export async function fromQwilr(t) {
  assert.equal((await look()).openElsewhere, undefined)
  await undo(later.id)
  assert.equal((await look()).openElsewhere.length, 1)
+ // An address book takes several calls. "done" comes only when its clients are here too.
+ const people = Array.from({ length: 60 }, (_, i) => `Shop ${i},Person,${i},person-${i}@shops.example`)
+ const book = await upload('contacts', [['people.csv', ['Business,First,Last,E-mail', ...people, ''].join('\n')]], { from: 'Qwilr' }), columns = { company_name: 'Business', first_name: 'First', last_name: 'Last', email: 'E-mail' }
+ assert.deepEqual(await apply(book, (await call('platter.movein.preview', { id: book, columns })).fingerprint, { columns }), { contacts: 60, companies: 60, clients: 60 })
+ // Qwilr takes any word as a unit. Platter names the ones it knows, and the unit given by SKU replaces the word.
+ const prices = 'Description,Quantity,Cost Per Item,Unit Name,RecurringFrequency\nOnline shop,1,7400.00,shop,\nCare plan,1,120.00,month,Monthly\n'
+ const listed = await upload('catalog', [['prices.csv', prices]], { from: 'Qwilr' }), units = { 'ONLINE-SHOP': 'project' }
+ assert.deepEqual((await call('platter.movein.preview', { id: listed })).unpriced.map(row => [row.sku, row.reason]), [['ONLINE-SHOP', 'Choose a catalog unit: hour, day, month, project or each, not shop']])
+ const { fingerprint, priced } = await call('platter.movein.preview', { id: listed, units })
+ assert.deepEqual(priced.map(row => [row.sku, row.unit, row.unitCents]), [['ONLINE-SHOP', 'project', 740000], ['CARE-PLAN', 'month', 12000]])
+ assert.equal((await apply(listed, fingerprint, { units })).priced, 2)
  const again = await answer('platter.movein.upload', { kind: 'qwilr', filename: 'pages.pdf', size: 4, sha256: '0'.repeat(64), position: 0, base64: 'AAAAAA==', ...once() })
  assert.match(again.text, /is one CSV file/)
  assert.equal(mail.length, 0)

@@ -44,6 +44,7 @@ const heading = /(?:^|\s)(?:name|item|product|description) (?:unit )?(?:price|ra
 const line = new RegExp(String.raw`\s*(.{1,400}?) (${amount}) (\d{1,7}(?:\.\d{1,4})?) (${amount})(?=\s|$)`, 'y')
 // Without the i flag: it would take the first word of the next sentence, such as "The", for a currency code.
 const foot = new RegExp(String.raw`\s*([Ss]ubtotal|SUBTOTAL|[Dd]iscount|DISCOUNT|[Tt]otal|TOTAL)\s*:? (${amount})(?=\s|$)`, 'y')
+const taxed = /\s*(?:sales |total )?(?:tax|vat|gst)\b/iy
 /** The printed price table worked out again by Platter's own pricing. Text that does not add up as printed is never guessed at. */
 export function priceAgain(pages: string[], currency: string): { cents: number; printed: number } | { reason: string } {
  const text = pages.join('\n').replace(/\s+/g, ' '), heads = [...text.matchAll(heading)], unread = { reason: 'its PDF shows no price table that can be read' }
@@ -65,7 +66,8 @@ export function priceAgain(pages: string[], currency: string): { cents: number; 
    }
    line.lastIndex = at
    const row = Object.keys(feet).length ? null : line.exec(text)
-   if (!row) return unread
+   taxed.lastIndex = at
+   if (!row) return taxed.test(text) ? { reason: 'its PDF adds tax, which Platter works out from the rates its owner sets' } : unread
    const unit = money(row[2]), subtotal = money(row[4])
    if (unit === null || subtotal === null || unit < 0) return unread
    // A line with its own discount or tax, or one not chosen, does not multiply out to what is printed.

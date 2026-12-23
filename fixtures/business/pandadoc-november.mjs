@@ -14,8 +14,8 @@ export const offers = {
  repair: { status: 'Completed', to: person(2), total: '83.32', sent: '2026-11-03 10:00:00', completed: '2026-11-12 10:30:00', lines: [line('Joiner, per hour', '€33.33', '2.5', '€83.32')] },
  // Signed before its first reminder, and paid. The report gives a name and no email.
  shelves: { status: 'Paid', to: 'Buyer Number3', total: '500.00', sent: '2026-11-04 11:00:00', completed: '2026-11-06 10:00:00', paid: '2026-11-09 10:00:00' },
- // Signed on day 41. Here it closed on 9 November, with a warning on the 8th.
- staircase: { status: 'Completed', to: person(4), total: '2,000.00', sent: '2026-10-10 09:00:00', completed: '2026-11-20 12:00:00' },
+ // Signed on day 41. Here it closed on 9 November, with a warning on the 8th. Its PDF adds tax under the lines.
+ staircase: { status: 'Completed', to: person(4), total: '2,000.00', sent: '2026-10-10 09:00:00', completed: '2026-11-20 12:00:00', lines: [line('Stairs', '€1,600.00', '1', '€1,600.00')], tax: '€400.00' },
  // Declined on the 10th, after reminders on the 7th and the 10th. The PDF and the report disagree about the price.
  windows: { status: 'Declined', to: person(5), total: '600.00', sent: '2026-11-05 09:00:00', declined: '2026-11-10 09:30:00', lines: [line('Window', '€310.00', '2', '€620.00')] },
  // The same buyer's other offer, still open. Reminders on the 8th, and after that no on the 11th and the 15th.
@@ -70,8 +70,8 @@ export async function november() {
   const file = await PDFDocument.create(), font = await file.embedFont(StandardFonts.Helvetica), page = file.addPage(), write = (cells, i) => cells.forEach((cell, x) => cell && page.drawText(cell, { x: [48, 300, 380, 440][x], y: 780 - i * 20, size: 11, font }))
   file.setTitle('Job ' + name)
   const sum = offer.lines.reduce((total, cells) => total + Number(cells[3].replace(/[€,]/g, '')), 0), money = value => '€' + value.toLocaleString('en-US', { minimumFractionDigits: 2 })
-  const total = offer.discount ? sum - Number(offer.discount.slice(1)) : sum
-  const rows = offer.lines.length ? [['Name', 'Price', 'QTY', 'Subtotal'], ...offer.lines, ['Subtotal', '', '', money(sum)], ...(offer.discount ? [['Discount', '', '', '-' + offer.discount]] : []), ['Total', '', '', money(total)]] : [['Total EUR ' + offer.total]]
+  const total = sum - Number((offer.discount ?? '€0').slice(1)) + Number((offer.tax ?? '€0').slice(1))
+  const rows = offer.lines.length ? [['Name', 'Price', 'QTY', 'Subtotal'], ...offer.lines, ['Subtotal', '', '', money(sum)], ...(offer.discount ? [['Discount', '', '', '-' + offer.discount]] : []), ...(offer.tax ? [['Tax', '', '', offer.tax]] : []), ['Total', '', '', money(total)]] : [['Total EUR ' + offer.total]]
   for (const [i, cells] of [['Job ' + name], ['Prepared for the buyer named in the report'], ...rows, ['The rest in 14 days.']].entries()) write(cells, i)
   if (offer.completed) file.addPage().drawText('Signature Certificate', { x: 48, y: 780, size: 11, font })
   files['Job ' + name + '.pdf'] = await file.save({ useObjectStreams: false })

@@ -50,7 +50,8 @@ accepted total includes tax, and a page value may not. The CSV says nothing abou
 which signed deals still run or what was paid. List each running fee with its end and who collects it, from the
 accepted pages and the company's books, and ask about any that is in only one of them, such as a fee paid by card
 through QwilrPay. Bill each in one place only: Platter bills none of them. `notes` are for the other products and are
-refused here. Page links stop working when the Qwilr account closes. The owner imports page PDFs under **Import**.
+refused here. Page links stop working when the Qwilr account closes. The moved pages are listed under **Import**, not
+under **Proposals**, which starts at 0. The owner imports page PDFs there too.
 
 **A lower price or a cancelled job there.** A moved document is a read-only record, so `platter.agreements.change`
 cannot act on it. Record the change in PandaDoc. Then upload the report to a new move-in and preview it with a note on
@@ -77,7 +78,8 @@ day for an offer that was changed and sent again, so Platter may have closed it 
 PandaDoc's export does not hold the reminders it sent, so that side stays empty. Reading it changes nothing, and the
 imported agreements stay in PandaDoc.
 
-**Going back.** Start new offers in the old product again, PandaDoc, Proposify or another. An offer sent from Platter
+**Going back.** Start new offers in the old product again. Its repeating fees go on where they are billed now, and a
+fee agreed in Platter stays in the books. An offer sent from Platter
 stays open, with any reminders a person said yes to, until it is signed, closes or is withdrawn, so a buyer can still
 sign it here after the switch. Withdrawing it emails that buyer. Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. They do
 not move to the old product. **Import > Download your records** gives the owner clients, prices, proposals, payments

@@ -155,6 +155,29 @@ records the event in Platter, with the monthly fee on its own dates:
  "paymentTerms":{"depositFixed":"450.00","netDays":15,"milestones":[{"label":"Second half of set-up","percent":100,"event":"Set-up finished"}]}}
 ```
 
+### Several people sign
+
+When more than one person signs for the client, name all of them in `signers` on `platter.drafts.prepare` or
+`.revise`, the client included with the address saved for them:
+
+```json
+"signers":[{"name":"Avery Buyer","email":"avery@buyer.example"},{"name":"Blake Partner","email":"blake@buyer.example"}]
+```
+
+They sign one offer, with one price and one set of dates. A start date belongs to a priced line, never to a
+signer, so two signers and one start date is an ordinary offer. Each gets their own link and signs in any order.
+The agreement is complete when everyone has signed.
+
+A person approves the offer as usual. Then only the owner sends it, from the proposal page: an agent's delivery
+check and send are refused. The send is held while any of them is on the do-not-email list, and
+`platter.buyers.options` names who. Only the owner adds the firm's own signature, another role or a signing order,
+and after that an agent can no longer change who signs.
+
+`signers` in `platter.proposals.read` and `platter.proposals.engagement` says who signed, when, and in `stillToSign`
+who has not. `platter.proposals.overview` and `platter.buyers.progress` say it too. No reminder emails go out for
+such an offer, so a person writes to whoever has not signed. A payment received after signing counts toward the whole
+agreement and is not matched to one amount.
+
 ## Sell without email
 
 A company can sell before its email is connected. Platter then emails nothing, and a client cannot accept by

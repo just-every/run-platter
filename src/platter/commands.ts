@@ -18,6 +18,7 @@ import { taxRequest, optionTax, packageTotal, requestedTreatments, resolveCompan
 import { isCompanyTax, treatedOptions, untreatedOptions } from './company-tax'
 import { resolveVariables, editableVariableFields, clientVariableFields } from './variables'
 import { recipientCommand, recipientInput } from './recipients'
+import { namedSigners } from './named-signers'
 import { stakeholderRecipient } from './tracking/index'
 import { trackingCommand } from './tracking'
 import { collaborationCommand } from './collaboration'
@@ -119,6 +120,9 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  const discovery=name==='proposal.prepare-discovery'?await discoveryDraft(db,p.discoveryNotes):undefined
  const preparing=name==='proposal.prepare'||Boolean(discovery)
  if(discovery)p={clientId:p.discoveryClientId,title:p.discoveryTitle,depositPercent:p.discoveryDeposit,...discovery.fields}
+ // Names and addresses of people. They hold no template variables, so they stay out of the offer's own fields.
+ const signers=a.role==='agent'?p.signers:undefined
+ if(signers!==undefined){const {signers:_named,...fields}=p;p=fields}
  if(name.startsWith('xero.'))return xeroCommand(env,a,name,p)
  if(name==='crm.card.configure')return configureHubspotCard(env,a,p)
  if(name.startsWith('crm.pipedrive.sync.'))return providerSyncCommand(env,a,name,p,'pipedrive')
@@ -287,7 +291,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
    if(f.client_id!==old.client_id)need(!await isChangeOrder(db,old.id),'A change order stays with the signed agreement’s client',409)
   }
   if(p.recipientPlan!==undefined&&JSON.stringify(p.recipientPlan)!==JSON.stringify(JSON.parse(old?.recipient_plan??'[]')))need(a.role==='owner','Only the current owner changes recipient role slots',403)
-  const id=old?.id??crypto.randomUUID(),revision=(old?.revision??0)+1,currency=old?.currency??workspace,attachments=old?restoredAttachments??JSON.parse(old.attachments):await vendorDocuments(db),row={id,...f,recipient_plan:p.recipientPlan===undefined?old?.recipient_plan??'[]':JSON.stringify(Array.isArray(p.recipientPlan)&&!p.recipientPlan.length?[]:recipientInput(p.recipientPlan,a)),revision,currency,attachments};const writes:D1PreparedStatement[]=[]
+  const id=old?.id??crypto.randomUUID(),revision=(old?.revision??0)+1,currency=old?.currency??workspace,attachments=old?restoredAttachments??JSON.parse(old.attachments):await vendorDocuments(db),row={id,...f,recipient_plan:signers!==undefined?JSON.stringify(await namedSigners(db,a,f.client_id,signers,old)):p.recipientPlan===undefined?old?.recipient_plan??'[]':JSON.stringify(Array.isArray(p.recipientPlan)&&!p.recipientPlan.length?[]:recipientInput(p.recipientPlan,a)),revision,currency,attachments};const writes:D1PreparedStatement[]=[]
   const [depositStored,noDeposit]=depositColumns(f.deposit_bps)
   if(old){writes.push(db.prepare("UPDATE p_proposals SET client_id=?,title=?,scope=?,terms=?,attachments=?,version=version+1,revision=?,status='draft',deposit_bps=?,options=?,prepared_by=?,approved_by=NULL,approved_at=NULL WHERE id=?").bind(f.client_id,f.title,f.scope,f.terms,JSON.stringify(attachments),revision,depositStored,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(id))}
   else writes.push(db.prepare("INSERT INTO p_proposals(id,client_id,title,scope,version,revision,status,deposit_bps,options,prepared_by,created_at,currency,sales_owner_id,sales_owner_name,terms,attachments) VALUES(?,?,?,?,1,?,'draft',?,?,?,?,?,?,?,?,?)").bind(id,f.client_id,f.title,f.scope,revision,depositStored,JSON.stringify(f.options),a.role==='agent'?`agent:${a.keyId}`:a.email,at,currency,a.id,a.email,f.terms,JSON.stringify(attachments)))

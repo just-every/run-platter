@@ -492,6 +492,8 @@ On a verified invitation, a signer can draw with touch, mouse or pen, or choose 
 
 A proposal can require several signers on the client side and a countersignature from the firm, in a set order or in parallel groups. A template sets the order and groups for its roles, and they are copied into each proposal created from it (`SIGN-011`); changing the template later never changes a proposal's order. Each signer verifies separately; the agreement completes when the last required signature lands, and each party is told. A signer can be replaced by the sender (`SEND-007`) or, where allowed, delegate (`SIGN-009`) without changing the order.
 
+An agent that may draft can name two to ten people who sign for the client, the client among them, on an offer that is not sent yet. They sign in any order. A change to who signs is a new revision and needs its approval again. Only the owner adds the firm's countersignature, another role or a signing order, and an agent cannot change the signers after that. Only the owner sends the offer. An agent reads who signed, when, and who still has to, and never a signer's private link.
+
 Before shipping, multiple signers extend SEND-004’s named warning journey so every unsigned signer receives the warning and each signed signer receives none.
 
 SEND-010 withdrawal before completion notifies every signer, revokes remaining links and retains prior signatures marked void; extend its named partial-signature assertions before shipping.

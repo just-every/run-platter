@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { businessLab, autonomous, once, package_, selling } from './business-lab.mjs'
 import { waitingApprovals } from './business-waits.mjs'
+import { namedSignersThroughDoor } from './named-signers.mjs'
 
 const held = { id: 'offers', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }
 
@@ -74,6 +75,7 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  await seller.refused('agents_paused', 'platter.proposals.read', { id: draft.id })
  await pause(false)
  await seller.call('platter.proposals.read', { id: draft.id })
+ await namedSignersThroughDoor({ h, mail, seller, finance: agent({ scopes: ['proposals.read', 'billing.read'] }), clientId })
 
  // Withdrawing one permission ends that connection only. Stop agent access ends the rest and every issued key.
  const other = agent({ scopes: ['proposals.read'] })

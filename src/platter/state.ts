@@ -11,6 +11,7 @@ import { archiveState } from './archiving/jobs'
 import { companyTax, taxSettings } from './taxes'
 import { taxChoices } from './tax-summary'
 import { proposalSignatures, recipientPlan } from './recipients'
+import { offerSigners } from './named-signers'
 import { engagement as engagementDetails, proposalEngagement } from './tracking/index'
 import { trackingState, trackingSettings, senderAlerts, purgeTracking } from './tracking'
 import { collaborationStates } from './collaboration'
@@ -199,6 +200,8 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  // Use working prices during negotiations and keep signatures on the sent revision.
  const pricesFor = await proposalPricing(db,a,working.map(w => w.p))
  const signaturesFor = a.role==='agent' ? undefined : await proposalSignatures(db,proposals)
+ // An agent learns who signed and who has not, never the private links or what they wrote.
+ const signersFor = a.role==='agent' ? await offerSigners(db,working.map(w => w.p)) : undefined
  const mediaFor = editors.includes(a.role) ? await proposalMedia(db,ids) : undefined
  const suggestionsFor = await proposalSuggestions(db,ids)
  const messages = a.role==='agent'?[]:await clientMessages(db,ids)
@@ -232,7 +235,9 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
   const collection = await collectionFor?.(p.id,acceptance,() => collectionPolicy)
   const reminder=reminders.settings.find(s=>s.proposal_id===p.id&&s.revision===p.revision),provisional=['draft','approved'].includes(p.status)||Boolean(p.negotiating),previewSentAt=provisional?logicalNow:expiry.sentAt,previewZone=provisional?defaultZone:expiry.timeZone,previewExpiry=provisional?expiryDeadline(expiry.mode,expiry.days,expiry.date,previewSentAt,previewZone):{expiresOn:expiry.date,deadlineAt:expiry.deadlineAt},claimed=reminders.runs.filter(r=>r.proposal_id===p.id&&r.revision===p.revision&&r.recipient===reminder?.recipient&&r.kind==='scheduled'),reminderSettings=reminder?JSON.parse(reminder.settings):null,preview={expiryDate:previewExpiry.expiresOn,timeZone:previewZone,provisional,reminders:reminder&&previewSentAt!==null?upcomingReminders(reminderSettings,previewSentAt,reminder.time_zone,previewExpiry,reminders.policy,claimed.map(r=>r.slot),logicalNow):[]};
   const buyer=oldOffers.length&&sendIds.has(p.id)&&['draft','approved'].includes(p.status)?buyers.find(c=>c.id===p.client_id):undefined
+  const signers = signersFor?.(summary)
   return {...summary,
+   ...(signers?{signers}:{}),
    ...(buyer?{openElsewhere:sameBuyer(oldOffers,buyer)}:{}),
    canChooseClientLanguage:a.role==='owner',
    ...(smsFor&&sendIds.has(p.id)?{sms:await smsFor(p.id)}:{}),

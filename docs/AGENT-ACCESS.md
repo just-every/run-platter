@@ -124,7 +124,8 @@ draft missing its original grant also requires review. An empty approval
 plan creates no approval record. The offer remains a draft.
 
 Check the client, scope, prices and deposit before [sending](PROPOSALS.md#approve-the-revision).
-Agents cannot change signers, approve, sign, charge, refund, manage access
+On a draft, an agent can [name who signs for the client](BUSINESS-AGENTS.md#several-people-sign), and only the
+owner sends that offer. Agents cannot change signers once it is sent, approve, sign, charge, refund, manage access
 or export invoices. A separate grant lets one
 [record money already received or returned](#bill-a-signed-agreement). Only a new explicit delivery grant can
 send the first invitation on the issuing owner's priced proposal. See

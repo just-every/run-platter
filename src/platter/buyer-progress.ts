@@ -5,6 +5,7 @@ import { mismatchOf, mismatchSql } from './deposit-mismatch'
 import { documentOf } from './documents/blocks'
 import { mailStatusSql, notSentSql, refusalReason, unreachedSql } from './mail-outcome'
 import { need, type Actor } from './model'
+import { offerSigners } from './named-signers'
 import { failureReason } from './payment-failure-notices'
 import { groupRows } from './proposal-rows'
 import { salesReport } from './state'
@@ -79,6 +80,7 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
   db.prepare('SELECT authorized_at AS at FROM p_tracking_authority WHERE singleton=1'),
  ])
  const of = Object.fromEntries(Object.entries({ sends, shares, signatures, mails, payments, views, refusals }).map(([name, { results }]) => [name, groupRows(results, 'proposal_id')])) as Record<string, (id: string) => any[]>
+ const signersFor = await offerSigners(db, proposals)
  const measuredSince = tracking.enabled ? Math.max(began.results[0]?.at ?? 0, now - tracking.retention_days * 86400000) : null
 
  const offers = proposals.flatMap(p => {
@@ -98,9 +100,10 @@ export async function readBuyerProgress(env: Bindings, actor: Actor, input: { id
   const past = Math.max(proved ?? 0, ...seen.map(row => row.last))
   const blocking = signed ? [] : refused.filter(row => row.step === 'sign' ? row.revision === revision
    : row.step === 'verify' ? row.revision === revision && row.refused_at > (proved ?? 0) : row.step === 'open' && row.refused_at > past).sort(later)
+  const waitingFor = signersFor(p)?.stillToSign
   const signing = signed ? { state: 'signed', signedAt: time(p.acceptance.acceptedAt) }
    : { state: blocking.some(row => row.step === 'sign') ? 'refused' : partly ? 'partly_signed' : share?.asked != null || proved !== null ? 'begun' : 'not_begun',
-    codeAskedAt: time(share?.asked), mailboxProvedAt: time(proved), ...(partly ? { signatures: partly } : {}) }
+    codeAskedAt: time(share?.asked), mailboxProvedAt: time(proved), ...(partly ? { signatures: partly } : {}), ...(waitingFor ? { stillToSign: waitingFor } : {}) }
 
   const [row] = of.payments(p.id) as Payment[], paid = signed && row ? payment(row, refused.filter(r => r.revision === p.acceptance.revision)) : null
   const [latest, ...others] = blocking, undelivered = !signed && proved === null && !seen.length && mail && (mail.bounced !== null || of.mails(p.id).every(row => row.unsent))

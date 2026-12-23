@@ -7,13 +7,15 @@ import { currentTime, localDate } from './expiry-time'
 import { askStanding, buyerPage } from './inputs/ask'
 import { remindedToday, reminderStanding } from './inputs/notices'
 import { need, type Actor } from './model'
+import { offerSigners } from './named-signers'
 import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailReason,waysWithoutMail, withoutMail } from './no-mail'
 import { permitted } from './permissions'
 import { waitingThreadSql } from './questions'
+import { recipientPlan } from './recipients'
 import { installationZone } from './reports/report-state'
 import { signerMethod } from './signer-methods'
-import { saidStop, stopped } from './stops'
+import { knownStops, saidStop, spelled } from './stops'
 
 type Option = {
  act: 'send_first_offer' | 'send_revised_offer' | 'send_link_again' | 'answer_question' | 'write_message' | 'ask_for_items' | 'remind_about_items'
@@ -36,7 +38,12 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
  const db = env.DB, offer = await permitted(db, actor, input.id), row = negotiatedView(offer, await pendingNegotiation(db, offer.id))
  const has = (scopes: readonly string[]) => scopes.every(scope => actor.scopes?.includes(scope)), mine = offer.sales_owner_id === actor.id
  const client = (await db.prepare('SELECT name,email FROM p_clients WHERE id=?').bind(offer.client_id).first<{ name: string; email: string }>())!
- const stop = await stopped(db, client.email), emailStopped = Boolean(stop), stoppedReason = saidStop(stop) + ' Only the owner can lift that, on Clients.', ways = withoutMail(env, row, await fromPublicForm(db, offer.id))
+ // An offer that names who signs it goes to each of them, and one who may not be emailed holds the whole send.
+ const plan = recipientPlan(offer), addresses = plan.length ? plan.flatMap(person => person.email ?? []) : [client.email]
+ const signers = (await offerSigners(db, [offer]))(offer), stops = await knownStops(db, [client.email, ...addresses])
+ const stopOf = (address: string) => { const stop = stops.get(spelled(address)); return stop?.active ? stop : null }
+ const held = addresses.find(stopOf), stoppedReason = held && saidStop(stopOf(held), plan.length ? held : undefined) + ' Only the owner can lift that, on Clients.'
+ const emailStopped = Boolean(stopOf(client.email)), ways = withoutMail(env, row, await fromPublicForm(db, offer.id))
  // Without email a person still makes the client link, and passes it on themselves.
  const byHand = 'Email is off, so no email goes. A person makes the client link on the proposal page and passes it on themselves. The client can read the offer there, and accept only as accept says.'
  const no = (act: Option['act'], reason: string, note?: string): Option => ({ act, can: false, reason, note })
@@ -52,14 +59,15 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
    if (ready.refused === undefined) return { act, can: true, by: 'agent', tools: ['inspect_delivery', 'platter.proposals.send'], note: 'Company policy, or the owner’s yes where tools/list says one is needed, may still hold it. Say it is sent only once the send says so.' }
    if (ready.status !== 403) return no(act, ready.refused)
   }
-  const plan = await approvalPlan(db, row, actor)
-  if (plan.rejected) return no(act, `An approver rejected revision ${row.revision}. It needs changes first.`)
-  if (!plan.complete || row.negotiating && !row.approved_by) return no(act, `Revision ${row.revision} is not approved yet.`)
-  return emailStopped && !ways ? no(act, stoppedReason) : { act, can: true, by: 'person', note: ways ? byHand : 'A person sends it from the proposal page. It has not been sent.' }
+  const approval = await approvalPlan(db, row, actor)
+  if (approval.rejected) return no(act, `An approver rejected revision ${row.revision}. It needs changes first.`)
+  if (!approval.complete || row.negotiating && !row.approved_by) return no(act, `Revision ${row.revision} is not approved yet.`)
+  return stoppedReason && !ways ? no(act, stoppedReason) : { act, can: true, by: 'person', note: ways ? byHand : (signers ? 'Only the owner sends it, from the proposal page, to everyone who signs.' : 'A person sends it from the proposal page.') + ' It has not been sent.' }
  }
 
  const link = (): Option => offer.status !== 'sent' ? no('send_link_again', offer.status === 'accepted' ? 'This agreement is signed.' : 'The buyer holds no open offer.')
-  : emailStopped && !ways ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
+  : signers?.people.some(person => person.signedAt) ? no('send_link_again', 'Someone has already signed this revision, so no fresh links go out for it. A person writes to whoever has not signed.')
+  : stoppedReason && !ways ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
 
  const at = await currentTime(db), zone = await installationZone(db), today = localDate(at, zone), signed = offer.status === 'accepted'
  const answer = async (): Promise<Option> => {

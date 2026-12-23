@@ -54,7 +54,7 @@ import { workspaceCurrency } from './currency-setting'
 import { questionState, openQuestions } from './questions'
 import { proposalInputState } from './inputs'
 import { clientMessages } from './client-message'
-import { clientOffers } from './open-offer'
+import { clientOffers, heldRecipients } from './open-offer'
 import { proposalExpiries, currentTime } from './expiry'
 import { pdfState } from './documents/client-pdf'
 import { businessState } from './business-records'
@@ -71,7 +71,7 @@ import { paperRows,paperView } from './paper-record'
 import { reportState } from './reports/report-state'
 import { importJobs, documentMoveinState } from './movein'
 import { currentOffers, elsewhereAmong } from './movein/elsewhere'
-import { erasedStops, listStops } from './stops'
+import { countStops, erasedStops, listStops, saidStop, stoppedAmong } from './stops'
 import { askedDeposit, type Actor } from './model'
 import { capturesMail } from './mail'
 import { revisionHistory } from './history'
@@ -227,6 +227,10 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
  const mailAttributions=(await db.prepare('SELECT m.*,o.email AS actor_email FROM p_mail_attributions m JOIN oa_operators o ON o.id=m.actor_id ORDER BY m.occurred_at DESC,m.mail_id').all<any>()).results
  const deliveryChanges=(await db.prepare('SELECT * FROM p_delivery_changes ORDER BY occurred_at,sequence').all<any>()).results
  const clientHas=await clientOffers(db,working.map(w=>w.p.id),a)
+ // Open offers to somebody who asked not to be emailed, so the sender is offered the link to pass on instead. It goes by the address the send itself uses.
+ const reached=a.role!=='agent'&&await countStops(db)?(await db.prepare("SELECT p.id,COALESCE(s.recipient,(SELECT a.email FROM p_change_orders o JOIN p_acceptances a ON a.proposal_id=o.agreement_id WHERE o.proposal_id=p.id),c.email) AS email FROM p_proposals p JOIN p_clients c ON c.id=p.client_id LEFT JOIN p_shares s ON s.proposal_id=p.id AND s.slot_id='client' WHERE p.id IN (SELECT value FROM json_each(?)) AND p.status IN ('draft','approved','sent')").bind(visibleIds).all<{id:string;email:string}>()).results:[]
+ for(const offer of reached)if(clientHas.get(offer.id)?.state==='stopped')offer.email=(await heldRecipients(db,working.find(w=>w.p.id===offer.id)!.p))[0]?.email??offer.email
+ const stopsOf=await stoppedAmong(db,reached.map(offer=>offer.email)),noEmail=new Map(reached.flatMap(offer=>{const stop=stopsOf.get(offer.email);return stop?[[offer.id,saidStop(stop,'This client')] as const]:[]}))
  const reminders=await reminderState(db,a),outlookFor=await reminderOutlooks(env,ids,a)
  const replyCapNotices=a.role==='owner'?(await db.prepare('SELECT n.*,p.title FROM p_mail_reply_cap_notices n JOIN p_proposals p ON p.id=n.proposal_id ORDER BY n.created_at DESC,n.mail_id').all<any>()).results:[]
  const proposalFolderNames=await proposalFolders(db,a)
@@ -245,6 +249,7 @@ export async function state(env:Bindings,a:Actor,candidateIds?:string[]){
    ...(signers?{signers}:{}),
    ...(clientHas.has(p.id)?{clientHas:clientHas.get(p.id)}:{}),
    ...(buyer?{openElsewhere:[],...elsewhereAmong(oldOffers,buyer)}:{}),
+   ...(sendIds.has(p.id)&&noEmail.has(p.id)?{noEmail:noEmail.get(p.id)}:{}),
    canChooseClientLanguage:a.role==='owner',
    ...(smsFor&&sendIds.has(p.id)?{sms:await smsFor(p.id)}:{}),
    ...(signaturesFor?{recipientLinks:recipientPlan(p).length&&sendIds.has(p.id)?shares.results.filter(s=>s.proposal_id===p.id):[],recipientSignatures:signaturesFor(p.id)}:{}),

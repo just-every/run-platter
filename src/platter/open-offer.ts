@@ -68,7 +68,8 @@ export async function heldRecipients(db: D1Database, row: any): Promise<{ email:
  if (plan.length) return plan.flatMap(person => person.email ? [{ email: person.email, client_locale: locale }] : [])
  const sent = await db.prepare(`SELECT m.recipient AS email,COALESCE(l.client_locale,?) AS client_locale FROM p_mail m JOIN p_replaced_links l ON l.proposal_id=m.proposal_id AND l.revision=? AND instr(m.body,l.token)>0
   WHERE m.proposal_id=? ORDER BY m.created_at DESC,m.rowid DESC LIMIT 1`).bind(locale, row.revision, row.id).first<{ email: string; client_locale: string }>()
- const client = sent ?? await db.prepare('SELECT email,? AS client_locale FROM p_clients WHERE id=?').bind(locale, row.client_id).first<{ email: string; client_locale: string }>()
+ // A link passed on by hand left no email. A change order goes to whoever signed the agreement.
+ const client = sent ?? await db.prepare('SELECT COALESCE((SELECT a.email FROM p_change_orders o JOIN p_acceptances a ON a.proposal_id=o.agreement_id WHERE o.proposal_id=?),c.email) AS email,? AS client_locale FROM p_clients c WHERE c.id=?').bind(row.id, locale, row.client_id).first<{ email: string; client_locale: string }>()
  return client ? [client] : []
 }
 

@@ -48,6 +48,8 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
  const emailStopped = Boolean(stopOf(client.email)), ways = withoutMail(env, row, await fromPublicForm(db, offer.id))
  // Without email a person still makes the client link, and passes it on themselves.
  const byHand = 'Email is off, so no email goes. A person makes the client link on the proposal page and passes it on themselves. The client can read the offer there, and accept only as accept says.'
+ // A client who signs alone can still be handed the link by a person when they asked for no email.
+ const linkOnly = !ways && !plan.length && emailStopped && saidStop(stopOf(client.email)) + ' So no email with this offer goes, from an agent or a person. A person presses Make the client link without email on the proposal page and passes the link on themselves. The client can accept at the link with a code they ask for, on that person’s device under In-person signing, or on a signed copy the owner uploads. Do not send by another route.'
  const no = (act: Option['act'], reason: string, note?: string): Option => ({ act, can: false, reason, note })
 
  const send = async (): Promise<Option> => {
@@ -56,7 +58,7 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   if (offer.status === 'withdrawn') return no(act, 'This offer was declined or withdrawn. A person decides whether to offer again.')
   if (offer.status === 'sent' && !row.negotiating) return no(act, 'There is no revised offer. The buyer has revision ' + offer.revision + ' and nothing else is waiting to go out.',
    'A person prepares one, or approves new words or a price from platter.offers.suggest. Until that is approved, do not say one is coming.')
-  if (!ways && mine && has(row.negotiating ? revisionScopes : deliveryScopes)) {
+  if (!ways && !linkOnly && mine && has(row.negotiating ? revisionScopes : deliveryScopes)) {
    const ready = await standing(() => inspectDelivery(env, actor, { id: row.id, revision: row.revision, version: row.version }))
    if (ready.refused === undefined) return { act, can: true, by: 'agent', tools: ['inspect_delivery', 'platter.proposals.send'], note: 'Company policy, or the owner’s yes where tools/list says one is needed, may still hold it. Say it is sent only once the send says so.' }
    if (ready.status !== 403) return no(act, ready.refused)
@@ -64,13 +66,14 @@ export async function readBuyerOptions(env: Bindings, actor: Actor, input: Recor
   const approval = await approvalPlan(db, row, actor)
   if (approval.rejected) return no(act, `An approver rejected revision ${row.revision}. It needs changes first.`)
   if (!approval.complete || row.negotiating && !row.approved_by) return no(act, `Revision ${row.revision} is not approved yet.`)
+  if (linkOnly) return { act, can: true, by: 'person', note: linkOnly }
   return stoppedReason && !ways ? no(act, stoppedReason) : { act, can: true, by: 'person', note: ways ? byHand : (signers ? 'Only the owner sends it, from the proposal page, to everyone who signs.' : 'A person sends it from the proposal page.') + ' It has not been sent.' }
  }
 
  const link = (): Option => offer.status !== 'sent' ? no('send_link_again', offer.status === 'accepted' ? 'This agreement is signed.' : 'The buyer holds no open offer.')
   : row.negotiating && !clientHas?.canSign ? no('send_link_again', clientHas?.says ?? 'The buyer holds no open offer.')
   : signers?.people.some(person => person.signedAt) ? no('send_link_again', 'Someone has already signed this revision, so no fresh links go out for it. A person writes to whoever has not signed.')
-  : stoppedReason && !ways ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
+  : stoppedReason && !ways && !linkOnly ? no('send_link_again', stoppedReason) : { act: 'send_link_again', can: true, by: 'person', note: (ways ? byHand : linkOnly || 'A person sends a fresh link from the proposal page.') + ' The earlier link stops working.' }
 
  const at = await currentTime(db), zone = await installationZone(db), today = localDate(at, zone), signed = offer.status === 'accepted'
  const answer = async (): Promise<Option> => {

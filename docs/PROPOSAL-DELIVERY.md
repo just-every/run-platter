@@ -210,7 +210,8 @@ the overview show the matching reason and next step.
 
 Either of the last two puts the address on the list of people not to email, the
 same list that **Clients** and `platter.clients.stop` keep. From then on no person
-and no agent can send an offer or a revised offer to it. Reminders, requests for
+and no agent can email an offer or a revised offer to it. A person can still press
+**Make the client link without email** on the proposal page and pass the link on. Reminders, requests for
 items and withdrawal notices to it are held, and so is the signed copy if the stop was
 recorded in Platter itself. They show
 `This person asked not to be emailed`, with the day and where they said it. Platter

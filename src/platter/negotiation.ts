@@ -10,7 +10,7 @@ import { approvalPlan } from './approvals'
 import { deliveryIntent, matchInspection } from './delivery-intent'
 import type { Delivery } from './delivery-receipt'
 import { fulfilRequests } from './send-requests'
-import { invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
+import { byHandDelivery, invitationMail, linkNotMailed, smsOnlyDelivery } from './invitation-mail'
 import { expirySendStatements, currentTime } from './expiry'
 import type { Bindings } from '../auth.server'
 import { commit, depositColumns, dollars, exact, hash, need, secret, snapshot, text, type Actor } from './model'
@@ -133,8 +133,8 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  const [held] = invitations ? [] : await heldRecipients(db,offer)
  const recipient = invitations ? client.email : held?.email ?? await changeOrderRecipient(db,offer.id) ?? client.email
  if(intent)need(recipient===intent.preview.recipient,'Invitation changed. Ask the owner to review it.',409)
- const smsOnly=smsOnlyDelivery(env,input,next)
- if(!smsOnly&&await mailLeaves(env,actor.id))for(const address of invitations?recipientPlan(offer).map(person=>person.email):[recipient])if(address)await mayEmail(db,address)
+ const byHand=byHandDelivery(actor,input,offer),unmailed=smsOnlyDelivery(env,input,next)?'sms':byHand&&'by_hand'
+ if(!unmailed&&await mailLeaves(env,actor.id))for(const address of invitations?recipientPlan(offer).map(person=>person.email):[recipient])if(address)await mayEmail(db,address)
  const schedule=delivery?.reminders?await agentSchedule(env,actor,{...offer,...next},delivery.reminders,null,at):undefined
  if(schedule){guard.sql+=' AND '+schedule.guard.sql;guard.values.push(...schedule.guard.values)}
  await commit(db, actor, [
@@ -142,7 +142,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
   db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=?,payment_days=?,no_deposit=? WHERE id=?').bind(JSON.stringify(next.section_conditions??{}),JSON.stringify(documentOf(next)),next.payment_terms?JSON.stringify(next.payment_terms):null,next.payment_days??null,depositColumns(next.deposit_bps)[1],offer.id),
   voidSignatureStatement(db,offer.id,offer.revision,at,'Revision replaced'),
   ...(invitations?invitations.writes:[retireInvitations(db,offer.id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(offer.id),
-  db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(offer.id, next.revision, token,recipient),...invitationMail(env,actor,input,{...next,id:offer.id},recipient,shareUrl,at,smsOnly,delivery?.mailId)]),
+  db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(offer.id, next.revision, token,recipient),...invitationMail(env,actor,input,{...next,id:offer.id},recipient,shareUrl,at,unmailed,delivery?.mailId)]),
   db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(offer.id),
   ...questionAnswer,
   ...await expirySendStatements(db,offer.id,actor.id,at,true),
@@ -152,5 +152,5 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
  if(delivery)return
  await dispatchMail(env, offer.id)
  const link=invitations?.links[0]?.shareUrl??shareUrl
- return { shareUrl:link,...await linkNotMailed(env,offer.id,link),...(invitations?{recipients:invitations.links}:{}) }
+ return { shareUrl:link,...await linkNotMailed(env,offer.id,link,byHand),...(invitations?{recipients:invitations.links}:{}) }
 }

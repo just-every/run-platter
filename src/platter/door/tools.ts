@@ -282,7 +282,7 @@ const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
  dateOrder: { type: 'string', enum: [...dateOrders], description: 'documents from Proposify: how days written in numbers are written' },
  currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'documents from Proposify: the currency of the amounts when no column says it. Ask the owner, do not guess' },
  choices: { type: 'object', additionalProperties: string, description: 'documents: PDF id, or unmapped, by the rowId in chooseFor' },
- notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by document id. For example who signed a half-signed document, a deposit and its due date, or a lower price or cancellation agreed since. A new note replaces the old one' },
+ notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by the documentId in unfinishedThere. For example who signed a half-signed document, a deposit and its due date, or a lower price or cancellation agreed since. A new note replaces the old one' },
 }).filter(([name]) => names.includes(name)))
 const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'columns', 'dateOrder', 'currency', 'choices', 'notes']
 const movein: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.manage'], clauses: ['IMPORT-001', 'MIG-006', 'MIG-007'] }

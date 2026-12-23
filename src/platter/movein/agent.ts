@@ -175,8 +175,11 @@ export async function moveinPreview(db: D1Database, actor: Actor, id: string, gi
   templates: report.outputs.map((output: any) => ({ id: output.id, title: output.title, needsPrice: output.needsPrice, totalCents: output.options[0]?.cents ?? null,
    lines: (output.options[0]?.tables ?? []).flatMap((table: any) => table.lines).map((line: any) => ({ name: line.name, quantity: line.quantity, unitPrice: line.unitPrice, inPriceList: Boolean(line.catalogId) })) })), notCarried: report.unmappedItems, notes: report.notes }
  const files = new Map(preview.documents.map((document: any) => [document.id, document]))
+ // A note is given by document id, and not every report prints one. These are the offers a note is most often about.
+ const unfinished = preview.documents.filter((document: any) => document.offer && (['open', 'unknown'].includes(document.offer.state) || awaitingPayment(document)))
+  .map(({ title, offer }: any) => ({ documentId: offer.documentId, title, status: offer.status, ...(offer.client ? { client: offer.client } : {}), ...(offer.note ? { note: offer.note } : {}) }))
  return { ...base, canApply: preview.canApply, ...(preview.canApply ? { fingerprint: preview.fingerprint } : {}), rows: report.sourceRows ?? 0, repeatedRows: report.repeatedRows ?? 0, unchangedRows: report.unchangedRows ?? 0, totals: report.totals ?? null, records: preview.documents.length,
-  pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
+  pdfs: { repeated: report.duplicateDocuments, notRead: report.unmappedItems }, ...(unfinished.length ? { unfinishedThere: unfinished } : {}), problems: (report.issues ?? []).slice(0, 200), problemCount: report.issues?.length ?? 0,
   chooseFor: report.rows.filter((row: any) => row.requiresChoice).map((row: any) => ({ rowId: row.id, title: row.title, client: row.client, pdfs: row.candidates.map((pdf: string) => ({ id: pdf, filename: (files.get(pdf) as any)?.filename ?? null })) })), notes: report.notes,
   ...(report.sourceRows === undefined ? { next: 'Upload ' + from + '’s documents report (CSV) to this move-in too. Without it nothing says which PDFs are signed, open or closed.' } : !preview.documents.length ? { next: 'Nothing here is new. Every row and PDF was brought over before.' } : {}) }
 }

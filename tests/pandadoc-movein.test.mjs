@@ -154,11 +154,14 @@ test('MIG-002 MIG-006 an agent brings a studio over from Proposify with the file
  assert.ok((await call('platter.movein.preview', { id: first, ...how })).problems.some(problem => problem.code === 'date_unreadable'))
  const review = { ...how, dateOrder: 'month-day-year' }, preview = await call('platter.movein.preview', { id: first, ...review })
  assert.deepEqual(preview.problems.map(problem => [problem.title, problem.code]).sort(), [['Rebrand', 'open_without_pdf'], ['Sign', 'unknown_status'], ['Site', 'signed_without_signature']])
- const kept = await apply(first, preview.fingerprint, review)
+ // The table prints no document id, so the preview gives the ones a note is needed for.
+ const due = preview.unfinishedThere.find(offer => offer.status === 'Awaiting Payment'), notes = { [due.documentId]: 'Deposit of $800.00 still to be paid there' }
+ assert.deepEqual(preview.unfinishedThere.map(offer => offer.title).sort(), ['Rebrand', 'Sign', 'Site'])
+ const kept = await apply(first, (await call('platter.movein.preview', { id: first, ...review, notes })).fingerprint, { ...review, notes })
  assert.deepEqual([kept.signed.amounts.USD.cents, kept.open.amounts.USD.cents, kept.unknown.amounts.USD.cents, kept.closed.documents, kept.draft.withoutTotal], [300000, 520000, 7000, 1, 1])
  const status = await call('platter.movein.status', {})
  assert.deepEqual(status.openElsewhere.map(offer => [offer.title, offer.openUntil ?? null]), [['Rebrand', '2026-04-03'], ['Sign', null]])
- assert.deepEqual(status.paymentDueThere.map(offer => [offer.title, offer.client, offer.totalCents]), [['Site', 'Marsh Tiles', 200000]])
+ assert.deepEqual(status.paymentDueThere.map(offer => [offer.title, offer.client, offer.totalCents, offer.note]), [['Site', 'Marsh Tiles', 200000, notes[due.documentId]]])
  assert.match(status.cutover, /finish in Proposify/)
  const found = await call('platter.movein.records', { query: 'marsh', state: 'signed' })
  assert.deepEqual([found.count, found.records[0].files[0].filename, found.records[0].sent.on], [1, 'Site.pdf', '2026-01-03'])

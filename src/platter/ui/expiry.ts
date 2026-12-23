@@ -16,7 +16,7 @@ export function expiryPanel(state: any, p: any): string {
  if (!p.canSend) return panel('Expiry', html)
  if (['sent','expired'].includes(p.status) && expiry.sentAt == null) html += '<p>No original send time is recorded for this legacy offer. Choose a specific expiry date or send a negotiated revision; calendar days after sending is unavailable.</p>'
  const returnTo = proposalPath(p.id), identity = hidden('id', p.id) + hidden('version', p.version)
- html += '<p>Expiry starts at midnight on the expiry date in the installation time zone. Days are calendar days from the first send date. A fresh invitation keeps that deadline; sending a negotiated revision starts the period again.</p>'
+ html += '<p>Expiry starts at midnight on the expiry date in the installation time zone, so that date is the first day your client can no longer accept: for a last day of 28 February, choose 1 March. Days are calendar days from the first send date. A fresh invitation keeps that deadline; sending a negotiated revision starts the period again.</p>'
  html += form('expiry.set', returnTo, identity
   + `<label>Expiry type<select name="mode"><option value="never"${expiry.mode === 'never' ? ' selected' : ''}>Never</option><option value="days"${expiry.mode === 'days' ? ' selected' : ''}>Calendar days after sending</option><option value="date"${expiry.mode === 'date' ? ' selected' : ''}>Specific date</option></select></label>`
   + field('Expiry period in calendar days', 'days', expiry.days ?? '', 'type="number" min="1" max="36500" step="1"')

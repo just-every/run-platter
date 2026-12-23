@@ -306,8 +306,9 @@ const reviewed = (names: string[]) => Object.fromEntries(Object.entries({
  currency: { type: 'string', pattern: '^[A-Z]{3}$', description: 'documents from Proposify: the currency of the amounts when no column says it. An amount that names another one itself, such as €4,800.00, keeps it. Ask the owner, do not guess' },
  choices: { type: 'object', additionalProperties: string, description: 'documents: PDF id, or unmapped, by the rowId in chooseFor' },
  notes: { type: 'object', additionalProperties: { type: 'string', minLength: 1, maxLength: 1000 }, description: 'documents: what the export leaves out, by the documentId in unfinishedThere (DocuSign: the Envelope ID). For example who signed a half-signed document, a deposit and its due date, or a lower price or cancellation agreed since. A new note replaces the old one' },
+ sameAs: { type: 'object', additionalProperties: string, description: 'documents from Proposify: a document renamed there since the last table. The id of its new row (in unfinishedThere, or in the not_in_this_report problem), then the documentId it has here. Later tables remember it' },
 }).filter(([name]) => names.includes(name)))
-const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'columns', 'dateOrder', 'currency', 'choices', 'notes']
+const reviewNames = ['leaveOut', 'units', 'leaveUnpriced', 'columns', 'dateOrder', 'currency', 'choices', 'notes', 'sameAs']
 const movein: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.manage'], clauses: ['IMPORT-001', 'MIG-006', 'MIG-007'] }
 const moveinReads: Pick<Extra, 'needs' | 'clauses'> = { needs: ['movein.read'], clauses: ['MIG-006'] }
 const files = (env: Bindings, args: Args) => env.DB.prepare('SELECT label,(SELECT group_concat(filename,\', \') FROM p_document_uploads WHERE movein_id=m.id) AS files FROM p_document_moveins m WHERE id=?').bind(args.id ?? '').first<{ label: string; files: string }>()

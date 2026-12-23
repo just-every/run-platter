@@ -6,6 +6,8 @@ import { administrators } from '../permissions'
 import { recordAudit } from '../audit'
 import { checkDrivePdf, createDriveFolder, driveFolder, driveId, sha256, uploadDrivePdf, type DriveAuthority } from './google-drive'
 
+// Agreements go into the Drive only while the person answering for the connection still administers the company.
+const connector=`EXISTS(SELECT 1 FROM oa_operators k LEFT JOIN p_members km ON km.operator_id=k.id WHERE k.id=p_connections.connected_by AND k.status='active' AND (k.role IN ('owner','admin') OR (k.role='member' AND km.role='admin')))`
 const live=`SELECT s.*,o.email,o.role AS native_role,COALESCE(m.role,'sales') AS member_role,COALESCE(m.version,0) AS member_version
  FROM p_archive_settings s JOIN p_archive_authority g ON g.singleton=s.singleton AND g.version=s.version
  JOIN oa_operators o ON o.id=s.authorized_by AND o.status='active' AND o.version=g.operator_version
@@ -13,7 +15,8 @@ const live=`SELECT s.*,o.email,o.role AS native_role,COALESCE(m.role,'sales') AS
  JOIN p_connections c ON c.id='workspace:google_drive' AND c.status='connected' AND c.broken_at IS NULL AND c.version=s.connection_version AND c.account_id=s.account_id
  JOIN p_connection_secrets secret ON secret.connection_id=c.id
  WHERE s.singleton=1 AND COALESCE(m.version,0)=g.member_version
- AND (o.role IN ('owner','admin') OR (o.role='member' AND m.role='admin'))`
+ AND (o.role IN ('owner','admin') OR (o.role='member' AND m.role='admin'))
+ AND EXISTS(SELECT 1 FROM p_connections WHERE id=c.id AND ${connector})`
 const clean=(value:string)=>value.replace(/[\x00-\x1f\x7f/\\]/g,'-').trim().slice(0,120)||'Agreement'
 export function archiveName(job:any){return clean(job.pattern.replace(/\{(client|title|date|revision)\}/g,(_:string,key:string)=>({client:job.client_name,title:job.title,date:new Date(job.accepted_at).toISOString().slice(0,10),revision:String(job.revision)})[key]!))}
 
@@ -33,7 +36,9 @@ export function archiveCompletion(db:D1Database,id:string){return [
 export async function archiveState(env:Bindings,a:Actor){
  if(!administrators.includes(a.role))return undefined
  const settings=await env.DB.prepare('SELECT * FROM p_archive_settings WHERE singleton=1').first<any>()
- return {settings:settings?{...settings,active:Boolean(await env.DB.prepare(live).first())}:null,jobs:(await env.DB.prepare('SELECT j.*,EXISTS(SELECT 1 FROM p_archive_job_authority g WHERE g.proposal_id=j.proposal_id) AS executable FROM p_archive_jobs j ORDER BY accepted_at DESC LIMIT 100').all<any>()).results}
+ // Named when somebody who no longer administers the company connected the Drive.
+ const departed=(await env.DB.prepare(`SELECT COALESCE(NULLIF(o.display_name,''),o.email,'a removed person') AS name FROM p_connections LEFT JOIN oa_operators o ON o.id=p_connections.connected_by WHERE p_connections.id='workspace:google_drive' AND p_connections.status='connected' AND NOT ${connector}`).first<any>())?.name??null
+ return {departed,settings:settings?{...settings,active:Boolean(await env.DB.prepare(live).first())}:null,jobs:(await env.DB.prepare('SELECT j.*,EXISTS(SELECT 1 FROM p_archive_job_authority g WHERE g.proposal_id=j.proposal_id) AS executable FROM p_archive_jobs j ORDER BY accepted_at DESC LIMIT 100').all<any>()).results}
 }
 export async function archiveCommand(env:Bindings,a:Actor,name:string,p:Record<string,unknown>){
  need(administrators.includes(a.role),'Only owner and admins authorize document archiving',403)
@@ -50,7 +55,9 @@ export async function archiveCommand(env:Bindings,a:Actor,name:string,p:Record<s
   const guard={sql:"COALESCE((SELECT version FROM p_archive_settings WHERE singleton=1),0)=? AND EXISTS(SELECT 1 FROM p_connections WHERE id='workspace:google_drive' AND version=? AND account_id=? AND status='connected')",values:[old?.version??0,connection.version,connection.account_id]}
   // Validate the chosen folder using the same current connection that will be granted.
   await driveFolder(async()=>{await commit(db,a,[],false,guard);const current=await providerCredential(env,'workspace:google_drive');need(current.connection.version===connection.version,'Connection changed',409);return driveAccess(env,current)},root)
-  await commit(db,a,[db.prepare('INSERT INTO p_archive_settings VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET version=excluded.version,account_id=excluded.account_id,connection_version=excluded.connection_version,root_folder=excluded.root_folder,pattern=excluded.pattern,authorized_by=excluded.authorized_by,authorized_at=excluded.authorized_at').bind(version,connection.account_id,connection.version,root,pattern,a.id,Date.now()),db.prepare('INSERT INTO p_archive_authority VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET version=excluded.version,operator_version=excluded.operator_version,member_version=excluded.member_version').bind(version,operator.version,a.memberVersion??0)],false,guard)
+  await commit(db,a,[db.prepare('INSERT INTO p_archive_settings VALUES(1,?,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET version=excluded.version,account_id=excluded.account_id,connection_version=excluded.connection_version,root_folder=excluded.root_folder,pattern=excluded.pattern,authorized_by=excluded.authorized_by,authorized_at=excluded.authorized_at').bind(version,connection.account_id,connection.version,root,pattern,a.id,Date.now()),db.prepare('INSERT INTO p_archive_authority VALUES(1,?,?,?) ON CONFLICT(singleton) DO UPDATE SET version=excluded.version,operator_version=excluded.operator_version,member_version=excluded.member_version').bind(version,operator.version,a.memberVersion??0),
+   // Whoever authorizes a Drive left by a former administrator answers for it from now on.
+   db.prepare(`UPDATE p_connections SET connected_by=? WHERE id='workspace:google_drive' AND NOT ${connector}`).bind(a.id)],false,guard)
   return {version}
  }
  if(name==='archive.revoke'){

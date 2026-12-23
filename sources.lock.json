@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "c6ab949c59986a99e59c1057f97b4d77bf4cf4f91cd85a69d21d5415c3ec522b",
+      "sha256": "cf026f67839edc1a8e858566fa69bc02d68a78c6656a1b33d0cefceac23e383e",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "7441dec5aa657ec75d14595c3fac25f9277d3a448cc7bfdea542c0ea9bf2323b",
+      "sha256": "48769836f35ddd656c130987b40373e05a49ed90eddfdad28bff06ee778c2505",
       "executable": false
     },
     "docs/README.md": {
@@ -3470,7 +3470,7 @@
       "executable": false
     },
     "src/platter/archiving/jobs.ts": {
-      "sha256": "8604b4cc5b4cb1898bcb90e1fae06f02f401a7bcd846891ea0fde6401234e6e2",
+      "sha256": "5e7b9a974889a07b243840befb3e0ff9367f9576de89c3569a2efdac5ad080a8",
       "executable": false
     },
     "src/platter/attachment-commands.ts": {
@@ -4530,7 +4530,7 @@
       "executable": false
     },
     "src/platter/ui/archiving.ts": {
-      "sha256": "99cb6d4741011aaeabaccbd3eaa11d8a8a6b79836025b602ea38a5d598dc8887",
+      "sha256": "9f41aa5ba8ac153c1c5fa8cd3e3361f34d3ee8fc4bcff9a0aa90fd3ceb9f1d6f",
       "executable": false
     },
     "src/platter/ui/attachments.ts": {
@@ -5438,7 +5438,7 @@
       "executable": false
     },
     "tests/platter.test.mjs": {
-      "sha256": "d32c4a6b4c3b992c4c61f4535d6b910c5a6955a669c4d25af6f431cfdc90431f",
+      "sha256": "0a93258cd06da898f52e39e851452f17a0a15c520de9d7cec88990b161bee7dc",
       "executable": false
     },
     "tests/pricing-fixture.mjs": {

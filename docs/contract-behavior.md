@@ -687,7 +687,7 @@ Admins set rules on proposal events (sent, viewed, commented, signed, paid, decl
 
 ## AUTO-002
 
-Signed PDFs, certificates and attachments are filed to Google Drive, Microsoft OneDrive or SharePoint, Box or [Chest](https://github.com/just-every/run-chest) in a folder per client, named by a pattern the admin sets.
+Signed PDFs, certificates and attachments are filed to Google Drive, Microsoft OneDrive or SharePoint, Box or [Chest](https://github.com/just-every/run-chest) in a folder per client, named by a pattern the admin sets. Filing stops when the person who connected the storage leaves or is no longer an owner or admin; it starts again when an owner or admin connects storage or authorizes the connected account again.
 
 ## AUTO-003
 

@@ -168,7 +168,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   await atomic(env,c,writes,"s.session_hash=? AND s.session_expires>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0)) AND p.revision=? AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=p.id AND revision=p.revision)",[share.session_hash,at,row.revision])
   await synchronizeOutcome(env,row.id)
   await dispatchMail(env,row.id)
-  return {withdrawn:true,contact:owner.email}
+  return {declined:true,contact:owner.email}
  }
  if(name==='question.create'||name==='question.acknowledge'){
   const action=name==='question.create'?createQuestion:acknowledgeQuestion

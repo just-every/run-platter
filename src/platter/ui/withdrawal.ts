@@ -18,6 +18,11 @@ export function withdrawnPage(contact:string,locale:ClientLocale='en') {
  return inClientLocale(locale,()=>document(ui('Proposal withdrawn'),panel(ui('Contact the firm'),ui`<p>This proposal has been withdrawn. Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
 }
 
+/** The answer to a client's own no, which the firm did not withdraw. */
+export function declinedPage(contact:string,locale:ClientLocale='en') {
+ return inClientLocale(locale,()=>document(ui('You declined this proposal'),panel(ui('Contact the firm'),ui`<p>The firm has been told. If you change your mind, contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
+}
+
 export function replacedInvitationPage(locale:ClientLocale='en',status=410){
  return inClientLocale(locale,()=>document(ui('Signer invitation replaced'),panel(ui('Contact the firm'),ui('<p>This signer invitation was replaced. Contact the firm for a current invitation.</p>')),{client:true,status}))
 }

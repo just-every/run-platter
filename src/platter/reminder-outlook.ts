@@ -77,7 +77,7 @@ export async function reminderOutlooks(env: Bindings, ids: string[], actor: Acto
   const timeZone = (row.saved_recipient === row.recipient ? row.time_zone : null) ?? row.offer_zone ?? zone
   const on = warningDay(deadlineAt, row.warning_days, timeZone, policy, now)
   // The follow-up list carries this, so its words name no private field of an offer.
-  return on ? { expiryWarning: { on, timeZone, what: 'One automatic expiry warning email goes to the buyer on this date, unless they have signed, declined or stopped email by then.'
+  return on ? { expiryWarning: { on, timeZone, what: 'One automatic expiry warning email goes to the buyer on this date, unless they have signed, declined or stopped email by then. The offer is still open that day.'
    + (open ? '' : ' It counts from a send today.' + (actor.role === 'agent' ? ' When an agent sends the offer, it goes only where a yes of the company’s named it: an approval of the send, or the owner’s lasting yes.' : '')) } } : {}
  }
 

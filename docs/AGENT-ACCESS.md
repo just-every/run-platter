@@ -755,7 +755,8 @@ refused while signing in person on the firm's own device are not recorded.
 With `changes.read`, `platter.proposals.changes` lists what happened to visible
 offers: `approved`, `sent`, `revised`, `asked`, `answered`, `signed`,
 `declined`, `expired`, `withdrawn`, and `won` or `lost` as a person recorded
-them. It needs no webhook.
+them. It needs no webhook. One outcome is one change: a decline is not listed
+as a withdrawal as well.
 
 ```jsonl
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"platter.proposals.changes","arguments":{"since":"2097-01-15"}}}

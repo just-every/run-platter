@@ -143,7 +143,7 @@ test('FOLLOW-005 one paged list hands every outcome on once, to a key that was g
  assert.ok((await agent('create_client', { name: 'Dana', email: dana.email })).refused.includes(clientId))
 
  await s.buyer(dana, 'decline', { revision: 1, reason: 'Budget moved' })
- assert.ok((await poll()).includes('declined'))
+ assert.deepEqual(await poll(), ['declined'], 'one answer from the client is one change')
  assert.equal(seen.find(c => c.change === 'declined').reason, 'Budget moved')
  assert.match((await agent('platter.offers.suggest', { ...await s.exact(), optionId: 'one', price: '1.00' })).refused, /declined or withdrawn/)
  const listed = async status => (await agent('search_proposals', { status })).proposals.map(p => p.id)

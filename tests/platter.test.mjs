@@ -2411,6 +2411,9 @@ test('PRICE-002 / EDIT-009 / EDIT-012 / EDIT-014 / EDIT-018 / COLLAB-003 / PORT-
   assert.equal(accepted.total_cents,expected.totalCents);assert.equal(accepted.deposit_cents,expected.depositCents);assert.equal(snapshot.selection.optionId,'two');assert.equal(snapshot.selection.items[0].quantity,4);assert.equal(snapshot.selection.items[0].totalCents,30100);assert.ok(!snapshot.terms);assert.deepEqual(snapshot.options,row.options)
   await h.send(path+'/action?name=accept',{name:'Another signer',optionId:'one',items:[],consent:true},cookie);assert.deepEqual(await h.db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(p.id).first(),accepted)
   r=await h.send(path,undefined,cookie);assert.match(r.text,/2,301\.00/);assert.match(r.text,/Rush delivery/)
+  const signedCopy=await h.mf.dispatchFetch(h.origin+path+'/agreement.pdf',{headers:{host:new URL(h.origin).host,cookie}});assert.equal(signedCopy.status,200)
+  assert.match((await pdfPages(await signedCopy.arrayBuffer())).join(' '),/Offered and not chosen\s+Team training: 1 x USD 100\.00, not part of this agreement/)
+  assert.ok(!pdfText.includes('not chosen'),'an unsigned copy says nothing about a choice')
   const invoice=await h.cmd('invoice.export',{id:p.id});assert.match((await h.send('/api/platter/invoices/'+invoice.id+'.csv',undefined,h.owner)).text,/575\.25/)
 
   // Terms copy independently; fixed deposits and date or event schedules use the same selected money.

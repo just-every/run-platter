@@ -64,6 +64,9 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  for(const line of feeLines(selection.fees,currency))pdf.text(line)
  if(selection.paymentSchedule){pdf.heading('Payment schedule');pdf.text(scheduleNote(selection.paymentSchedule));for(const line of scheduleLines(selection.paymentSchedule,currency,selected.cents))pdf.text(line)}
  if(selection.items.length){pdf.heading('Selected optional items');for(const item of selection.items)pdf.text(`${item.label}: ${item.quantity} x ${amount(item.unitCents,currency)}${item.recurrence?` x ${item.recurrence.term} installments`:""} = ${amount(item.totalCents,currency)}`)}
+ // A signed copy says what the client left out, so an offer's "if you choose it" is never read as part of the job.
+ const left=signer?(selected.optionalItems??[]).filter((item:any)=>!selection.items.some((chosen:any)=>chosen.id===item.id)):[]
+ if(left.length){pdf.heading('Offered and not chosen');for(const item of left)pdf.text(`${item.label}: ${item.quantity} x ${amount(item.unitCents,currency)}${item.recurrence?` x ${item.recurrence.term} installments`:''}, not part of this agreement`)}
  }else if(signer)pdf.text('No amount agreed.')
 
  const doc=documentOf(view)

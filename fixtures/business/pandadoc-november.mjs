@@ -36,6 +36,10 @@ export const offers = {
  // 1.200 is 1.20 to some people and 1,200.00 to others.
  door: { status: 'Completed', to: person(14), total: '1.200', sent: '2026-11-11 09:00:00', completed: '2026-11-12 09:00:00' },
  odd: { status: 'In limbo', to: person(15), total: '350.00', sent: '2026-11-13 09:00:00', updated: '2026-11-14 09:00:00' },
+ // Ran out there on 8 November, opened again and signed on day 40. Here it closed the same day, with a warning on the 7th.
+ pergola: { status: 'Completed', to: person(20), total: '1,500.00', sent: '2026-10-09 09:00:00', expired: '2026-11-08 00:00:00', completed: '2026-11-18 10:00:00' },
+ // Ran out there and was sent again. The report keeps only the later sent day, so nothing here can be counted from the first.
+ arbour: { status: 'Viewed', to: person(21), total: '640.00', sent: '2026-11-17 09:00:00', expired: '2026-11-15 00:00:00' },
  // Not part of November.
  summer: { status: 'Completed', to: person(16), total: '990.00', sent: '2026-08-03 09:00:00', completed: '2026-08-05 09:00:00' },
  december: { status: 'Sent', to: person(17), total: '120.00', sent: '2026-12-01 09:00:00', updated: '2026-12-10 09:00:00' },
@@ -44,16 +48,16 @@ export const offers = {
 }
 export const stopped = 'buyer8@joinery-client.example'
 export const byHand = {
- cases: 15,
+ cases: 17,
  measures: {
-  'Offers looked at': ['15', '15', 'same'],
-  'Totals worked out again from the PDF price lines': ['14 totals recorded', '2 the same, 1 different (by €0.01 in all), 12 not worked out', null],
-  'Signed': ['8 (1 with no day recorded)', '1 of these came after the offer would have closed here', 'old'],
+  'Offers looked at': ['17', '17', 'same'],
+  'Totals worked out again from the PDF price lines': ['16 totals recorded', '2 the same, 1 different (by €0.01 in all), 14 not worked out', null],
+  'Signed': ['9 (1 with no day recorded)', '1 of these came after the offer would have closed here', 'old'],
   'Declined': ['1', null, null],
-  'Ran out with no answer yet': ['1', '2, counting 1 signed there later', null],
-  'Days from sent to signed': ['3 in the middle, from 1 to 41', null, null],
-  'Reminder emails, if a person had said yes to them on every offer': [null, '9: 2026-11-04, 2026-11-05, 2026-11-07, 2026-11-08 ×2, 2026-11-10, 2026-11-11, 2026-11-12, 2026-11-15; and 2 automatic expiry warnings: 2026-11-08, 2026-11-13', null],
-  'Due after signing, that a bill could be made from': ['€5,683.32 and $700.00 USD in 7 signed offers, 1 of them recorded as paid; 1 more with no total that can be read', '€3,683.33 in 5 signed offers; signatures after closing and other currencies are left out', 'old'],
+  'Ran out with no answer yet': ['1, and 2 more that ran out and were opened again', '3, counting 1 signed there later and 1 opened again there', null],
+  'Days from sent to signed': ['4.5 in the middle, from 1 to 41', null, null],
+  'Reminder emails, if a person had said yes to them on every offer': [null, '9: 2026-11-04, 2026-11-05, 2026-11-07, 2026-11-08 ×2, 2026-11-10, 2026-11-11, 2026-11-12, 2026-11-15; and 3 automatic expiry warnings: 2026-11-07, 2026-11-08, 2026-11-13', null],
+  'Due after signing, that a bill could be made from': ['€7,183.32 and $700.00 USD in 8 signed offers, 1 of them recorded as paid; 1 more with no total that can be read', '€5,183.33 in 6 signed offers; signatures after closing and other currencies are left out', 'old'],
  },
 }
 

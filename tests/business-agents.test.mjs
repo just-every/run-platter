@@ -3,6 +3,7 @@ import test from 'node:test'
 import { businessLab, autonomous, once, package_, selling } from './business-lab.mjs'
 import { waitingApprovals } from './business-waits.mjs'
 import { namedSignersThroughDoor } from './named-signers.mjs'
+import { pdfPages } from './pdf-document.mjs'
 
 const held = { id: 'offers', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }
 
@@ -73,6 +74,14 @@ test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approv
  await seller.call('platter.drafts.revise', { id: second.id, version: 2, clientId, title: 'Care plan', scope: 'More care', depositPercent: 25, packages: package_, ...once() })
  assert.equal((await decide(pending.pending.id, 'approve')).result.state, 'refused')
  assert.equal(mail.length, 1)
+
+ // The signed agreement and its certificate name the company too.
+ const client = new URL(mail[0].text.match(/https?:\S+\/p\/\S+/)[0]).pathname
+ await h.send(client + '/action?name=code.request', {}, '')
+ const { cookie } = await h.send(client + '/action?name=code.verify', { code: mail.at(-1).text.match(/\b\d{6}\b/)[0] }, '')
+ assert.equal((await h.send(client + '/action?name=accept', { name: 'Avery Buyer', optionId: package_[0].id, consent: true }, cookie)).status, 200)
+ for (const kind of ['agreement', 'certificate'])
+  assert.match((await pdfPages(new Uint8Array(await (await h.mf.dispatchFetch(h.origin + client + `/${kind}.pdf`, { headers: { cookie } })).arrayBuffer()))).join(' '), /From: Northstar/)
 
  // Pause refuses reads and writes, and resuming restores them.
  await pause(true)

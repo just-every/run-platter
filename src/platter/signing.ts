@@ -7,7 +7,7 @@ import { completionMailStatements } from './completion-mail'
 import { completionSmsStatements, queueCompletionSms } from './sms-completion'
 import { archiveCompletion } from './archiving/jobs'
 import { codeMail, codeSubjects } from './code-mail'
-import { firmName } from './firm-name'
+import { companyName, firmName } from './firm-name'
 import { clientLocale, clientText, invitationLocale, type ClientLocale } from './locales'
 import { deferredPublicInvitations, recipientContent, recipientPlan, recipientProgress, recipientSignatures, requiredRecipient } from './recipients'
 import { trackingSettings } from './tracking'
@@ -83,6 +83,8 @@ export function acceptanceTerms(row:any,optionId:unknown,input:Record<string,any
  assertDiscountDates([option],at)
  return{option,deposit,frozen:{...agreementContent(snapshot(row),option.id,selection.items),...(selection.paymentSchedule?{paymentSchedule:selection.paymentSchedule}:{}),...(option.optionalItems?.length||selection.discountCents||selection.fees||selection.tax?{selection:{...(selection.tax?{tax:selection.tax}:{}),...(option.concealDiscount?{concealDiscount:true}:{}),...(selection.fees?{fees:selection.fees}:{}),optionId:option.id,items:selection.items,totalCents:option.cents,depositCents:deposit,...(selection.discountCents?{grossCents:selection.grossCents,discountCents:selection.discountCents,discountBps:selection.discountBps}:{})}}:{}),...facts},consent:deposit===0?selection.paymentSchedule?'I accept the selected option, scope and payment schedule.':'I accept the selected option and scope.':deposit===option.cents?'I accept the selected option, scope and full price due on signing.':selection.paymentSchedule?'I accept the selected option, scope, deposit and payment schedule.':'I accept the selected option, scope and deposit.'}
 }
+/** The signed agreement keeps who made the offer, under the name the client saw. */
+async function nameFirm(env:Bindings,frozen:any){const name=await companyName(env);if(name)Object.assign(frozen,{firm:name})}
 export function acceptanceView(a:any,frozen=JSON.parse(a.snapshot)){
  const amounts=isUnpriced(frozen)?{documentType:'unpriced',optionId:null,totalCents:null,depositCents:null,agreedAmountCents:null}:{optionId:a.option_id,totalCents:a.total_cents,depositCents:a.deposit_cents}
  return {...amounts,...(frozen.language?{language:frozen.language}:{}),...(a.verification_method?{verificationMethod:a.verification_method}:{}),name:a.name,email:a.email,acceptedAt:a.accepted_at,revision:a.revision,currency:a.currency??'AUD',...(frozen.paymentSchedule?{paymentSchedule:frozen.paymentSchedule}:{}),...(frozen.fieldValues?{fieldValues:frozen.fieldValues}:{}),...(frozen.selection?{selection:frozen.selection}:{})}
@@ -225,6 +227,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   need(!c.expiry.expired,'This proposal has expired. Ask the firm to reopen it.',409)
   need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
   need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm that you accept this proposal');const signer=signerName(c,p.name),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
+  await nameFirm(env,frozen)
   const signatureMark=await adoptSignature(p),fieldValues=acceptanceFields(frozen.document,p,signer,undefined,undefined,Boolean(signatureMark))
   if(signatureMark)Object.assign(frozen,{signatureMark})
   const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+signingDecision(row);const policy=option?await collectionPolicy(db,row.id):undefined;if(policy?.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
@@ -251,6 +254,7 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
  need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm your decision')
  const signer=signerName(c,p.name),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
+ await nameFirm(env,frozen)
  const language=clientLocale(row),consent=electronicConsent(language)+signingDecision(row,recipient.role==='approver')
  const signatureMark=await adoptSignature(p,recipient.role!=='approver')
  const fieldValues=acceptanceFields(frozen.document,p,signer,recipient.id,progress.clientSlot,Boolean(signatureMark))

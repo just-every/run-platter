@@ -60,16 +60,18 @@ export async function namedSignersThroughDoor({ h, mail, seller, finance, client
   assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
   const { cookie } = await h.send(path + '/action?name=code.verify', { code: mail.findLast(message => message.to.includes(person.email)).text.match(/\b\d{6}\b/)[0] })
   assert.equal((await h.send(path + '/action?name=accept', { name: person.name, optionId: 'care', consent: true }, cookie)).status, 200)
+  return async () => (await h.send(path, undefined, cookie)).text
  }
  assert.deepEqual((await status()).signers.stillToSign, ['Avery Buyer', 'Blake Partner'])
- await sign(avery)
+ const averySees = await sign(avery), waiting = /Waiting for the remaining recipients/
+ assert.match(await averySees(), waiting)
  const half = await status()
  assert.deepEqual([half.status, half.signers.stillToSign, half.signers.people.map(person => Boolean(person.signedAt))], ['sent', ['Blake Partner'], [true, false]])
  assert.match((await next()).why, /Still to sign: Blake Partner\./)
  assert.match((await option('send_link_again')).reason, /already signed/)
  assert.match((await option('write_message')).reason, /^Not everyone has signed this offer/)
  for (const share of sent.recipients) assert.ok(!JSON.stringify([half, await read()]).includes(new URL(share.shareUrl).pathname.split('/').at(-1)), 'no private link reaches an agent')
- await sign(blake)
+ for (const sees of [averySees, await sign(blake)]) { const page = await sees(); assert.match(page, /This agreement is complete/); assert.doesNotMatch(page, waiting) }
  const whole = await status()
  assert.match((await option('write_message')).note, /^A plain email to Avery Buyer, who signed first, and to nobody else/)
  // One agreement and one set of months, whoever signed.

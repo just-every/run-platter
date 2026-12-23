@@ -30,6 +30,7 @@ export function recipientClientPanel(view:any,publicForm:(name:string,body:strin
  const r=progress.recipient
  let body=ui('<p>Viewing as ')+escape(r.name)+' · '+escape(ui(r.role))+' · '+ui('Group')+' '+r.group+'</p>'
  if(!['signer','countersigner','approver'].includes(r.role))body+=ui('<p>This invitation is for viewing only. It grants no signing or payment authority.</p>')
+ else if(progress.signed&&view.acceptance)body+=ui('<p>This agreement is complete and cannot be changed.</p>')
  else if(progress.signed)body+=ui('<p>Your decision is retained. Waiting for the remaining recipients.</p>')
  else if(!progress.ready)body+=ui('<p>Waiting for the preceding signing group. You can review this proposal now.</p>')
  else if(r.role==='approver'&&view.verified&&!view.expiry?.expired&&!view.electronic?.blocked)body+=publicForm('recipient.approve',hidden('optionId',view.selectedOptionId)+field(ui('Your full name'),'name','','required maxlength="200"')+ui('<label class="choice"><input type="checkbox" name="consent" value="yes" required>')+escape(electronicConsent(view.clientLocale??'en'))+escape(signingDecision(view,true))+ui('</label><button>Approve client revision</button>'))

@@ -96,18 +96,22 @@ company got them.
 
 Proposify does not publish the column names of that table. The first preview lists them and changes nothing. The agent
 then says in `columns` which one holds the title, stage, client, amount and each date, in `dateOrder` how days are
-written, and in `currency` what the amounts are in. A stage it does not know counts as still with the buyer.
+written, and in `currency` what the amounts are in. An amount that names another currency itself, such as €4,800.00,
+is counted in that one, and the preview lists it. A stage it does not know counts as still with the buyer.
 
-PDFs are downloaded one at a time there, so put them together in ZIP files. A won document whose PDF shows no signature
-is named in the preview. A document without an id is recognised by its title, client, contact and creation day, so do not rename
-documents there between two reports.
+PDFs are downloaded one at a time there, so put them together in ZIP files. Two PDFs with the same file name are told
+apart by the client written in them. A won document whose PDF shows no signature
+is named in the preview. A document without an id is recognised by its title, client, contact and creation day. One
+renamed there looks like a new one: the preview then lists the open offer that is not in this table, and the agent says
+in `sameAs` which row it is now. Later tables remember it.
 
 An owner who brings the table in on the **Import** page gets the same reading: every row is kept, with or without its
 PDF, and an offer still open there is named before a second one goes to that client. The page does not ask for an email
 column, so it knows the client by name.
 
 Templates and library sections do not come over. Copy their text into templates here. Whether a fee is optional is
-kept in its record, not in the price list.
+kept in its record, not in the price list. A fee that repeats without saying how often stays a record only: write
+Monthly, Quarterly or Annually beside it in the file to price it.
 
 **When Proposify stops.** Open offers stay valid there and the client's old link keeps working only while the account
 is open. Closing the account deletes its documents. Keep it until no offer is open there, no payment is due there and

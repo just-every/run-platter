@@ -1,5 +1,6 @@
 import type { BusinessRecord } from './business-model.ts'
 import type { Diagnostic, Json } from '../../modules/import-kit/src/types.ts'
+import { readAmount } from './amounts.ts'
 
 export const splitImageUrls = (value: string) => value ? value.split(',').map(url => url.trim()).filter(Boolean) : []
 
@@ -18,7 +19,8 @@ export function normalizeBusinessRecord(kind: 'contacts' | 'catalog', format: st
     if (!fields.name?.trim()) diagnostic('error', 'catalog_name_missing', 'Catalog item needs a name', 'name')
     for (const field of ['price', 'cost', 'min_price', 'max_price']) {
       if (!fields[field]) continue
-      const decimal = /^[+-]?\d+(?:\.\d+)?$/.test(fields[field])
+      // A price written 6,900.00 is read like any other when it goes into the price list.
+      const decimal = /^[+-]?\d+(?:\.\d+)?$/.test(fields[field]) || format !== 'pandadoc' && field === 'price' && readAmount(fields[field]) !== null
       if (!decimal || (format === 'pandadoc' && !/^[+-]?\d+(?:\.\d{1,5})?$/.test(fields[field]))) {
         diagnostic(format === 'pandadoc' ? 'error' : 'warning', 'price_needs_review', `${field} is retained exactly and needs pricing review`, field)
       }

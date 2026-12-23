@@ -201,6 +201,7 @@ test('MIG-001 MIG-002 MIG-004 MIG-006 an agent brings a company over from Qwilr,
  // The fee file has no SKU, one price written with a comma and one fee charged each month.
  const fees = await upload('catalog', [['fees.csv', 'Name,Price,Quantity,Description,Type,Optional for clients,Adjustable,Tags\nWebsite build,"6,900.00",1,<p>All <b>pages</b></p>,Fixed,No,No,web\nWebsite care,180.00,1,,Monthly,No,No,\nDomain,96.00,1,,Annually,No,No,\nRetainer,500.00,1,,Recurring,No,No,\n']], from)
  const priced = await call('platter.movein.preview', { id: fees })
+ assert.ok(!priced.warnings.some(({ code }) => code === 'price_needs_review'), JSON.stringify(priced.warnings))
  assert.deepEqual(priced.priced.map(({ sku, unitCents, every }) => [sku, unitCents, every]), [['WEBSITE-BUILD', 690000, 'one-off'], ['WEBSITE-CARE', 18000, 'monthly'], ['DOMAIN', 9600, 'annual']])
  // The file does not say how often a fee called Recurring is charged, so it is not sold as if it were charged once.
  assert.deepEqual(priced.unpriced.map(({ sku }) => sku), ['RETAINER'])

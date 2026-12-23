@@ -3,6 +3,7 @@ import { workspaceCurrency } from './currency-setting'
 import { currentTime } from './expiry-time'
 import { isUnpriced, proposal, snapshot } from './model'
 import { negotiatedView, pendingNegotiation } from './negotiation'
+import { offerSalesTax } from './sales-tax-summary'
 import { offerSelection } from './selection'
 import { companyTax, hasTaxable, optionTax, taxSettings } from './taxes'
 
@@ -12,14 +13,14 @@ export const taxChoices = (entry: CompanyTaxEntry) => ({
  percent: { standard: entry.bps / 100, ...(entry.reducedBps === null ? {} : { reduced: entry.reducedBps / 100 }), zero: 0, exempt: 0 }, noTaxReasons: entry.reasons,
 })
 
-/** The offer's VAT or GST in the same cents the client sees, so an agent can check it before anyone approves. US offers answer as before. */
+/** The offer's tax in the same cents the client sees, so an agent can check it before anyone approves. */
 export async function offerTax(db: D1Database, id: string) {
  const offer = await proposal(db, id), row = negotiatedView(offer, await pendingNegotiation(db, offer.id))
  if (isUnpriced(row)) return undefined
  const { options } = snapshot(row), tax = optionTax(options), { current } = await companyTax(db, await currentTime(db))
  if (!isCompanyTax(tax)) {
-  if (tax || !current && (row.currency === 'USD' || await workspaceCurrency(db) === 'USD')) return undefined
   const frozen = !['draft', 'approved'].includes(row.status)
+  if (tax || !current && (row.currency === 'USD' || await workspaceCurrency(db) === 'USD')) return offerSalesTax(db, row, options, tax, frozen)
   const national = current ? [] : [...new Set((await taxSettings(db)).rates.filter(rate => rate.level === 'country').map(rate => rate.region))]
   return { charged: false, note: current ? `No ${current.jurisdiction} is on this offer: it was made before ${current.jurisdiction} was set up. ` + (frozen ? 'It stays as it was sent.' : 'To add it, revise the draft with tax { "charge": "lines" }.')
    : (national.length ? `No tax is on this offer. The owner saved a national rate for ${national.join(', ')}. ` + (frozen ? 'The offer stays as it was sent.' : 'If it should charge it, revise the draft with tax { "method": "owner", "country": "' + national[0] + '" }.')

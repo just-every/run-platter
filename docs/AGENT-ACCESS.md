@@ -1376,6 +1376,14 @@ another country the owner saves a national rate under Settings, Sales tax rates,
 and an offer then takes `tax: {"method":"owner","country":"DE"}`. Platter works
 the amounts out either way. Never work them out yourself.
 
+US sales tax follows the client's address, and only the owner puts it on an
+offer: on the proposal under Sales tax and addresses, before it is approved.
+Every draft, read and delivery check says in `tax` whether the offer carries
+any. With it, `packages` gives the net, tax, total and deposit the client signs.
+Without it, `charged` is false and `ratesSavedFor` names the places the owner
+saved rates for. Nothing there says that this client owes no tax: ask the owner
+before the offer goes out. The request to approve the email says it too.
+
 Every line of a ready bill says `taxable` true or false, and `lines` are always
 before tax. A bill from a taxed offer carries `tax` with its label, rate and
 amount, so lines plus tax are the signed `total`. Whether the prices were typed

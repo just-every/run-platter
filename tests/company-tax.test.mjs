@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { autonomous, businessLab, letsSendsGo, once, selling } from './business-lab.mjs'
 import { pdfPages } from './pdf-document.mjs'
+import { configureTaxes, taxRequest } from './taxes-fixture.mjs'
 
 const abroad = 'Business client outside the UK: outside the scope of UK VAT'
 const text = html => html.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -80,6 +81,35 @@ test('PRICE-005 a UK studio charges VAT by line and an Australian agency enters 
  await h.cmd('tax.company', { version: 1, country: 'GB', registration: 'GB 123 4567 89', standardRate: '25', startsOn: '2021-01-01' })
  assert.equal((await draft({ ...site, title: 'Next' })).tax.packages[0].taxCents, 25000)
  assert.equal((await h.db.prepare('SELECT snapshot FROM p_acceptances WHERE proposal_id=?').bind(id).first()).snapshot, signed)
+})
+
+test('PRICE-005 a US studio’s agent and owner see before an offer goes out that it has no sales tax', { timeout: 120_000 }, async t => {
+ const { h, settings, policy, agent } = await businessLab(t)
+ await settings(); await policy([letsSendsGo, autonomous])
+ const a = agent({ scopes: selling }), { id: clientId } = await a.call('platter.clients.create', { name: 'Harbor Books', email: 'books@example.test', ...once() })
+ const job = { clientId, title: 'Brand', scope: 'The work', depositPercent: 50, packages: [{ id: 'main', label: 'Brand', price: '6000' }] }
+ const bare = await a.call('platter.drafts.prepare', { ...job, ...once() })
+ assert.deepEqual([bare.tax.charged, bare.tax.ratesSavedFor], [false, []])
+ await configureTaxes(h.cmd)
+ // The approval request names it while it can still be put right.
+ const send = async id => {
+  const { version, revision } = await a.call('platter.proposals.read', { id })
+  await h.cmd('proposal.approve', { id, version, revision })
+  const offer = await a.call('platter.proposals.read', { id }), inspected = await a.call('platter.deliveries.inspect', { id, revision, version: offer.version })
+  await policy([{ id: 'hold', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'P30D' }, autonomous])
+  const { pending } = await a.answer('platter.proposals.send', { id, revision, version: offer.version, digest: inspected.digest, ...once() })
+  await policy([letsSendsGo, autonomous])
+  return { inspected, items: (await h.send('/agents/api/approvals/' + pending.id, undefined, h.owner)).value.approval.summary.items }
+ }
+ const missing = await send(bare.id)
+ assert.match(missing.inspected.tax.note, /Austin, TX.*only the owner adds it/)
+ assert.deepEqual(missing.items.slice(0, 1), ['No sales tax is on this offer'])
+ // The owner adds it. The agent then reads the same cents the client signs: 8.25% of 6,000.00.
+ const drafted = await a.call('platter.drafts.prepare', { ...job, title: 'Brand with tax', ...once() })
+ const taxed = await h.cmd('proposal.revise', { ...job, id: drafted.id, version: 1, title: 'Brand with tax', packages: [{ ...job.packages[0], taxable: true, taxCode: 'synthetic-platter-service' }], tax: taxRequest() })
+ const whole = await send(taxed.id), [main] = whole.inspected.tax.packages
+ assert.deepEqual([main.netCents, main.taxCents, main.totalCents, main.depositCents], [600000, 49500, 649500, 324750])
+ assert.ok(!whole.items.some(item => /sales tax/i.test(item)))
 })
 
 /** Prices entered with GST: the client pays exactly those. */

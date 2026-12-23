@@ -4,12 +4,12 @@ import { recipientPlan } from './recipients'
 import { smsTransportConfigured } from './sms'
 
 /** What selling without email rests on. Acceptance by link keeps its check. These are the proofs that need no email. */
-export type NoMail = { inPerson: boolean; textCodes: boolean; paper: boolean; countersigner: boolean }
+export type NoMail = { inPerson: boolean; ownerCode: boolean; textCodes: boolean; paper: boolean; countersigner: boolean }
 
 /** A signer who came from a public form named themselves, so only an emailed code proves who signs in Platter. */
 export function noMailFacts(row: { recipient_plan?: unknown }, texts: boolean, publicForm: boolean): NoMail {
  const plan = recipientPlan(row)
- return { inPerson: !publicForm, textCodes: !publicForm && !plan.length && texts, paper: !plan.length, countersigner: plan.some(person => person.role === 'countersigner') }
+ return { inPerson: !publicForm, ownerCode: !publicForm && !plan.length, textCodes: !publicForm && !plan.length && texts, paper: !plan.length, countersigner: plan.some(person => person.role === 'countersigner') }
 }
 /** Null when email is on. Only then can a client get the emailed code that accepting by link needs. */
 export const withoutMail = (env: Bindings, row: { recipient_plan?: unknown }, publicForm: boolean) => mailOff(env) ? noMailFacts(row, smsTransportConfigured(env), publicForm) : null
@@ -22,8 +22,11 @@ const inPerson = 'In person: under In-person signing on the proposal page a pers
 const onPaper = 'On a copy: a person downloads Export A4 PDF or Export US Letter PDF on the proposal page once the offer is sent, and sends it to the client. The client signs it on screen or on paper and sends it back, and the owner uploads it under Record acceptance signed outside Platter.'
 const byText = 'By text code: text messages are set up. Once a person records the client’s consent to verification texts and requires a text code, both under SMS Settings on the proposal page, the client can accept by link.'
 
+const byOwnerCode = 'With a code from the owner: once the offer is sent, the owner makes a code under Acceptance code on the proposal page and tells it to the client, for example by phone. The client enters it at the link and accepts there. It works once, within one day, for this revision only. No agent can make it.'
+
 /** The ways this offer can be accepted without email, in words for an agent to pass on. */
 export const waysWithoutMail = (facts: NoMail) => [
+ ...(facts.ownerCode ? [byOwnerCode] : []),
  !facts.inPerson ? 'This client came from a public form, so signing in Platter needs an emailed code and waits until email is on.'
   : facts.countersigner ? inPerson + ' The countersigner needs an emailed code, so this offer completes only once email is on.' : inPerson,
  ...(facts.paper ? [onPaper] : []), ...(facts.textCodes ? [byText] : [])]

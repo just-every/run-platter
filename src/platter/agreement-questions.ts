@@ -57,7 +57,7 @@ const signedAgreementSql = `p.status='accepted' AND a.proposal_id=p.id AND a.rev
  AND json_extract(a.snapshot,'$.id')=p.id AND json_extract(a.snapshot,'$.revision')=p.revision
  AND json_extract(a.snapshot,'$.client_id')=p.client_id
  AND EXISTS(SELECT 1 FROM p_signature_facts f WHERE f.proposal_id=p.id AND f.revision=p.revision
-  AND f.method IN ('mailbox code','SMS code') AND f.verified_at IS NOT NULL)
+  AND f.method IN ('mailbox code','SMS code','owner code') AND f.verified_at IS NOT NULL)
  AND NOT EXISTS(SELECT 1 FROM p_void_signatures v WHERE v.proposal_id=p.id AND v.revision=p.revision)
  AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision>=p.revision)
  AND NOT EXISTS(SELECT 1 FROM p_negotiations n WHERE n.proposal_id=p.id)`

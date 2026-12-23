@@ -48,6 +48,7 @@ export function notices(feedback?: Feedback, focus = false): string {
   if (feedback.message && !handoff) html += ui`<p class="notice" role="status"${feedback.error ? '' : focusTarget}>${escape(feedback.message)}</p>`
   const share = safeLink(result?.shareUrl)
   if (share) html += `<div class="notice"><p>${ui('Client proposal link')}</p><a class="wrap" href="${escape(share)}">${escape(share)}</a>${result.notMailed ? `<p>${escape(result.notMailed)}</p>` : ''}</div>`
+  if (result?.clientCode) html += `<div class="notice" role="status"><strong>Code for the client: <code>${escape(result.clientCode)}</code></strong><p>This code is shown once. Tell it to the client yourself, for example by phone. It works once at the client link for revision ${escape(result.revision)}, until ${date(result.expiresAt)}.</p></div>`
   if (handoff) {
     html += `<div class="notice" data-member-handoff><p class="wrap" role="status">${escape(feedback.message)}</p><label>Invitation link<input readonly autocomplete="off" value="${escape(result.inviteUrl)}"></label><p>Expires ${date(result.expiresAt)}</p></div>`
   }

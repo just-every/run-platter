@@ -135,7 +135,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  }
  if(signer)for(const signed of view.signatures??[signer]){
   pdf.heading(signed.role==='approver'?'Client approval':'Signature')
-  pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text(signed.method==='in person'?'Signing method: In person':'Verification method: '+signed.method)
+  pdf.text('Signed by: '+signed.name);pdf.text('Recipient: '+signed.email);pdf.text(signed.method==='in person'?'Signing method: In person':'Verification method: '+signed.method+(signed.methodNote?'. '+signed.methodNote:''))
   pdf.text('Accepted at: '+new Date(signed.signedAt??signed.acceptedAt).toISOString());pdf.text('Consent: '+signed.consent)
   const mark=view.signatures?signed.signatureMark:view.signatureMark
   if(mark){

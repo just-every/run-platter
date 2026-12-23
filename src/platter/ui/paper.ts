@@ -2,6 +2,7 @@ import { ui } from '../locales'
 import { recipientPlan } from '../recipients'
 import { packageTotal } from '../taxes'
 import { offerSelection, selectionItems } from '../selection'
+import { ownerCode } from '../signer-methods'
 import { upFrontLabel } from '../payment-terms'
 import { hasExpandedSelection, itemChoices, selectedSummary, selectionChoices } from './packages'
 import { date, escape, field, hidden, money, panel, proposalPath } from './shared'
@@ -27,13 +28,14 @@ export function paperAcceptanceForm(state: any, p: any, params = new URLSearchPa
 /** The files a person passes on, and whether the client's own copy certainly did not leave. */
 export function signedCopyLinks(p: any): string {
   const kept = p.acceptance?.verificationMethod && (!p.collection?.enabled || p.collection.complete), id = encodeURIComponent(p.id)
-  const missed = (p.deliveries ?? []).some((d: any) => d.purpose === 'signed_copy' && d.to !== 'firm' && d.status === 'rejected')
+  const missed = p.acceptance?.verificationMethod === ownerCode || (p.deliveries ?? []).some((d: any) => d.purpose === 'signed_copy' && d.to !== 'firm' && d.status === 'rejected')
   return (missed ? '<p><strong>The client was not emailed their signed copy.</strong> Unless they saved it when signing, download it here and give it to them.</p>' : '')
     + (kept ? `<p><a href="/api/platter/agreement.pdf?id=${id}">Signed agreement PDF</a></p><p><a href="/api/platter/certificate.pdf?id=${id}">Certificate of completion</a></p>` : '')
 }
 
 export function acceptanceMethod(a: any, signedCopyBase?: string): string {
   if (a.verificationMethod==='in person') return ui('<dt>Acceptance method</dt><dd>In-person signature</dd>')
+  if (a.verificationMethod===ownerCode) return `${ui('<dt>Acceptance method</dt>')}<dd>${ui('Platter e-signature with a one-time code that the owner of the firm gave the signer. No email address was proved.')}</dd>`
   if (a.method !== 'upload') return ui('<dt>Acceptance method</dt><dd>Platter e-signature after ')+(a.verificationMethod==='SMS code'?ui('text-code verification'):ui('mailbox verification'))+'</dd>'
   const copy = a.signedCopy && signedCopyBase ? `<dt>Signed copy</dt><dd><a href="${signedCopyBase}${encodeURIComponent(a.signedCopy.id)}">${escape(a.signedCopy.filename)} · ${escape(a.signedCopy.size)} bytes</a></dd>` : ''
   return ui`<dt>Acceptance method</dt><dd>Accepted by upload: signed outside Platter. Platter did not verify this signature.</dd><dt>Signed on</dt><dd>${escape(a.signedOn)}</dd>${copy}<dt>Attested by</dt><dd>${escape(a.attestedBy)} · ${date(a.attestedAt)}</dd>`

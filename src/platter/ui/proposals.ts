@@ -45,7 +45,7 @@ import { suggestionsPanel } from './suggestions'
 import { inputsToCheck, staffInputs } from './inputs'
 import { historyPanel } from './history'
 import { acceptanceMethod, paperAcceptanceForm, signedCopyLinks } from './paper'
-import { inPersonWithoutMail, ownerWithoutMail } from './no-mail'
+import { acceptanceCodePanel, inPersonWithoutMail, ownerWithoutMail } from './no-mail'
 import { pipelinePanel } from './pipeline'
 import { proposalReferenceLabel } from '../customization'
 import { reportSchedulesPanel } from './report-schedules'
@@ -157,6 +157,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   dossier[p.inputs?.items?.length ? 'unshift' : 'push'](staffInputs(p))
   if(!unpriced)dossier.unshift(changeOrderPanel(state, p, feedback))
   if (['sent', 'expired', 'withdrawn'].includes(p.status) && person) dossier.push(`<section class="panel wide"><h2>Negotiate a new revision</h2><p>The sent offer stays frozen. Prepare changed terms for a new approval before replacing the client invitation.</p>${composerForm(state, p, 'negotiate', `negotiate-${p.id}`, 'Prepare negotiated revision')}</section>`)
+  dossier.unshift(acceptanceCodePanel(state,p))
   const inPerson=inPersonWithoutMail(ownerWithoutMail(state,p))
   if(p.canSend&&p.status==='sent'&&!p.negotiating)dossier.unshift(panel('In-person signing',
     '<p>Pass this device to each signer in order. You’ll need to sign in again before opening the workspace.</p>'

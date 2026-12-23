@@ -23,6 +23,7 @@ import { trackingCommand } from './tracking'
 import { collaborationCommand } from './collaboration'
 import { replaceSigner } from './signer-replacement'
 import { signerMethodCommand } from './signer-methods'
+import { ownerCodeCommand } from './owner-code'
 import { smsCommand } from './sms'
 import { surchargeCommand } from './collection-fees'
 import { collectionPolicyCommand } from './collection-policy'
@@ -163,6 +164,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(name.startsWith('collaboration.'))return collaborationCommand(env,a,name,p)
  if(name==='signer.replace')return replaceSigner(env,a,p)
  if(name==='signer.method')return signerMethodCommand(env,a,p)
+ if(name==='signer.owner-code')return ownerCodeCommand(env,a,p)
  if(name.startsWith('sms.'))return smsCommand(env,a,name,p)
  if(name.startsWith('notification.'))return notificationCommand(env,a,name,p)
  if(name.startsWith('team.')||name.startsWith('member.')||name==='proposal.share')return teamCommand(db,a,name,p)

@@ -33,7 +33,7 @@ export async function agentDoorResponse(request: Request, bindings: Bindings): P
   capabilities: CORE_CAPABILITIES as never, tools: doorTools(env),
   instructions: 'Platter prepares, sends and follows up sales proposals. Start with platter.proposals.overview: each open proposal has one next step and says whether you, a person or the buyer acts. ' +
    'To sell: find or add the client, prepare a draft (platter.drafts.*), read it back, then platter.deliveries.inspect and platter.proposals.send. If Platter says a person must approve the draft first, use platter.proposals.request_review. ' +
-   'While the firm’s email is off a client cannot accept by link: accept in platter.buyers.options says how they can, such as signing in person or on paper. ' +
+   'While the firm’s email is off a client cannot accept by the link alone: accept in platter.buyers.options says how they can, such as with a code the owner tells them, in person or on paper.' +
    'To negotiate a sent offer: platter.offers.suggest prepares a reply or price for a person to decide, platter.offers.suggestions shows the decision, and platter.revisions.inspect and platter.revisions.send send a revision a person approved. platter.proposals.changes lists every recorded outcome. ' +
    'When a buyer goes quiet, or says they cannot open, sign or pay, read platter.buyers.progress: it says how far they got and what Platter refused. ' +
    'Before you tell a buyer that a price is final or that something is coming, read limits on the proposal (the internal floor, never for the buyer, and the lowest price they were last told) and platter.buyers.options (what can be sent or asked now). ' +

@@ -23,7 +23,8 @@ import { attachmentList } from './attachments'
 import { clientSuggestions } from './suggestions'
 import { changes } from './history'
 import { acceptanceMethod } from './paper'
-import { clientWithoutMail, closedWithoutMail } from './no-mail'
+import { clientWithoutMail, closedWithoutMail, ownerCodePanel } from './no-mail'
+import { ownerCode } from '../signer-methods'
 import { date, escape, field, hidden, inCurrency, inZone, money, optionPair, panel, type Feedback } from './shared'
 import { firstRelease, pricesSentence } from '../currency'
 import { document } from './shell'
@@ -120,10 +121,11 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
     const accepted = view.acceptance
     html += panel(waitingForPayment?ui('Agreement signed — waiting for payment'):unpriced?ui('Document signed'):ui('Proposal accepted'), ui`<p>${waitingForPayment?ui('Your signature is retained. Acceptance completes when the deposit succeeds.'):view.agreementChange?ui('A change was agreed after signing. See it below.'):ui('This agreement is complete and cannot be changed.')}</p><dl><dt>${view.collection?.enabled?ui('Signed by'):ui('Accepted by')}</dt><dd>${escape(accepted.name)}${accepted.email && accepted.method !== 'upload' ? ` · ${escape(accepted.email)}` : ''}</dd>${unpriced?ui('<dt>Agreed amount</dt><dd>No amount agreed</dd>'):ui`<dt>Chosen option</dt><dd>${escape(options.find((option: any) => option.id === accepted.optionId)?.label)}</dd><dt>${view.agreementChange?ui('Total as signed'):ui('Total')}</dt><dd>${money(accepted.totalCents,accepted.currency??currency)}</dd>${accepted.depositCents?`<dt>${accepted.depositCents===accepted.totalCents?ui('Full price due on signing'):view.collection?.enabled||view.agreementChange?ui('Agreed deposit'):ui('Deposit due')}</dt><dd>${money(accepted.depositCents,accepted.currency??currency)}</dd>`:''}`}<dt>${view.collection?.enabled?ui('Signed at'):ui('Accepted at')}</dt><dd>${date(accepted.acceptedAt)}</dd>${acceptanceMethod(accepted)}</dl>`+unplacedSignatures(view))
     html += clientChangePanel(view)
-    if(view.certificateAvailable&&view.collection?.complete)html+=panel(ui('Agreement downloads'),ui`<p><a href="/p/${encodeURIComponent(token)}/agreement.pdf">Signed agreement PDF</a></p><p><a href="/p/${encodeURIComponent(token)}/certificate.pdf">Certificate of completion</a></p>`)
+    if(view.certificateAvailable&&view.collection?.complete)html+=panel(ui('Agreement downloads'),(accepted.verificationMethod===ownerCode?'<p>'+ui('No copy was emailed to you. Open these files and keep them now. Later, ask the firm for them.')+'</p>':'')+ui`<p><a href="/p/${encodeURIComponent(token)}/agreement.pdf">Signed agreement PDF</a></p><p><a href="/p/${encodeURIComponent(token)}/certificate.pdf">Certificate of completion</a></p>`)
   } else if (view.status === 'accepted'&&!depositVerification) {
     html += panel(unpriced?ui('Document signed'):ui('Proposal accepted'), ui('<p>This agreement is complete and cannot be changed.</p>'))
   }
+  if(!view.hosted)html+=ownerCodePanel(view,publicForm)
   // Reuse the original verification flow when a buyer returns after their
   // session ends. The sign-in prompt is independent of question presence.
   if (!view.verified&&!view.noCode&&(view.status!=='accepted'||depositVerification||((!unpriced||view.inputs)&&!view.hosted&&!view.preview))) {
@@ -136,6 +138,7 @@ function clientDocument(view: any, token: string, feedback?: Feedback): Response
     html += depositVerification?'<div id="deposit-payment">'+verification+'</div>':verification
   } else if (view.verified&&!view.acceptance&&view.status!=='accepted'&&!view.expiry?.expired&&maySign) {
     const signIntro = view.hosted ? ui('<p>Confirm the name shown above and sign for yourself.</p>')
+      : view.verificationMethod===ownerCode ? '<p>'+(unpriced?ui('Your code from the firm was accepted. Review this revision and sign below.'):ui('Your code from the firm was accepted. Choose one option and confirm your acceptance below.'))+'</p>'
       : ui('<p>Your ')+(view.verificationMethod==='SMS code'?ui('text code'):clientText('email',view.clientLocale??'en'))+
         (unpriced?ui(' is verified. Review this revision and sign below.</p>'):ui(' is verified. Choose one option and confirm your acceptance below.</p>'))
     const packageChoices = unpriced ? '' : ui`<fieldset><legend>Choose one option</legend>${options.filter((o:any)=>!(conditional||hostedChoice)||o.id===selectedId).map((option: any) => ui`<label class="choice option-choice"><input type="radio" name="optionId" value="${escape(option.id)}"${conditional||hostedChoice||view.preview?.selection?.option.id===option.id?' checked':''} required><span>${escape(option.label)} — ${money(expanded&&option.id===selectedId?(view.selection?.option?.cents??view.acceptance?.totalCents??packageTotal(option)):packageTotal(option),currency)}${dueNote(offerSelection(options,view.deposit_bps,option.id,expanded&&option.id===selectedId?items:[],view),currency)}</span></label>`).join('')}</fieldset>`

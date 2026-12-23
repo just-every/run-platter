@@ -156,13 +156,17 @@ records the event in Platter, with the monthly fee on its own dates:
 ## Sell without email
 
 A company can sell before its email is connected. Platter then emails nothing, and a client cannot accept by
-link, because the code that proves who signs goes by email. The agent prepares the offer as usual. A person
+the link alone, because the code that confirms who signs normally goes by email. The agent prepares the offer as usual. A person
 does the rest:
 
 1. **Send.** Once the offer is approved, a person opens the proposal and chooses **Send this invitation**. This
    freezes the offer and shows the client link. They pass the link on themselves. The client can read the offer
    there, and the page says how to accept.
 2. **Accept**, in one of these ways, all on the proposal page:
+   - **Acceptance code**, for a client who is not in the room. The owner makes a code and tells it to the client,
+     for example by phone. The client enters it at the link and accepts there. The code works once, within one
+     day, for that offer and revision. No agent and no other person can make it. The certificate says that the
+     owner gave the code and that no email address was proved.
    - **In-person signing.** The person hands over their device. The client chooses, signs, sees what they
      accepted and can take the signed PDF. The workspace stays locked until the person signs in again.
    - **Record acceptance signed outside Platter.** The client signs a copy on paper or in their own system,

@@ -4,6 +4,7 @@ import { collectionView } from '../collection'
 import type { Bindings } from '../../auth.server'
 import { commit, isUnpriced, need, type Actor } from '../model'
 import { currentTime } from '../expiry-time'
+import { ownerCode, ownerCodeNote } from '../signer-methods'
 import { permitted } from '../permissions'
 import { mediaBytes } from './media'
 import { offerPdf } from './offer-pdf'
@@ -14,7 +15,7 @@ function signingMethod(pdf:PdfText,signer:{method:string;hostedBy?:{name:string;
  if(signer.method==='in person'&&signer.hostedBy){
   pdf.text('Signing method: In person, hosted by '+signer.hostedBy.name+' ('+signer.hostedBy.email+')')
   pdf.text('Verification method: '+(signer.verificationMethod??'hosted name confirmation'))
- }else pdf.text('Verification method: '+signer.method)
+ }else pdf.text('Verification method: '+signer.method+(signer.method===ownerCode?'. '+ownerCodeNote:''))
 }
 /** Only facts retained at signing are certified; historical missing facts are never inferred. */
 export async function agreementArtifact(env:Bindings,id:string,kind:string,authority:{actor:Actor}|{client:any}){
@@ -29,7 +30,7 @@ export async function agreementArtifact(env:Bindings,id:string,kind:string,autho
  need((await collectionView(db,id,a)).complete,'Complete the required deposit before downloading completion artifacts',409)
  let saved=await db.prepare('SELECT * FROM p_agreement_artifacts WHERE proposal_id=?').bind(id).first<any>()
  if(!saved){
-  const frozen=JSON.parse(a.snapshot),fonts=await pdfFonts(env,frozen),signer={...(frozen.electronicRecords?.disclosure?{disclosure:frozen.electronicRecords.disclosure}:{}),...(a.context?JSON.parse(a.context):{}),name:a.name,email:a.email,method:a.method,verifiedAt:a.verified_at,acceptedAt:a.accepted_at,consent:a.consent,...(a.language?{language:a.language}:{})}
+  const frozen=JSON.parse(a.snapshot),fonts=await pdfFonts(env,frozen),signer={...(frozen.electronicRecords?.disclosure?{disclosure:frozen.electronicRecords.disclosure}:{}),...(a.context?JSON.parse(a.context):{}),name:a.name,email:a.email,method:a.method,...(a.method===ownerCode?{methodNote:ownerCodeNote}:{}),verifiedAt:a.verified_at,acceptedAt:a.accepted_at,consent:a.consent,...(a.language?{language:a.language}:{})}
   const bytes=await offerPdf({...frozen,workspaceCurrency:await workspaceCurrency(db)},a.option_id,fonts,frozen.selection?.items??[],asset=>mediaBytes(db,frozen,asset),undefined,signer)
   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer as ArrayBuffer)),b=>b.toString(16).padStart(2,'0')).join('')
   const replacements=(await db.prepare('SELECT revision,old_recipient,new_recipient,actor_id,actor_email,replaced_at,reason,signing_position,required_method FROM p_signer_replacements WHERE proposal_id=? AND revision=? ORDER BY replaced_at,id').bind(id,a.revision).all<any>()).results

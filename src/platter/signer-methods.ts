@@ -4,6 +4,10 @@ import { permitted, senders } from './permissions'
 import { currentTime } from './expiry-time'
 import { smsCodeContext, smsCodeGuard } from './sms'
 
+/** The method kept with a signature when the owner passed the code on. It never means that a mailbox was proved. */
+export const ownerCode='owner code'
+export const ownerCodeNote='The owner of the firm gave the signer a one-time code directly. No email address was proved.'
+
 export async function signerMethodCommand(env:Bindings,a:Actor,p:Record<string,unknown>){
  need(senders.includes(a.role),'Only proposal senders choose a signer method',403)
  const db=env.DB,row=await permitted(db,a,p.id,'send');exact(row,p);need(row.recipient_plan==='[]','Configured recipients verify their own mailbox',409)

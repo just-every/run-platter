@@ -61,7 +61,7 @@ Choose **Send approved proposal** or **Send proposal** when no approval is requi
 
 On a configured deployment, the client receives mail through your configured sender. **Accepted by provider** means the sender accepted the message; it does not prove delivery to the recipient. An uncertain sending attempt is retained without an automatic retry.
 
-While email is off for your company, sending still freezes the offer and makes the client link, but nothing is emailed. Pass the link on yourself. The proposal page says this before you send. The client can read the offer at the link, but cannot accept it there. See [Accept without email](#accept-without-email).
+While email is off for your company, sending still freezes the offer and makes the client link, but nothing is emailed. Pass the link on yourself. The proposal page says this before you send. The client can read the offer at the link, and accepts it there only with a code that you give them. See [Accept without email](#accept-without-email).
 
 Locally, no external mail is sent. Open **Open client proposal**, preferably in a separate browser session, to try the client flow yourself.
 
@@ -90,15 +90,20 @@ Codes expire after ten minutes, allow five attempts and have a one-minute resend
 
 ### Accept without email
 
-The code above goes by email. While email is off the client can read the offer at the link but cannot accept it there. These ways need no email. Open the sent proposal and use one of them:
+The code above goes by email. While email is off the client can read the offer at the link but cannot accept it by the link alone. These ways need no email. Open the sent proposal and use one of them:
 
+- **Acceptance code**, when the client is not in the room. The owner chooses **Make an acceptance code** and tells the client the six digits, for example by phone. The page shows them once. First make sure that you are speaking to the right person: the code is the only check. The client enters it under **Enter your code from the firm** at the link, chooses an option and accepts.
+  - The code is for that offer and its exact revision. It works once, within one day, and ends after five wrong tries.
+  - A new code, a fresh client link, a changed offer that you send, or a withdrawal ends it. A new code also closes the page that an earlier code opened.
+  - The proposal, the signed agreement and the certificate say that the owner gave the code and that no email address was proved.
+  - No email about the signature or a payment goes to the client later on the strength of this code, also after you turn email on.
 - **In-person signing.** Enter the name of the person signing, choose **Start in-person signing** and hand over your device. The client chooses an option and signs there. They then see what they accepted and can open the signed PDF. Your workspace stays locked until you sign in again.
 - **Record acceptance signed outside Platter.** This also works from the client's home. Once the offer is sent, download **Export A4 PDF** or **Export US Letter PDF** on the proposal and send it to the client. They sign it on screen, on paper or in their own system and send it back. The owner uploads it with the signer's name and date. Platter keeps the file and does not check the signature.
 - **SMS Settings**, where text messages are set up. Record the client's consent to verification texts, then choose **Require a text code to accept by link**. The client gets the code by text and accepts at the link.
 
-A proposal with its own recipient list offers only the first way. A firm countersigner still needs an emailed code, so that agreement completes once email is on. A client who came from a public signing form also needs an emailed code; use a paper copy.
+A proposal with its own recipient list offers only in-person signing. A firm countersigner still needs an emailed code, so that agreement completes once email is on. A client who came from a public signing form also needs an emailed code; use a paper copy.
 
-While email is off the signed agreement is not emailed either. **Client acceptance** on the proposal says so and has the PDF to pass on.
+While email is off the signed agreement is not emailed either. **Client acceptance** on the proposal says so and has the PDF to pass on. A client who accepted with a code from you can also open the PDF at the link for one day.
 
 ## Replace a client link
 

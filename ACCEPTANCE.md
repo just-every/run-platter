@@ -8,10 +8,10 @@ The primary journey: write and price a proposal, approve its exact revision, sen
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 16 | 114 | 30 | 160 |
+| Core | 16 | 115 | 29 | 160 |
 | Agent surface | 0 | 0 | 4 | 4 |
 | Later | 0 | 0 | 0 | 0 |
-| Full target | 16 | 114 | 34 | 164 |
+| Full target | 16 | 115 | 33 | 164 |
 
 Judged from the code and tests at commit `8f4ff0320aaafd58b41dabcf9e39bc60db7dc646` (29 October 2026). The landing candidate retains these exact source and test bytes; its full SHA and Verify receipt are recorded in the handoff. FOLLOW-002 retains main’s partial judgment; replayed boundary, tie-order and production-auth tests add evidence pending a fresh ct judgment. Existing ct judgments and demotions are retained. SEND-008 is a builder completion claim pending guarded landing and ct judgment. EDIT-009 is a builder completion claim with independently filled West and East variable conditions, pending exact-candidate Verify and guarded landing. Field proof register R-3 remains not run and SIGN-006 retains its real-key hold. APPROVE-003 retains main’s partial judgment and existing Gap; the replayed native default-role matrix, owner/admin policy audit, browser controls and exact archive custody assertions add evidence pending a fresh ct judgment. APPROVE-001 now retains additional saved-rule, parallel-decision and archive assertions; its current partial judgment is preserved rather than accepting the older candidate completion claim. FOLLOW-010 source proof is replayed from candidate `3457720b3bf75b5e3fcd51eab0b9fb80c7ba6b6b` (original candidate `dfebdf12c6de8e7b642f62846f7ac88ba7527138`). FOLLOW-010 retains main’s partial judgment; the replayed reporting journeys add a builder completion claim pending guarded landing and ct judgment. PORT-002 retains main’s partial judgment; the replayed populated archive and credential-isolation assertions add evidence pending a fresh ct judgment. Field proof register: 10 rows; 0 passed, 0 failed, 10 not run.
 
@@ -1232,7 +1232,7 @@ Core · target · **partial** · Rules D-1
 
 Core · target · **partial** · Rules D-1 · Register R-3
 
-**Requirement.** Per proposal, the firm chooses the identity check for each signer: mailbox code (`SIGN-001`, the default), link only, a text-message code to a US mobile number through Twilio, or government ID verification through Stripe Identity or Persona. Link only matches the incumbents' default for low-risk documents: possession of the personal link delivered to that recipient's mailbox is the check, it must be chosen explicitly per proposal or template, and a link opened on a new device and network after a forward (`TRACK-003`) still asks for the mailbox code before it can sign. The method used is recorded in the certificate. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#sign-006).
+**Requirement.** Per proposal, the firm chooses the identity check for each signer: mailbox code (`SIGN-001`, the default), link only, a text-message code to a US mobile number through Twilio, or government ID verification through Stripe Identity or Persona. Link only matches the incumbents' default for low-risk documents: possession of the personal link delivered to that recipient's mailbox is the check, it must be chosen explicitly per proposal or template, and a link opened on a new device and network after a forward (`TRACK-003`) still asks for the mailbox code before it can sign. While the firm's email is off, the owner can give a client who has the link a one-time code for one single-client offer. The method used is recorded in the certificate. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#sign-006).
 
 **Acceptance.**
 1. Require SMS for one signer and ID verification for another with Twilio and Stripe Identity fakes; wrong SMS codes are limited as in `SIGN-001`; the certificate names each method.
@@ -1242,8 +1242,9 @@ Core · target · **partial** · Rules D-1 · Register R-3
 5. Exercise every SIGN-001 code limit, exact invitation and revision binding, quiet-hour deferral and current-authority checks.
 6. STOP blocks code delivery; START does not reactivate it, and no refusal silently downgrades the selected identity method.
 7. Record the actual completed method in the certificate without inferring missing historical evidence.
+8. While email is off, the owner's code opens one offer and its exact revision once, within one day and five wrong tries. A new code, a fresh link, a changed offer or a withdrawal ends it, no agent or other person can make it, and the certificate states that no email address was proved. With email on it is refused.
 
-**Evidence.** `tests/mail.test.mjs` — “SEND-008 explicit SMS consent, signed delivery callbacks, HELP and STOP preserve independent email reminders”; “SEND-008 quiet hours defer manual SMS and SEND-010 withdrawal atomically cancels queued texts without duplicate transport”; “SEND-008 rotated invitations, lost sender scope and uncertain SMS outcomes cannot replay sending authority”; “SIGN-006 SMS verification limits wrong codes and SIGN-005 certificates retain the actual method and exact signed PDF hash”; `tests/site.test.mjs` — “SIGN-006 SMS-code verification and SIGN-005 signed downloads work in the compiled client at desktop and phone widths”; `tests/archive.test.mjs` — “APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification business history without credentials, queued messages or restored outbound authority”
+**Evidence.** `tests/mail.test.mjs` — “SEND-008 explicit SMS consent, signed delivery callbacks, HELP and STOP preserve independent email reminders”; “SEND-008 quiet hours defer manual SMS and SEND-010 withdrawal atomically cancels queued texts without duplicate transport”; “SEND-008 rotated invitations, lost sender scope and uncertain SMS outcomes cannot replay sending authority”; “SIGN-006 SMS verification limits wrong codes and SIGN-005 certificates retain the actual method and exact signed PDF hash”; `tests/site.test.mjs` — “SIGN-006 SMS-code verification and SIGN-005 signed downloads work in the compiled client at desktop and phone widths”; `tests/archive.test.mjs` — “APPROVE-002 / AUTO-003 / FOLLOW-003 public CLI retains notification business history without credentials, queued messages or restored outbound authority”; `tests/sell-without-email.test.mjs` — “PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client accepts in person, with a text code or with a code from the owner, and the agent sees the deposit due” proves the owner's code through the client's page with each refusal, its record and its certificate
 **Gap.** Government ID verification through Stripe Identity or Persona, link-only signing with forwarded-device and network escalation, multiple signer roles, sender method-selection controls remain. The named SEND-008 journeys prove owner-only safe re-enablement through current authenticated provider eligibility, new recipient assent, an audited suppression change and a fresh exact invitation binding; ordinary START and replayed receipts cannot reactivate it. The named SMS journey proves the native SIGN-001 code limits and exact verification binding. Carrier acceptance, A2P 10DLC registration or toll-free verification as applicable, TCPA obligations and CTIA messaging requirements remain provider-proof or legal Gaps inherited from SEND-008. All original target and acceptance points remain required. The clause remains partial. Native fake-edge proof now includes complete assent facts, all-purpose suppression, daylight-saving rechecks and every SIGN-001 identity-code limit. These proofs establish no live-provider or legal qualification. The recorded real Stripe and Twilio key hold remains unchanged.
 
 #### SIGN-007 — Fields collected at acceptance
@@ -1565,15 +1566,15 @@ Core · target · **missing** · Register R-2
 
 #### CRM-003 — Orbit two-way deal sync
 
-Core · target · **missing**
+Core · target · **partial**
 
 **Requirement.** For firms on [Orbit](https://github.com/just-every/run-orbit), Platter syncs deals, contacts and line items both ways as in `CRM-001`. Detailed mapping and custody rules are in [proposal behavior](docs/contract-behavior.md#crm-003).
 
 **Acceptance.**
 1. Run the `CRM-001` journey against an Orbit instance.
 
-**Evidence.** None.
-**Gap.** No Orbit connection.
+**Evidence.** `tests/sales-connection.test.mjs` — “CRM-003 a connected deal tool hears of each offer, signature and payment once, in order, also after a day away” (`src/platter/sales-connection.ts`; offers, signatures, refusals, withdrawals, expiries, payments and returned money over Orbit's documented event door)
+**Gap.** One way only: Platter tells the deal. Starting a proposal from an Orbit deal, line items and contact sync remain.
 
 #### CRM-004 — Pipedrive and Zoho CRM sync
 

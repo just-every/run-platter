@@ -4,6 +4,7 @@ import { scope, senders } from './permissions'
 import type { Bindings } from '../auth.server'
 import { need, proposal, text, commit, hash, type Actor } from './model'
 import { currentTime } from './expiry-time'
+import { ownerCode } from './signer-methods'
 
 export async function trackingSettings(db:D1Database){
  const settings=await db.prepare('SELECT retention_days,quiet_minutes FROM p_tracking_settings WHERE singleton=1').first<any>()
@@ -50,7 +51,8 @@ export async function recordView(env:Bindings,c:any,request:Request){
  const cf=request.cf as any,ua=request.headers.get('user-agent')??'',device=/ipad|tablet/i.test(ua)||(/android/i.test(ua)&&!/mobile/i.test(ua))?'tablet':/mobile|android|iphone/i.test(ua)?'phone':'desktop'
  const country=coarse(cf?.country),countryName=country&&/^[A-Z]{2}$/.test(country)?new Intl.DisplayNames(['en'],{type:'region'}).of(country)??country:null
  // Only trusted edge location metadata is used. Request addresses and caller headers are never retained.
- const id=crypto.randomUUID(),values=[id,c.row.id,c.row.revision,c.row.clientEmail,c.verified?1:0,at,coarse(cf?.city),coarse(cf?.region),countryName,device]
+ // A verified view means a proved mailbox. The owner's code proves none.
+ const id=crypto.randomUUID(),values=[id,c.row.id,c.row.revision,c.row.clientEmail,c.verified&&c.share.session_method!==ownerCode?1:0,at,coarse(cf?.city),coarse(cf?.region),countryName,device]
  const writes=[db.prepare('INSERT INTO p_views(id,proposal_id,revision,recipient,verified,viewed_at,city,region,country,device) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM p_tracking_authority WHERE singleton=1)').bind(...values)]
  if(settings.alerts)writes.push(db.prepare("INSERT INTO p_tracking_alerts SELECT ?,?,?,(SELECT actor_id FROM p_invitation_messages WHERE proposal_id=? AND revision=? AND recipient=? ORDER BY queued_at DESC,rowid DESC LIMIT 1),?,CASE WHEN EXISTS(SELECT 1 FROM p_tracking_alerts WHERE proposal_id=? AND recipient=?) THEN 'return' ELSE 'first' END WHERE EXISTS(SELECT 1 FROM p_tracking_authority WHERE singleton=1 AND alerts=1) AND NOT EXISTS(SELECT 1 FROM p_tracking_alerts WHERE proposal_id=? AND recipient=? AND alerted_at>?)").bind(crypto.randomUUID(),c.row.id,c.row.clientEmail,c.row.id,c.row.revision,c.row.clientEmail,at,c.row.id,c.row.clientEmail,c.row.id,c.row.clientEmail,at-settings.quiet_minutes*60000))
  writes.push(db.prepare('INSERT INTO p_tracking_transport(view_id,share_hash) SELECT ?,? WHERE EXISTS(SELECT 1 FROM p_views WHERE id=?)').bind(id,await hash(c.token),id))

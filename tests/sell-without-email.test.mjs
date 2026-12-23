@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { autonomous, businessLab, once, selling } from './business-lab.mjs'
 import { harness } from './harness.mjs'
+import { pdfPages } from './pdf-document.mjs'
 
 const day = days => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10)
 const page = { accept: 'text/html' }
@@ -9,7 +10,7 @@ const page = { accept: 'text/html' }
 const finishSetup = h => h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', body: 'confirm=yes', redirect: 'manual',
  headers: { host: new URL(h.origin).host, origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
 
-test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client accepts in person or with a text code, and the agent sees the deposit due', { timeout: 180000 }, async t => {
+test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client accepts in person, with a text code or with a code from the owner, and the agent sees the deposit due', { timeout: 180000 }, async t => {
  const { h, mail, settings, policy, agent } = await businessLab(t, { provider: 'none' })
  await settings()
  await policy([autonomous])
@@ -28,7 +29,7 @@ test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client acce
  assert.match(refused.text, /Nothing changed, so do not read or call again\..*In-person signing/)
  const { accept } = await seller.call('platter.buyers.options', { id: draft.id })
  assert.equal(accept.byLink, false)
- assert.deepEqual(accept.ways.map(way => way.split(':')[0]), ['In person', 'On a copy'])
+ assert.deepEqual(accept.ways.map(way => way.split(':')[0]), ['With a code from the owner', 'In person', 'On a copy'])
  const step = async () => (await seller.call('platter.proposals.overview', {})).open.find(row => row.id === draft.id)
  assert.deepEqual((({ step, by }) => [step, by])((await step()).next), ['send_offer', 'person'])
 
@@ -79,7 +80,137 @@ test('PROP-002 / SIGN-001 / SIGN-006 / FOLLOW-002 with email off the client acce
  assert.equal(mail.length, 0)
 
  await byTextCode(t)
+ await byOwnerCode(t)
 })
+
+/** The owner tells a client who is not in the room a code, and the client accepts at the link. */
+async function byOwnerCode(t) {
+ const { h, mail, settings, policy, agent, later, renew } = await businessLab(t, { provider: 'none', worker: 'tests/business-clock-worker.mjs' })
+ await settings()
+ await policy([autonomous])
+ await finishSetup(h)
+ const seller = agent({ scopes: selling })
+ const client = await h.cmd('client.save', { name: 'Ash Field', email: 'ash@field.example' })
+ const terms = { clientId: client.id, title: 'Pond care', scope: 'One visit.', depositPercent: '25', packages: [{ id: 'one', label: 'Visit', price: '100.00' }] }
+ const now = async id => (({ version, revision }) => ({ id, version, revision }))((await h.state()).proposals.find(row => row.id === id))
+ const send = async id => {
+  await h.cmd('proposal.approve', await now(id))
+  return new URL((await h.cmd('proposal.send', await now(id))).shareUrl).pathname
+ }
+ const make = async (id, status = 200) => h.cmd('signer.owner-code', await now(id), h.owner, status)
+ const enter = (link, code) => h.send(link + '/action?name=code.verify', { code }, '')
+ const spent = async (link, code) => {
+  const answer = await enter(link, code)
+  assert.equal(answer.status, 401, answer.text)
+  assert.match(answer.text, /Code expired, was used, or reached its attempt limit\. Ask the person who gave you this link for a new code\./)
+ }
+ const share = id => h.db.prepare('SELECT * FROM p_shares WHERE proposal_id=?').bind(id).first()
+ const { id } = await h.cmd('proposal.prepare', terms)
+ assert.match((await make(id, 409)).error, /Send the offer first/)
+ let link = await send(id)
+
+ // The page asks for a code whether or not one was made, and says nothing about an email check.
+ const opened = (await h.send(link, undefined, '', page)).text
+ assert.match(opened, /ask the person who gave you this link for the code[\s\S]*name=code\.verify[\s\S]*Code from the firm/)
+ assert.doesNotMatch(opened, /name=code\.request|Verify your email/)
+ await spent(link, '123456')
+
+ // The owner's button shows the code once. Only its hash is kept.
+ const made = (await h.send('/app/action?name=signer.owner-code&returnTo=' + encodeURIComponent('/app/proposal?id=' + id), await now(id), h.owner, page)).text
+ const first = made.match(/Code for the client: <code>(\d{6})<\/code>/)[1]
+ const again = (await h.send('/app/proposal?id=' + id, undefined, h.owner, page)).text
+ assert.match(again, /Make an acceptance code<\/button>/)
+ assert.doesNotMatch(again, new RegExp('>' + first + '<'))
+ assert.ok(!JSON.stringify(await share(id)).includes('"' + first + '"'))
+ assert.match((await share(id)).code_hash, /^[a-f0-9]{64}$/)
+
+ // No agent makes one, and no tool offers it.
+ const key = await h.cmd('agent.create', { label: 'Local agent', scopes: ['proposals.read', 'proposals.write', 'proposals.deliver'] })
+ assert.equal((await h.send('/api/platter/agent/command', { name: 'signer.owner-code', input: await now(id) }, '', { authorization: 'Bearer ' + key.token })).status, 403)
+ assert.ok((await seller.rpc('tools/list')).value.result.tools.every(tool => !/owner.?code|acceptance.?code/i.test(tool.name)))
+
+ // A new code ends the old one. Five wrong tries end a code, also for the right one after them.
+ let { clientCode: code } = await make(id)
+ for (const wrong of [first, first, first, first, first]) assert.match((await enter(link, wrong)).text, /Incorrect verification code/)
+ await spent(link, code)
+ // One day ends it.
+ code = (await make(id)).clientCode
+ await later(86400000 + 60000)
+ await spent(link, code)
+ // A fresh link and a changed offer end it, on the old link and on the new one.
+ const replaced = async next => {
+  code = (await make(id)).clientCode
+  const old = link
+  link = await next()
+  assert.ok((await enter(old, code)).status >= 404)
+  await spent(link, code)
+ }
+ await replaced(async () => new URL((await h.cmd('proposal.send', await now(id))).shareUrl).pathname)
+ await replaced(async () => {
+  await h.cmd('proposal.negotiate', { ...await now(id), ...terms, title: 'Pond and lawn care' })
+  assert.match((await make(id, 409)).error, /A changed offer is waiting/)
+  return send(id)
+ })
+ code = (await make(id)).clientCode
+
+ // The client uses the code once and accepts in the same browser.
+ const accept = cookie => h.send(link + '/action?name=accept', { optionId: 'one', name: 'Ash Field', consent: 'yes' }, cookie)
+ assert.equal((await accept('')).status, 401)
+ const used = await enter(link, code)
+ assert.equal(used.status, 200, used.text)
+ await spent(link, code)
+ const ready = (await h.send(link, undefined, used.cookie, page)).text
+ assert.match(ready, /Your code from the firm was accepted\./)
+ assert.doesNotMatch(ready, /email is verified/)
+ // A newer code closes what the earlier one opened.
+ code = (await make(id)).clientCode
+ assert.equal((await accept(used.cookie)).status, 401)
+ const { cookie } = await enter(link, code), accepted = await accept(cookie)
+ assert.equal(accepted.status, 200, accepted.text)
+
+ // The page, the certificate and the company's record all say who gave the code and what it did not prove.
+ const plain = /owner of the firm gave the signer[\s\S]*No email address was proved\./
+ const kept = (await h.send(link, undefined, cookie, page)).text
+ assert.match(kept, plain)
+ assert.match(kept, /No copy was emailed to you\. Open these files and keep them now\./)
+ const [signer] = (await h.send(link + '/certificate.json', undefined, cookie)).value.signers
+ assert.equal(signer.method, 'owner code')
+ assert.match(signer.methodNote, /^The owner of the firm gave the signer a one-time code directly\. No email address was proved\.$/)
+ for (const file of ['certificate.pdf', 'agreement.pdf']) {
+  const bytes = new Uint8Array(await (await h.mf.dispatchFetch(h.origin + link + '/' + file, { headers: { cookie } })).arrayBuffer())
+  assert.match((await pdfPages(bytes)).join(' ').replace(/\s+/g, ' '), /owner code\. The owner of the firm gave the signer a one-time code directly\. No email address was proved\./)
+ }
+ const record = (await h.send('/app/proposal?id=' + id, undefined, h.owner, page)).text
+ assert.match(record, plain)
+ assert.match(record, /The client was not emailed their signed copy\./)
+ assert.doesNotMatch(record, /Make an acceptance code/)
+ assert.equal((await h.db.prepare('SELECT COUNT(*) AS seen FROM p_views WHERE verified=1').first()).seen, 0)
+ await renew()
+ const sale = (await seller.call('platter.proposals.overview', {})).open.find(row => row.id === id)
+ assert.equal(sale.signedCopy.sent, false)
+
+ // A withdrawn offer ends its code.
+ const other = await h.cmd('proposal.prepare', { ...terms, title: 'Path care' }), gone = await send(other.id), late = (await make(other.id)).clientCode
+ await h.cmd('proposal.withdraw', { ...await now(other.id), reason: 'Season over' })
+ assert.ok((await enter(gone, late)).status >= 404)
+ assert.equal(mail.length, 0)
+
+ // With email on there is no such code, and one that was left over opens nothing.
+ const on = await harness()
+ t.after(() => on.close())
+ const reader = await on.cmd('client.save', { name: 'Ash Field', email: 'ash@field.example' }), offer = await on.cmd('proposal.prepare', { ...terms, clientId: reader.id })
+ await on.cmd('proposal.approve', { id: offer.id, version: 1, revision: 1 })
+ const path = new URL((await on.cmd('proposal.send', { id: offer.id, version: 2 })).shareUrl).pathname
+ assert.match((await on.cmd('signer.owner-code', { id: offer.id, version: 3 }, on.owner, 409)).error, /Email is on/)
+ await on.send('/auth/invite', { email: 'admin@studio.example', displayName: 'Admin', role: 'admin', returnTo: '/app' }, on.owner)
+ assert.match((await on.cmd('signer.owner-code', { id: offer.id, version: 3 }, await on.confirmMail('admin@studio.example'), 403)).error, /Only the owner makes an acceptance code/)
+ assert.equal((await on.send(path + '/action?name=code.request', {}, '')).status, 200)
+ const emailed = (await on.db.prepare("SELECT body FROM p_mail WHERE body LIKE '%verification code is%'").first('body')).match(/\b\d{6}\b/)[0]
+ await on.db.prepare("UPDATE p_shares SET code_method='owner code'").run()
+ assert.equal((await on.send(path + '/action?name=code.verify', { code: emailed }, '')).status, 401)
+ await on.db.prepare("UPDATE p_shares SET code_method='mailbox code'").run()
+ assert.equal((await on.send(path + '/action?name=code.verify', { code: emailed }, '')).status, 200)
+}
 
 /** A client who agreed to texts proves who signs with a text code and accepts by link. */
 async function byTextCode(t) {

@@ -81,7 +81,7 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
   if (p.awaitingApproval) return { step: `approve_${kind}`, since: null, why: `Revision ${p.revision} is waiting for approval.` + replaces, by: 'person',
    how: (facts.request?.status === 'pending' ? 'Review is already requested. An approver decides.'
     : !p.negotiating && has('requests.write') ? 'Use request_send to put it in front of the owner. An approver decides.' : 'An approver decides on the proposal.')
-    + (ways ? ' Email is off, so say now that this client cannot accept by link: accept in platter.buyers.options has the other ways.' : '') }
+    + (ways ? ' Email is off, so say now that this client cannot accept by the link alone: accept in platter.buyers.options has the ways that work.' : '') }
   if (ways) return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces + ' ' + noMailReason, by: 'person', how: sendByHand(ways) }
   // Approving an offer settles what it says. Whether an agent may email it is the owner's own answer, kept with the held call.
   const { asked } = facts
@@ -183,8 +183,9 @@ export async function readOverview(env: Bindings, actor: Actor, input: Request) 
   read(`SELECT m.proposal_id,m.created_at AS at,m.held_reason FROM p_mail m WHERE m.proposal_id ${listed} AND ${refusedSql()} AND NOT EXISTS(
     SELECT 1 FROM p_mail n WHERE n.proposal_id=m.proposal_id AND n.rowid>m.rowid AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=n.proposal_id AND instr(n.body,s.token)))
    AND EXISTS(SELECT 1 FROM p_shares s WHERE s.proposal_id=m.proposal_id AND instr(m.body,s.token))`),
-  // A buyer's or signer's signed copy that certainly did not leave.
-  read(`SELECT c.proposal_id,MIN(m.created_at) AS at FROM p_completion_mail c JOIN p_mail m ON m.id=c.mail_id WHERE c.proposal_id ${listed} AND c.party<>'firm' AND ${refusedSql()} GROUP BY c.proposal_id`),
+  // A buyer's or signer's signed copy that certainly did not leave. After the owner's code no mailbox is proved, so none is emailed.
+  db.prepare(`SELECT c.proposal_id,MIN(m.created_at) AS at FROM p_completion_mail c JOIN p_mail m ON m.id=c.mail_id WHERE c.proposal_id ${listed} AND c.party<>'firm' AND ${refusedSql()} GROUP BY c.proposal_id
+   UNION ALL SELECT a.proposal_id,a.accepted_at FROM p_acceptances a JOIN p_signature_facts f ON f.proposal_id=a.proposal_id AND f.revision=a.revision WHERE f.method='owner code' AND a.proposal_id ${listed}`).bind(ids, ids),
  ])
  const approvedUnsent = proposals.filter(p => p.approved_at !== null && (p.negotiating || p.status === 'approved')).map(p => p.id)
  const asks = approvedUnsent.length ? (await db.prepare(`SELECT json_extract(a.saved,'$.summary.target.id') AS proposal_id,a.state,json_extract(a.saved,'$.expires_at') AS expires,u.at

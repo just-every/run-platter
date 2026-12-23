@@ -41,7 +41,7 @@ function json(bytes:Uint8Array):any {
  catch{need(false,'Invalid message',400)}
 }
 
-export async function authenticatedReply(request:Request,env:Bindings,ignoreAutomatic=false){
+export async function authenticatedReply(request:Request,env:Bindings){
  need(request.method==='POST','Use POST',405)
   need(resendReplyAvailable(env),'Email replies are unavailable',503)
   const raw=await boundedBytes(request)
@@ -60,13 +60,13 @@ export async function authenticatedReply(request:Request,env:Bindings,ignoreAuto
    email=json(await boundedBytes(response))
   }catch{need(false,'Received message could not be fetched',502)}
   need(email?.id===signedEmailId,'Received message identity changed',422)
-  if(ignoreAutomatic&&automaticReply(email))return {message:null as any,token:'',email,ignored:true}
+  if(automaticReply(email))return {message:null as any,token:'',email,ignored:true}
   let message:any
   try {
    // No attachment fetcher is supplied: any attachments are refused by the pinned parser.
    message=await normalizeInbound({provider:'resend',signedEmailId,email},{maxRawBytes:MAX_BYTES,maxBodyBytes:MAX_BYTES,maxAttachments:1,maxAttachmentBytes:1,maxTotalAttachmentBytes:1})
   }catch{need(false,'A valid plain-text message without attachments is required',422)}
-  if(ignoreAutomatic&&automaticReply({...email,subject:message.subject}))return {message:null as any,token:'',email,ignored:true}
+  if(automaticReply({...email,subject:message.subject}))return {message:null as any,token:'',email,ignored:true}
   need(typeof message.text==='string'&&message.text.trim().length>0&&message.text.length<=10000,'A plain-text answer up to 10000 characters is required',422)
   const domain=replyDomain(env)!
   const addresses=[...new Set<string>(message.to.map((address:string)=>address.toLowerCase()))]
@@ -81,7 +81,9 @@ export async function authenticatedReply(request:Request,env:Bindings,ignoreAuto
 /** The dispatcher mounts this POST before the browser Origin gate. No session authority is inferred here. */
 export async function questionReplyResponse(request:Request,env:Bindings):Promise<Response> {
  try {
-  const {message,token,email}=await authenticatedReply(request,env)
+  const {message,token,email,ignored}=await authenticatedReply(request,env)
+  // An out-of-office message answers nobody. The address still takes the owner's own answer.
+  if(ignored)return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}})
   const keyhash=await hash(token),now=Date.now()
   const key=await env.DB.prepare('SELECT k.*,q.proposal_id FROM p_question_reply_keys k JOIN p_questions q ON q.id=k.question_id WHERE k.keyhash=?').bind(keyhash).first<{id:string;question_id:string;proposal_id:string;owner_id:string;owner_version:number;expires_at:number;used_at:number|null}>()
   need(key&&key.used_at===null&&key.expires_at>now,'This reply capability is expired, rotated, or already used',409)

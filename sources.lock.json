@@ -154,7 +154,7 @@
       "executable": false
     },
     "docs/contract-behavior.md": {
-      "sha256": "14a6f8f55c6eb399990d159be943306399971cdd9bdda7b821bbe67cf8996fa5",
+      "sha256": "360794c94c1ae9a7379c691c99ece3d100166339136ad1d4f3524660555e08f9",
       "executable": false
     },
     "docs/contract/COVERAGE.json": {
@@ -4266,7 +4266,7 @@
       "executable": false
     },
     "src/platter/payments.ts": {
-      "sha256": "3dca30a08ec3a25dc524608458228c0672a36145c5c622ea173114fa00d3ec1f",
+      "sha256": "3c1aab12604d45de8384a7efe153e0002e1ed824ada65fddd856823b3d0afa93",
       "executable": false
     },
     "src/platter/people-csv.ts": {
@@ -4714,7 +4714,7 @@
       "executable": false
     },
     "src/platter/ui/payments.ts": {
-      "sha256": "98f5c2c22e42ea6720fa99e495a29843fb638a376a07626b433aaa288613c375",
+      "sha256": "111762e76e20b93dee47e8f081810f97d6d701f26b0db52fbf2365d723c940e7",
       "executable": false
     },
     "src/platter/ui/pipeline.ts": {
@@ -5554,7 +5554,7 @@
       "executable": false
     },
     "tests/settlement-journey.mjs": {
-      "sha256": "155d8afcb72b5fcea9bf0f1300ccdd7f4fc3b3910d233302f98c8f625c972104",
+      "sha256": "28e0915f1de436cef9e3074353975cf0174aeb2a209e67716cd524222660be34",
       "executable": false
     },
     "tests/settlement-period.test.mjs": {

@@ -3,7 +3,7 @@ import { shareOfflineInvoice } from './offline-invoice-view'
 import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-issue'
 import { offlineAccountingCommand } from './offline-accounting'
 import { allocatePayment, completePaymentMilestone, financeRoles, paymentRequestId } from './payment-allocations'
-import { paidCharge, stripeEventDate } from './payment-evidence'
+import { heldCharge, paidCharge, stripeEventDate } from './payment-evidence'
 import { likelySame, offlineMethod, readMethod, storedMethod, twinColumns, twinWords, type Twin } from './payment-methods'
 import { settledByHand } from './deposit-mismatch'
 import { permitted, scope } from './permissions'
@@ -142,6 +142,9 @@ export async function paymentCommand(env:Bindings,a:Actor,name:string,p:Record<s
    return {id:old.id,proposalId:id}
   }
   need(charge.amount_refunded<charge.amount,'Stripe has already returned this whole charge. Nothing was linked.',409)
+  need(!charge.amount_refunded,'Part of this charge went back to the client, so it is not the whole deposit. Nothing was linked. Record by hand only the sum the firm holds at Stripe, with method other and the charge id as the reference.',409)
+  // Linked all the same, it carries the signed evidence for the bank.
+  need(heldCharge(charge)||p.contested===true||p.contested==='yes','The client’s bank contests this charge, so the firm may not keep it. Nothing was linked. To answer the bank with the signed agreement, choose “Link it to answer the bank”, link it again and then verify the dispute.',409)
   if(p.separate!==true&&p.separate!=='yes'&&receivedOn){
    const twin=likelySame({proposalId:id,cents:charge.amount,receivedOn,requestId:chargeId,method:'stripe',methodName:null,reference:chargeId},true)
    const same=await db.prepare(`SELECT ${twinColumns} ${twin.sql}`).bind(...twin.values).first<Twin>()

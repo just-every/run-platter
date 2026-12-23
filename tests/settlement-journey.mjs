@@ -102,7 +102,7 @@ export async function persistentWorker(t, outboundService, settings = {}) {
 }
 
 export async function linkedSettlement(t) {
- let id, posts = 0, created = null, captured = false
+ let id, posts = 0, created = null, captured = false, atStripe = {}
  const confirmed = { id: 'synthetic-refund', currency: 'usd', status: 'succeeded', created: Date.parse('2099-03-01T00:00:00Z') / 1000 }
  let evidence = confirmed
  const restart = await persistentWorker(t, async request => {
@@ -110,7 +110,7 @@ export async function linkedSettlement(t) {
   assert.equal(url.hostname, 'api.stripe.com')
   if (url.pathname === '/v1/account') return Response.json({ id: 'synthetic-account' })
   if (url.pathname === '/v1/charges/synthetic-deposit') return Response.json({
-   id: 'synthetic-deposit', amount: 60000, currency: 'usd', paid: true, status: 'succeeded', captured, amount_refunded: posts ? 10000 : 0, created,
+   id: 'synthetic-deposit', amount: 60000, currency: 'usd', paid: true, status: 'succeeded', captured, amount_refunded: posts ? 10000 : 0, created, ...atStripe,
    metadata: { platter_proposal_id: id, platter_revision: '1' },
   })
   assert.equal(url.pathname, '/v1/refunds')
@@ -135,7 +135,12 @@ export async function linkedSettlement(t) {
  await h.cmd('payment.bind', link, h.owner, 409)
  assert.equal((await read(id)).agreements[0].receivedCents, 0)
  captured = true
- const payment = await h.cmd('payment.bind', link)
+ // Money that went back, or that the client's bank contests, is not a deposit the firm holds.
+ for (atStripe of [{ amount_refunded: 30000 }, { disputed: true }]) await h.cmd('payment.bind', link, h.owner, 409)
+ assert.equal((await read(id)).agreements[0].receivedCents, 0)
+ // A person may still link a contested one, to answer the bank with the signed agreement.
+ const payment = await h.cmd('payment.bind', { ...link, contested: true })
+ atStripe = {}
  assert.equal((await read(id)).agreements[0].receipts[0].receivedOn, null)
  assert.equal((await report(h, '2000-01-01', '2100-01-01')).count, 0)
  created = Date.parse('2099-01-31T23:59:59Z') / 1000

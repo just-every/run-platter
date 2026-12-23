@@ -26,7 +26,7 @@ async function company(t, currency, tax) {
   await a.call('platter.proposals.send', { id, revision: 1, version, digest, ...once() })
   const path = '/p/' + (await row()).shareToken
   await h.send(path + '/action?name=code.request', {})
-  const mail = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(id).first()
+  const mail = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND body LIKE 'Your verification code is %'").bind(id).first()
   const { cookie } = await h.send(path + '/action?name=code.verify', { code: mail.body.match(/\b\d{6}\b/)[0] })
   assert.equal((await h.send(path + '/action?name=accept', { name: 'The client', optionId: 'main', items, consent: true }, cookie)).status, 200)
   const pdf = await h.mf.dispatchFetch(h.origin + path + '/agreement.pdf', { headers: { cookie, host: new URL(h.origin).host } })

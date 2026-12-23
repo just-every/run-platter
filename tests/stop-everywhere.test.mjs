@@ -191,7 +191,8 @@ test('FOLLOW-012 a stop said elsewhere holds back a letter that is already appro
 
  // Their own code arrives, and they sign.
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
- assert.deepEqual(mail.slice(before).map(message => [message.to, message.subject]), [[[dana], 'Your verification code']])
+ assert.deepEqual(mail.slice(before).map(message => [message.to, message.text.slice(0, 25)]), [[[dana], 'Your verification code is']])
+ assert.match(mail.at(-1).subject, /^Your (\S.* )?verification code$/)
  const { cookie } = await h.send(path + '/action?name=code.verify', { code: mail.at(-1).text.match(/\b\d{6}\b/)[0] })
  assert.equal((await h.send(path + '/action?name=accept', { optionId: 'one', name: 'Dana Reed', consent: true, revision: 1 }, cookie)).status, 200)
  // Their own signed copy is no letter: a stop said to another tool does not keep it from them.

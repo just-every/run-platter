@@ -30,7 +30,7 @@ async function submitQuestion(h, buyer, page, body = question) {
 
 async function verify(h, path, id) {
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
- const mail = await h.db.prepare(`SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'
+ const mail = await h.db.prepare(`SELECT body FROM p_mail WHERE proposal_id=? AND body LIKE 'Your verification code is %'
   ORDER BY created_at DESC LIMIT 1`).bind(id).first()
  const response = await h.send(path + '/action?name=code.verify', { code: mail.body.match(/\b\d{6}\b/)[0] })
  assert.equal(response.status, 200)

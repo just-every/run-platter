@@ -438,7 +438,7 @@ export async function bookingOrigin(t) {
  clean(await h.send('/api/platter/agent/context', undefined, '', { authorization: 'Bearer ' + key.token }))
  assert.equal((await h.send('/app/proposal?id=' + id, undefined, billing)).text.includes('desk_A716'), false)
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
- const code = (await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(id).first()).body.match(/\b\d{6}\b/)[0]
+ const code = (await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND body LIKE 'Your verification code is %'").bind(id).first()).body.match(/\b\d{6}\b/)[0]
  const verified = await h.send(path + '/action?name=code.verify', { code })
  clean(verified)
  clean(await h.send(path + '/data.json', undefined, verified.cookie))

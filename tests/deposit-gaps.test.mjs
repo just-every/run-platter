@@ -25,7 +25,7 @@ async function signed(h, client) {
  await h.cmd('proposal.approve', { id, version: 2, revision: 1 })
  const path = new URL((await h.cmd('proposal.send', { id, version: 3 })).shareUrl).pathname
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
- const mail = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(id).first()
+ const mail = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND body LIKE 'Your verification code is %'").bind(id).first()
  const verified = await h.send(path + '/action?name=code.verify', { code: mail.body.match(/\b\d{6}\b/)[0] })
  assert.equal(verified.status, 200)
  assert.equal((await h.send(path + '/action?name=accept', { name: 'Private signer', optionId: 'one', consent: true }, verified.cookie)).status, 200)

@@ -56,8 +56,9 @@ async function listenForWorker() {
 
 export async function harness(options = {}) {
   const entry = options.entry ?? 'tests/worker.ts'
-  const bundleKey=entry+JSON.stringify(options.alias??{})
-  const bundle = bundles[bundleKey] ??= await build({ alias:options.alias??{}, entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' })
+  // The tests read the product under its own name, so they still pass once a firm sets src/branding.json.
+  const alias={'#platter-branding':'./tests/branding.json',...options.alias},bundleKey=entry+JSON.stringify(alias)
+  const bundle = bundles[bundleKey] ??= await build({ alias,entryPoints: [entry], bundle: true, write: false, format: 'esm', platform: 'neutral', mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], target: 'es2023' })
   const dir = options.root ? join(options.root, '.wrangler/state/v3') : await mkdtemp(join(tmpdir(), 'platter-test-'))
   let mf, listener
   const close = async () => {

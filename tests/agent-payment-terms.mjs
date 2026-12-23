@@ -30,7 +30,7 @@ export async function splitSetUpFee(t) {
  await h.cmd('proposal.approve', { id: draft.id, revision: 2, version: now.version })
  const path = new URL((await h.cmd('proposal.send', { id: draft.id, version: (await saved()).version })).shareUrl).pathname
  assert.equal((await h.send(path + '/action?name=code.request', {})).status, 200)
- const { body } = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND subject='Your verification code'").bind(draft.id).first()
+ const { body } = await h.db.prepare("SELECT body FROM p_mail WHERE proposal_id=? AND body LIKE 'Your verification code is %'").bind(draft.id).first()
  const verified = await h.send(path + '/action?name=code.verify', { code: body.match(/\b\d{6}\b/)[0] })
  assert.equal((await h.send(path + '/action?name=accept', { name: 'Private buyer', optionId: 'care', consent: true }, verified.cookie)).status, 200)
  const { obligations } = await read({ id: draft.id }, 'platter.billing.read', key)

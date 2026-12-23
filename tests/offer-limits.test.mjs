@@ -130,7 +130,7 @@ test('FOLLOW-004 / NEG-001 a buyer who asks for less on four days hears only wha
 })
 
 test('FOLLOW-012 / PROP-002 an agent learns what cannot be sent or asked before it says anything', { timeout: 120000 }, async t => {
- const { h, mail, s, policy, prepare, command, exact, options } = await negotiation(t), dueOn = new Date(Date.now() + 9 * day).toISOString().slice(0, 10)
+ const { h, mail, s, policy, prepare, command, exact, options, ask } = await negotiation(t), dueOn = new Date(Date.now() + 9 * day).toISOString().slice(0, 10)
  const { id } = await prepare('Window signs')
  // An unsent offer: items can be asked for and wait, nothing can be sent yet, and a reminder is refused instead of saved.
  const line = (await h.state()).proposals.find(p => p.id === id).internalPricing.lines[0]
@@ -164,10 +164,12 @@ test('FOLLOW-012 / PROP-002 an agent learns what cannot be sent or asked before 
  await policy([letsSendsGo, autonomous])
 
  // The buyer asks for no email. Every act that would email them says so before it is tried, and a link only a person can pass on.
+ await ask('Can you phone me about this?', (await exact(s, id)).revision)
  await s.call('platter.clients.stop', { emails: [imani.email], ...once() })
  const count = mail.length, stopped = await options(s, id)
  assert.match(stopped.remind_about_items.reason, /asked not to be emailed/)
  assert.equal(stopped.send_link_again.by, 'person'); assert.match(stopped.send_link_again.note, /asked not to be emailed.*Make the client link without email/)
+ assert.match(stopped.answer_question.note, /answer to their own question is still emailed.*a person tells them instead/)
  assert.equal(stopped.ask_for_items.can, true)
  assert.match((await s.answer('platter.inputs.remind', { id, message: 'Please send the logo.', ...once() })).text, /asked not to be emailed/)
  assert.equal(mail.length, count)

@@ -158,6 +158,7 @@ test('MIG-001 an owner sees what last month would have looked like here, against
  assert.deepEqual(example('repair').map(row => [row.old, row.new]), [['€83.32', '€83.33']])
  assert.equal(example('bench')[0].new, 'Closed on 2026-11-14 with no answer')
  assert.ok(shown.examples.length <= 12 && shown.not_compared.length <= 6)
+ assert.match(shown.headline, /1 offer could not have been made here in its currency/)
  const unknown = shown.not_compared.join('\n')
  assert.match(unknown, /for 1, its PDF adds tax, which Platter works out from the rates its owner sets/)
  assert.match(unknown, /for 1, a line of its PDF names a price that repeats/)

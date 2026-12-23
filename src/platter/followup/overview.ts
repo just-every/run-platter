@@ -96,6 +96,8 @@ function nextStep(p: any, facts: Facts, actor: Actor, now: number, zone: string,
    by: 'person', how: 'Repeat the held call with its own key for the reason, if you have it. Ask the owner what to change. Do not ask to send this revision again unless the owner wants it sent.' }
   if (asked?.state === 'pending') return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} is approved and has not been sent. An agent asked to send it on ${date(asked.at)}, and that request still waits for the owner’s yes.` + replaces,
    by: 'person', how: 'The owner answers it under Business agents. Do not ask again.' }
+  if (facts.optedOut) return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} is approved and has not been sent. The client asked not to be emailed.` + replaces,
+   by: 'person', how: 'No agent sends it. platter.buyers.options says how a person can hand it over without email.' }
   const deliver = !facts.signers && p.sales_owner_id === actor.id && has('proposals.read', 'proposals.deliver', ...(p.negotiating ? ['revisions.deliver'] : []))
   return { step: `send_${kind}`, since: p.approved_at, why: `Revision ${p.revision} can go out and has not been sent.` + replaces, by: deliver ? 'agent' : 'person',
    how: deliver ? 'Use inspect_delivery, then platter.proposals.send.' + (has(reminderScope) ? ' Pass reminders with it if the client should be reminded.' : '') + ' Where tools/list says the owner’s yes is needed, the send waits for it.' : facts.signers ? 'Only the owner sends it, because it names who signs.' : 'A person sends it.' }

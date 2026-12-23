@@ -7,7 +7,7 @@ const rows: [string, string, string][] = [
   ['Logo refresh', 'FD-101', 'FD-101'], ['Color palette', '(no SKU)', 'no match'], ['Menu design', 'FD-110', 'FD-110'],
   ['Interior graphics', 'FD-120', 'FD-120'], ['Exterior signage', 'FD-130', 'FD-130'], ['Website updates', 'FD-140', 'FD-140'],
 ]
-const tokens: [string, string, string][] = [['Prepared for', '[Client.Company]', '{client.company}'], ['Hi', '[Client.FirstName],', '{client.first_name}'], ['—', '[Sender.FirstName]', '{sender.first_name}']]
+const tokens: [string, string, string][] = [['Prepared for', '[Client.Company]', '{{Client.Company}}'], ['Hi', '[Client.FirstName],', '{{Client.FirstName}}'], ['—', '[Sender.FirstName]', '{{Sender.FirstName}}']]
 const tickCell = `<span class="ok-ic" aria-label="linked">${check}</span>`
 
 // The one start line every Run Edit Run page shows (the installer, then rer dev), then the npx alternative; each word stays whole.
@@ -27,6 +27,6 @@ export const moveInSection = (): string => `<section id="move-in" class="sec mov
 <table class="mv-table"><tbody>${rows.map(([name, , sku], i) => `<tr${i === 1 ? ' class="nomatch"' : ''}><td>${name}</td><td>${sku}</td><td>${i === 0 ? `${tickCell}<span class="mv-linked">linked to catalog</span>` : i === 1 ? 'listed' : tickCell}</td></tr>`).join('')}</tbody></table>
 </article>
 <p class="sticky mv-sticky">${note('Ben linked it to Brand palette, FD-105')}</p></div>
-<ul class="mv-chips"><li class="pill sage">${line('Catalog CSV · 38 items · 4 bundles → packages ✓')}</li><li class="pill sage">${line('Bulk download · 2 zips, 296 PDFs · 268 signed, kept with their certificates · 28 open as drafts ✓')}</li></ul>
-<p class="mv-also">${t('Also moves in from Proposify, Better Proposals, Qwilr and Ignition.')}<br>${t('First proposal from it: Bluebonnet Café, Tue Oct 6.')}</p>
+<ul class="mv-chips"><li class="pill sage">${line('Catalog CSV · 38 items · 4 bundles → packages ✓')}</li><li class="pill sage">${line('Bulk download · 296 PDFs, moved in 20 MB at a time · 268 signed, kept with their certificates · 28 open, kept read-only ✓')}</li></ul>
+<p class="mv-also">${t('Also brings in past proposals from Proposify, Better Proposals, Qwilr and Ignition, as read-only records.')}<br>${t('First proposal from it: Bluebonnet Café, Tue Oct 6.')}</p>
 </section>`

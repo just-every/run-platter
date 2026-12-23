@@ -43,7 +43,7 @@ const fans: Fan[] = [
   { firm: 'magnolia', name: 'Magnolia & Thyme', kind: 'Catering', thumb: 't-catering', x: 326, y: 436, w: 206, r: -8.5, lines: ['Wedding Package', `${p2.guests} guests × ${p2.perGuest}`, `<b>= ${p2.total}</b>`, '30% deposit', `<b>${p2.deposit}</b> paid ✓`] },
   { firm: 'northlight', name: 'Northlight', kind: 'Video', thumb: 't-video', x: 340, y: 708, w: 190, r: -7, lines: [`Shoot day ${p5.shoot}`, `+ 3 edits × ${p5.edit}`, `<b>= ${p5.total}</b>`, 'signed Tue Oct 13'] },
   { firm: 'junepark', name: 'June Park', kind: 'Photography', thumb: 't-photo', x: 1004, y: 438, w: 206, r: 7, lines: ['Wedding collection', p7.rev1, 'Drone add-on', p7.drone, `<b>= ${p7.total}</b>`, 'signed Fri Oct 16'] },
-  { firm: 'brightwire', name: 'Brightwire IT', kind: '', thumb: 't-server', x: 1010, y: 708, w: 230, r: 7, lines: ['Server setup', p6.priced, `${p6.deposit} deposit`, 'card declined Mon Oct 19', '→ ACH settled Thu Oct 22 ✓'], beside: 2 },
+  { firm: 'brightwire', name: 'Brightwire IT', kind: '', thumb: 't-server', x: 1010, y: 708, w: 230, r: 7, lines: ['Server setup', p6.priced, `${p6.deposit} deposit`, 'card declined Mon Oct 19', '→ bank transfer in', 'Thu Oct 22 ✓'], beside: 2 },
 ]
 // a line with one bold figure in it
 const rich = (l: string) => l.split(/(<b>.*?<\/b>)/).map(seg => seg.startsWith('<b>') ? `<b>${t(seg.slice(3, -4))}</b>` : t(seg)).join('')
@@ -66,7 +66,7 @@ const proposal = `<article class="hx-proposal" ${at(500, 394, 540)} aria-label="
 <div class="hx-total"><p class="hx-tax"><span>Austin 8.25% tax</span><span class="num">${p1.tax}</span></p><p class="hx-eq"><span>${p1.better} + ${p1.boards}</span> <span>+ ${p1.tax}</span></p><p class="hx-big">=${NB}${p1.total}</p><p class="b">${t(`50% deposit ${p1.deposit}`)}</p></div></div>
 <div class="hx-sign"><div class="hx-sig">${drawn(rosa, 'Signature: Rosa Mendez', 'hx-sig-svg')}<p>Rosa Mendez<br>Bluebonnet Café</p></div><span class="hx-pay">Pay deposit</span>${sparks('hx-spark-ben')}</div>
 <p class="hx-story">${t('Rosa asked Wed Oct 7: boards by Oct 30? → rev 2 → signed Thu Oct 8')}<br>${t('ACH settled Tue Oct 13 ✓')}</p>
-<p class="hx-books"><span>HubSpot deal won</span><span>${t(`QuickBooks invoice ${p1.invoice} ${p1.deposit} paid ✓`)}</span></p>
+<p class="hx-books"><span>${t('Signed PDF and certificate sent ✓')}</span></p>
 ${cursor('Ben', 'Fernhill', 'firm', 'hx-ben')}
 </article>`
 
@@ -77,7 +77,7 @@ const links = `<svg class="hx-links" viewBox="0 56 1536 968" preserveAspectRatio
 
 const copy = `<div class="hx-copy">
 <h1 class="hx-h1"><span>Proposals clients</span> <span class="grad">sign and pay.</span></h1>
-<p class="hx-sub">${t('Platter turns your templates and catalog into branded proposals, sends them from your own mailbox, shows what each client read, and collects the signature and deposit together.')}</p>
+<p class="hx-sub">${t('Platter turns your templates and catalog into branded proposals, can show what each client read, and collects the signature and deposit together.')}</p>
 <p class="hx-alt">100% free, open source alternative to <b>PandaDoc</b>, <b>Proposify</b> and <b>Better${NB}Proposals</b></p>
 <div class="hx-actions"><a class="cta" href="/run">Run Platter →</a><p class="hx-links-row"><a href="https://demo.run-platter.com/">Try the demo</a><a href="/docs">Read the docs</a></p></div>
 </div>`

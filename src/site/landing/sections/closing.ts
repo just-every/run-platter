@@ -10,6 +10,6 @@ export const closingSection = (): string => `<section class="closing" aria-label
 <li class="card cl-card"><span class="cl-marks">${firmMark('junepark', 40)}${firmMark('magnolia', 40)}</span><p>${line('Next · Sat Nov 7 Novak–Diaz wedding')}<br>${t('Sat Nov 14 Raman–Whitley wedding')}</p></li>
 </ul></div>
 <div class="cl-copy">${heading('Signed and paid.', 'On the calendar.')}
-<p class="cl-free">100% free and open source. MIT licensed.</p>
+<p class="cl-free">Free on your own computer. Put it online with your own Cloudflare account.<br>Open source, MIT licensed.</p>
 <p class="cl-actions"><a class="cta" href="/run">Run Platter →</a><a class="cl-docs" href="/docs">Read the docs</a></p></div>
 </section>`

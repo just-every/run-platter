@@ -159,11 +159,11 @@ export const tools = [
  },
  {
   name: 'platter.offers.suggest', annotations: { destructiveHint: false },
-  description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or optionId and price (the full new package price, up to 2 places), with an optional questionId and note for the owner. For an offer with price lines, such as a monthly fee, pass pricingTables in place of optionId and price: every line of the offer as in prepare_proposal, with what changes, such as a new first day. ' +
+  description: 'Prepare what a person must decide on a sent, unsigned offer. Pass id, revision and version from read_proposal and either reply with questionId, or optionId and price (the full new package price, up to 2 places), with an optional questionId and note for the owner. For an offer with price lines, such as a monthly fee, pass pricingTables in place of optionId and price: every line of the offer as in prepare_proposal, with what changes, such as a new first day. If the scope or terms name what changes, such as that day, pass the whole new scope or terms too: Platter does not correct them. ' +
    'The buyer keeps the offer they have and sees nothing. A person sends a reply as it is, changes it or dismisses it. A price becomes an unapproved revision that a person approves, edits, rejects or dismisses. ' +
    'A new suggestion replaces your waiting one. Read platter.offers.suggestions for the decision, and for limits: the internal floor and what the buyer was last told. If a reply calls a price final, best or lowest, say which with limitPrice.',
-  inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, pricingTables: draftingFields.pricingTables, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
-   oneOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }, { required: ['pricingTables'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
+  inputSchema: { ...schema({ ...proposalFields, questionId: string, reply: { ...string, maxLength: 10000 }, ...limitFields, optionId: string, price: { type: ['string', 'number'] }, pricingTables: draftingFields.pricingTables, scope: fields.scope, terms: draftingFields.terms, note: { ...string, maxLength: 1000 } }, ['id', 'revision', 'version']),
+   oneOf: [{ required: ['questionId', 'reply'] }, { required: ['optionId', 'price'] }, { required: ['pricingTables'] }], dependentRequired: { optionId: ['price'], price: ['optionId'], scope: ['pricingTables'], terms: ['pricingTables'], reply: ['questionId'], limitPrice: ['reply'], limitOptionId: ['limitPrice'] } },
  },
  {
   name: 'platter.buyers.options', annotations: { readOnlyHint: true },

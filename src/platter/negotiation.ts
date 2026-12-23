@@ -16,7 +16,7 @@ import { commit, dollars, exact, hash, need, secret, snapshot, text, type Actor 
 import { dispatchMail } from './mail'
 import { permitted, senders } from './permissions'
 import { editableVariableFields } from './variables'
-import { suggestedLines } from './suggested-lines'
+import { suggestedLines, suggestedWording } from './suggested-lines'
 import { flatQuestionPackages, questionTextTarget, type DraftQuestion } from './question-drafts'
 import { clientLocale, clientText, retireInvitations } from './locales'
 import { changeOrderRecipient } from './change-orders'
@@ -50,6 +50,7 @@ export async function questionRevisionInput(db:D1Database,actor:Actor,input:Reco
   }
  }else if(agent&&input.pricingTables!==undefined){
   fields.pricingTables=suggestedLines(typeof current.options==='string'?JSON.parse(current.options):current.options,input.pricingTables)
+  Object.assign(fields,suggestedWording(input.wording as Record<string,unknown>))
  }else{
   const option=flatQuestionPackages(current).find(item=>item.id===input.optionId)
   need(option,agent?'Choose the id of a package with one flat price. For a package with price lines pass pricingTables instead. A person changes options, discounts and tax on the proposal.':'Choose a flat-price package for this revision')

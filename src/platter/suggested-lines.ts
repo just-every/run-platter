@@ -1,4 +1,4 @@
-import { need } from './model'
+import { need, text } from './model'
 import { pricedOptions, pricingInput } from './pricing'
 
 type Line = { name: string; quantity: string; unit: string; unitPrice: string; recurrence?: { interval: string; term: number; startsOn: string } }
@@ -9,6 +9,18 @@ export const sameLines = (options: any[], tables: unknown) => JSON.stringify(sav
 
 const words = (line: Line, currency: string) => `${line.name}: ${line.quantity} ${line.unit} at ${currency} ${line.unitPrice}` +
  (line.recurrence ? `, ${line.recurrence.interval}, ${line.recurrence.term} payments from ${line.recurrence.startsOn}` : ', once')
+
+/** The offer's own words an agent may change together with its price lines, so that both keep saying the same. */
+const wording = ['scope', 'terms'] as const
+export const suggestedWording = (input: Record<string, unknown>) => Object.fromEntries(wording.filter(name => input[name] !== undefined).map(name => [name, text(input[name], 'the ' + name, 10000)]))
+export const sameWording = (offer: Record<string, any>, input: Record<string, unknown>) => Object.entries(suggestedWording(input)).every(([name, value]) => (offer[name] ?? '') === value)
+export function wordingChanges(offer: Record<string, any>, input: Record<string, unknown>) {
+ const parts = (value: string) => value.split(/\n+|(?<=[.!?])\s+/).map(part => part.trim()).filter(Boolean)
+ return Object.entries(suggestedWording(input)).flatMap(([name, value]) => {
+  const before = parts(offer[name] ?? ''), after = parts(value)
+  return [...before.filter(part => !after.includes(part)).map(part => `Now in the ${name}: ${part}`), ...after.filter(part => !before.includes(part)).map(part => `Suggested in the ${name}: ${part}`)]
+ })
+}
 
 /** What an agent's suggested price lines change, for the person who decides. */
 export function lineChanges(options: any[], tables: unknown, currency: string) {

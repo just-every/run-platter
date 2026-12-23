@@ -11,7 +11,7 @@ import { limitWrite, offerLimits, statedLimit } from './offer-limits'
 import { permitted } from './permissions'
 import { flatQuestionPackages } from './question-drafts'
 import { recordAnswer } from './questions'
-import { lineChanges, sameLines } from './suggested-lines'
+import { lineChanges, sameLines, sameWording, wordingChanges } from './suggested-lines'
 
 // A suggestion is an internal note on the proposal, written under the key's owner and
 // naming the key. Clients never see it. A suggested price is also a normal unapproved
@@ -53,7 +53,7 @@ export async function suggestOffer(env: Bindings, actor: Actor, input: Record<st
  const priced = input.price !== undefined || input.pricingTables !== undefined
  if (priced) {
   const options = typeof current.options === 'string' ? JSON.parse(current.options) : current.options
-  const saved = () => input.price === undefined ? sameLines(options, input.pricingTables) : options.find((o: any) => o.id === input.optionId)?.cents === dollars(input.price)
+  const saved = () => input.price === undefined ? sameLines(options, input.pricingTables) && sameWording(current, input) : options.find((o: any) => o.id === input.optionId)?.cents === dollars(input.price)
   // The same submission after a lost response finds the suggestion it already saved.
   if (mine && offer.version === input.version + 1 && saved() && (pending.question_id ?? undefined) === input.questionId) {
    const note = await db.prepare('SELECT id FROM p_internal_threads WHERE proposal_id=? AND block_id=?').bind(offer.id, `${pending.prepared_by}:price:${pending.revision}`).first<{ id: string }>()
@@ -83,14 +83,14 @@ export async function suggestOffer(env: Bindings, actor: Actor, input: Record<st
 /** Fields and the note for a suggested price. command() then runs them through the ordinary revision checks. */
 export async function priceSuggestion(db: D1Database, actor: Actor, input: Record<string, any>) {
  granted(actor)
- const prepared = await questionRevisionInput(db, actor, { id: input.id, version: input.version, questionId: input.questionId, optionId: input.optionId, price: input.price, pricingTables: input.pricingTables })
+ const prepared = await questionRevisionInput(db, actor, { id: input.id, version: input.version, questionId: input.questionId, optionId: input.optionId, price: input.price, pricingTables: input.pricingTables, wording: { scope: input.scope, terms: input.terms } })
  const offer = await permitted(db, actor, input.id, 'edit'), at = await currentTime(db)
  const options = JSON.parse(offer.options), amount = (cents: number) => `${offer.currency} ${(cents / 100).toFixed(2)}`
  const flat = () => {
   const option = flatQuestionPackages({ options }).find(o => o.id === input.optionId)!
   return `${option.label}: ${amount(dollars(input.price))} instead of ${amount(option.cents)}${isCompanyTax(option.tax) && option.tax.charge === 'lines' ? `, ${option.tax.pricesIncludeTax ? 'including' : 'before'} ${option.tax.name}` : ''}.`
  }
- const body = (input.price === undefined ? lineChanges(options, input.pricingTables, offer.currency) : flat()) + (input.note === undefined ? '' : '\n' + text(input.note, 'a note for the owner', 1000))
+ const body = (input.price === undefined ? [lineChanges(options, input.pricingTables, offer.currency), ...wordingChanges(offer, input)].join('\n') : flat()) + (input.note === undefined ? '' : '\n' + text(input.note, 'a note for the owner', 1000))
  return { ...prepared, note: (revision: number) => noteWrites(db, actor, offer.id, revision, 'price:' + revision, 'Suggested price from an agent', body, at) }
 }
 

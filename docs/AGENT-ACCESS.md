@@ -678,8 +678,10 @@ replaces a revision a person or another key prepared, or an approved one.
 A price suggestion covers packages with one flat price. For an offer with price
 lines, pass every line in `pricingTables` with the change, such as a later first
 day of a monthly fee. The person deciding sees each line as it is now and as
-suggested. People change scope, terms, packages, options, payment schedules,
-discounts and tax on the proposal. Saving a price
+suggested. Where the scope or terms name what changes, such as that first day,
+pass the whole new `scope` or `terms` in the same call. Platter does not correct
+them, and shows the person which sentences change. People change packages,
+options, payment schedules, discounts and tax on the proposal. Saving a price
 raises `version`, so read again before the next step.
 
 Once a person approves the revision, a key with `revisions.deliver` can send

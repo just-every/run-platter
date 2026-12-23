@@ -9,9 +9,9 @@ import { recordAudit } from '../audit'
 import { paymentPart } from '../billing/record'
 import { newMoney } from '../billing/sync'
 import { currencies } from '../currency'
-import { collectionPolicy } from '../collection-policy'
-import { depositWords, inspectDelivery } from '../delivery-intent'
+import { inspectDelivery } from '../delivery-intent'
 import { deliveryOperation } from '../delivery-receipt'
+import { offerGaps } from '../offer-gaps'
 import { openAgreementQuestion, openOfferQuestion, readClosedQuestions } from '../followup/agent'
 import { downloadInput } from '../inputs'
 import { inputPlans } from '../inputs/ask'
@@ -93,11 +93,6 @@ const withoutKey = (from: string): Schema => {
 }
 
 const draft = { id: string, revision: integer, version: integer }
-/** A new offer says whether its deposit can be paid where it is signed, while a person can still change that before approving it. */
-const withDeposit = async (env: Bindings, answer: any) => {
- const row = answer?.id && await env.DB.prepare('SELECT deposit_bps,json_array_length(options) AS priced FROM p_proposals WHERE id=?').bind(answer.id).first<{ deposit_bps: number; priced: number }>()
- return row && row.deposit_bps > 0 && row.priced > 0 ? { ...answer, depositOnThePage: depositWords(await collectionPolicy(env.DB, answer.id)) } : answer
-}
 const standard = async (): Promise<ClassAndFacts[]> => [{ class: 'standard', facts: { measure: 1 } }]
 // A repeat of a call the door already holds or answered comes from the door's own record, whatever has changed since.
 const repeated = async ({ env, ctx }: Call) => Boolean(ctx.idempotencyKey && !ctx.approvers.length
@@ -156,7 +151,7 @@ const withReminders = (actor: Actor, ctx: ToolContext): Actor => ctx.scopes.incl
 const checking = (needs: readonly string[], check?: typeof revisedOffer) => async (args: Args, { env, actor, ctx }: Call) => {
  await check?.(env, args)
  const only = withReminders({ ...actor, scopes: needs }, ctx)
- return withInputs(env, only, 'inspect_delivery', args, await callTool(env, only, 'inspect_delivery', args))
+ return withInputs(env, only, 'inspect_delivery', args, await callTool(env, only, 'inspect_delivery', args), true)
 }
 /** An email as the person who says yes reads it. The client's own link does not exist before the send. */
 const privateLink = '[the client’s private link to this offer]'
@@ -190,13 +185,13 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
   return [{ class: 'external', facts: { measure: emails, counterparty } }, { class: 'commitment', facts: { measure: offer.cents, currency: offer.currency, counterparty } }]
  },
  async summary(args, env) {
-  const [row, offer] = await Promise.all([details(env, args.id), offerOf(env, args)]), elsewhere = row ? await openElsewhere(env.DB, row) : []
+  const [row, offer, missing] = await Promise.all([details(env, args.id), offerOf(env, args), offerGaps(env.DB, args.id)]), elsewhere = row ? await openElsewhere(env.DB, row) : []
   const current = negotiatedView(await savedOffer(env.DB, args.id), await pendingNegotiation(env.DB, args.id))
   const later = args.reminders && await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, args.id, args.reminders)), mail: await reminderMail(env.DB, current, args.reminders, privateLink, true) }))
   const warning = await warned(env, args.id, { open: false, buyerZone: args.reminders?.timeZone, title: current.title, locale: clientLocale(current) })
   return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
    text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
-   items: [later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
+   items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...offer.options.map((option: any) => String(option.label).slice(0, 200)), ...elsewhere.map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200))] }
  },
  run: async (args, { env, actor, ctx }) => callTool(env, actor, 'platter.proposals.send', { ...args, operationKey: await operation(ctx.idempotencyKey!) }),
  present: value => ({ ...value, next: doorWords(value.next) }), happened: value => value.happened })
@@ -274,7 +269,7 @@ function define(title: string, name: string, scope: string, readOnly: boolean, e
    const actor = await acting(ctx, readOnly ? granted(ctx, ...needs) : [...needs, ...(extra.also ?? []).filter(scope => ctx.scopes.includes(scope))], !readOnly)
    const checked = extra.prepare?.(args) ?? args
    const value = extra.run ? await extra.run(checked, { env, actor, ctx })
-    : await withInputs(env, { ...actor, scopes: [...needs, 'proposals.read'] }, from!, checked, await callTool(env, actor, from!, checked))
+    : await withInputs(env, { ...actor, scopes: [...needs, 'proposals.read'] }, from!, checked, await callTool(env, actor, from!, checked), true)
    const shown = extra.present?.(value) ?? value
    await recordAudit(env.DB, actor, 'mcp.' + (from ?? name), String((value as any)?.id ?? args.id ?? 'proposals'))
    // Native results may carry undefined fields, which JSON leaves out.
@@ -340,7 +335,7 @@ const definitions = [
  write('Prepare a draft', doorNames.prepare_proposal, 'proposals.write', { from: 'prepare_proposal', also: ['proposals.read'], output: draft,
   description: 'Prepare a structured package draft (or a legacy two-option draft) for an existing client. This does not send. Repeating the call with the same idempotency_key returns the same draft.',
   input: withoutKey('prepare_proposal'),
-  run: async (args, { env, actor, ctx }) => withDeposit(env, await withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) }))),
+  run: async (args, { env, actor, ctx }) => withInputs(env, actor, 'prepare_proposal', args, await callTool(env, actor, 'prepare_proposal', { ...args, operationKey: await operation(ctx.idempotencyKey!) }), true),
   more: 'Company policy and the workspace’s approval steps apply before anything is sent.' }),
  write('Prepare a draft from a template', doorNames.prepare_from_template, 'proposals.write', { from: 'prepare_from_template', output: draft,
   more: 'A template imported from another product holds no deposit or scope, so give depositPercent (0 for none) and scope for one of those, and price when it has none.',

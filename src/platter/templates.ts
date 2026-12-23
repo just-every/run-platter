@@ -6,12 +6,12 @@ import { proposalFields } from './commands'
 import { proposalReferenceWrites } from './customization'
 import { packageInputs, pricedOptions } from './pricing'
 import { documentMediaIds } from './documents/media'
-import { methodsInput, startingCollection } from './collection-policy'
+import { methodsInput, startCollection } from './collection-policy'
 import { documentOf, bindDocument } from './documents/blocks'
 import { agentDeliveryDefaults } from './reminder-message-defaults'
 import { assertTemplateLocks } from './section-locks'
 import { folderGuard, resourceScope, resourceEditors, requireAudienceConsent } from './folders'
-import { templateDefaults, resolveTemplateDelivery, dayList, defaultPaymentDays, workspaceDefaults } from './workspace'
+import { templateDefaults, resolveTemplateDelivery, dayList, defaultPaymentDays } from './workspace'
 import { depositShare } from './payment-terms'
 import { saveTemplateCosts, startTemplateCosts } from './internal-pricing'
 import type { Bindings } from '../auth.server'
@@ -173,7 +173,7 @@ export async function templateCommand(env: Bindings, a: Actor, name: string, inp
  need(!templateLocks.includes('title')||title===content.title,'The template title is locked',403)
  const options=content.options?.length?await startingOptions(db,a,content.options,at,false,input.tax):undefined
  const draft=await templateDraft(db,a,template,content,id,clientId,title,at,Boolean(starter),workspace,options)
- await commit(db, a, [...draft.writes,...startingCollection(db,id,(await workspaceDefaults(db)).depositCollection),...proposalReferenceWrites(db,id,input.proposalReference)], false, {
+ await commit(db, a, [...draft.writes,...proposalReferenceWrites(db,id,input.proposalReference)], false, {
   sql: (starter ? '' : 'EXISTS(SELECT 1 FROM p_personal_templates WHERE id=? AND (owner_id=? OR shared=1) AND version=?) AND ') + 'EXISTS(SELECT 1 FROM p_clients WHERE id=?) AND '+access.sql+(countersigner?' AND EXISTS('+activeOwnerMailbox+')':'')+' AND '+currencyGuard(workspace).sql,
   values: [...(starter ? [] : [template.id, a.id, template.version]), clientId,...access.values,...(countersigner?[countersigner.email]:[]),workspace],
  })
@@ -205,6 +205,7 @@ export async function templateDraft(db:D1Database,a:Actor,template:any,content:a
    startTemplateCosts(db,template.id,id),
   ]:[]),
   db.prepare('INSERT INTO p_proposal_defaults(proposal_id,settings) VALUES(?,?)').bind(id,JSON.stringify(resolved.settings)),
+  ...(resolved.settings.paymentMethods?.length?startCollection(db,row,resolved.collection):[]),
   db.prepare('INSERT INTO p_revisions(proposal_id,revision,snapshot,prepared_by,prepared_at,currency) VALUES(?,1,?,?,?,?)').bind(id,JSON.stringify(snapshot(row)),preparer,at,currency),
   db.prepare('INSERT INTO p_pdf_settings(proposal_id,enabled) VALUES(?,?)').bind(id,template.pdf_enabled),
   db.prepare('INSERT INTO p_expiry(proposal_id,mode,period_days,expires_on,time_zone,warning_days) VALUES(?,?,?,?,?,?)').bind(id,expiry.mode,expiry.period_days,expiry.expires_on,expiry.time_zone,expiry.warning_days),

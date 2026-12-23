@@ -61,15 +61,16 @@ export async function approvalPlan(db:D1Database,row:any,a?:Actor){
  return evaluateApproval(db,row,a,settings,first,origin)
 }
 
-/** VAT or GST that comes on top of the entered prices, rounded as the offer rounds it: once for each rate. */
-function addedCompanyTax(o:any):bigint{
- const tax=o.tax;if(!isCompanyTax(tax)||tax.pricesIncludeTax||tax.charge==='none')return 0n
+/** Tax that comes on top of the entered prices, rounded as the offer rounds it: once for each rate. */
+function addedToPrices(o:any):bigint{
+ const tax=o.tax;if(!tax||isCompanyTax(tax)&&(tax.pricesIncludeTax||tax.charge==='none'))return 0n
  const lines=(o.tables??[]).flatMap((t:any)=>t.lines).map((l:any)=>[l,BigInt(l.grossCents??l.lineTotalCents)]),items=(o.optionalItems??[]).map((i:any)=>[i,BigInt(i.unitCents)*BigInt(i.editable?i.max:i.quantity)*BigInt(i.recurrence?.term??1)])
- const priced:any[]=[...(lines.length?lines:[[o,BigInt(o.discount?.grossCents??o.cents)]]),...items],at=(code:string)=>priced.reduce((sum:bigint,[line,cents])=>line.taxCode===code?sum+cents:sum,0n)
+ const priced:any[]=[...(lines.length?lines:[[o,BigInt(o.discount?.grossCents??o.cents)]]),...items],of=(counts:(line:any)=>boolean)=>priced.reduce((sum:bigint,[line,cents])=>counts(line)?sum+cents:sum,0n),at=(code:string)=>of(line=>line.taxCode===code)
+ if(!isCompanyTax(tax)){const taxable=of(line=>Boolean(line.taxable));return (tax.components??[]).reduce((sum:bigint,rate:any)=>sum+addedTax(taxable,rate.bps),0n)}
  return addedTax(at('standard'),tax.rates.standard)+addedTax(at('reduced'),tax.rates.reduced??0)
 }
 /** The most any one package can commit to before discounts,in cents. Approval rules and company policy both use it. */
-export const highestTotal=(options:any[]):bigint=>(options.map((o:any)=>addedCompanyTax(o)+BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)) as bigint[]).reduce((a,b)=>a>b?a:b,0n)
+export const highestTotal=(options:any[]):bigint=>(options.map((o:any)=>addedToPrices(o)+BigInt(o.pricingGrossCents??o.discount?.grossCents??o.cents)+(o.optionalItems??[]).reduce((sum:bigint,item:any)=>sum+BigInt(item.unitCents)*BigInt(item.editable?item.max:item.quantity)*BigInt(item.recurrence?.term??1),0n)) as bigint[]).reduce((a,b)=>a>b?a:b,0n)
 
 async function evaluateApproval(db:D1Database,row:any,a:Actor|undefined,{policy,rules}:Awaited<ReturnType<typeof approvalSettings>>,
  first:any,origin:any,page?:{history:any[];mayApprove:boolean}){

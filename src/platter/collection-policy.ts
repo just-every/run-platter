@@ -22,10 +22,6 @@ export function completionInput(value: unknown, fallback: CollectionPolicy['comp
  need(completions.includes(value as any), 'Choose off, required or due collection')
  return value as CollectionPolicy['completion']
 }
-/** A new USD draft that asks for a deposit starts with the collection the owner chose for the workspace. Runs after its rows exist. */
-export const startingCollection = (db: D1Database, id: string, completion: unknown) => completion !== 'required' && completion !== 'due' ? []
- : [db.prepare(`INSERT INTO p_collection_policy(proposal_id,completion) SELECT p.id,? FROM p_proposals p JOIN p_proposal_defaults d ON d.proposal_id=p.id
-  WHERE p.id=? AND p.currency='USD' AND p.deposit_bps>0 AND json_array_length(p.options)>0 AND json_array_length(d.settings,'$.paymentMethods')>0`).bind(completion, id)]
 
 async function savedSettings(db: D1Database, id: string) {
  const row = await db.prepare('SELECT settings FROM p_proposal_defaults WHERE proposal_id=?').bind(id).first<any>()
@@ -41,6 +37,11 @@ export async function collectionPolicy(db: D1Database, id: string): Promise<Coll
 export function policyFromSettings(completion: CollectionCompletion | undefined, settings: Record<string,unknown>): CollectionPolicy {
  return { enabled: Boolean(completion), completion: completion ?? 'off', methods: methodsInput(settings.paymentMethods ?? []) }
 }
+
+/** A new offer starts with the workspace's choice. A signing document or an offer without a deposit has nothing to collect, and only US dollars are collected. */
+export const startCollection = (db: D1Database, row: { id: string; currency: string; deposit_bps: number }, completion: CollectionPolicy['completion'] | undefined) =>
+ !completion || completion === 'off' || row.currency !== 'USD' || !row.deposit_bps || isUnpriced(row) ? []
+  : [db.prepare('INSERT INTO p_collection_policy(proposal_id,completion) VALUES(?,?)').bind(row.id, completion)]
 
 export async function collectionPolicyCommand(env: Bindings, actor: Actor, name: string, input: Record<string, unknown>) {
  need(name === 'payment.collection', 'Unknown collection action', 404)

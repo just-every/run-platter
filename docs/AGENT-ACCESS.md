@@ -779,7 +779,8 @@ refused while signing in person on the firm's own device are not recorded.
 With `changes.read`, `platter.proposals.changes` lists what happened to visible
 offers: `approved`, `sent`, `revised`, `asked`, `answered`, `signed`,
 `declined`, `expired`, `withdrawn`, and `won` or `lost` as a person recorded
-them. It needs no webhook.
+them. It needs no webhook. One outcome is one change: a decline is not listed
+as a withdrawal as well.
 
 ```jsonl
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"platter.proposals.changes","arguments":{"since":"2097-01-15"}}}
@@ -1355,6 +1356,15 @@ billing once the old online request is closed.
    `billed` to `platter.billing.sync`: up to 40 a call, for one agreement or
    for all. When there are none, there is nothing to send.
 
+A deposit the client already paid through Platter has no bill in that list,
+and the books still need the sale. The answer then has `collectedOnline` with
+how many there are. `show: "collected"` returns each as a complete bill under
+`sales`, with `payment`: its date, the amount in the smallest unit and, as
+`reference`, Stripe's id for it. Enter the sale on its `service_date` and that
+payment once in the books, and never send it to the client. Reading it needs
+the right to record payments. Pass the record back with `platter.billing.sync`
+and it leaves the list. `sale` on the amount in the read by `id` is the same.
+
 `syncedUpTo` in `platter.billing.read` is the newest `as_of` recorded here.
 Give it to the billing tool to ask what changed since.
 
@@ -1387,7 +1397,7 @@ payment looks like one already recorded by hand, with the same amount and a
 date within two weeks, answer in `decisions` with the id of that record, or
 `separate`. A deposit the buyer pays online is Platter's own to record: the
 billing tool's payment for it waits while the bank works, and is then tied to
-Platter's receipt through `decisions`. A payment made by a method Platter does
+Platter's receipt by Stripe's id in `reference`, or else through `decisions`. A payment made by a method Platter does
 not know, such as a card, is kept as `other` with its name, as is a bank
 transfer in a currency other than US dollars.
 
@@ -1404,6 +1414,22 @@ or GST once under Settings, VAT or GST, and every new offer states it. For
 another country the owner saves a national rate under Settings, Sales tax rates,
 and an offer then takes `tax: {"method":"owner","country":"DE"}`. Platter works
 the amounts out either way. Never work them out yourself.
+
+US sales tax follows the client's address, and only the owner puts it on an
+offer: on the proposal under Sales tax and addresses, before it is approved.
+Every draft, read and delivery check says in `tax` whether the offer carries
+any. With it, `packages` gives the net, tax, total and deposit the client signs.
+Without it, `charged` is false and `ratesSavedFor` names the places the owner
+saved rates for. Nothing there says that this client owes no tax: ask the owner
+before the offer goes out. The request to approve the email says it too.
+
+`depositPayment` stands beside `tax` until the offer is sent. `online` false
+means that the client will see the deposit and no way to pay it. The owner or an
+admin turns on Deposit collection on the proposal, only before it is sent, or
+once for all new offers under Workspace defaults in Settings. If nobody does,
+put in `terms` how the firm takes the deposit, in the firm's own words, before
+the offer goes out. The private-key MCP leaves out `depositPayment` and says
+nothing in `tax` about US sales tax, so its answers keep their shape.
 
 Every line of a ready bill says `taxable` true or false, and `lines` are always
 before tax. A bill from a taxed offer carries `tax` with its label, rate and
@@ -1486,6 +1512,12 @@ with `methodName` in plain words, such as `Card terminal`, `Cash` or
 `SEPA transfer`, never a card or account number. A payment with no id of its
 own takes one you choose, such as the receipt number. A payment through
 Platter's own Stripe checkout records itself, so never record it here.
+
+For that payment `payments` holds Stripe's own ids: `stripePaymentId`, such as
+`pi_…`, and `stripeChargeId`. Stripe names the same ids inside its payout. Use
+`stripePaymentId` as the payment's reference in the company's books, or the
+payout can be booked there as a second sale. A deposit linked by hand has only
+its charge. `reference` stays the Stripe account that took the money.
 
 Money counts once. Platter asks, says what is already there and saves nothing
 when the same amount is already recorded with the same date, or under another

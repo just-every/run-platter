@@ -6,6 +6,7 @@ import { agentAuthority, need, type Actor } from './model'
 import { scope } from './permissions'
 import { installationZone } from './reports/report-state'
 
+// A decline, loss or win also closes the client's links. That is the one outcome, not a withdrawal beside it.
 // Each stream only grows, so its last row read is an exact place to continue.
 // A time alone would miss a row recorded just after an earlier read.
 export const changeCursor = '^c1(\\.[0-9]{1,16}){4}$'
@@ -15,7 +16,9 @@ const streams = [
    CASE e.type WHEN 'proposal.withdrawn' THEN ${reason('p_withdrawals', 'withdrawn_at')}
     WHEN 'proposal.declined' THEN ${reason('p_outcome_records', 'occurred_at', " AND r.kind='declined'")}
     WHEN 'proposal.lost' THEN ${reason('p_outcome_records', 'occurred_at', " AND r.kind='lost'")} END AS reason
-  FROM p_webhook_events e WHERE e.type<>'proposal.created'` },
+  FROM p_webhook_events e WHERE e.type<>'proposal.created'
+   AND NOT (e.type='proposal.withdrawn' AND EXISTS(SELECT 1 FROM p_webhook_events o WHERE o.proposal_id=e.proposal_id AND o.revision=e.revision
+    AND o.occurred_at=e.occurred_at AND o.type IN ('proposal.declined','proposal.lost','proposal.won')))` },
  { row: 'q.rowid', at: 'q.created_at', sql: `SELECT q.rowid AS place,q.created_at AS at,q.id AS eventId,'asked' AS change,q.proposal_id,q.revision,q.id AS questionId,NULL AS reason
   FROM p_questions q WHERE 1` },
  { row: 'a.rowid', at: 'a.created_at', sql: `SELECT a.rowid AS place,a.created_at AS at,a.id AS eventId,'answered' AS change,q.proposal_id,q.revision,q.id AS questionId,NULL AS reason

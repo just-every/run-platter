@@ -254,7 +254,7 @@ export async function moveinApply(db: D1Database, actor: Actor, id: string, fing
    const { job } = await documentImportCommand(guard, owner, 'document-import.apply', { id, fingerprint, choices }, all) as { job: { state: string } }
    done = job.state === 'completed'
   }
- } catch (error) { if (!waiting(error)) throw error }
+ } catch (error) { if (!waiting(error)) throw error; done = false }
  return { id, kind, done, ...(done ? { proof: await proof(db, await moveOf(db, actor, id)) } : { next: 'Part of it is in. Call platter.movein.apply again with the same id and fingerprint and a new idempotency_key until done is true.' }) }
 }
 

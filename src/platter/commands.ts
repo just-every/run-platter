@@ -25,7 +25,7 @@ import { signerMethodCommand } from './signer-methods'
 import { smsCommand } from './sms'
 import { surchargeCommand } from './collection-fees'
 import { collectionPolicyCommand } from './collection-policy'
-import { scheduleInput, editableTerms, paymentTerms } from './payment-terms'
+import { scheduleInput, schedulers, editableTerms, paymentTerms } from './payment-terms'
 import { saveOutcomeSettings, configureCrmOutcome, synchronizeOutcome } from './outcomes'
 import { detachChangedLibraryCopies } from './library-links'
 import { notificationCommand } from './notifications/commands'
@@ -261,7 +261,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   if(p.document===undefined)p={...p,document:documentOf(negotiatedView(current,await pendingNegotiation(db,current.id)))}
   p=(await resolveVariables(env,a,p)).fields
   const nextFields=proposalFields(p,tax),oldContent=negotiatedView(current,await pendingNegotiation(db,current.id)),oldOptions=snapshot(oldContent).options
-  if(JSON.stringify(paymentTerms(oldContent))!==JSON.stringify(nextFields.payment_terms)||Boolean(paymentTerms(oldContent))&&oldContent.deposit_bps!==nextFields.deposit_bps)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers edit payment schedules',403)
+  if(JSON.stringify(paymentTerms(oldContent))!==JSON.stringify(nextFields.payment_terms)||Boolean(paymentTerms(oldContent))&&oldContent.deposit_bps!==nextFields.deposit_bps)need(schedulers.includes(a.role),'Only owner, admins and scoped managers edit payment schedules',403)
   const external=(document:any)=>document.blocks.filter((b:any)=>b.type==='embed').sort((a:any,b:any)=>a.id.localeCompare(b.id))
   if(JSON.stringify(external(nextFields.document))!==JSON.stringify(external(documentOf(oldContent))))need(['owner','admin'].includes(a.role),'Only owner and admins change external content',403)
   for(const block of documentOf(oldContent).blocks.filter(b=>b.type==='pricing')){const retained=nextFields.document.blocks.find(b=>b.id===block.id&&b.type==='pricing'&&b.optionId===block.optionId&&b.tableIndex===block.tableIndex);if(retained)need((oldOptions.find((o:any)=>o.id===block.optionId)?.tables?.length??0)===(nextFields.options.find((o:any)=>o.id===block.optionId)?.tables?.length??0),'Remove or reassign placed document pricing blocks before changing the number of tables')}
@@ -272,7 +272,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
  if(preparing||name==='proposal.revise'||name==='proposal.change-order'){
   const changeOrder=name==='proposal.change-order'?await changeOrderDraft(db,a,p):undefined
   p=(await resolveVariables(env,a,changeOrder?.fields??p)).fields
-  const f=proposalFields(p,tax);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(['owner','admin','manager'].includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>packageTotal(o)>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
+  const f=proposalFields(p,tax);need(!f.payment_terms?.retainer||!f.options.some((o:any)=>o.tables?.some((t:any)=>t.lines.some((l:any)=>l.recurrence))||o.optionalItems?.some((i:any)=>i.recurrence)),'Use recurring pricing lines instead of an additional schedule retainer');if(name==='proposal.prepare'&&f.payment_terms)need(schedulers.includes(a.role),'Only owner, admins and scoped managers set payment schedules',403);if(f.payment_terms?.depositFixedCents!=null)need(f.options.every((o:any)=>packageTotal(o)>=f.payment_terms.depositFixedCents),'Fixed deposit must fit every package');need(await db.prepare('SELECT id FROM p_clients WHERE id=?').bind(f.client_id).first(),'Client not found',404)
   const old=name==='proposal.revise'?await proposal(db,p.id):null;await validateDocumentMedia(db,f.document,old?.id);if(old){
    exact(old,p);need(['draft','approved'].includes(old.status),'Sent and accepted proposals are frozen',409)
    if(f.client_id!==old.client_id)need(!await isChangeOrder(db,old.id),'A change order stays with the signed agreement’s client',409)

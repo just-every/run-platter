@@ -43,6 +43,8 @@ In the composer, the owner, an admin or a manager of the proposal's team can cho
 
 Add milestone labels, their percentages of the balance after the deposit, and a calendar date or named event such as Design approval. Milestone percentages must sum to 100. Choose net 15 or net 30 for milestone and retainer payments. Deposits remain due at acceptance. An optional monthly retainer uses a percentage of the selected package value, a first date and a month count; it is additional to the package price. Dates such as January 31 become February 28 in a shorter month.
 
+An agent that prepares drafts can write the same schedule with `paymentTerms`. You approve it with the rest of the draft, and only a person records that a named event happened.
+
 Review package and optional-item quantities in the client preview. The same server calculation supplies the client page, unsigned PDF and frozen agreement JSON. A template copies its terms into each new draft; changing that draft's deposit from 30% to 25% leaves the template unchanged. Revision restore, duplication and installation archives retain the terms. Legacy offers without a schedule keep their original percentage-deposit snapshots.
 
 These schedules are informational. Saving or accepting one creates no automatic charge, invoice or message. Existing payment-term rules require an explicit review of a structured schedule, and changing the schedule clears prior approval.

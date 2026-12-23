@@ -127,6 +127,18 @@ offers two choices for three months with a 25 percent deposit:
 The packages total 600.00 and 1,050.00. The deposit is a share of that total, due at acceptance and taken off
 the earliest payments. Platter bills and collects nothing by itself.
 
+When the client pays part of a one-off fee at signing and the rest when the work is done, give `paymentTerms`
+in place of `depositPercent`. This asks 450.00 of a 900.00 set-up at signing and the rest 15 days after a person
+records the event in Platter, with the monthly fee on its own dates:
+
+```json
+{"clientId":"CLIENT","title":"Social media care","scope":"Set-up, then monthly care.","packages":[{"id":"care","label":"Care"}],
+ "pricingTables":[{"optionId":"care","name":"Fees","lines":[
+  {"name":"Set-up","quantity":"1","unit":"project","unitPrice":"900.00"},
+  {"name":"Monthly care","quantity":"1","unit":"month","unitPrice":"450.00","recurrence":{"interval":"monthly","term":6,"startsOn":"2097-02-01"}}]}],
+ "paymentTerms":{"depositFixed":"450.00","netDays":15,"milestones":[{"label":"Second half of set-up","percent":100,"event":"Set-up finished"}]}}
+```
+
 ## Sell without email
 
 A company can sell before its email is connected. Platter then emails nothing, and a client cannot accept by

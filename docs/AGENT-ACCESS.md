@@ -1437,7 +1437,7 @@ that a later price change altered on a VAT or GST offer, has no ready bill:
 | `late` | `dueOn` has passed and `remainingCents` is still unpaid |
 | `waiting_for_event` | The owner has not recorded that `event` is done |
 | `no_agreed_date` | The buyer agreed to the amount and no date. Ask a person when to bill |
-| `returned` | The money went back. Ask a person before billing or chasing it again. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
+| `returned` | The money went back. Ask a person before billing or chasing it again. A payment made twice and sent back does not mark a later amount, such as the next monthly fee. If the price fell or the job ended, [record that](#record-a-lower-price-or-a-cancelled-job) |
 | `not_owed` | A later change took this amount off. Do not bill it |
 | `credited` | A credit in the billing tool took this amount off. Do not bill it |
 | `processing` | The buyer paid online and the bank has not confirmed it. Do not bill, chase or record it. It reads `paid` once it clears, or `due` or `late` again if it fails |

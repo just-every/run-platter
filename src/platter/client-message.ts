@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { carriesLink } from './agent-words'
 import { namesAccount } from './inputs/ask'
 import { actorRow, hiddenCharacters, plain } from './inputs/model'
 import { dispatchMail, queueMail } from './mail'
@@ -24,6 +25,7 @@ export function messageWords(input: Record<string, unknown>, agent: boolean): [s
  }
  const subject = read(input.subject, 'the subject', 200), body = read(input.text, 'the message', 5000)
  need(!subject.includes('\n'), 'Write the subject on one line')
+ need(!agent || !carriesLink(subject + '\n' + body), 'Leave links and website addresses out of this message. A person sends those from the proposal page, under Write to the client.')
  need(!agent || !namesAccount(subject + '\n' + body), 'Take the account details out of this message. A person sends those from the proposal page, under Write to the client.')
  return [subject, body]
 }

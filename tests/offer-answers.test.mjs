@@ -59,7 +59,7 @@ test('FOLLOW-004 a delegated agent answers a buyer before signing, notifies them
  assert.equal(await call(signedOnly, 'platter.offers.answer', reply), 'No grant for this tool (403)')
  const other = await due(signedOnly)
  assert.match(await call(signedOnly, 'platter.questions.answer', { ...other.input, acceptedAt: 1, questionId: other.questions[0].id, text }), /unsigned offer.*platter\.offers\.answer.*\(409\)/)
- assert.match(await call(key, 'platter.offers.answer', { ...reply, text: 'See https://example.test' }), /without links/)
+ for (const link of ['https://example.test', 'example.test/window', 'our-prices.com']) assert.match(await call(key, 'platter.offers.answer', { ...reply, text: 'See ' + link }), /without links/)
  assert.match(await call(key, 'platter.offers.answer', { ...reply, followupStamp: '0'.repeat(64) }), /\(409\)/)
 
  // While approvals are required, a private key's words wait for a person and the buyer sees nothing.

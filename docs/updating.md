@@ -9,16 +9,27 @@ Settle this with the owner before you start.
 - **An older version on the updated database: only with faults.** What was recorded since stays there, but the older version misreads or hides some of it. Each version you go back adds more. See [Going back](#going-back).
 - **A version before 0.1.25: not to work on.** The notes of 0.1.22 to 0.1.25 allow the older version only shut off, with nobody writing and nothing sending.
 - **A version before 0.1.31, once you have an offer with VAT, GST or a saved national rate: no.** Pages that show such an offer fail, and your client's link with them.
-- **The state before the update: yes**, from the copy you make in step 2. Everything recorded after that copy is lost: signatures, payments, stops and messages.
+- **The state before the update: yes**, from the right copy, made in step 2. Everything recorded after that copy is lost: signatures, payments, stops and messages.
+
+**Which copy is a way back.** Make it with your old version, before the update:
+
+| Copy | Way back to the state before? |
+| --- | --- |
+| The restore point of a deployed database | Yes, with sign-ins, agents' keys and client links. It lasts a limited time. Not tried |
+| The SQL file of a deployed database | Yes, with the same contents, into a new and empty deployment. Make it loadable first with `rer run loadable-backup`, which came with 0.1.35 and also takes files from earlier versions. Tried between databases on one computer, not with a hosted one |
+| The whole checkout folder on your own computer, copied while stopped | Yes, with sign-ins, keys and client links. Tried |
+| An archive from `rer export` | **Not by itself.** It keeps the business records only. Sign-ins, agents' keys, client links, the yes to reminders and the Stripe connection are gone, and only the version that made it is sure to take it |
 
 So make the copy, check the updated installation the same day, and decide then. After that, mending forward is usually better than going back.
+
+**After going back, agents stop until the owner sends the company policy again.** A paired Platter works on a signed policy from Business that lasts at most 15 minutes. Until a fresh one arrives, every call answers `policy_unavailable`. An agent cannot send it: the owner does that from Business.
 
 ## Steps
 
 1. Read the rows newer than your version, oldest first. Ask the owner what only they can answer: when Platter may be down, who may get new permissions, and whether the way back above is acceptable.
-2. Stop everything that writes, then make the copies. For a deployed installation, follow [Back up a deployed installation](BACKUP-RESTORE.md#back-up-a-deployed-installation) and note the restore point. On your own computer, stop with `rer dev --stop` and copy the whole checkout folder, hidden folders included. It keeps sign-ins, keys and client links. An archive from `rer export` leaves these out.
-3. Look at what is waiting: requests for a yes, unsent mail, deposits the bank is working on. Answer what you can before the update.
-4. Bring the new version into your checkout, for example `git merge v0.1.34`, and keep your own changes. Install the frozen dependencies with `corepack pnpm install --frozen-lockfile`, then `rer build`. Do not rename or edit a migration that has run.
+2. Stop everything that writes, then make the copies. For a deployed installation, follow [Back up a deployed installation](BACKUP-RESTORE.md#back-up-a-deployed-installation) and note the restore point. On your own computer, stop with `rer dev --stop` and copy the whole checkout folder, hidden folders included.
+3. **Answer every waiting request before the update:** approve or dismiss it. A yes given after it can send nothing, and the agent then has to ask again. Look also at unsent mail and at deposits the bank is working on. What you answer after making the copy is not in the copy, so answer first where you can.
+4. Bring the new version into your checkout, for example `git merge v0.1.37`, and keep your own changes. Install the frozen dependencies with `corepack pnpm install --frozen-lockfile`, then `rer build`. Do not rename or edit a migration that has run.
 5. Start it with `rer dev`, or run `rer deploy --dry-run` and then `rer deploy` for a deployed one. Both apply the missing migrations in order.
 6. Check before you let people in: one signed offer, its PDF and its balance, one client link, the waiting requests, the agents' keys. Then list the tools again in each connected client.
 
@@ -41,6 +52,9 @@ Existing keys keep working and gain no permission from any version below. A key 
 | [0.1.32](../CHANGELOG.md#0132-22-dec-2026) | 0140, 0141, 0142 | `engagement.read` | The first email of each kind from a Business agent asks the owner. Expiry warnings leave in allowed hours, not at midnight, and not to a person who said stop. An open offer an agent sent gets no warning until someone saves its expiry again | A yes to a Business agent's request from before the update sends nothing. The agent asks again |
 | [0.1.33](../CHANGELOG.md#0133-23-dec-2026) | 0143 | None | Mail about money owed waits and goes later when the mail service is at its limit. The owner gets one email when a client declines. A key with `offers.answer` waits for a person while approvals are on | A yes to a Business agent's request from before the update sends nothing. The agent asks again |
 | [0.1.34](../CHANGELOG.md#0134-23-dec-2026) | 0144, 0145 | `stops:read`, `stops:write` | The company's mail relay, where there is one, is told each stop recorded here | Without the relay, let an agent carry stops between the company's tools. Only the owner connects Orbit and makes acceptance codes |
+| [0.1.35](../CHANGELOG.md#0135-23-dec-2026) | None | `messages.send` | A later stop from the same person counts as new. An online deposit with another sum or currency at Stripe is named, and nothing is recorded for it | An owner decides on each deposit named that way |
+| [0.1.36](../CHANGELOG.md#0136-23-dec-2026) | None | None | A rule or limit on the total counts every payment of a monthly retainer. An admin role that is taken back ends at once. A deposit that already went back at Stripe is not recorded. Reader codes and public forms have daily limits | Look once at Team for admins who should not be, at sent offers with a retainer, and at recorded Stripe deposits |
+| [0.1.37](../CHANGELOG.md#0137-23-dec-2026) | None | `offers.hold` | A client gets at most one letter a day about closing and reminders: a reminder that falls on the day of the warning goes the next day. Whoever sent an offer gets one email when an email to its client comes back. The daily overview shows the whole price, with every retainer payment | Look at the closing day of each open offer: it closes at the start of that day. Import a Proposify table with a second currency again. Set the price of a yearly fee by hand where it has none. On an offer several people signed, check the billing address |
 
 ## Going back
 
@@ -48,6 +62,9 @@ Read from the top down to the version you want to run. Every row on the way appl
 
 | Leaving | What the older version gets wrong, or loses | Before you go |
 | --- | --- | --- |
+| [0.1.37](../CHANGELOG.md#0137-23-dec-2026) | Where signing was stopped it says that the buyer still has the older revision. In fact nobody can sign it, and the client's link says only that the invitation was replaced. It has no place to record finished work on an offer several people signed. Its overview leaves out retainer payments. A reminder and a warning can go on one day | Send the new version of every offer whose signing is stopped, or withdraw the offer. Record finished work |
+| [0.1.36](../CHANGELOG.md#0136-23-dec-2026) | A demoted admin can stay admin. Approval sums leave out retainer payments. A deposit that went back at Stripe is recorded as paid | Go back for a short time only. Read retainers yourself and look in Stripe before you rely on a new receipt |
+| [0.1.35](../CHANGELOG.md#0135-23-dec-2026) | Deposits with another sum at Stripe read as due. A later stop is not kept. Plain messages to clients are not shown | Write down the deposits listed with `depositMismatch`. Let waiting messages finish |
 | [0.1.34](../CHANGELOG.md#0134-23-dec-2026) | It does not say on a certificate that an owner's code proved no email address. It can write to an erased person who said stop | Send a fresh link for offers with a code from the last day |
 | [0.1.33](../CHANGELOG.md#0133-23-dec-2026) | An offer without a deposit, signed there, owes 0.01 percent as one, also after you go forward again. Days to pay are left out | Withdraw every open offer without a deposit |
 | [0.1.32](../CHANGELOG.md#0132-22-dec-2026) | Agents send without the first ask. Expiry warnings go at midnight, also ones that were held | Switch email off and keep it off, or remove the warnings. Delete the rows in `p_refused_steps` |
@@ -59,7 +76,7 @@ Read from the top down to the version you want to run. Every row on the way appl
 | [0.1.26](../CHANGELOG.md#0126-22-dec-2026) | Buyers' files and answers are out of reach. A buyer who answers gets an error | Tell buyers who were asked for something |
 | [0.1.25](../CHANGELOG.md#0125-21-dec-2026) and older | The older version may only be read, shut off from clients, agents, mail and schedules | Restore the copy from before the update instead |
 
-An older version starts on the newer store and shows no warning, and these faults are easy to miss. In a trial from 0.1.34 to 0.1.21 it asked a client for 2,000 more than agreed, wrote to a person on the stop list, sent a warning to a person who had stopped reminders, and refused to make a backup. The records themselves were kept, and going forward again showed them as before, except the wrong deposit of the offer signed there.
+An older version starts on the newer store and shows no warning, and these faults are easy to miss. In a trial from 0.1.34 to 0.1.21 it asked a client for 2,000 more than agreed, wrote to a person on the stop list, sent a warning to a person who had stopped reminders, and refused to make a backup. The records themselves were kept, and going forward again showed them as before, except the wrong deposit of the offer signed there. In a trial from 0.1.37 to 0.1.36 and forward again, on one store with a record of each new kind, neither version changed a record by starting.
 
 ### Put the copy from before the update back
 

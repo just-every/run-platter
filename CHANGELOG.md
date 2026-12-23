@@ -1,5 +1,53 @@
 # Changes
 
+## 0.1.37 (23 Dec 2026)
+
+**For a firm that comes from Proposify, and for every firm that changes an offer after sending it.** Platter now says which version a client can still sign, and one act stops it. Amounts, names and closing days from a Proposify table come over right. There is no migration.
+
+**Look once, after the update:**
+
+- the closing day of each open offer: an offer closes at the start of that day in the workspace time zone, so to keep one open through Wednesday, set Thursday;
+- a Proposify table you brought in that holds a second currency: import it again, because those amounts were counted in the workspace currency;
+- agreements that several people signed: the billing address may be another signer's, so check it before the next bill, and an amount that waits for finished work never came up as due;
+- price list entries with a yearly fee: set the price by hand where it is missing.
+
+A changed offer. An offer you have sent stands until you take it back. While a changed one waits for its last yes, the client can still sign the version they have, at its price. The proposal page, the owner's request and the answer to the agent now say which version that is and at what sum. Whoever may withdraw the offer can choose Stop signing until the new version is sent. The client then reads that a new version is coming, not that the firm withdrew, and gets no email. Sending the new version opens signing again. If you dismiss the change instead, send a fresh client link, or nobody can sign. If the client signs in the same moment, only one of the two counts.
+
+Coming from Proposify. An amount that names its own currency, such as €4,800.00, counts in that currency. A yearly fee is read as yearly, and one that repeats without saying how often stays out of the price list. The preview names an open offer that is missing from the next table, an open one that went to a colleague, and an open one for somebody who asked for no email. A document renamed in Proposify can be the same offer. Two PDFs with one name are told apart by the client in them. The moving guide now asks about other currencies and other users first, and says that templates do not come over from Proposify and that Platter does not follow the payments of a job signed there.
+
+Several signers. The agreement and the bill keep the customer's own address, whoever signs first. The page names everybody who signed. A deposit that was paid leaves the list of deposits to look into. The owner can record that a stage is finished, and its amount then falls due.
+
+What a client reads. The company's name from Business stands on the offer, the signed copy and the certificate. The signed copy names the optional work that was not chosen. The page gives the last day on which the offer can be accepted, says after signing where the money goes, and tells a client who declined that they declined.
+
+Email. A client gets at most one scheduled letter a day: a reminder that falls on the day of the closing warning goes the next day, if the offer is still open. No reminder or warning goes to an address that the mail service returned for good. Whoever sent the offer gets one email about it, unless they have already read the notice.
+
+One sum. The daily overview now shows the whole price of an offer, with every payment of a retainer, as the approval does. Reports still count the first year, and the overview says how much that is.
+
+Updating from far behind. docs/updating.md is the one page to read first: the steps, a row for each version, what only the owner can do, and what going back costs. The homepage and the documentation now show only what Platter does.
+
+Agents can now:
+
+- stop signing of the older version while a changed offer waits, with platter.offers.hold;
+- say which version a client can still sign and at what sum;
+- learn from the answer to a draft that names its signers that only a person sends it;
+- see in platter.proposals.overview that an amount waits for finished work (confirm_finished, from seven days after signing);
+- learn from read_settlements why a payment on an agreement with several signers is not put on one amount (several_signers);
+- say with sameAs that a renamed Proposify document is the same offer.
+
+Permissions. offers.hold is new. No existing grant or key gains it, and a private key cannot have it. The owner gives it on a Business grant, and the company policy can ask for a yes each time. Clients list the tools again after the update.
+
+Ways in, and what each was tried with. None was tried with a real export, so compare first. PandaDoc: invented files of one agency; compare the dates, the recipient of each open document and the PDF beside each row. Proposify: an invented documents table, because Proposify does not publish its columns, with a fee list and PDFs; compare the columns, the stage, the currency and the closing days. Qwilr: an invented Pages file; compare which client each live page belongs to. DocuSign: invented reports with PDFs; compare the dates and who has already signed. Ignition, Better Proposals and other files: invented files; compare the counts, the amounts and a few records of each kind. Keep the old account open until everything agrees.
+
+What the owner still does by hand. Send an offer that several people sign. Set the closing day: the agent's answer only says when the offer closes. Correct a returned address. Record that work is finished. Set the price of a fee that repeats without saying how often. After going back to an older version, send the company policy again from Business.
+
+What you need to do. Answer waiting requests, back up and update. Do the looks above. Give offers.hold only to an agent that may stop a client from signing.
+
+Undo. v0.1.36 runs on the same database, because there is no migration, no new binding and no setting to change. First send the new version of every offer whose signing is stopped, or withdraw the offer. In a trial on one store with one record of each new kind, up, back and up again, neither version changed a record by starting. On v0.1.36 a stopped offer stays closed to the client, but the overview says that the client still has the older version, and the link says only that the invitation was replaced. A person can still send the new version there. An offer that was not stopped can be signed as before. The overview shows an offer with a retainer without its monthly payments. An agreement with several signers has no place to record finished work, so do that before you go. Amounts from Proposify keep their currency. The owner gets no email about a returned address. Agents stop until the owner sends the company policy again. After going forward, everything read as before, and one email went out about an address returned just before the way back.
+
+Limits. An agent cannot set the closing day of an offer or send one that several people sign. The offer email does not name the company, the sum or the last day by itself: write them in the message. A fee for a fixed term shows a renewal date that nobody agreed: it is the end of the term. A deposit due at signing reads late the next morning, so set Days to pay each amount where clients pay by bank transfer. In what an agent reads, a deposit percentage can stand beside a deposit that is a fixed amount: the amount counts. An agent cannot record that no sales tax applies, correct a client's address, close an old record, see the client's page or set the owner a dated reminder. The old link of a declined offer later says withdrawn. A client's question and its answer are not in the signed copy, and its times are in UTC. The client's page shows the monthly payments beside the total, not in it. The other limits of 0.1.36 still hold. Business, Stripe and mail were simulated in tests, and new French, German, Portuguese and Norwegian wording was not reviewed by a native speaker.
+
+Known money faults, and what to do. No fault that loses a record is known. An agreement that several people signed before the update keeps the address it says: check it before you bill. The known money faults listed under 0.1.36 and 0.1.35 are unchanged, with the same advice.
+
 ## 0.1.36 (23 Dec 2026)
 
 **Update today.** This version only mends: it closes faults in who may act in Platter, in what an approval counts, and in deposits that were given back. There is no migration and nothing new to grant.

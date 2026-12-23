@@ -18,6 +18,8 @@ export function accessPage(state: any): string {
     ['proposals.deliver', 'Send the first invitation for my priced offers to the existing client (also select proposal read access)'],
     ['inputs.manage', 'Ask the buyer for items on a proposal or agreement, read what they send, confirm it fits and draft reminders for me to send (also select proposal access)'],
     ['clients.write', 'Create client contacts'],
+    ['stops:read', 'Read who said not to email them, with when and where they said it, to carry it to the company’s other tools'],
+    ['stops:write', 'Record who told the company or another of its tools not to email them. It can only add people, never allow email again.'],
     ['catalog.read', 'Read catalog prices'],
     ['discovery.write', 'Draft from discovery notes'],
     ['settlements.read', 'Read settlement evidence and, with proposal access, list signed deposit gaps and what to bill'],

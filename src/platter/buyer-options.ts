@@ -12,7 +12,7 @@ import { permitted } from './permissions'
 import { waitingThreadSql } from './questions'
 import { installationZone } from './reports/report-state'
 import { signerMethod } from './signer-methods'
-import { stopped } from './stops'
+import { saidStop, stopped } from './stops'
 
 type Option = {
  act: 'send_first_offer' | 'send_revised_offer' | 'send_link_again' | 'answer_question' | 'ask_for_items' | 'remind_about_items'
@@ -29,15 +29,13 @@ async function standing<T>(check: () => Promise<T>): Promise<{ value: T; refused
  }
 }
 
-const stoppedReason = 'This person asked not to be emailed. Only the owner can lift that, on Clients.'
-
 /** Everything Platter can send this buyer or ask of them, and what stands in the way now. It reads only and sends nothing. */
 export async function readBuyerOptions(env: Bindings, actor: Actor, input: Record<string, any>) {
  need(actor.role === 'agent' && actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  const db = env.DB, offer = await permitted(db, actor, input.id), row = negotiatedView(offer, await pendingNegotiation(db, offer.id))
  const has = (scopes: readonly string[]) => scopes.every(scope => actor.scopes?.includes(scope)), mine = offer.sales_owner_id === actor.id
  const client = (await db.prepare('SELECT name,email FROM p_clients WHERE id=?').bind(offer.client_id).first<{ name: string; email: string }>())!
- const emailStopped = await stopped(db, client.email), ways = withoutMail(env, row, await fromPublicForm(db, offer.id))
+ const stop = await stopped(db, client.email), emailStopped = Boolean(stop), stoppedReason = saidStop(stop) + ' Only the owner can lift that, on Clients.', ways = withoutMail(env, row, await fromPublicForm(db, offer.id))
  // Without email a person still makes the client link, and passes it on themselves.
  const byHand = 'Email is off, so no email goes. A person makes the client link on the proposal page and passes it on themselves. The client can read the offer there, and accept only as accept says.'
  const no = (act: Option['act'], reason: string, note?: string): Option => ({ act, can: false, reason, note })

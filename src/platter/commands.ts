@@ -77,7 +77,8 @@ import { suggestionCommand } from './suggestions'
 import { restoreFields } from './history'
 import { negotiationCommand, pendingNegotiation, negotiatedView, questionRevisionInput } from './negotiation'
 import { firstRelease } from './currency'
-import { stopCommand } from './stops'
+import { stopHere, toldBeforeErasure } from './stop-round'
+import { eraseStop } from './stops'
 import { currencyGuard, saveWorkspaceCurrency, withCurrency, workspaceCurrency } from './currency-setting'
 
 export function proposalFields(p:Record<string,unknown>,tax?:TaxSnapshot|null){
@@ -239,13 +240,14 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   need(!known,a.role==='agent'&&!a.scopes?.includes('proposals.read')?'A client with this email already exists. Ask the owner for its id. Nothing was created.':a.role==='agent'?'This email already belongs to client '+known?.id+'. Use that id. Nothing was created.':'A client with this email already exists. Nothing was created.',409)
   await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),address,JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
  }
- if(name==='client.stop'||name==='client.unstop')return stopCommand(db,a,name,p)
+ if(name==='client.stop'||name==='client.unstop')return stopHere(env,a,name,p)
  if(name.startsWith('sales.'))return salesConnectionCommand(env,a,name,p)
  if(name==='client.erase'){
   need(a.role==='owner','Only the owner erases clients',403);const id=text(p.id,'a client'),c=await db.prepare('SELECT * FROM p_clients WHERE id=?').bind(id).first<any>();need(c,'Client not found',404);need(p.confirmName===c.name,'Type the exact client name to confirm erasure');
   const unused=`NOT EXISTS(SELECT 1 FROM p_proposals WHERE client_id=?) AND NOT EXISTS(SELECT 1 FROM p_import_client_revisions WHERE client_id=?)`
   const check=await db.prepare(`SELECT (${unused}) AS ok`).bind(id,id).first<any>();need(check?.ok,'Clients with proposal or import history must be retained. Undo an unused import first.',409)
-  const portability=await createPortability({db,policy:archivePolicy});await commit(db,a,[...await portability.erasureStatements('p_clients',{id}),...await portability.invalidateTransfersStatements(),...heldCallErasure(db,[id,c.email]),db.prepare("DELETE FROM p_crm_draft_reviews WHERE json_extract(source_json,'$.contact.email')=? OR json_extract(client_json,'$.id')=?").bind(c.email,id),db.prepare('DELETE FROM p_clients WHERE id=?').bind(id)],true,{sql:unused,values:[id,id]});return{erased:true}
+  await toldBeforeErasure(env,c.email)
+  const portability=await createPortability({db,policy:archivePolicy});await commit(db,a,[...await portability.erasureStatements('p_clients',{id}),...await eraseStop(db,c.email,id=>portability.erasureStatements('p_contacts',{id})),...await portability.invalidateTransfersStatements(),...heldCallErasure(db,[id,c.email]),db.prepare("DELETE FROM p_crm_draft_reviews WHERE json_extract(source_json,'$.contact.email')=? OR json_extract(client_json,'$.id')=?").bind(c.email,id),db.prepare('DELETE FROM p_clients WHERE id=?').bind(id)],true,{sql:unused,values:[id,id]});return{erased:true}
  }
  if(name==='proposal.negotiate'||name==='proposal.revise'){
   const current=await proposal(db,p.id),historical=firstRelease(current.currency,workspace)

@@ -10,7 +10,8 @@ test('CRM-003 a connected deal tool hears of each offer, signature and payment o
  // The other tool: it checks the signature on the exact body and keeps what it accepted.
  const heard = []
  let answer = taken
- const { h, origin, mail, settings, policy, agent, renew, later, signIn, now } = await businessLab(t, { worker: 'tests/business-clock-worker.mjs', async sales(request) {
+ const { h, origin, mail, settings, policy, agent, renew, later, signIn, now } = await businessLab(t, { worker: 'tests/business-clock-worker.mjs', async edge(request) {
+  if (new URL(request.url).hostname !== 'sales.example.com') return
   const body = await request.text(), signed = createHmac('sha256', secret).update(request.headers.get('x-orbit-timestamp') + '.' + body).digest('hex')
   if (signed !== request.headers.get('x-orbit-signature') || !request.url.startsWith(address)) return Response.json({ error: 'wrong' }, { status: 401 })
   const event = JSON.parse(body), response = answer(event)

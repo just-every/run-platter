@@ -3,6 +3,7 @@ import { AuthError, createAuthHandler, defaultRolePolicy, type AuthOptions, type
 import { operatorAuth, type Bindings } from '../auth.server'
 import { commit, email, need, text, type Actor } from './model'
 import { roles } from './permissions'
+import { mayEmail, saidStop, stopped } from './stops'
 async function issuer(db:D1Database,id:string){return db.prepare("SELECT o.id,o.email,o.version AS nativeVersion,CASE WHEN o.role IN ('owner','admin') THEN o.role ELSE COALESCE(m.role,'sales') END AS role,COALESCE(m.version,0) AS memberVersion FROM oa_operators o LEFT JOIN p_members m ON m.operator_id=o.id WHERE o.id=? AND o.status='active'").bind(id).first<any>()}
 // Bind pre-upgrade pending grants lazily. This changes excluded credential rows
 // only, and refuses cancelled grants. Newly issued grants are never eligible:
@@ -63,6 +64,9 @@ export async function directInviteBoundary(request:Request,env:Bindings,auth:Ret
  }
  if(path!=='/auth/invite')return null
  const session=await auth.getSession(request);if(session?.operator.role==='member')return Response.json({error:'Use the team invitation form to choose the permitted role and teams.'},{status:403})
+ // Nobody asked for an invitation, so it is held like any other letter. A sign-in link they ask for themselves is not.
+ const invited=session&&await requestedEmail(request),stop=invited?await stopped(env.DB,invited):null
+ if(stop)return Response.json({error:saidStop(stop)+' Nothing was sent. The owner can lift that on Clients if they asked for email again.'},{status:409})
  return null
 }
 export async function memberAuthHandler(request:Request,env:Bindings,auth:ReturnType<typeof operatorAuth>){
@@ -93,6 +97,7 @@ export async function inviteMember(env:Bindings,a:Actor,p:Record<string,unknown>
  if(a.role==='manager')need(['sales','content_editor','viewer'].includes(role),'Managers invite sales, content editors and viewers',403)
  const db=env.DB,address=email(p.email),displayName=text(p.displayName,'a member name',100),teams=Array.isArray(p.teams)?[...new Set(p.teams.map(String))]:Object.keys(p).filter(k=>k.startsWith('inviteTeam:')&&p[k]==='yes').map(k=>k.slice(11))
  need(teams.length<=50,'Choose at most 50 teams');if(a.role==='manager')need(teams.length,'Managers invite into their own teams',403)
+ await mayEmail(db,address)
  for(const team of teams){need(await db.prepare('SELECT id FROM p_teams WHERE id=?').bind(team).first(),'Team not found');if(a.role==='manager')need(await db.prepare('SELECT 1 FROM p_team_members WHERE operator_id=? AND team_id=?').bind(a.id,team).first(),'Invite only into your own teams',403)}
  const existing=await db.prepare(`SELECT o.id,o.role,o.status,o.version,o.display_name,m.role AS member_role,c.operator_version AS hold_version
   FROM oa_operators o LEFT JOIN p_members m ON m.operator_id=o.id
@@ -126,11 +131,14 @@ export async function inviteMember(env:Bindings,a:Actor,p:Record<string,unknown>
  *  Reads the body as Base's readInput does (JSON or a urlencoded form; Base refuses duplicate fields), so it sees the email the route would. */
 async function reservedEmailChange(request: Request) {
  if (new URL(request.url).pathname !== '/auth/email' || request.method !== 'POST') return false
+ return (await requestedEmail(request))?.trim().toLowerCase().endsWith('@rer.invalid') ?? false
+}
+async function requestedEmail(request: Request): Promise<string | null> {
  const type = request.headers.get('content-type')?.split(';')[0], text = await boundedText(request.clone())
- if (text === null) return false
+ if (text === null) return null
  let email: unknown
- try { email = type === 'application/json' ? (JSON.parse(text) as { email?: unknown })?.email : type === 'application/x-www-form-urlencoded' ? new URLSearchParams(text).get('email') : undefined } catch { return false }
- return typeof email === 'string' && email.trim().toLowerCase().endsWith('@rer.invalid')
+ try { email = type === 'application/json' ? (JSON.parse(text) as { email?: unknown })?.email : type === 'application/x-www-form-urlencoded' ? new URLSearchParams(text).get('email') : undefined } catch { return null }
+ return typeof email === 'string' ? email : null
 }
 /** The body as UTF-8, read no further than Base's 8 KiB input limit (null past it or unreadable: Base refuses those too). */
 async function boundedText(request: { body: ReadableStream<Uint8Array> | null }) {

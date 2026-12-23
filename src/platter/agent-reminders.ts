@@ -14,7 +14,7 @@ import { reminderOutlook, reminderScope } from './reminder-outlook'
 import { slotsAhead } from './reminder-schedule'
 import { reminderBase, reminderBody, reminderDays, reminderPolicy } from './reminders'
 import { validZone } from './reports/zone'
-import { stopped } from './stops'
+import { saidStop, stopped } from './stops'
 
 export type ReminderRequest = { timeZone: string; afterDays?: number[]; beforeDays?: number[]; clientFirstName?: string }
 
@@ -120,7 +120,8 @@ async function sentOffer(env: Bindings, actor: Actor, input: Record<string, unkn
  need(row.revision === input.revision, `The client has revision ${row.revision}. Read the offer again.`, 409)
  need(expiry.sentAt !== null, 'This offer has no recorded send date to count from. Ask a person to remind the client.', 409)
  const recipient = await db.prepare("SELECT COALESCE(s.recipient,c.email) AS email FROM p_clients c LEFT JOIN p_shares s ON s.proposal_id=? AND s.slot_id='client' WHERE c.id=?").bind(row.id, row.client_id).first<string>('email')
- need(!await stopped(db, recipient!), 'This person asked not to be emailed. Do not remind them another way.', 409)
+ const stop = await stopped(db, recipient!)
+ need(!stop, saidStop(stop) + ' Nothing was sent. Do not remind them another way.', 409)
  need(!await db.prepare('SELECT 1 FROM p_reminder_optouts WHERE proposal_id=? AND revision=? AND recipient=?').bind(row.id, row.revision, recipient).first(), 'The client stopped reminders for this offer. Do not remind them another way.', 409)
  // Saved now, they would start by themselves on the day email is turned on, and nobody would have said yes to them.
  needKnown(await mailLeaves(env, actor.id), 'Email is off for this company, so no reminder email can go. Nothing was scheduled.', { code: 'mail_off', next: 'Do not call again while email is off: a person writes to the client. Once the owner has turned email on, schedule the reminders then.' })

@@ -29,11 +29,17 @@ function card(state: any, client: any): string {
   return panel(client.name, `<p class="client-email">${escape(client.email)}</p>` + facts + list + erase, 'client-card')
 }
 
+const shownStops = 200
 function stopList(state: any): string {
   const stops = state.stops ?? []
   const add = form('client.stop', '/app/clients', field('Email address', 'emails', '', 'type="email" required autocomplete="off"') + field('Reason (optional)', 'reason', '', 'maxlength="300"') + '<button>Do not email this person</button>')
-  const list = stops.map((stop: any) => `<li><strong class="wrap">${escape(stop.email)}</strong><p>${escape(stop.reason)} · ${date(stop.recordedAt)}</p><details class="quiet-disclosure"><summary>They want email again</summary>${form('client.unstop', '/app/clients', hidden('email', stop.email) + '<label><input type="checkbox" name="confirm" value="yes" required> This person asked for email again</label><button>Allow email again</button>')}</details></li>`).join('')
-  return panel('Do not email', '<p>Nobody here gets an offer, a reminder, a request for items, a payment notice or a signed copy by email from Platter, whoever tries to send it. Codes they ask for and answers to their own questions still reach them. People the mail service refuses for good are added here. Allowing email again here does not change the mail service’s own list.</p>' + (stops.length ? `<ul class="records">${list}</ul>` : '') + add)
+  const again = (address: string) => `<details class="quiet-disclosure"><summary>They want email again</summary>${form('client.unstop', '/app/clients', address + '<label><input type="checkbox" name="confirm" value="yes" required> This person asked for email again</label><button>Allow email again</button>')}</details>`
+  const list = stops.slice(0, shownStops).map((stop: any) => `<li><strong class="wrap">${escape(stop.email)}</strong><p>${escape(stop.reason)} · ${date(Date.parse(stop.at))}</p>${again(hidden('email', stop.email))}</li>`).join('')
+  // An erased person has no address left to show, and a long list is not shown whole. Both are found by typing the address.
+  const more = Math.max(0, stops.length - shownStops), erased = state.stopsErased ?? 0
+  const unnamed = [more ? `${more} more people are on this list and not shown.` : '', erased ? `${erased === 1 ? '1 person was' : erased + ' people were'} erased, so no address is left here. They still get no email.` : ''].filter(Boolean).join(' ')
+  const typed = unnamed ? `<p>${unnamed}</p>` + again(field('Their email address', 'email', '', 'type="email" required autocomplete="off"')) : ''
+  return panel('Do not email', '<p>Nobody here gets an offer, a reminder, a request for items or any other letter by email from Platter, whoever tries to send it. Codes they ask for, answers to their own questions and notices about their own payment still reach them. Give a person who said stop here their signed copy yourself. People who said stop to another tool of the company, and people the mail service refuses for good, are added here. Allowing email again here does not change the mail service’s own list.</p>' + (stops.length ? `<ul class="records">${list}</ul>` : '') + typed + add)
 }
 
 export function clientsPage(state: any): string {

@@ -211,9 +211,15 @@ the overview show the matching reason and next step.
 Either of the last two puts the address on the list of people not to email, the
 same list that **Clients** and `platter.clients.stop` keep. From then on no person
 and no agent can send an offer or a revised offer to it. Reminders, requests for
-items, payment and withdrawal notices and signed copies to it are held and show
-`This person asked not to be emailed`. Codes that a person asks for and answers to
-their own questions still go. If the mail service has its own stop for that
+items and withdrawal notices to it are held, and so is the signed copy if the stop was
+recorded in Platter itself. They show
+`This person asked not to be emailed`, with the day and where they said it. Platter
+also asks the managed relay before each letter, so a stop said to another tool of the
+company holds the letter back in the same way. [Agents can carry stops
+too](BUSINESS-AGENTS.md#carry-stops-between-tools). If a connected Gmail or Microsoft
+mailbox sends the letter and the relay gives no answer, nothing is sent and a person
+tries again. Codes that a person asks for, answers to
+their own questions and notices about their own payment still go. If the mail service has its own stop for that
 person, it may still refuse them. Only the owner can lift the stop, on
 **Clients**. Lifting it does not change the mail service's own list.
 
@@ -221,9 +227,9 @@ Any other code is shown as it came. With no readable code, the mail service's ow
 log has the cause.
 
 Platter tells the managed relay what two kinds of message are for: a code the
-person just asked for (`auth`) and the person's own signed agreement
-(`transactional`). Offers, answers, reminders, requests and payment notices say
-nothing, so the relay's own opt-out applies to them.
+person just asked for (`auth`), and the person's own signed agreement with the
+notices about its deposit (`transactional`). Offers, answers, reminders and
+requests for items say nothing, so the relay's own opt-out applies to them.
 
 ## Retained-store undo
 

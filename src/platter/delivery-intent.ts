@@ -12,7 +12,7 @@ import { negotiatedView, pendingNegotiation } from './negotiation'
 import { fromPublicForm, noMailNext,noMailReason, withoutMail } from './no-mail'
 import { permitted, scope } from './permissions'
 import { reminderOutlook } from './reminder-outlook'
-import { stopped } from './stops'
+import { saidStop, stopped } from './stops'
 import { hasTaxable, optionTax } from './taxes'
 
 // Keep the issuer's sender permission AND the key's narrower folder visibility.
@@ -91,7 +91,8 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  const facts = JSON.parse(raw)
  needKnown(facts.broken===null,'Ask the owner to repair the sending mailbox before delivery.',{code:'mailbox_broken',next:'Do not call again before the owner has reconnected their mailbox under Settings. The offer itself needs no change.'})
  needKnown(!facts.dismissed,'The owner dismissed review of this revision. Ask staff to resolve it.',{code:'review_dismissed',next:'Ask the owner what to change. '+again})
- needKnown(!await stopped(db,facts.recipient),'This person asked not to be emailed. Do not send by another route. The owner can lift it on Clients if the person asked for email again.',{code:'client_stopped_email',next:'Stop here and tell the person you work for.'})
+ const stop=await stopped(db,facts.recipient)
+ needKnown(!stop,saidStop(stop)+' Nothing was sent. Do not send by another route. The owner can lift it on Clients if the person asked for email again.',{code:'client_stopped_email',next:'Stop here and tell the person you work for.'})
  needKnown(!facts.suppressed,'Invitation suppressed: earlier mail to this person bounced, or they stopped reminders on this offer. Ask the owner to review delivery history and recipient consent.',{code:'recipient_suppressed',next:'Do not call again before a person has reviewed the address and the delivery history on the proposal.'})
  needKnown(email(facts.recipient)===facts.recipient && !/[,;<>\r\n]/.test(facts.recipient),'Ask staff to correct the client mailbox.',{code:'client_email_invalid',next:'A person corrects the address on Clients. Then inspect again.'})
  // The buyer already holds an offer. Only a person's approval replaces it, whatever the workspace policy.

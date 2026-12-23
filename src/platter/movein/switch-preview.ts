@@ -9,7 +9,7 @@ import { pricedOptions } from '../pricing'
 import { reminderTimes } from '../reminder-schedule'
 import { reminderPolicy } from '../reminders'
 import { installationZone } from '../reports/report-state'
-import { readStops } from '../stops'
+import { listStops } from '../stops'
 import { workspaceDefaults } from '../workspace'
 import { readAmount, readCents, signFits } from './amounts'
 import { documentImportCommand } from './document-import'
@@ -136,7 +136,7 @@ export async function switchPreview(env: Bindings, actor: Actor, input: { from?:
  if (!offers.length) return answer('No history from the old service is here yet, so nothing can be said about this period.', [], [], [],
   ['Nothing was compared: bring in the old product’s report of its documents first, with its PDFs so that totals can be worked out again.', ...(others ? [`${count(others, 'imported record')} without a row in that report cannot be compared.`] : [])])
 
- const [defaults, policy, stops, currency] = [await workspaceDefaults(db), await reminderPolicy(db), new Map((await readStops(db)).map(stop => [stop.email, stop.recordedAt])), await workspaceCurrency(db)]
+ const [defaults, policy, stops, currency] = [await workspaceDefaults(db), await reminderPolicy(db), new Map((await listStops(db)).map(stop => [stop.email, Date.parse(stop.at)])), await workspaceCurrency(db)]
  const horizon = Math.min(end, known + 1), sent = offers.filter(({ offer }) => offer.sent && offer.state !== 'draft'), undated = offers.filter(({ offer }) => !offer.sent && offer.state !== 'draft').length
  const noes = sent.flatMap(({ id, offer }) => saidNo(offer) && offer.declined ? offer.recipients.flatMap(person => person.email ? [{ id, email: person.email, at: time(offer.declined)! }] : []) : [])
  const looked = sent.flatMap(entry => {

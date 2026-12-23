@@ -44,6 +44,8 @@ the assistant read and prepare drafts under the company's approval rules.
 | `changes.read` | [List what changed on visible offers](#hand-outcomes-to-another-tool) with `proposals.read` |
 | `engagement.read` | [See how far each buyer got and what stopped them](#find-out-why-a-buyer-is-stuck) with `proposals.read`. Shows openings and refused steps, which the other proposal reads never do. No earlier grant has it |
 | `clients.write` | Add a client contact without creating an account or sending an invitation |
+| `stops:read` | Read who said not to email them, when and where, with `platter.stops.read`, to [carry it to the company's other tools](BUSINESS-AGENTS.md#carry-stops-between-tools). No earlier key has it |
+| `stops:write` | Record who told the company or another of its tools not to email them, with `platter.stops.take`. It never allows email again. No earlier key has it |
 | `catalog.read` | Catalog prices and SKUs without internal costs |
 | `discovery.write` | Prepare a priced draft from timestamped catalog requests |
 | `settlements.read` | Read recorded agreement balances and receipt evidence. With `proposals.read`, [see what to bill](#bill-a-signed-agreement) |

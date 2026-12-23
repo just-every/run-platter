@@ -28,6 +28,7 @@ reviews and the record of every call.
 | `changes.read` | `platter.proposals.changes` | standard |
 | `templates.read`, `catalog.read` | `platter.templates.search`, `platter.catalog.read` | standard |
 | `clients.write` | `platter.clients.create`, `platter.clients.stop` | standard |
+| `stops:read`, `stops:write` | `platter.stops.read`, `platter.stops.take`, to [carry who said stop between the company's tools](#carry-stops-between-tools) | standard |
 | `movein.read` | `platter.movein.status`, `.preview`, `.records`, `.compare`, `.file` | standard |
 | `movein.manage` | `platter.movein.upload`, `.apply` | standard |
 | `movein.manage` | `platter.movein.undo` | destructive |
@@ -223,8 +224,37 @@ A refused message was not sent. The answer gives a `reason` and a `next` step, t
 addresses. See [what the mail service said](PROPOSAL-DELIVERY.md#when-the-mail-service-refuses).
 
 A person who asked not to be emailed is on one list, whoever learned it first: the owner, an agent through
-`platter.clients.stop`, or the mail service. Nothing you send reaches them except codes they ask for and answers
-to their own questions. Do not try another route.
+`platter.clients.stop`, another tool, or the mail service. No letter you send reaches them. Answers to their own
+questions do. Do not try another route. The refusal says when they asked and where.
+
+## Carry stops between tools
+
+A person who tells one tool of the company not to write to them should get no letters from any of them.
+
+- **With the company's mail relay**, Platter does this by itself. It tells the relay each stop it hears and asks
+  the relay before each letter. When somebody says stop to you or to the owner, record it once with
+  `platter.stops.take`.
+- **With any other mail service**, you carry the stops. Before letters go out, and at least once each day, call
+  `stops.take` on every tool of the company that writes to people, with the stops you have and `since`. In
+  Platter that is `platter.stops.take`. The answer holds the stops Platter learned of since that mark. Keep the
+  new `mark` for next time.
+
+```json
+{"stops":[{"email":"dana@example.test","at":"2026-03-31","said_to":"The company, by phone"}],"since":""}
+```
+
+`at` is when the person said it: a day, or a time with its zone. For an old list without days, use the day of the
+list. Pass `said_to` on as you read it. One call takes up to 1,000 people, and a repeat changes nothing.
+
+`newer_yes` lists people for whom the owner recorded a wish for email again after that day. Their yes stays.
+`unreadable` names rows by position, and the other rows still count. `address_unknown` counts erased people:
+Platter still holds their mail back and cannot name them.
+
+A stop ends letters. Verification codes, answers to the client's own questions and notices about their own payment
+still go. So does their signed copy after a stop said elsewhere. After a stop recorded in Platter itself, on
+Clients or with `platter.clients.stop`, the emailed signed copy is held and a person hands it over.
+
+The two permissions are separate from every other one. A key from [Agent access](AGENT-ACCESS.md) can hold them too.
 
 ## How long an approval waits
 

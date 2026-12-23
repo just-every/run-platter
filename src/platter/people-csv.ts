@@ -1,7 +1,7 @@
 import { businessRecords } from './business-records'
 import { cell } from './invoices'
 import { type Actor } from './model'
-import { readStops } from './stops'
+import { listStops } from './stops'
 
 type Person = { company: string; first: string; last: string; email: string; phone: string; title: string; notes: string }
 type Contact = { company_id: string | null; company_name?: string; first_name?: string; last_name?: string; email?: string; phone?: string; title?: string; source_fields?: Record<string, string> }
@@ -13,7 +13,7 @@ const phone = (value: string) => /^\+[\d ().-]+$/.test(value) ? value : cell(val
 export async function peopleCsv(db: D1Database, actor: Actor) {
  // This read refuses anyone but the active owner.
  const records = await businessRecords(db, actor) as { companies: { id: string; name?: string }[]; contacts: Contact[] }
- const [clients, stops] = await Promise.all([db.prepare('SELECT name,email,variable_fields FROM p_clients ORDER BY name,id').all<{ name: string; email: string; variable_fields: string }>(), readStops(db)])
+ const [clients, stops] = await Promise.all([db.prepare('SELECT name,email,variable_fields FROM p_clients ORDER BY name,id').all<{ name: string; email: string; variable_fields: string }>(), listStops(db)])
  const companies = new Map(records.companies.map(company => [company.id, company.name ?? ''])), people = new Map<string, Person>(), others: Person[] = []
  for (const contact of records.contacts) {
   const person = { company: contact.company_name || companies.get(contact.company_id ?? '') || '', first: contact.first_name ?? '', last: contact.last_name ?? '', email: contact.email ?? '', phone: contact.phone ?? '', title: contact.title ?? '', notes: contact.source_fields?.Notes ?? contact.source_fields?.notes ?? '' }, address = person.email.trim().toLowerCase()

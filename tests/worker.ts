@@ -14,7 +14,7 @@ import { authResponse,authConfig,type Bindings } from '../src/auth.server'
 import { platterResponse } from '../src/platter/http'
 import { runReminders } from '../src/platter/reminders'
 import { runExpiry } from '../src/platter/expiry'
-import { collectRefusedStops } from '../src/platter/stops'
+import { runStops } from '../src/platter/stop-round'
 import { runDueReports } from '../src/platter/reports/schedules'
 import { runtimeBindings } from '../src/auth.server'
 export default {async fetch(request:Request,env:Bindings){
@@ -23,4 +23,4 @@ export default {async fetch(request:Request,env:Bindings){
   return withAuthAudit(request,env,async()=>await memberAuthHandler(request,env,auth),auth)
  }
  return await authResponse(request,env)??await platterResponse(request,env)??new Response('Not found',{status:404})
-},async scheduled(controller:ScheduledController,env:Bindings){await collectRefusedStops(env.DB);await runExpiry(runtimeBindings(env),controller.scheduledTime);await watchDeposits(runtimeBindings(env),controller.scheduledTime);await runReminders(runtimeBindings(env),controller.scheduledTime);await runSms(runtimeBindings(env));await runDueReports(runtimeBindings(env),controller.scheduledTime);await runNotifications(runtimeBindings(env));await runWebhooks(runtimeBindings(env),controller.scheduledTime);await runArchives(runtimeBindings(env));await runCompletionMail(runtimeBindings(env))}}
+},async scheduled(controller:ScheduledController,env:Bindings){await runStops(runtimeBindings(env));await runExpiry(runtimeBindings(env),controller.scheduledTime);await watchDeposits(runtimeBindings(env),controller.scheduledTime);await runReminders(runtimeBindings(env),controller.scheduledTime);await runSms(runtimeBindings(env));await runDueReports(runtimeBindings(env),controller.scheduledTime);await runNotifications(runtimeBindings(env));await runWebhooks(runtimeBindings(env),controller.scheduledTime);await runArchives(runtimeBindings(env));await runCompletionMail(runtimeBindings(env))}}

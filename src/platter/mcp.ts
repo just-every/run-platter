@@ -27,6 +27,8 @@ import { limitsGuide, offerLimits } from './offer-limits'
 import { readBuyerOptions } from './buyer-options'
 import { readBuyerProgress } from './buyer-progress'
 import { recordAudit } from './audit'
+import { relayStops, STOP_ROUND } from './company-stops'
+import { isStopTool, stopTools } from './stop-round'
 import { agentPaymentTerms } from './agent-payment-terms'
 import { draftClassification } from './agent-classification'
 import { readAgreementRenewals, renewalPeriod } from './reports/agreement-renewals'
@@ -230,6 +232,8 @@ export const tools = [
  { name: 'request_send', description: 'Queue the exact current draft or approved revision for its key owner to review. Repeating an active request returns that request. This never approves or sends mail.', inputSchema: schema({ id: string, revision: integer }, ['id', 'revision']) },
  ...inputTools,
  ...billingTools,
+ { name: 'platter.stops.read', description: stopTools['platter.stops.read'].description, inputSchema: stopTools['platter.stops.read'].input, annotations: { readOnlyHint: true } },
+ { name: 'platter.stops.take', description: stopTools['platter.stops.take'].description, inputSchema: stopTools['platter.stops.take'].input, annotations: { idempotentHint: true } },
 ]
 
 function describeTool(tool: typeof tools[number], actor: Actor) {
@@ -273,6 +277,7 @@ const searchStatus = (p: any, status: string) => status === 'declined' ? !p.nego
 export async function callTool(env: Bindings, actor: Actor, name: string, input: Record<string, any>) {
  if (name.startsWith('platter.inputs.')) return callInputTool(env, actor, name, input)
  if (isBillingTool(name)) return callBillingTool(env, actor, name, input)
+ if (isStopTool(name)) return stopTools[name].run(env, actor, input)
  if (name === 'read_catalog') return agentCatalog(env.DB,actor)
  if (name === 'create_client') return command(env,actor,'client.save',input)
  if (name === 'prepare_from_notes') return command(env,actor,'proposal.prepare-discovery',input)
@@ -371,10 +376,12 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  let id: string | number | null = null
  const rpcError = (code: number, message: string, status = 200) => json({ jsonrpc: '2.0', id, error: { code, message } }, status)
  const result = (value: unknown) => json({ jsonrpc: '2.0', id, result: value })
- const raw = await request.text()
- if (new TextEncoder().encode(raw).length > 150000) return rpcError(-32600, 'Request too large', 413)
- let message: unknown
- try { message = JSON.parse(raw) } catch { return rpcError(-32700, 'Parse error', 400) }
+ const raw = await request.text(), size = new TextEncoder().encode(raw).length
+ if (size > 1_000_000) return rpcError(-32600, 'Request too large', 413)
+ let message: any
+ try { message = JSON.parse(raw) } catch { return size > 150000 ? rpcError(-32600, 'Request too large', 413) : rpcError(-32700, 'Parse error', 400) }
+ // Only a thousand stops in one call need more room.
+ if (size > 150000 && message?.params?.name !== 'platter.stops.take') return rpcError(-32600, 'Request too large', 413)
  if (!object(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string' || !message.method.length) return rpcError(-32600, 'Invalid Request', 400)
  const notification = !Object.hasOwn(message, 'id')
  if (!notification) {
@@ -389,7 +396,7 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
  }
  if (message.method === 'initialize') {
   if (typeof params.protocolVersion !== 'string' || !object(params.capabilities) || !object(params.clientInfo) || typeof params.clientInfo.name !== 'string' || typeof params.clientInfo.version !== 'string') return rpcError(-32602, 'Provide protocolVersion, capabilities and clientInfo')
-  return result({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1], capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'platter', version: '1.0.0' }, instructions: 'Read platter://registry for canonical mappings, unavailable jobs and held authority. Tools use the current structured proposal model with built-in starters and the key owner’s personal templates. Reading analytics are unavailable. Use tools/list for this grant. Start with platter.proposals.overview for what to do next and what was decided. Workspace approval rules and any extra review selected at issuance apply. request_send only queues review. Delegated first delivery requires proposals.read and proposals.deliver, and a revised offer also revisions.deliver. Reminder emails go only for an offer whose reminders field says so. With reminders.schedule pass reminders with the send, or use platter.reminders.schedule afterwards. platter.offers.suggest needs offers.suggest and prepares a reply or price for a person to decide. Before you tell a buyer that a price is final or that something is coming, read limits in read_proposal and platter.buyers.options. platter.proposals.changes needs changes.read and lists every recorded outcome. platter.buyers.progress needs engagement.read and says how far each buyer got and what stopped them. Use inspect_delivery before platter.proposals.send and for receipt lookup. While the firm’s email is off a client cannot accept by link: accept in platter.buyers.options says how they can, such as signing in person or on paper. Find buyer questions with platter.followups.list. platter.offers.answer needs an offers.answer grant and platter.questions.answer a questions.answer grant. platter.payments.record needs a payments.record grant and only records money already received. Without it the owner, an administrator or billing records a deposit received outside Stripe. platter.agreements.change needs an agreements.change grant and records an agreed lower price or cancellation after signing. No tool approves, signs or initiates payment.' })
+  return result({ protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[1], capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'platter', version: '1.0.0' }, instructions: 'Read platter://registry for canonical mappings, unavailable jobs and held authority. Tools use the current structured proposal model with built-in starters and the key owner’s personal templates. Reading analytics are unavailable. Use tools/list for this grant. Start with platter.proposals.overview for what to do next and what was decided. Workspace approval rules and any extra review selected at issuance apply. request_send only queues review. Delegated first delivery requires proposals.read and proposals.deliver, and a revised offer also revisions.deliver. Reminder emails go only for an offer whose reminders field says so. With reminders.schedule pass reminders with the send, or use platter.reminders.schedule afterwards. platter.offers.suggest needs offers.suggest and prepares a reply or price for a person to decide. Before you tell a buyer that a price is final or that something is coming, read limits in read_proposal and platter.buyers.options. platter.proposals.changes needs changes.read and lists every recorded outcome. platter.buyers.progress needs engagement.read and says how far each buyer got and what stopped them. Use inspect_delivery before platter.proposals.send and for receipt lookup. While the firm’s email is off a client cannot accept by link: accept in platter.buyers.options says how they can, such as signing in person or on paper. Find buyer questions with platter.followups.list. platter.offers.answer needs an offers.answer grant and platter.questions.answer a questions.answer grant. platter.payments.record needs a payments.record grant and only records money already received. Without it the owner, an administrator or billing records a deposit received outside Stripe. platter.agreements.change needs an agreements.change grant and records an agreed lower price or cancellation after signing. No tool approves, signs or initiates payment. platter.stops.read needs a stops:read grant and platter.stops.take a stops:write grant. ' + STOP_ROUND('platter', !!relayStops(env)) })
  }
  if (message.method === 'ping') return result({})
  const allowed = (name: string) => {

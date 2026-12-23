@@ -59,9 +59,9 @@ day for an offer that was changed and sent again, so Platter may have closed it 
 PandaDoc's export does not hold the reminders it sent, so that side stays empty. Reading it changes nothing, and the
 imported agreements stay in PandaDoc.
 
-**Going back.** Start new offers in PandaDoc again. An offer sent from Platter stays open, with any reminders a
-person said yes to, until it is signed, closes or is withdrawn. Withdrawing it emails that buyer. Offers signed in
-Platter, with their payments, finish in Platter, so keep it until they are paid. **Import > Download your records**
+**Going back.** Start new offers in PandaDoc again, or in the product you came from. An offer sent from Platter stays open, with any reminders a
+person said yes to, until it is signed, closes or is withdrawn. Before you send the same work from the other product,
+withdraw it here with **Withdraw proposal**, so that nobody can sign both. Whoever withdraws it chooses whether the buyer gets a notice. Offers signed in Platter, with their payments, finish in Platter, so keep it until they are paid. **Import > Download your records**
 gives the owner clients, prices, proposals, payments and signed agreements as CSV and PDF files.
 
 **Taking people elsewhere.** **Clients > Download people CSV** gives the owner every client and imported contact once,

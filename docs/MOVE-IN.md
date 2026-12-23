@@ -62,6 +62,9 @@ payments due show PandaDoc's last status and total, not what the buyer owes now.
 email, from an agent or a person. Codes that a person asks for, answers to their own questions and notices about their
 own payment still go. A signed copy is held after a stop recorded in Platter itself: it shows the reason, and a person
 downloads it and passes it on. It goes after a stop said to another tool or to the mail service.
+They can still get an offer from a person: **Make the client link without email** on the approved proposal freezes the
+offer and sends nothing. The person passes the link on, starts **In-person signing**, or prints the PDF and uploads the
+signed copy. An agent cannot do this.
 Someone the mail service refuses for good joins the same list. The owner sees it on **Clients** and only the owner can
 lift it. Lifting it here does not change the mail service's own list. The list goes into an export and comes back
 with an import.
@@ -155,8 +158,11 @@ its columns.
 | Upload as | File | What arrives |
 | --- | --- | --- |
 | `documents` | **Envelope Report** and **Envelope Recipient Report** (CSV) with the ZIPs of completed and open PDFs, all unchanged in one move-in | Every envelope with its status, who has signed, when it runs out and its PDF, read-only |
-| `contacts` | People from the address book, as a CSV with the headings `platter.movein.status` lists, separated by commas or semicolons | Contacts, and one client for each email. Two people who share an email come in as one row |
+| `contacts` | People from the address book, as a CSV with the headings `platter.movein.status` lists, separated by commas or semicolons | Contacts, and one client for each email. For two people who share an email, write one row with both names: the preview refuses a second row with that email |
 | `catalog` | The current prices from the spreadsheet, as a CSV with the headings listed there | The price list |
+
+First the owner chooses the workspace currency in Settings, because it starts as US dollars and cannot change after
+the first price, template or proposal. Until then a price list in another currency comes in without usable prices.
 
 Before exporting the Envelope Report, set its dates to cover the whole time the account was used and add the columns
 **Status**, **Recipient Email** and **Expiration Date**. Download the PDFs with their certificate of completion.
@@ -169,9 +175,18 @@ as written and are listed. Amounts stay unknown, never zero. A company that keep
 **Total** and **Total currency** to the Envelope Report, or put them in notes.
 
 **What does not come along.** Amounts, deposits, what is still due, and anything DocuSign never saw: offers sent as a
-PDF by email, signed on paper, or not sent yet. Put these in notes, or write the open ones again as new offers.
-Envelopes already with a buyer finish in DocuSign, which voids them on their expiration date. Void one there before
-offering the same work from Platter. Upload both reports again when something changes: only that comes in.
+PDF by email, signed on paper, or not sent yet. Put these in notes, also on envelopes that are already signed, or
+write the open ones again as new offers.
+
+**Envelopes already with a buyer** finish in DocuSign, which voids them on their expiration date. Leave one there when
+somebody has already signed it: voiding it makes that person sign again. To offer the same work from Platter, go in
+this order: write and approve the new offer, look in DocuSign that nobody has signed, void the envelope there, see it
+as Voided, then send the new offer. Upload both reports again when something changes: only that comes in.
+
+**The name your clients see.** The top line of the client page is the `name` in
+[src/branding.json](ADAPT.md) of your installation, which is Platter until somebody changes it. The company name sent
+by a Business stands on the sign-in page, not on client pages. Look at **Preview client page** before you approve the first offer,
+because a change to an offer needs a new approval. **Brand kit** sets the name inside one offer's document.
 
 ## Reviewed PandaDoc move-in (`MIG-001`)
 

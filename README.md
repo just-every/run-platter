@@ -43,7 +43,7 @@ An expired or lost client verification can be replaced with **Send fresh client 
 
 ## Prepare with an agent
 
-In [Agent access](docs/AGENT-ACCESS.md), select permissions, draft review and an optional expiry. Store the once-shown key securely. Revoke it to stop access. Workspace rules apply to every draft. A key cannot approve, send, sign or move money.
+In [Agent access](docs/AGENT-ACCESS.md), select permissions, draft review and an optional expiry. Store the once-shown key securely. Revoke it to stop access. Workspace rules apply to every draft. A key cannot approve, sign or move money, and it sends an approved offer only with a permission you give it for that.
 
 Use the HTTP command door with an `Authorization: Bearer` header. Keep credentials in your client's private configuration, never in source or shell history:
 

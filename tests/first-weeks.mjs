@@ -72,6 +72,19 @@ export async function firstWeeks(t) {
  // An offer still open shows where its next link goes.
  await command('client.correct', { id: nolan, from: 'nolan@new.example', email: 'nolan@third.example' })
  assert.match((await h.send('/app/proposal?id=' + draft, undefined, owner)).text, /Recipient <strong>nolan@new\.example<\/strong>, where the last link went/)
+ // Said for either address, a stop holds for both, so the offer that is out stops writing too.
+ const stops = async () => (await h.state(owner)).stops.map(stop => stop.email).sort()
+ await command('client.stop', { email: 'nolan@third.example' })
+ assert.deepEqual(await stops(), ['nolan@new.example', 'nolan@old.example', 'nolan@third.example'])
+ for (const email of await stops()) await command('client.unstop', { email, confirm: 'yes' })
+ assert.deepEqual(await stops(), [])
+ await command('client.stop', { email: 'nolan@new.example' }); assert.ok((await stops()).includes('nolan@third.example'))
+ // Signers named on an offer that is not sent keep their own address, so the correction says where to change it first.
+ const pair = await client('Pair', 'ann@pair.example'), both = (await command('proposal.prepare', { clientId: pair, title: 'Pair kitchen', scope: 'A kitchen.', depositPercent: 0, packages })).id
+ const plan = [{ id: 'client', name: 'Ann', email: 'ann@pair.example', role: 'signer', group: 1 }, { id: 'bo', name: 'Bo', email: 'bo@pair.example', role: 'signer', group: 2 }]
+ await command('recipient.save', { ...await exact(both), recipients: plan })
+ const refused = await command('client.correct', { id: pair, from: 'ann@pair.example', email: 'ann@home.example' }, 409)
+ assert.match(refused.error, /still name the old address.*Pair kitchen/)
  // Whoever said stop still gets none under the corrected address.
  await command('client.stop', { email: 'other@new.example' })
  await command('client.correct', { id: taken, from: 'other@new.example', email: 'other@third.example' })
@@ -112,6 +125,10 @@ export async function firstWeeks(t) {
  await command('expiry.set', { ...await exact(late), mode: 'days', days: 2 })
  await command('reminder.configure', { ...await exact(late), enabled: 'yes', consent: 'yes', timeZone: 'Europe/Dublin', afterDays: '1, 4', beforeDays: '1', cap: 5, subject: 'Your kitchen', message: 'Have a look.' })
  const door = await send(late)
+ // The second signer of a public form is invited after the first has signed, so their link does not go out early.
+ await command('expiry.set', { ...await exact(both), mode: 'days', days: 2 }); await command('proposal.approve', await exact(both))
+ await command('proposal.send', await exact(both))
+ await h.db.batch([h.db.prepare('INSERT INTO p_public_signing_submissions(proposal_id,review_id,name,company) VALUES(?1,?1,?2,?2)').bind(both, 'Pair'), h.db.prepare('DELETE FROM p_invitation_messages WHERE proposal_id=? AND recipient=?').bind(both, 'bo@pair.example')])
  await lab.later(3 * day); await lab.renew(); owner = await lab.signIn()
  // Noon two days after it closed, so quiet hours hold nothing back.
  const noon = (await row(late)).expiry.deadlineAt + 2.5 * day, cron = async at => (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '*/15 * * * *' })
@@ -121,6 +138,9 @@ export async function firstWeeks(t) {
  for (const press of [1, 2]) assert.equal((await h.send(door + '/action?name=expiry.reopen', {}, mary)).status, 200, 'press ' + press)
  assert.deepEqual(asks().map(m => m.to), [[h.auth.OWNER_EMAIL]]); assert.match(asks()[0].text, /walsh@home\.example asks to reopen revision 1/)
  const letters = () => to('walsh@home.example').filter(m => !/code/i.test(m.subject)).map(m => m.subject), had = letters().length
+ await h.db.prepare('INSERT INTO p_reopen_requests(id,proposal_id,revision,deadline_at,requested_at) SELECT ?,p.id,p.revision,e.deadline_at,e.deadline_at FROM p_proposals p JOIN p_expiry e ON e.proposal_id=p.id WHERE p.id=?').bind('pair-asks', both).run()
+ await command('expiry.set', { ...await exact(both), mode: 'days', days: 60 })
+ assert.deepEqual(mail.filter(m => m.subject === 'Your proposal is open again: Pair kitchen').map(m => m.to), [['ann@pair.example']])
  const reopened = new Date(Date.now() + 9 * day).toISOString().slice(0, 10)
  await command('expiry.set', { ...await exact(late), mode: 'date', date: reopened })
  assert.deepEqual(letters().slice(had), ['Your proposal is open again: Walsh kitchen'])
@@ -133,9 +153,11 @@ export async function firstWeeks(t) {
  await command('expiry.set', { ...await exact(late), mode: 'days', days: 30 })
  assert.equal(letters().length, had + 2)
 
- // An email that came back is told to whoever sent it while they may read the offer. After that the owner hears it.
+ // An email that came back is told to whoever sent it while they may send the offer. After that the owner hears it.
  const former = (await h.state(owner)).teamPeople.find(p => p.email === 'sales@slaney.example').id, told = noon + day + 3600000
  await h.db.prepare('INSERT INTO p_bounce_notices(id,proposal_id,recipient,sender_id,created_at) VALUES(?,?,?,?,?)').bind('came-back', late, 'walsh@home.example', former, told).run()
  await cron(told)
  assert.deepEqual(mail.filter(m => m.subject === 'Email returned: Walsh kitchen').map(m => m.to), [[h.auth.OWNER_EMAIL]])
+ assert.deepEqual((await h.state(owner)).bounceNotices.map(notice => notice.id), ['came-back'], 'and finds it on the proposal')
+ await command('delivery.dismiss', { noticeId: 'came-back', reason: 'Called them' })
 }

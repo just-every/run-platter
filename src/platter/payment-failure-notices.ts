@@ -14,7 +14,7 @@ export const failureReason=(reason:string)=>reasons[reason]??reasons.payment_fai
 const eligible=`SELECT g.* FROM p_payment_failure_authority g
  JOIN p_proposals p ON p.id=g.proposal_id AND p.revision=g.revision AND p.status='accepted'
  JOIN p_acceptances a ON a.proposal_id=p.id AND a.revision=p.revision AND a.email=g.recipient
- JOIN p_clients c ON c.id=p.client_id AND c.id=g.client_id AND c.email=g.recipient
+ JOIN p_clients c ON c.id=p.client_id AND c.id=g.client_id
  JOIN p_signature_facts f ON f.proposal_id=a.proposal_id AND f.revision=a.revision AND f.method='mailbox code' AND f.verified_at IS NOT NULL
  JOIN oa_operators o ON o.id=g.owner_id AND o.version=g.owner_version AND o.email=g.firm_email AND o.role='owner' AND o.status='active'
  JOIN p_connections conn ON conn.id='workspace:stripe' AND conn.account_id=g.account_id AND conn.version=g.connection_version AND conn.status='connected' AND conn.broken_at IS NULL
@@ -38,7 +38,7 @@ export async function failureNoticeCommand(env:Bindings,actor:Actor,input:Record
   const {connection}=await providerCredential(env,'workspace:stripe')
   const row=await db.prepare(`SELECT a.*,i.id AS intent_id,i.account_id,i.authorized_at,s.token,c.id AS client_id,c.email AS client_email,o.version AS owner_version,o.email AS firm_email
    FROM p_acceptances a JOIN p_proposals p ON p.id=a.proposal_id AND p.status='accepted' AND p.revision=a.revision
-   JOIN p_clients c ON c.id=p.client_id AND c.email=a.email
+   JOIN p_clients c ON c.id=p.client_id
    JOIN p_signature_facts f ON f.proposal_id=a.proposal_id AND f.revision=a.revision AND f.method='mailbox code' AND f.verified_at IS NOT NULL
    JOIN p_collection_intents i ON i.proposal_id=a.proposal_id AND i.revision=a.revision AND i.authorized_at IS NOT NULL AND i.deposit_cents=a.deposit_cents AND i.currency=a.currency AND i.status!='succeeded'
    JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision AND s.slot_id='client' AND COALESCE(s.recipient,c.email)=a.email

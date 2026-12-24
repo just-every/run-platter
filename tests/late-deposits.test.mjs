@@ -76,6 +76,9 @@ test('PAY-004 a slow deposit nobody returns to is recorded once when it clears, 
  const { h, wait, pay, read, bill, show, sync, edge, mismatch, told, record } = await studio(t)
  await h.mf.dispatchFetch(h.origin + '/setup', { method: 'POST', redirect: 'manual', body: 'confirm=yes', headers: { origin: h.origin, cookie: h.owner, 'content-type': 'application/x-www-form-urlencoded' } })
  const cleared = await pay(), failed = await pay(), wrong = await pay(), foreign = await pay()
+ // The saved address is put right while the bank works. The copy still goes to the person who signed.
+ const { client_id: who, email: from } = await h.db.prepare('SELECT p.client_id,a.email FROM p_proposals p JOIN p_acceptances a ON a.proposal_id=p.id WHERE p.id=?').bind(cleared.id).first()
+ await h.cmd('client.correct', { id: who, from, email: 'corrected@marsh.example' })
  for (const time of [2 * hour, 2 * day]) {
   await wait(time)
   assert.deepEqual(await read(cleared), processing, 'A payment the bank still works on is neither paid nor late')

@@ -6,7 +6,7 @@ import { capturesMail } from '../mail'
 import { providerCredential, providerFetch, type ProviderCredential } from '../connections'
 import { actorById } from '../credentials'
 import { approvalPlan, approvalTrigger } from '../approvals'
-import { administrators, permitted } from '../permissions'
+import { administrators, permitted, senders } from '../permissions'
 import { negotiatedView, pendingNegotiation } from '../negotiation'
 import { clientOffer } from '../open-offer'
 import { need } from '../model'
@@ -41,10 +41,10 @@ export async function routeAvailable(env:Bindings,r:any) {
  if(!authorizer||!administrators.includes(authorizer.role))return false
  return Boolean(await env.DB.prepare("SELECT 1 FROM p_notification_route_authority a JOIN p_connections c ON c.id=? WHERE a.route_id=? AND c.status='connected' AND c.version=? AND c.broken_at IS NULL AND EXISTS(SELECT 1 FROM p_connection_secrets s WHERE s.connection_id=c.id) AND EXISTS(SELECT 1 FROM p_notification_routes r WHERE r.id=a.route_id AND (r.operator_id IS NULL OR EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=r.operator_id AND o.status='active' AND o.email=r.recipient_email)))").bind('workspace:'+r.provider,r.id,r.connection_version).first())
 }
-/** Who hears that an email came back: whoever sent it while they may still read the offer, and the owner after that. */
+/** Who hears that an email came back and settles it: whoever sent it while they may still send the offer, and the owner after that. */
 export async function returnedReader(env:Bindings,notice:{sender_id:string;proposal_id:string}){
  const person=await actorById(env.DB,notice.sender_id)
- if(person)try{await permitted(env.DB,person,notice.proposal_id);return person}catch{}
+ if(person&&senders.includes(person.role))try{await permitted(env.DB,person,notice.proposal_id,'send');return person}catch{}
  const owner=await env.DB.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY id LIMIT 1").first<string>('id')
  return owner?await actorById(env.DB,owner):undefined
 }

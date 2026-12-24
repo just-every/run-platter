@@ -13,6 +13,9 @@ export async function correctClient(db: D1Database, actor: Actor, input: Record<
  const address = email(input.email)
  need(address !== client.email, 'This is the address already saved')
  need(!await db.prepare('SELECT 1 FROM p_clients WHERE lower(email)=lower(?) AND id<>?').bind(address, client.id).first(), 'Another client already has this address. Nothing was changed.', 409)
+ // Named signers carry their own address, so a person changes it there first and approves the offer again.
+ const named = (await db.prepare(`SELECT p.title FROM p_proposals p WHERE p.client_id=? AND p.status IN ('draft','approved') AND EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE lower(json_extract(r.value,'$.email'))=lower(?)) ORDER BY p.id LIMIT 5`).bind(client.id, client.email).all<{ title: string }>()).results
+ need(!named.length, 'The signers of an offer that is not sent yet still name the old address. Change it there first: ' + named.map(offer => offer.title).join(', '), 409)
  const stop = await stopped(db, client.email), sent = `SELECT id FROM p_proposals WHERE client_id=? AND status IN ('sent','accepted')`
  await commit(db, actor, [
   db.prepare(`UPDATE p_shares SET recipient=? WHERE slot_id='client' AND recipient IS NULL AND proposal_id IN (${sent})`).bind(client.email, client.id),

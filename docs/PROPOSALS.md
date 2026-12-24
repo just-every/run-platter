@@ -211,8 +211,10 @@ proposal, **Correct address and send fresh invitation** sends the same offer to
 the right address, invalidates the old link and verification session, and keeps the frozen offer and client record unchanged.
 To correct the saved client record as well, an owner or admin opens **Clients**
 and corrects the address there. Later offers go to the new address. Offers
-already sent or signed keep the address they went to, a request for no more
-email moves with the person, and reminders on unsent offers need a new yes.
+already sent or signed keep the address they went to, and the signed copy goes
+to the address that signed. A request for no more email holds for both
+addresses, whichever one it was said for. Reminders on unsent offers need a new
+yes. Where an unsent offer names its signers, change the address there first.
 Verification codes use the corrected invitation address. The follow-up closes
 only when the provider accepts that correction, or the owner logs a dismissal
 reason; an uncertain sending result stays open. While it is open, no scheduled

@@ -1375,6 +1375,11 @@ test('SEND-008 explicit SMS consent, signed delivery callbacks, HELP and STOP pr
   await h.cmd('signer.method',{id:otherId,version:otherRow.version,method:'SMS code'})
   assert.equal((await h.send(otherPath+'/action?name=code.request',{})).status,200)
   const otherCode=sms.at(-1).Body.match(/\b\d{6}\b/)[0],otherVerified=await h.send(otherPath+'/action?name=code.verify',{code:otherCode});assert.equal(otherVerified.status,200)
+  // On the day the client was told that their offer is open again, no reminder follows by text either.
+  const reopenedAt=Date.parse('2030-03-10T16:00:00Z')
+  await h.db.prepare("INSERT INTO p_reopen_requests(id,proposal_id,revision,deadline_at,requested_at,resolved_at,resolution) VALUES('reopened',?1,?2,?3,?3,?3,'extended')").bind(id,row.revision,reopenedAt).run()
+  await tick('2030-03-10T17:00:00Z');assert.equal(sms.length,2)
+  await h.db.prepare("DELETE FROM p_reopen_requests WHERE id='reopened'").run()
   await tick('2030-03-10T17:00:00Z');assert.equal(sms.length,3,'SMS reminder uses the existing schedule')
   const emailsBefore=email.filter(m=>m.subject.startsWith('Reminder:')).length
   assert.equal((await callback('inbound',{...inbound,Body:'stop'})).status,200)

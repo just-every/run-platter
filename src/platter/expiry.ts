@@ -143,6 +143,8 @@ async function openAgainMail(env: Bindings, a: Actor, row: any, expiresOn: strin
  // The request does not say which of several signers made it, so everybody who has not signed is told.
  const waiting = (await db.prepare(`SELECT s.slot_id,s.token,COALESCE(s.recipient,c.email) AS recipient FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id
   WHERE p.id=? AND s.revision=p.revision AND NOT ${stoppedSql('COALESCE(s.recipient,c.email)')} AND NOT ${bouncedSql('p.id', 'COALESCE(s.recipient,c.email)')}
+  AND (NOT EXISTS(SELECT 1 FROM p_public_signing_submissions pub WHERE pub.proposal_id=p.id)
+   OR EXISTS(SELECT 1 FROM p_invitation_messages m WHERE m.proposal_id=p.id AND m.revision=p.revision AND m.recipient=COALESCE(s.recipient,c.email)))
   AND (p.recipient_plan='[]' OR EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE json_extract(r.value,'$.id')=s.slot_id AND json_extract(r.value,'$.role')='signer'))
   AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures sig WHERE sig.proposal_id=p.id AND sig.revision=p.revision AND sig.slot_id=s.slot_id)
   AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts x WHERE x.proposal_id=p.id AND x.revision=p.revision AND x.recipient=COALESCE(s.recipient,c.email))`).bind(row.id).all<any>()).results

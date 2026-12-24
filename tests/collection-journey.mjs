@@ -159,6 +159,8 @@ export async function failureNoticesJourney(h,edge){
  edge.fail(p.saved);assert.equal((await refresh()).status,200)
  assert.equal((await h.db.prepare('SELECT count(*) n FROM p_payment_failures').first()).n,0,'A failure without explicit owner authority sends nothing')
  delete edge.intents.get(p.saved.provider_intent).latest_charge
+ // A corrected client address changes nothing for the person who signed and still pays.
+ await h.cmd('client.correct',{id:(await h.db.prepare('SELECT client_id FROM p_proposals WHERE id=?').bind(p.id).first('client_id')),from:signature.email,email:'corrected@marsh.example'})
  await p.authorize()
  assert.equal((await refresh()).status,200)
  assert.equal((await h.db.prepare('SELECT count(*) n FROM p_payment_failures').first()).n,0,'Initial payment-method status is not a failure')

@@ -65,9 +65,27 @@ export const erasedStops = async (db: D1Database) => await db.prepare(`SELECT CO
 /** `elsewhere` marks a stop said to another tool or to the mail service, not to Platter. */
 export interface HeardStop { email: string; at: string; said_to: string; elsewhere?: true; reason?: string; recordedAt: number; by?: string; told?: string | null }
 const erasedWords = 'Platter, before their record was erased'
+/** One client can have two addresses here: the one saved now, and the one an offer went to before it was corrected. A stop said for
+ * either holds for both. A signer who took over from the client is another person. */
+async function otherAddresses(db: D1Database, heard: readonly HeardStop[]): Promise<HeardStop[]> {
+ const pairs = `SELECT c.id,lower(c.email) AS saved,lower(s.recipient) AS sent FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id
+  WHERE s.slot_id='client' AND p.recipient_plan='[]' AND lower(s.recipient)<>lower(c.email) AND NOT EXISTS(SELECT 1 FROM p_signer_replacements x WHERE x.proposal_id=p.id AND x.revision=s.revision)`
+ const { results } = await db.prepare(`WITH same AS (${pairs}) SELECT DISTINCT * FROM same WHERE id IN (SELECT id FROM same WHERE saved IN (SELECT value FROM json_each(?1)) OR sent IN (SELECT value FROM json_each(?1)))`)
+  .bind(JSON.stringify(heard.map(stop => written(stop.email)))).all<{ id: string; saved: string; sent: string }>()
+ const given = new Set(heard.map(stop => spelled(stop.email))), also = new Map<string, HeardStop>()
+ for (const { email: address, at, said_to, recordedAt, by } of heard) {
+  const ids = new Set(results.filter(row => [row.saved, row.sent].includes(written(address))).map(row => row.id))
+  for (const other of results.filter(row => ids.has(row.id)).flatMap(row => [row.saved, row.sent])) {
+   const before = also.get(spelled(other))
+   if (!given.has(spelled(other)) && (!before || before.at < at)) also.set(spelled(other), { email: other, at, said_to, reason: 'Said for another address of this person', recordedAt, by })
+  }
+ }
+ return [...also.values()]
+}
 /** Adds stops. One that stands moves to a later time and a new place, since a yes to another tool may lie between. The same or an earlier
  * time changes nothing. A stop that was said to Platter itself stays one. One that was lifted starts again, unless the person said it before the yes. */
-export async function saveStops(db: D1Database, people: readonly HeardStop[]) {
+export async function saveStops(db: D1Database, heard: readonly HeardStop[]) {
+ const people = [...heard, ...await otherAddresses(db, heard)]
  const known = await knownStops(db, people.map(person => person.email))
  const rows = people.map(({ email: address, at, said_to, elsewhere, reason, recordedAt, by, told }) => {
   const row = known.get(spelled(address)), names = row?.erased ? { said_to: erasedWords } : { email: spelled(address), reason: reason ?? said_to, said_to }

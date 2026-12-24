@@ -5,7 +5,7 @@ import { demoEffect } from '../modules/demo/index.mjs'
 import type { Bindings } from '../auth.server'
 import { actorById } from './credentials'
 import { currentTime, localDate } from './expiry-time'
-import { expiryFor, expiryOpenSql } from './expiry'
+import { expiryFor, expiryOpenSql, openedAgainOn } from './expiry'
 import { authority, commit, exact, hash, need, text, type Actor } from './model'
 import { hostedStepGuard, type HostedSigning } from './hosted-session'
 import { groupRows } from './proposal-rows'
@@ -249,6 +249,8 @@ export async function runSms(env:Bindings){
  for(const s of settings){
   try{
    const ctx=await live(env,s.proposal_id,'scheduled'),config=JSON.parse(s.settings);need(ctx.c.time_zone===s.time_zone&&ctx.row.revision===s.revision,'SMS and email recipient settings differ',409)
+   // The client was written to today that the offer is open again.
+   if(await openedAgainOn(db,s.proposal_id,s.time_zone)===localDate(now,s.time_zone))continue
    const slots=reminderSlots(config,s.sent_at,s.time_zone,{date:s.expires_on,deadlineAt:s.deadline_at},await reminderPolicy(db))
    for(const slot of slots.filter(slot=>slot.at<=now)){
     if(await db.prepare("SELECT 1 FROM p_sms_runs WHERE proposal_id=? AND revision=? AND kind='scheduled' AND slot=?").bind(s.proposal_id,s.revision,slot.id).first())continue

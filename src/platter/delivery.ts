@@ -8,6 +8,7 @@ import { deliveryIntake } from './delivery-intake.mjs'
 import { commit, email, need, proposal, secret, text, type Actor } from './model'
 import { mailStatusSql } from './mail-outcome'
 import { signedCopyFacts } from './signed-copy'
+import { returnedReader } from './notifications/dispatch'
 import { stopReported } from './stop-round'
 import { mayEmail } from './stops'
 import { dispatchMail, proposalMail, queueMail } from './mail'
@@ -42,9 +43,11 @@ export async function deliveryState(env: Bindings, actor: Actor) {
  WHERE m.sender_id IS NOT NULL) WHERE rank=1 ORDER BY created_at DESC,id`).bind(env.AUTH_ORIGIN).all<any>()).results
   .map(({party,body,held_reason,...mail})=>({...mail,...signedCopyFacts(env.AUTH_ORIGIN,{party,body,held_reason,status:mail.status,provider:mail.provider})}))
  const visibility=scope(actor,'send')
- const bounceNotices = senders.includes(actor.role) ? (await env.DB.prepare(`SELECT n.*,p.title
+ const found = senders.includes(actor.role) ? (await env.DB.prepare(`SELECT n.*,p.title
  FROM p_bounce_notices n JOIN p_proposals p ON p.id=n.proposal_id
- WHERE n.sender_id=? AND (${visibility.sql}) ORDER BY n.created_at,n.id`).bind(actor.id,...visibility.values).all<any>()).results : []
+ WHERE (n.sender_id=?1 OR ?2) AND (${visibility.sql}) ORDER BY n.created_at,n.id`).bind(actor.id,Number(actor.role==='owner'),...visibility.values).all<any>()).results : []
+ const bounceNotices = []
+ for (const notice of found) if (notice.sender_id===actor.id || (await returnedReader(env,notice))?.id===actor.id) bounceNotices.push(notice)
  return { deliveries, bounceNotices }
 }
 
@@ -53,7 +56,7 @@ export async function deliveryCommand(env: Bindings, actor: Actor, name: string,
  const db=env.DB, noticeId=text(input.noticeId,'a notice'), at=Date.now()
  const notice=await db.prepare(`SELECT n.* FROM p_bounce_notices n WHERE n.id=?`).bind(noticeId).first<any>()
  need(notice,'Bounce notification not found',404)
- need(notice.sender_id===actor.id,'Only the active sending person manages this notice',403)
+ need(notice.sender_id===actor.id || (await returnedReader(env,notice))?.id===actor.id,'Only the active sending person manages this notice',403)
  await permitted(db,actor,notice.proposal_id,'send')
  if(name==='delivery.read') {
   await commit(db,actor,[db.prepare('UPDATE p_bounce_notices SET read_at=COALESCE(read_at,?) WHERE id=?').bind(at,noticeId)],true)
@@ -82,7 +85,7 @@ export async function deliveryCommand(env: Bindings, actor: Actor, name: string,
   statement,
   db.prepare("INSERT INTO p_bounce_notice_transport(notice_id,correction_mail_id) VALUES(?,(SELECT id FROM p_mail WHERE proposal_id=? AND sender_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1)) ON CONFLICT(notice_id) DO UPDATE SET correction_mail_id=excluded.correction_mail_id").bind(noticeId,old.id,actor.id),
   db.prepare('UPDATE p_bounce_notices SET action=? WHERE id=?').bind('Corrected invitation address to '+recipient,noticeId),
- ],true,{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status='sent') AND EXISTS(SELECT 1 FROM p_bounce_notices WHERE id=? AND sender_id=? AND closed_at IS NULL) AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=?",values:[old.id,old.version,noticeId,actor.id,approval.policyVersion]})
+ ],true,{sql:"EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status='sent') AND EXISTS(SELECT 1 FROM p_bounce_notices WHERE id=? AND sender_id=? AND closed_at IS NULL) AND COALESCE((SELECT version FROM p_approval_policy WHERE singleton=1),0)=?",values:[old.id,old.version,noticeId,notice.sender_id,approval.policyVersion]})
  await dispatchMail(env,old.id)
  return {id:old.id,shareUrl}
 }

@@ -22,7 +22,7 @@ const context=`SELECT i.*,r.id AS recovery_id,r.provider_attempt,r.reason,r.atte
   ORDER BY last.attempted_at DESC,last.observed_at DESC,last.rowid DESC LIMIT 1)
  JOIN oa_operators o ON o.id=? AND o.role='owner' AND o.status='active'
  LEFT JOIN p_invoices inv ON inv.proposal_id=p.id AND inv.currency=a.currency
- LEFT JOIN p_clients c ON c.id=p.client_id AND c.email=a.email
+ LEFT JOIN p_clients c ON c.id=p.client_id
  LEFT JOIN p_signature_facts f ON f.proposal_id=p.id AND f.revision=p.revision AND f.method='mailbox code' AND f.verified_at IS NOT NULL
  LEFT JOIN p_shares s ON s.proposal_id=p.id AND s.revision=p.revision AND s.slot_id='client'
   AND c.id IS NOT NULL AND f.proposal_id IS NOT NULL AND COALESCE(s.recipient,c.email)=a.email

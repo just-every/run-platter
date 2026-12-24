@@ -27,13 +27,14 @@ export function completionMailStatements(env:Bindings,id:string){
  return [...writes,...readyCompletionStatements(env,id)]
 }
 
-/** Only the signing transaction creates the grant. Payment refresh can consume it later. */
+/** The person who signed gets the copy at the address they signed with, also when the client's saved address was corrected since.
+ * Only the signing transaction creates the grant. Payment refresh can consume it later. */
 export function readyCompletionStatements(env:Bindings,id:string){
  const db=env.DB,writes:D1PreparedStatement[]=[]
  const ready=`SELECT g.*,a.snapshot FROM p_completion_authority g
  JOIN p_acceptances a ON a.proposal_id=g.proposal_id AND a.revision=g.revision
  JOIN p_proposals p ON p.id=a.proposal_id AND p.revision=a.revision AND p.status='accepted'
- JOIN p_clients c ON c.id=g.client_id AND c.id=p.client_id AND c.email=g.client_email
+ JOIN p_clients c ON c.id=g.client_id AND c.id=p.client_id
  JOIN oa_operators o ON o.id=g.owner_id AND o.version=g.owner_version AND o.email=g.firm_email AND o.role='owner' AND o.status='active'
  WHERE g.proposal_id=? AND a.email=g.recipient AND (
  COALESCE(json_extract(a.snapshot,'$.collectionPolicy.enabled'),0)=0
@@ -81,7 +82,7 @@ export async function completionAuthority(env:Bindings,row:any){
  const grant=await env.DB.prepare(`SELECT g.* FROM p_completion_authority g
  JOIN p_acceptances a ON a.proposal_id=g.proposal_id AND a.revision=g.revision
  JOIN p_proposals p ON p.id=a.proposal_id AND p.revision=a.revision AND p.status='accepted'
- JOIN p_clients c ON c.id=g.client_id AND c.id=p.client_id AND c.email=g.client_email
+ JOIN p_clients c ON c.id=g.client_id AND c.id=p.client_id
  JOIN oa_operators o ON o.id=g.owner_id AND o.version=g.owner_version AND o.email=g.firm_email AND o.role='owner' AND o.status='active'
  WHERE g.proposal_id=? AND g.revision=? AND a.email=g.recipient`).bind(ref.proposal_id,ref.revision).first<any>()
  need(grant&&row.proposal_id===ref.proposal_id&&row.proposal_revision===ref.revision&&row.sender_id===grant.owner_id&&row.recipient===(ref.recipient??(ref.party==='client'?grant.recipient:grant.firm_email)),'Completion mail authority changed; restored history never sends',403)

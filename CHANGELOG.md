@@ -1,5 +1,52 @@
 # Changes
 
+## 0.1.38 (24 Dec 2026)
+
+**For a company that comes from Qwilr, or from DocuSign with offers written in Word, and for every company that sends offers.** The move says who has already accepted or signed in the old product. Clients read your company's name, a wrong address can be put right, and an agent can say what came in this week without adding anything up. A stop said in a person's own words counts. There is no migration.
+
+**Look once, after the update:**
+
+- the list of people who are not emailed, on Clients: the first scheduled run adds the people who marked an email as spam;
+- Settings, for the Google Drive that keeps signed agreements: when the person who connected it has left or is no longer an owner or admin, nothing more is filed there until an owner or admin connects one;
+- each scheduled report that somebody should still get: a person whose role was reduced after the schedule was made is left out until you name them in a new one;
+- Stripe deposits you linked by hand, against refunds in Stripe: those already linked stay as they are;
+- invitations an agent sent that still wait for the mail service: they are held, because the approved text did not name the company. Send them again.
+
+Coming from Qwilr. An open page of somebody who asked for no email is marked, by the client's name in its title. Before a new offer goes out, Platter names what the same buyer already accepted in the old product, to the agent and beside the owner's send button. An address book counts as in only when its clients are here too. The guide says that Qwilr's export names no running fee, that somebody has to list them with who collects each, that a page value and an accepted total are not the same thing, and what stops when the Qwilr account closes.
+
+Coming from DocuSign. A later report without readable dates moves an envelope on. Who has signed stays known when only the Envelope Report comes again. An envelope that was drafted and thrown away does not count as sent. The guide says to choose the currency first, to leave an envelope where it is once somebody has signed it, and in which order to approve, void and send. Your download of all records now holds offers signed on paper.
+
+A client who wants no email. A person can make the client link without email and pass it on, or print the offer, which now has a place to sign. An agent can do neither. No letter goes to that client.
+
+What a client reads. The top line and tab of the page and the first line of the invitation name your company. After their own no, their link says that their answer arrived. A client who changes the package keeps an optional item that the new package offers at the same price. A fee with an end says ends before, because Platter renews nothing by itself.
+
+A wrong address. An owner or admin corrects a client's saved address on Clients. Offers already sent or signed keep the address they went to, and the signed copy goes to the address that signed; Signer replacement moves an open offer. A request for no more email holds for both addresses. Reminders on unsent offers need a new yes, and an unsent offer that names its signers has to be changed first. When an email comes back and its sender may no longer send the offer, the owner gets the notice and can settle it.
+
+More time. When a client asks for more time on a closed offer, the owner gets one email. When a person sets a later day, each client who has not signed gets one email that the offer is open again, and no other letter or reminder text that day.
+
+Who may do what. A stop in a person's own words, by text message or in the first line of an email reply, counts as a stop, and so does a spam complaint. Offer and reminder texts follow it too, unless the person agreed to texts later. Colleagues read a client's details only with an offer they may see. An agent's words to a client carry no web address, except one the client named. An automatic reply is not taken for your answer. A Stripe charge that was partly given back cannot be linked as a whole deposit, and one the client's bank contests only when a person chooses that.
+
+Agents can now:
+
+- answer what came in between two days: platter.billing.read takes show received with from and to, and gives each payment with client, day and amount, money given back, and one total for each currency. Money on contracts signed elsewhere is not in it, and the answer says so;
+- compare a past period without a gap: in platter.movein.compare every offer stands in exactly one line, the lines add up to the offers looked at, and the headline names those signed in these days and those signed later;
+- read signedElsewhere, what the buyer already accepted in the old product, before a new offer goes out;
+- read in platter.buyers.options what a person can do for a client who wants no email.
+
+Permissions. There is no new permission, and no existing grant or key gains one. Colleagues and agents that read clients may see fewer details than before. Clients list the tools again after the update.
+
+Ways in, and what each was tried with. None was tried with a real export, so compare first. Qwilr and DocuSign: invented files of one company each, played through several weeks; compare which client each open Qwilr page belongs to, and for DocuSign the dates and who has already signed. PandaDoc: invented files of one agency; compare the dates, the recipient of each open document and the PDF beside each row. Proposify: an invented documents table, because Proposify does not publish its columns, with a fee list and PDFs; compare the columns, the stage, the currency and the closing days. Ignition, Better Proposals and other files: invented files; compare the counts, the amounts and a few records of each kind. Keep the old account open until everything agrees.
+
+What the owner still does by hand. Choose the currency before the first price. Put the company's name in src/branding.json or in Business. Record who must not be emailed. Write the list of running fees and who collects each. Void an open envelope in DocuSign before the same work goes out here, and leave one there that somebody has signed. Send an offer that several people sign, set its closing day, and give a client who wants no email their link. Correct a wrong address. Keep the sums still owed on contracts signed elsewhere: Platter never adds them up.
+
+What you need to do. Answer waiting requests, back up and update. Do the looks above.
+
+Undo. v0.1.37 runs on the same database, because there is no migration, no new binding and no setting to change. In a trial on one store with one record of each new kind, up, back and up again, neither version changed a record by starting. Before you go: disconnect a Drive whose connector has left, end report schedules that a person with a reduced role should not get, and cancel scheduled texts to people who asked for no more email, because v0.1.37 acts on all three again. Wait for deposits still on their way from a client whose address was corrected, because v0.1.37 sends no signed copy when such a deposit clears: hand that copy over yourself. There, a client's own no reads as withdrawn, nobody can correct a saved address, and an address corrected before stays corrected: a sent offer still goes by its old address. The invitation email does not name the company. No email goes out when a client asks for more time or gets it. Offers handed over by link stay valid. The audit list shows client.correct and invitation.by-hand as they are written. Agents stop until the owner sends the company policy again. After going forward, everything read as before, and a no given on v0.1.37 stays withdrawn.
+
+Limits. An agent cannot discard its own draft that was never sent: rename it and leave it, and it goes to nobody. An agent cannot set another VAT rate on a line it adds to a sent offer, so a person does that. A corrected address does not move an open offer by itself. An address book that still holds the old address makes a second client of somebody you added by hand, so correct the file before you import it. With several signers, only the one who said no reads that; the others read that the offer was withdrawn. A deposit on such an agreement can read covered beside Unallocated: it is the same money. The closing day is shown in the company's time zone only. The price list preview does not say that euro prices come in empty while the workspace is in US dollars, so choose the currency first. The offer page and, after a move, the Import page hold very many things to press. The backup guide does not say who makes backups or where the last one is: it is the owner, or whoever runs the installation. An offer in New Zealand dollars has no online deposit. The offer email does not name the sum or the last day by itself: write them in the message. The other limits of 0.1.37 still hold. Business, Stripe, mail, Qwilr and DocuSign were simulated in tests, and new French, German, Portuguese and Norwegian wording was not reviewed by a native speaker.
+
+Known money faults, and what to do. No fault that loses a record is known. Two figures an agent could give wrong are mended: what was signed in a past period, and what came in between two days. The known money faults listed under 0.1.37, 0.1.36 and 0.1.35 are unchanged, with the same advice.
+
 ## 0.1.37 (23 Dec 2026)
 
 **For a firm that comes from Proposify, and for every firm that changes an offer after sending it.** Platter now says which version a client can still sign, and one act stops it. Amounts, names and closing days from a Proposify table come over right. There is no migration.

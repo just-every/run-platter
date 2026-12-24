@@ -2016,6 +2016,14 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
+### Money received between two days, and what was accepted elsewhere, in 0.1.38
+
+`platter.billing.read` takes `show: "received"` with `from` and `to`, two whole days, both included. It gives each recorded payment, money given back beside it and one total for each currency. Say those totals as they stand. Money on contracts signed in another product is not in them. In `platter.movein.compare` every offer stands in exactly one line, so the lines add up to `Offers looked at`: name both the offers signed in the period and those signed later. `signedElsewhere` stands beside `openElsewhere` before a new offer goes out and names what the buyer already accepted in the old product. `platter.buyers.options` says what a person can do for a client who asked for no email.
+
+List the tools again. No permission is new, and no existing key or grant gains one. An agent's messages and answers to a client carry no web address, except one the client named. Only an owner or admin corrects a client's saved address, and no agent can.
+
+There is no migration, binding or setting. An invitation still waiting for the mail service at the update is held, because its approved text did not name the company: send it again. To go back, run v0.1.37 on the same database after the steps in [Going back](updating.md#going-back).
+
 ### What the client can sign meanwhile, and work that is finished, in 0.1.37
 
 While a changed offer waits, the client can still sign the revision they have, at its price. `clientHas` says so, with the revision and the sum, in the answers to `platter.offers.suggest`, `read_proposal` and `inspect_delivery`, and `platter.proposals.overview` says it in the reason for the next step. `platter.offers.hold` is new: it stops signing until the new revision is sent. It needs `offers.hold`, which no existing key or grant has or gains, and a private key cannot have it. How to use it is under [what the client can sign meanwhile](BUSINESS-AGENTS.md#what-the-client-can-sign-meanwhile).

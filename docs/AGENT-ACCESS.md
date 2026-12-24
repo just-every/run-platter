@@ -2016,6 +2016,12 @@ proposal review checks above operate independently.
 
 ## Upgrade and rollback
 
+### A lasting yes that was taken back, in 0.1.39
+
+Under a paired Business, a lasting yes the owner took back no longer returns when an earlier yes finishes late. Updating does not remove one that already came back, so ask the owner to look once at **Goes out without asking you** on the **Agents** page, `/agents`, which the link under **Business agents** in **Agent access** opens. Whether the next email then asks depends on company policy. [After a lasting yes is taken back](BUSINESS-AGENTS.md#after-a-lasting-yes-is-taken-back) says what each rule does, which reminders still go and what an agent can do. A private key at `/api/platter/agent/mcp` uses neither this permission nor this policy.
+
+List the tools again and read what each send says about the yes. There is no migration, binding, setting or new permission. To go back, run v0.1.38 on the same database after the steps in [Going back](updating.md#going-back): it has the fault.
+
 ### Money received between two days, and what was accepted elsewhere, in 0.1.38
 
 `platter.billing.read` takes `show: "received"` with `from` and `to`, two whole days, both included. It gives each recorded payment, money given back beside it and one total for each currency. Say those totals as they stand. Money on contracts signed in another product is not in them. In `platter.movein.compare` every offer stands in exactly one line, so the lines add up to `Offers looked at`: name both the offers signed in the period and those signed later. `signedElsewhere` stands beside `openElsewhere` before a new offer goes out and names what the buyer already accepted in the old product. `platter.buyers.options` says what a person can do for a client who asked for no email.

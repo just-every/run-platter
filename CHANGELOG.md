@@ -1,5 +1,27 @@
 # Changes
 
+## 0.1.39 (24 Dec 2026)
+
+**For every company whose agents email clients through Business.** When the owner takes back a lasting yes, it now stays taken back, also when an earlier yes was still on its way. Before, that earlier yes could finish afterwards and put the permission back, and the next email of that kind then went out without asking. This was found in tests with invented data, and no live case is known. There is no migration.
+
+**Look once, after the update.** Updating does not remove a permission that already came back. The owner opens Agent access, follows the link under Business agents to the Agents page (/agents), reads Goes out without asking you there, and takes back what should not be there.
+
+It concerns first offers, revised offers, reminders, answers to a client's question and plain messages to a client who signed, on 0.1.32 to 0.1.38. Private keys do not use this permission.
+
+What the next email does. Taking a lasting yes back does not always mean that the next one asks. Company policy decides first. Where it allows Sending outside the company, the next email goes out without asking. Where it says Ask first, it waits for whoever the rule names. Where it blocks, it is refused. Without such a rule it waits for the owner, unless they have given a newer lasting yes since. The Agents page, two answers that agents read and the guide for Business agents now say so. To have every later email wait, set Ask first before you take the yes back.
+
+What a take-back does not cancel. An email you already approved can still go out once, and one the mail service has cannot be recalled. Reminders and expiry warnings that ran on the lasting yes, without asking you, are held, also after you give a newer one. Those you approved yourself still go, whichever yes you pressed, also after Ask first. That covers reminders you approved together with a send, not only those asked for on their own. Reminders an agent set while company policy allowed them go too. Turn them off on each open offer, under Email reminders and Expiry and reopening.
+
+What an agent can do. It reads before each send whether that kind asks, reads on each offer whether a reminder will go, and can tell the owner when a kind they took back still goes out. It cannot give a lasting yes, take one back or turn reminders off.
+
+Permissions. There is no new permission, and no existing grant or key gains one. Lasting yeses, waiting requests, holds, stops and reminders stay as they are.
+
+What you need to do. Let every yes you already pressed show its outcome, answer waiting requests, back up and update. Do the look above before agents start again.
+
+Undo. v0.1.38 runs on the same database, because the way things are stored has not changed, but the fault comes back with it. In a trial on one store, back and forward again, neither version changed a record by starting. Before you go, set Sending outside the company to Ask first and take back every lasting yes, which also holds the reminders and expiry warnings that ran on them. There, answer only with Yes to this one only. Agents stop until the owner sends the company policy again.
+
+Limits. The other limits of 0.1.38 still hold. The known money faults listed under 0.1.37, 0.1.36 and 0.1.35 are unchanged, with the same advice.
+
 ## 0.1.38 (24 Dec 2026)
 
 **For a company that comes from Qwilr, or from DocuSign with offers written in Word, and for every company that sends offers.** The move says who has already accepted or signed in the old product. Clients read your company's name, a wrong address can be put right, and an agent can say what came in this week without adding anything up. A stop said in a person's own words counts. There is no migration.

@@ -16,8 +16,9 @@ Pair Platter from Business. Business then:
 - sends the company's agent policy. Until it arrives, every call is refused.
 
 Business grants each agent named permissions. The person it works for must be the owner of this
-Platter. Open **Agent access**, then **Business agents** to see connected agents, waiting approvals,
-reviews and the record of every call.
+Platter. **Agent access** lists the connected agents under **Business agents**. The link there, **See what
+they did, decide what waits for you, or pause them**, opens the **Agents** page at `/agents`: waiting
+approvals, what goes out without asking, reviews and the record of every call.
 
 ## What an agent can do
 
@@ -116,18 +117,55 @@ so it does not count as this yes.
 
 The owner can say yes to this one only, yes to later ones too, or no. After a no nothing is sent and the
 agent gets the reason, if the owner gave one. A lasting yes counts for what is asked after it: each request
-that already waits still needs its own answer. It is listed under **Business agents**, where the
-owner takes it back. The next email of that kind then waits again. Reminders that an agent set on that
-lasting yes are held too, and every answer about the offer says so. Reminders the owner said yes to by
-themselves keep going.
+that already waits still needs its own answer. The owner finds a lasting yes on the **Agents** page, `/agents`,
+under **Goes out without asking you**, and takes it back there. To get to that page, open **Agent access** and follow
+the link under **Business agents**. Company policy then decides whether the next one asks: see
+[After a lasting yes is taken back](#after-a-lasting-yes-is-taken-back).
 
-`tools/list` says for each of these tools whether the yes is `needed`, `standing`, `not_needed`, or left to a
-stricter `policy`. A company rule that names the external class and lets it go is already the yes for every kind. A rule for
+`tools/list` says for each of these tools whether the yes is `needed`, `each_time`, `standing`, `not_needed`, or
+left to a stricter `policy`. A company rule that names the external class and lets it go is already the yes for every kind. A rule for
 every class (`*`) is not. A rule that asks each time keeps asking each time, and limits, quiet hours, opt-outs,
 Pause and Stop apply as before.
 
 With email off nothing goes out, so nothing is asked: sends and reminders answer `mail_off`, and an answer
 only shows on the client's page. An answer to a payment question never sends an email and does not wait here.
+
+### After a lasting yes is taken back
+
+A yes the owner pressed before taking it back does not bring the permission back, however late its email goes
+out. What happens to the next email of that kind depends on the company's rule for **Sending outside the company**:
+
+| Company rule | The next email of that kind |
+| --- | --- |
+| None that names it | Waits for the owner, unless they have given a newer lasting yes since |
+| **Allow**, or **Allow, then review** | Goes out without asking |
+| **Ask first** | Waits for whoever the rule names, every time |
+| **Block** | Is refused, and nobody is asked |
+
+A rule can also cover one agent or one tool only, so read those too. To have every later email wait, the owner sets
+**Ask first** before taking the lasting yes back.
+
+Taking it back does not cancel everything already under way:
+
+- **An email the owner approved** can still go out once. One the mail service has cannot be recalled.
+- **Reminders and expiry warnings that ran on that lasting yes** are held. `reminders` on the offer says what will still
+  go. Reminders passed with a send, and the warning of that offer, belong to the yes for that kind of send, not to the
+  one for reminders. A newer lasting yes does not release them. The agent schedules the reminders again, or a person sets
+  them on the proposal. For the warning, a person saves the expiry there again.
+- **Reminders and expiry warnings the owner approved** still go, whichever yes they pressed, also after **Ask first**.
+  That covers reminders asked for on their own, and those named in the request to send the offer: the yes to that send
+  was the yes to them. Reminders an agent set while company policy allowed them go too. No tool here turns either off.
+  A person sets **Scheduled reminders** to **Off** under **Email reminders** on each open offer, and clears the warning
+  days under **Expiry and reopening**. **Pause** holds both, where an agent set them, until someone resumes the agents.
+
+Before agents start again, the owner opens `/agents` and looks at **Goes out without asking you**, the waiting requests,
+the rules for **Sending outside the company**, sends with an unknown outcome, and the reminders and closing day of each
+open offer. A send with an unknown outcome is checked with the mail service or the client, never repeated to find out.
+
+An agent can read before each send whether that kind asks, read `reminders` on the offer, and tell the owner when a
+kind they took back still goes out. It cannot give a lasting yes or take one back. After
+`standing_approval_withdrawn` it reads the offer. If nothing was sent and the email is still wanted, it makes the same
+call again with the same key. Company policy or a newer lasting yes can decide that call. Otherwise it waits for the owner.
 
 ### Monthly and other repeating prices
 
@@ -353,8 +391,8 @@ either. A request ended this way can stay listed until someone answers it or it 
 
 A held call that only the owner of a connected Business can answer, for any reason, also carries
 `business_request`. Pass it on to the Business as its `next` says, and the owner finds the request on their
-Today. A send that was already waiting when Platter was updated never appears there. The owner finds it under **Business
-agents**, a yes to it sends nothing because the page now shows the exact words, and the agent asks again.
+Today. A send that was already waiting when Platter was updated never appears there. The owner finds it on the
+**Agents** page, a yes to it sends nothing because the page now shows the exact words, and the agent asks again.
 
 A sign-in may last up to a day. One that lasts more than 15 minutes is refused once a newer company
 policy has arrived, and Business then issues another.
@@ -385,7 +423,7 @@ of each kind and taking a lasting yes back, approving a call the policy holds, s
 
 ## Stop
 
-- **Pause** on **Business agents**, or in Business, refuses every call until someone resumes it.
+- **Pause** on the **Agents** page, `/agents`, or in Business, refuses every call until someone resumes it.
 - Removing an agent or its permission in Business ends it here. Work already sent stays sent.
 - In your account settings, under **Business**, choose **Confirm identity**, open the emailed link, then
   **Stop taking settings from Business**. This ends the whole connection for good.

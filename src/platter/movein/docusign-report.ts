@@ -112,6 +112,8 @@ export function docusignEnvelopes(files: UploadedDocument[], zone: string, noteF
   const updated = before?.updated && state !== 'unknown' && rank(status) >= rank(before.status) && own < before.updated ? before.updated : own
   // Nor do the day it was sent and the day it runs out change because this report cannot say them.
   for (const name of ['sent', 'expires'] as const) if (!kept[name] && before?.[name]) kept[name] = before[name]
+  // A draft went to nobody, whatever day stands beside it, and voiding it later did not send it.
+  if (state === 'draft' || before?.state === 'draft' && state === 'closed' && (kept.sent ?? '') <= (before.updated ?? '')) delete kept.sent
   const facts = { documentId, state, status, title, cents, currency, recipients: people, ...(reason ? { reason } : {}), ...kept, ...(updated ? { updated } : {}), ...(note ? { note } : {}) }
   if (!statuses.length && state !== 'signed') issue('unknown_status', 'The report has no Status column, so this envelope may still be with the buyer. Add the Status column in DocuSign and export again.')
   else if (state === 'unknown') issue('unknown_status', `DocuSign status “${status}” is not one Platter knows. Treat it as still with the buyer until you have looked.`)

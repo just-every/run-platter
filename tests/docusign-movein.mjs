@@ -61,7 +61,8 @@ export async function fromDocuSign(t) {
  for (const door of doors) assert.match(Buffer.from((await call('platter.movein.file', { fileId: door.files[0].fileId })).base64, 'base64').toString('latin1').slice(0, 5), /%PDF/)
  // A no has no day in this report, and an envelope that ran out was voided for it. Neither is left out of the comparison.
  const autumn = await call('platter.movein.compare', { from: '2026-09-01', to: '2026-10-31' })
- assert.deepEqual(['Declined', 'Ran out with no answer yet'].map(label => autumn.measures.find(row => row.label === label).old), ['1 (1 with no day recorded)', '1'])
+ const line = (answer, label) => answer.measures.find(row => row.label === label)?.old
+ assert.deepEqual(['Declined in these days', 'Ran out in these days, with no answer yet'].map(label => line(autumn, label)), ['1 (1 with no day recorded)', '1'])
 
  // A newer Envelope Report alone does not say who has signed. Ann still has, so nobody asks her again.
  const newer = envelopes(false).map(row => row[0] === ids.couple ? row.with(5, '12/5/2026 10:00:00 AM') : row), again = await bring('documents', [['Envelope Report.csv', csv(newer)]])
@@ -107,6 +108,15 @@ export async function fromDocuSign(t) {
  // An old report found again later does not open it again.
  await bring('documents', [['report.csv', csv([week, [loft, 'Loft.docx', 'Hal Orr', 'hal@orr.example', '12/10/2026 10:00:00 AM', 'Sent', '12/10/2026 10:00:00 AM', '2/8/2027 10:00:00 AM']])]])
  assert.equal((await records('loft'))[0].state, 'signed')
+ // An offer sent in October and signed in November is still told in October's comparison, whose lines add up to the first one.
+ // A draft that carries a day and is thrown away later was never with a buyer.
+ const roof = ids.late.replace(/6$/, 'a'), fence = ids.late.replace(/6$/, 'b')
+ for (const [status, date] of [['Draft', '14'], ['Voided', '15']]) await bring('documents', [['report.csv', csv([week, [roof, 'Roof.docx', 'Ida Fen', 'ida@fen.example', '10/13/2026 10:00:00 AM', status, `10/${date}/2026 10:00:00 AM`, '']])]])
+ await bring('documents', [['report.csv', csv([[...columns, 'Completed On'], [fence, 'Fence.docx', 'Joe Kerr', 'joe@kerr.example', '10/20/2026 10:00:00 AM', 'Completed', '11/14/2026 10:00:00 AM']])]])
+ const october = await call('platter.movein.compare', { from: '2026-09-01', to: '2026-10-31' }), rows = october.measures.map(row => [row.label, parseInt(row.old ?? '')])
+ assert.deepEqual([(await records('roof'))[0].sent, october.cases - autumn.cases], [null, 1])
+ assert.match(line(october, 'Signed later'), /^1, by the last report brought in, whose newest change is from /); assert.match(october.headline, /signed in these days and 1 later/)
+ assert.equal(rows.slice(2, rows.findIndex(([label]) => label.startsWith('Still open')) + 1).reduce((sum, [, n]) => sum + n, 0), rows[0][1])
  const broken = await upload('documents', [['report.csv', csv([['Envelope ID', 'Recipient Name'], ['1.2E+34', 'Flo Hay']])]])
  assert.match((await answer('platter.movein.preview', { id: broken })).text, /no whole Envelope ID/)
 }

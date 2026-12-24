@@ -1423,6 +1423,12 @@ billing once the old online request is closed.
    money with no date yet stand beside it in `notInAMonth`, and `repeating`
    lists each weekly, monthly, quarterly or yearly fee with its end. It is
    agreed, not received, and a deal signed in another product is not in it.
+   `show: "received"` answers "what came in since Friday": give `from`, and
+   `to` for another last day than today. It returns one total for each
+   currency, every recorded payment with its client, day and amount, and what
+   was given back in those days beside it. Pass its totals on and add nothing
+   up yourself. `notCounted` names money without a day or not confirmed yet.
+   Money on contracts signed in another product is not in it.
 4. Read the bills back from the billing tool and pass them, unchanged, as
    `billed` to `platter.billing.sync`: up to 40 a call, for one agreement or
    for all. When there are none, there is nothing to send.

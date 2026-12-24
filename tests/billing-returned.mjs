@@ -32,4 +32,13 @@ export async function returnedPayment(t) {
  now = await state()
  assert.deepEqual(now.rows.find(row => row[0] === 'deposit').slice(2), [55000, 55000, 'returned'])
  assert.equal(now.rows.find(row => row[1] === '2096-04-01')[4], 'due')
+
+ // What came in between two days is one sum made here: every payment on its day, and what went back beside it.
+ const came = args => read({ show: 'received', ...args }, 'platter.billing.read', key)
+ await pay('bt-3', { separate: true, amountCents: 7, receivedOn: '2096-03-14' }); await pay('bt-4', { separate: true, amountCents: 12345, receivedOn: '2096-03-15' })
+ const week = await came({ from: '2096-03-11', to: '2096-03-14' }), all = await came({ from: '2096-03-10' })
+ assert.deepEqual([week.totals, week.payments.map(p => [p.on, p.customer.name, p.amountCents])], [[{ currency: 'USD', payments: 1, receivedCents: 7, givenBackCents: 0, netCents: 7 }], [['2096-03-14', all.payments[0].customer.name, 7]]])
+ assert.deepEqual([all.to, all.totals, all.givenBack.map(p => [p.on, p.amountCents])], [all.today, [{ currency: 'USD', payments: 4, receivedCents: 122352, givenBackCents: 110000, netCents: 12352 }], [['2096-03-10', 55000], ['2096-03-10', 55000]]])
+ assert.match(all.note, /signed elsewhere/)
+ for (const [args, why] of [[{}, /needs from/], [{ from: '2096-03-15', to: '2096-03-14' }, /from is after to/], [{ show: 'open', from: '2096-03-10' }, /go with show received/]]) assert.match(JSON.stringify((await call({ show: 'received', ...args }, 'platter.billing.read', key)).value), why)
 }

@@ -12,10 +12,11 @@ import { installationZone } from '../reports/report-state'
 import { applicationStatements, describes, settlementApplication } from '../reports/settlement-application'
 import { collectedDeposit, collectedNote, saleWithPayment } from './collected'
 import { moneyByMonth } from './months'
+import { moneyReceived } from './received'
 import { billFor, billingTool, companyBillTax, creditBeyondChange, signedRate, splitTax, stageIndex, sum, type BillRecord } from './bill'
 
 export const recordScope = 'payments.record'
-export const shows = ['open', 'late', 'all', 'to_bill', 'collected', 'by_month'] as const
+export const shows = ['open', 'late', 'all', 'to_bill', 'collected', 'by_month', 'received'] as const
 const pageSize = 200, billPage = 20
 const onlineCollection = 'online collection is on'
 
@@ -192,11 +193,12 @@ async function obligations(agreement: Agreement, terms: Terms, completions: Comp
    review: Boolean(terms.disputed) || !limits.every(describes) } }
 }
 
-export async function readBilling(db: D1Database, actor: Actor, { id, show = 'open', after }: { id?: string; show?: string; after?: string }) {
+export async function readBilling(db: D1Database, actor: Actor, { id, show = 'open', after, from, to }: { id?: string; show?: string; after?: string; from?: string; to?: string }) {
  // A signed-in person who handles money reads the same figures on the proposal page.
  const person = actor.role !== 'agent' && financeRoles.includes(actor.role)
  need(person || actor.scopes?.includes('proposals.read'), 'Proposal access is required', 403)
  need(!id || (show === 'open' && !after), 'Read one agreement with only id')
+ need(show === 'received' ? from : !from && !to, 'from and to go with show received, which needs from: the first day, YYYY-MM-DD')
  need(show !== 'collected' || actor.scopes?.includes(recordScope), 'Reading collected payments needs the right to record payments', 403)
  const visible = scope(actor, 'view'), source = person ? { statement: agreementStatement(db, visible, id), project: agreementEvidence } : await prepareSettlements(db, actor, id)
  const guard = person ? { sql: '1=1', values: [] } : agentAuthority(actor)
@@ -304,6 +306,14 @@ export async function readBilling(db: D1Database, actor: Actor, { id, show = 'op
    return { title, customer: { id: clientId, name }, summary, rows, fees: frozen?.selection?.fees?.recurring ?? [] }
   }))
   return { today, timeZone: zone, ...moneyByMonth(signed, today) }
+ }
+
+ if (show === 'received') {
+  const last = to ?? today
+  need([from!, last].every(day => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))), 'Write from and to as days, YYYY-MM-DD')
+  need(from! <= last, 'from is after to')
+  need(!after, 'received answers for every agreement at once: leave after out')
+  return { today, timeZone: zone, ...moneyReceived(agreements.map(agreement => { const { title, clientId, name } = party.get(agreement.id)!; return { agreement, title, customer: { id: clientId, name } } }), from!, last) }
  }
 
  const start = after ? agreements.findIndex(a => a.id === after) + 1 : 0

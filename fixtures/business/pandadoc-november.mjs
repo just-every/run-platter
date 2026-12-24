@@ -52,9 +52,10 @@ export const byHand = {
  measures: {
   'Offers looked at': ['17', '17', 'same'],
   'Totals worked out again from the PDF price lines': ['16 totals recorded', '2 the same, 1 different (by €0.01 in all), 14 not worked out', null],
-  'Signed': ['9 (1 with no day recorded)', '1 of these came after the offer would have closed here', 'old'],
-  'Declined': ['1', null, null],
-  'Ran out with no answer yet': ['1, and 2 more that ran out and were opened again', '3, counting 1 signed there later and 1 opened again there', null],
+  'Signed in these days': ['9 (1 with no day recorded)', '1 of these came after the offer would have closed here', 'old'],
+  'Declined in these days': ['1', null, null],
+  'Ran out in these days, with no answer yet': ['1; 2 others ran out, were opened again and are counted by their last status', '3, counting 1 signed there later and 1 opened again there', null],
+  'Still open, or ended another way': ['6, by the last report brought in, whose newest change is from 2026-12-10: 4 still open, 2 taken back or unclear', null, null],
   'Days from sent to signed': ['4.5 in the middle, from 1 to 41', null, null],
   'Reminder emails, if a person had said yes to them on every offer': [null, '9: 2026-11-04, 2026-11-05, 2026-11-07, 2026-11-08 ×2, 2026-11-10, 2026-11-11, 2026-11-12, 2026-11-15; and 3 automatic expiry warnings: 2026-11-07, 2026-11-08, 2026-11-13', null],
   'Due after signing, that a bill could be made from': ['€7,183.32 and $700.00 USD in 8 signed offers, 1 of them recorded as paid and 1 in part (€300.00); 1 more with no total that can be read', '€5,183.33 in 6 signed offers; signatures that came too late only here and other currencies are left out', 'old'],

@@ -46,17 +46,19 @@ need to know who asked not to be emailed, that new offers go from Platter, and n
 **From Qwilr.** Upload the Pages CSV again when a page changes there: only the pages that changed come in, and the
 preview shows the status before. The CSV names no buyer until someone accepts, so an open page is matched to a client
 by the name in its title. A title without the client's name matches nobody, so read each open page yourself. An
-accepted total includes tax, and a page value may not. The CSV says nothing about the monthly part of a retainer,
+accepted total includes tax, a page value may not, and a retainer's total holds all its months, so do not add them up.
+The CSV says nothing about the monthly part of a retainer,
 which signed deals still run or what was paid. List each running fee with its end and who collects it, from the
 accepted pages and the company's books, and ask about any that is in only one of them, such as a fee paid by card
 through QwilrPay. Bill each in one place only: Platter bills none of them. `notes` are for the other products and are
-refused here. Page links stop working when the Qwilr account closes. The moved pages are listed under **Import**, not
+refused here. Page links stop working when the Qwilr account closes. Qwilr's public help does
+not say what then happens to card charges that still run: ask Qwilr how they end before the account does. The moved pages are listed under **Import**, not
 under **Proposals**, which starts at 0. The owner imports page PDFs there too.
 
 **A lower price or a cancelled job there.** A moved document is a read-only record, so `platter.agreements.change`
-cannot act on it. Record the change in PandaDoc. Then upload the report to a new move-in and preview it with a note on
+cannot act on it. Record the change in the old product. Then upload the report to a new move-in and preview it with a note on
 that document. The new note replaces the old one, so say in it anything still to be paid. Lists of open offers and
-payments due show PandaDoc's last status and total, not what the buyer owes now.
+payments due show the old product's last status and total, not what the buyer owes now.
 
 **Do not email.** People on this list get no offer, revised offer, reminder, request for items or withdrawal notice by
 email, from an agent or a person. Codes that a person asks for, answers to their own questions and notices about their
@@ -71,8 +73,9 @@ with an import.
 
 **What a past month would have looked like here.** Once the documents report is imported, `platter.movein.compare`
 replays the offers in it through this workspace's closing dates, reminder days, quiet hours and
-do-not-email list, and adds up the price lines in their PDFs again. Pass `from` and `to` as days in the workspace's time zone, or neither for last calendar month. The answer puts what PandaDoc
-recorded beside what Platter would have done, names the worst cases without naming a person, says where PandaDoc did
+do-not-email list, and adds up the price lines in their PDFs again. Pass `from` and `to` as days in the workspace's time zone, or neither for last calendar month. The answer puts what the old
+product recorded beside what Platter would have done. Every offer looked at stands in one line: signed in these days,
+signed later, declined, ran out, still open or ended another way. So the lines add up to the first one. It names the worst cases without naming a person, says where the old product did
 better, and lists what it cannot show. Its `url` opens **If you had already switched**, where the owner sees every offer.
 A total is worked out again only from a retained PDF whose table reads Name, Price, QTY and Subtotal and adds up as
 printed. Any other total is counted as not worked out, with the reason: added tax, a price that repeats or another
@@ -94,15 +97,15 @@ and signed agreements as CSV and PDF files. The agent does not see that download
 with `Do not email` and the reason beside anyone on that list. Bring that list to the next product before it sends
 anything. The full backup from `rer export` can only be put back into Platter.
 
-**While both products run.** Offers already with a buyer finish in PandaDoc, with its links, reminders,
+**While both products run.** Offers already with a buyer finish in the old product, with its links, reminders,
 signatures and payments. Every new offer goes from Platter. Platter never sends, reminds or bills an offer it
-brought over. The do-not-email list here does not reach PandaDoc: `platter.movein.status` marks each open offer to
-somebody on it with `askedNotToBeEmailed`, and a person switches off its reminders there. Looking before a send names any offer the same buyer still has open in PandaDoc. Upload the report
+brought over. The do-not-email list here does not reach the old product: `platter.movein.status` marks each open offer to
+somebody on it with `askedNotToBeEmailed`, and a person switches off its reminders there. Looking before a send names any offer the same buyer still has open there, or has already accepted there. Upload the report
 again when something changes there: only changed rows come in. Whether the old account ends is the owner's choice. Do not
 close it before nothing is open, no payment is due there and every PDF is here.
 
 **What a person does.** The owner chooses the workspace currency before the first price or template, because it
-cannot change later. Someone with the PandaDoc login downloads the files, cancels scheduled documents there and
+cannot change later. Someone with the login of the old product downloads the files, cancels scheduled documents there and
 agrees the day it stops.
 
 **Limits.** 5 MiB for each file, 20 MiB and 32 files for each move-in, and 1,000 rows for each contacts or catalog
@@ -178,12 +181,19 @@ as written and are listed. Amounts stay unknown, never zero. A company that keep
 
 **What does not come along.** Amounts, deposits, what is still due, and anything DocuSign never saw: offers sent as a
 PDF by email, signed on paper, or not sent yet. Put these in notes, also on envelopes that are already signed, or
-write the open ones again as new offers.
+write the open ones again as new offers. Platter never adds up amounts signed in DocuSign: a sum in a note is not in
+any total here, also not in what came in between two days. Keep the company's own list of them until they are paid.
 
 **Envelopes already with a buyer** finish in DocuSign, which voids them on their expiration date. Leave one there when
 somebody has already signed it: voiding it makes that person sign again. To offer the same work from Platter, go in
 this order: write and approve the new offer, look in DocuSign that nobody has signed, void the envelope there, see it
 as Voided, then send the new offer. Upload both reports again when something changes: only that comes in.
+
+**A client who wants no email** gets the offer from a person: **Make the client link without email** on the approved
+proposal, or its PDF on paper, whose signed copy the person uploads. An agent can do neither.
+
+**VAT at a reduced rate.** A line that names no rate is at the standard one. A company whose usual work is at the reduced
+rate needs `reduced` on every such line.
 
 **The name your clients see.** The top line of the client page is the `name` in
 [src/branding.json](ADAPT.md) of your installation, which is Platter until somebody changes it. The company name sent

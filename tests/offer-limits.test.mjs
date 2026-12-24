@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { autonomous, businessLab, letsSendsGo, once } from './business-lab.mjs'
+import { firstWeeks } from './first-weeks.mjs'
 import { pdfPages } from './pdf-document.mjs'
 
 const day = 86400000
@@ -173,4 +174,5 @@ test('FOLLOW-012 / PROP-002 an agent learns what cannot be sent or asked before 
  assert.equal(stopped.ask_for_items.can, true)
  assert.match((await s.answer('platter.inputs.remind', { id, message: 'Please send the logo.', ...once() })).text, /asked not to be emailed/)
  assert.equal(mail.length, count)
+ await firstWeeks(t)
 })

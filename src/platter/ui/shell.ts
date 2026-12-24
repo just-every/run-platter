@@ -25,7 +25,7 @@ export function document(title: string, contents: string, options: FrameOptions 
   const { actor, path, feedback, client } = options
   const zone = options.zone ?? 'UTC'
   const current = path?.split('?')[0]
-  const links = tabs.filter(([href]) => actor?.role === 'owner' || href === '/app' || ['owner','admin'].includes(actor?.role)&&['/app/team','/app/approvals','/app/audit','/app/settings'].includes(href) || actor?.role!=='agent'&&href==='/app/team')
+  const links = tabs.filter(([href]) => actor?.role === 'owner' || href === '/app' || ['owner','admin'].includes(actor?.role)&&['/app/clients','/app/team','/app/approvals','/app/audit','/app/settings'].includes(href) || actor?.role!=='agent'&&href==='/app/team')
     .map(([href, label]) => `<a href="${href}"${(current === href || href === '/app' && path?.startsWith('/app/proposal')) ? ' aria-current="page"' : ''}>${label}</a>`).join('')
   const headerDetails = actor
     ? clock(Date.now(), zone)

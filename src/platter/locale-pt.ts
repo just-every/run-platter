@@ -149,7 +149,7 @@ export default {
  "Tax address (": "Endereço fiscal (",
  "One-off total: ": "Total de pagamento único: ",
  "First-year value: ": "Valor do primeiro ano: ",
- " · renewal date ": " · data de renovação ",
+ " · ends before ": " · termina antes de ",
  "state": "estado",
  "county": "condado",
  "city": "cidade",

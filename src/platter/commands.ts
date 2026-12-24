@@ -1,3 +1,4 @@
+import { correctClient } from './client-address'
 import { heldCallErasure } from '../modules/agent-door/index.ts'
 import { signedNext } from './agreement-change-model'
 import { publicSigningCommand } from './public-signing'
@@ -249,6 +250,7 @@ export async function command(env:Bindings,a:Actor,name:string,p:Record<string,u
   need(!known,a.role==='agent'&&!a.scopes?.includes('proposals.read')?'A client with this email already exists. Ask the owner for its id. Nothing was created.':a.role==='agent'?'This email already belongs to client '+known?.id+'. Use that id. Nothing was created.':'A client with this email already exists. Nothing was created.',409)
   await commit(db,a,[db.prepare('INSERT INTO p_clients(id,name,email,variable_fields) VALUES(?,?,?,?)').bind(id,text(p.name,'a client name'),address,JSON.stringify(clientVariableFields(p.variableFields??Object.fromEntries(['contactName','firstName','lastName','title','address'].filter(key=>p[key]!==undefined).map(key=>[key,p[key]])))))]);return{id}
  }
+ if(name==='client.correct')return correctClient(db,a,p)
  if(name==='client.stop'||name==='client.unstop')return stopHere(env,a,name,p)
  if(name==='client.message')return sendMessage(env,a,p,p.requestId)
  if(name.startsWith('sales.'))return salesConnectionCommand(env,a,name,p)

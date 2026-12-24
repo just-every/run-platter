@@ -123,12 +123,14 @@ async function people(db: D1Database, actor: Actor, move: Move, review: Review) 
  const clientId = (email: string) => 'client_' + sha256(email).slice(0, 32)
  const reachable = preview.contacts.filter((c: any) => c.email).map((c: any) => ({ id: clientId(c.email.toLowerCase()), email: c.email.toLowerCase(), first: String(c.first_name ?? '').trim(), last: String(c.last_name ?? '').trim(), company: String(c.company_name ?? '').trim(), title: String(c.title ?? '').trim(),
   address: Object.values(c.billing_address && typeof c.billing_address === 'object' ? c.billing_address : {}).filter(Boolean).join(', ') }))
+ // A client whose address was corrected here since keeps it, so the old address of the file makes no second client.
+ const corrected = new Set((await db.prepare('SELECT id,lower(email) AS email FROM p_clients WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(reachable.map((person: any) => person.id))).all<{ id: string; email: string }>()).results.filter(row => row.id !== clientId(row.email)).map(row => row.id))
  const taken = new Set((await db.prepare('SELECT id,lower(email) AS email FROM p_clients WHERE lower(email) IN (SELECT value FROM json_each(?))').bind(emails).all<{ id: string; email: string }>()).results.filter(row => row.id !== clientId(row.email)).map(row => row.email))
- const clients = reachable.filter((person: any) => !taken.has(person.email)), cell = (text: string) => '"' + text.replaceAll('"', '""') + '"'
+ const clients = reachable.filter((person: any) => !taken.has(person.email) && !corrected.has(person.id)), cell = (text: string) => '"' + text.replaceAll('"', '""') + '"'
  const parts: string[] = []
  for (let start = 0; start < clients.length; start += 100) parts.push('client_id,name,email\n' + clients.slice(start, start + 100).map((person: any) => [person.id, person.company || [person.first, person.last].filter(Boolean).join(' ') || person.email, person.email].map(cell).join(',')).join('\n') + '\n')
  const fields = clients.map((person: any) => ({ id: person.id, fields: JSON.stringify({ contactName: [person.first, person.last].filter(Boolean).join(' '), firstName: person.first, lastName: person.last, ...(person.title ? { title: person.title } : {}), ...(person.address ? { address: person.address } : {}), custom: {} }) }))
- return { input, preview, parts, fields, clients, alreadyClients: taken.size, suggested: [...suggested].sort((a, b) => a[0] - b[0]).map(([line, reason]) => ({ line, reason })), fingerprint: sha256(canonicalJson({ contacts: preview.fingerprint, parts, fields })) }
+ return { input, preview, parts, fields, clients, alreadyClients: reachable.length - clients.length, suggested: [...suggested].sort((a, b) => a[0] - b[0]).map(([line, reason]) => ({ line, reason })), fingerprint: sha256(canonicalJson({ contacts: preview.fingerprint, parts, fields })) }
 }
 async function prices(db: D1Database, actor: Actor, move: Move, review: Review) {
  const csv = await csvOf(db, move), mapping = { delimiter: headings(csv).delimiter, ...(review.columns ? { columns: review.columns } : {}),...(review.leaveOut?.length ? { leaveOut: review.leaveOut } : {}) }

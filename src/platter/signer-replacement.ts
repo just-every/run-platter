@@ -41,7 +41,7 @@ export async function replaceSigner(env:Bindings,a:Actor,input:Record<string,unk
   db.prepare("UPDATE p_mail SET status='uncertain',held_reason='recipient_replaced' WHERE proposal_id=? AND recipient=? AND status='pending'").bind(row.id,share.email),
   db.prepare('DELETE FROM p_mail_reply_keys WHERE mail_id IN (SELECT id FROM p_mail WHERE proposal_id=?)').bind(row.id),
   db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(id,a.id,a.role,'signer.replace',row.id,at),
-  ...invitationMail(env,a,input,{...row,client_locale:chosen},recipient,shareUrl,at),
+  ...await invitationMail(env,a,input,{...row,client_locale:chosen},recipient,shareUrl,at),
  ]
  await commit(db,a,writes,false,{sql:"EXISTS(SELECT 1 FROM p_proposals p JOIN p_shares s ON s.proposal_id=p.id WHERE p.id=? AND p.version=? AND p.revision=? AND p.status='sent' AND s.token=? AND s.revision=p.revision AND s.signing_position=?) AND (?=1 OR COALESCE((SELECT method FROM p_signer_methods WHERE proposal_id=? AND revision=?),'mailbox code')=?) AND NOT EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=?) AND NOT EXISTS(SELECT 1 FROM p_withdrawals WHERE proposal_id=? AND revision=?) AND NOT EXISTS(SELECT 1 FROM p_negotiations WHERE proposal_id=?)",values:[row.id,row.version,row.revision,share.token,share.signing_position,plan.length?1:0,row.id,row.revision,method,row.id,row.id,row.revision,row.id]})
  await dispatchMail(env,row.id)

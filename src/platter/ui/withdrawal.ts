@@ -14,20 +14,20 @@ export function withdrawalPanel(state:any,p:any) {
  const action=p.canSend&&['sent','expired'].includes(p.status)?form('proposal.withdraw',proposalPath(p.id),hidden('id',p.id)+hidden('version',p.version)+field('Withdrawal reason','reason','','required maxlength="1000"')+'<label>Recipient notice<select name="notice"><option value="yes">Send withdrawal notice</option><option value="no">Do not send a notice</option></select></label><p>The notice gives the client this reason word for word. Someone who asked not to be emailed gets no notice.</p><button>Withdraw proposal</button>'):''
  return outcomePanel+(rows||action?panel('Withdrawal', (p.status==='withdrawn'?'<p>This offer is withdrawn and read-only. Prepare a new revision for approval to send again.</p>':'')+(rows?`<ol class="records">${rows}</ol>`:'')+action):'')
 }
-export function withdrawnPage(contact:string,locale:ClientLocale='en') {
- return inClientLocale(locale,()=>document(ui('Proposal withdrawn'),panel(ui('Contact the firm'),ui`<p>This proposal has been withdrawn. Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
+export function withdrawnPage(contact:string,locale:ClientLocale='en',firm?:string) {
+ return inClientLocale(locale,()=>document(ui('Proposal withdrawn'),panel(ui('Contact the firm'),ui`<p>This proposal has been withdrawn. Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,firm,status:410}))
 }
 
 /** The firm stopped signing while it prepares a new version. It took nothing back. */
-export function newVersionPage(contact:string|null,locale:ClientLocale='en') {
- return inClientLocale(locale,()=>document(ui('A new version is coming'),panel(ui('Nothing to do now'),ui('<p>The firm is preparing a new version of this offer. This version can no longer be signed. The new version comes with its own link.</p>')+(contact?ui`<p>Questions? Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`:'')),{client:true,status:410}))
+export function newVersionPage(contact:string|null,locale:ClientLocale='en',firm?:string) {
+ return inClientLocale(locale,()=>document(ui('A new version is coming'),panel(ui('Nothing to do now'),ui('<p>The firm is preparing a new version of this offer. This version can no longer be signed. The new version comes with its own link.</p>')+(contact?ui`<p>Questions? Contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`:'')),{client:true,firm,status:410}))
 }
 
 /** The answer to a client's own no, which the firm did not withdraw. */
-export function declinedPage(contact:string,locale:ClientLocale='en') {
- return inClientLocale(locale,()=>document(ui('You declined this proposal'),panel(ui('Contact the firm'),ui`<p>The firm has been told. If you change your mind, contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,status:410}))
+export function declinedPage(contact:string,locale:ClientLocale='en',firm?:string) {
+ return inClientLocale(locale,()=>document(ui('You declined this proposal'),panel(ui('Contact the firm'),ui`<p>The firm has been told. If you change your mind, contact <a href="mailto:${escape(contact)}">${escape(contact)}</a>.</p>`),{client:true,firm,status:410}))
 }
 
-export function replacedInvitationPage(locale:ClientLocale='en',status=410){
- return inClientLocale(locale,()=>document(ui('Signer invitation replaced'),panel(ui('Contact the firm'),ui('<p>This signer invitation was replaced. Contact the firm for a current invitation.</p>')),{client:true,status}))
+export function replacedInvitationPage(locale:ClientLocale='en',status=410,firm?:string){
+ return inClientLocale(locale,()=>document(ui('Signer invitation replaced'),panel(ui('Contact the firm'),ui('<p>This signer invitation was replaced. Contact the firm for a current invitation.</p>')),{client:true,firm,status}))
 }

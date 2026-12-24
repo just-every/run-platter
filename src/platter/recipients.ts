@@ -1,3 +1,4 @@
+import { companyName } from './firm-name'
 import { clientLocale, clientText, clientLocales, recipientMailLocale, retireInvitations } from './locales'
 import { copyCosts } from './internal-pricing'
 import { documentOf, fieldSlot, type ProposalDocument } from './documents/blocks'
@@ -129,7 +130,7 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
  if(!plan.length){checkRecipientFields(row,409);return null}
  // Untouched composer text is a system default, resolved for each recipient.
  // Editing either field preserves both submitted fields as authored mail.
- const defaults=proposalMail(row.title,'',clientLocale(row))
+ const defaults=proposalMail(row.title,'',clientLocale(row),await companyName(env))
  if(input.defaultInvitation==='yes'&&input.mailSubject===defaults[0].slice(0,200)&&input.mailMessage===defaults[1].trimEnd())input={...input,localizedDefaults:'yes'}
  need(a.role==='owner','Only the current owner sends configured recipient invitations',403)
  need(plan.some(r=>r.role==='signer'),'Include a client signer before sending',409)
@@ -151,7 +152,7 @@ export async function recipientInvitations(env:Bindings,a:Actor,input:Record<str
   if(!mailOnlySlot||r.id===mailOnlySlot){
    const locale=(await env.DB.prepare('SELECT locale FROM p_recipient_locales WHERE proposal_id=? AND slot_id=?')
     .bind(row.id,r.id).first<{locale:string}>())?.locale
-   writes.push(...invitationMail(env,a,input,{...row,client_locale:locale??row.client_locale},r.email!,url,at))
+   writes.push(...await invitationMail(env,a,input,{...row,client_locale:locale??row.client_locale},r.email!,url,at))
   }
  }
  return {writes,links:links.map(({token,...r})=>({...r,shareUrl:env.AUTH_ORIGIN+'/p/'+token}))}
@@ -172,8 +173,8 @@ export async function deferredPublicInvitations(env:Bindings,row:any,publicSlot:
   AND NOT EXISTS(SELECT 1 FROM p_invitation_messages m
    WHERE m.proposal_id=s.proposal_id AND m.revision=s.revision AND m.recipient=s.recipient)`)
   .bind(row.id,row.revision,publicSlot).all<{recipient:string;token:string;locale:string|null}>()
- return results.flatMap(({recipient,token,locale})=>invitationMail(env,{...owner,role:'owner'},{},
-  {...row,client_locale:locale??undefined},recipient,env.AUTH_ORIGIN+'/p/'+token,at))
+ return (await Promise.all(results.map(({recipient,token,locale})=>invitationMail(env,{...owner,role:'owner'},{},
+  {...row,client_locale:locale??undefined},recipient,env.AUTH_ORIGIN+'/p/'+token,at)))).flat()
 }
 export async function recipientProgress(db:D1Database,row:any,slotId:string){
  const plan=recipientPlan(row),recipient=plan.find(r=>r.id===slotId)

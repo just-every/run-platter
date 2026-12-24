@@ -61,6 +61,10 @@ Choose **Send approved proposal** or **Send proposal** when no approval is requi
 
 Set the day the offer closes before you send it, on the proposal under **Expiry and reopening**. A person does this, not an agent, and an approval you already gave stands. The offer closes at the start of that day, so choose **Specific date**, enter the day after the last one on which the client may accept, and press **Save expiry**. The page then names the last day to accept. One automatic warning email goes to the client before it closes, unless you leave **Warning lead days** blank.
 
+After it closes, a client who has verified their email can ask for more time on the same page. The owner gets one email about it. When a person then sets a later day, each person who has not signed gets one email that the offer is open again, and no other letter that day.
+
+A client who changes the package keeps an optional item they had ticked when the new package offers the same item at the same price. After a client declines, their own link says that their answer arrived.
+
 When more than one person signs, name them before you approve, on the proposal under **Recipients and signing**. The owner does this. Open **Add recipient**, fill in the client first and press **Add recipient slot**, then do the same for each other signer. People in the same signing group can sign in any order; a higher group waits for the one before it. Adding or changing a signer clears an approval you already gave. Each person gets their own private link and signs with a code sent to their own mailbox, and the agreement completes when all of them have signed.
 
 On a configured deployment, the client receives mail through your configured sender. **Accepted by provider** means the sender accepted the message; it does not prove delivery to the recipient. An uncertain sending attempt is retained without an automatic retry.
@@ -205,6 +209,10 @@ follow-up in Proposals. At the next scheduled run Platter also emails them once,
 unless they have read or closed the notice by then. Reading the notice leaves the task open. On the
 proposal, **Correct address and send fresh invitation** sends the same offer to
 the right address, invalidates the old link and verification session, and keeps the frozen offer and client record unchanged.
+To correct the saved client record as well, an owner or admin opens **Clients**
+and corrects the address there. Later offers go to the new address. Offers
+already sent or signed keep the address they went to, a request for no more
+email moves with the person, and reminders on unsent offers need a new yes.
 Verification codes use the corrected invitation address. The follow-up closes
 only when the provider accepts that correction, or the owner logs a dismissal
 reason; an uncertain sending result stays open. While it is open, no scheduled
@@ -295,7 +303,8 @@ each installment; package totals include the whole agreed term. The client sees
 the one-off amount, each recurring rate and the first-year value separately.
 The first year starts on the earliest selected recurring start date and ends
 before its first anniversary. Monthly dates clip to the last day of shorter
-months. The renewal date is the next interval after the agreed term.
+months. The renewal date is the next interval after the agreed term. Platter renews
+no fee by itself, so an offer calls that day the one the fee ends before.
 
 The schedule retains every installment and credits the deposit against the
 one-off amount first, then the earliest recurring installments. Discounts are

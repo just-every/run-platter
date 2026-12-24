@@ -38,7 +38,7 @@ export async function previewResponse(request:Request,env:Bindings) {
  const progress=recipient?{recipient,clientSlot:recipients.find(r=>r.role==='signer')?.id,signatures:[],signed:false,ready:recipient.group===Math.min(...recipients.filter(r=>['signer','approver','countersigner'].includes(r.role)).map(r=>r.group))}:null
  const content=snapshot(row),optionId=url.searchParams.get('optionId')??content.options[0]?.id??''
  if(file){const attachment=copyAttachments(content.attachments).find(item=>item.id===file[1]);need(attachment,'Attachment not found',404);return downloadAttachment(env.DB,attachment)}
- const selection=documentSelection(content,optionId,reviewItems(Object.fromEntries(url.searchParams)))
+ const selection=documentSelection(content,optionId,reviewItems({...Object.fromEntries(url.searchParams),optionId},content.options))
  const selected=selectedContent(content,optionId,selection?.items??[])
  if(media){
   if(selected.document?.fixedPdf?.fileId===media[1])return await fixedPagePreview(env,recipientContent({...row,...selected},progress))

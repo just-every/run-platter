@@ -41,6 +41,13 @@ export async function routeAvailable(env:Bindings,r:any) {
  if(!authorizer||!administrators.includes(authorizer.role))return false
  return Boolean(await env.DB.prepare("SELECT 1 FROM p_notification_route_authority a JOIN p_connections c ON c.id=? WHERE a.route_id=? AND c.status='connected' AND c.version=? AND c.broken_at IS NULL AND EXISTS(SELECT 1 FROM p_connection_secrets s WHERE s.connection_id=c.id) AND EXISTS(SELECT 1 FROM p_notification_routes r WHERE r.id=a.route_id AND (r.operator_id IS NULL OR EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=r.operator_id AND o.status='active' AND o.email=r.recipient_email)))").bind('workspace:'+r.provider,r.id,r.connection_version).first())
 }
+/** Who hears that an email came back: whoever sent it while they may still read the offer, and the owner after that. */
+export async function returnedReader(env:Bindings,notice:{sender_id:string;proposal_id:string}){
+ const person=await actorById(env.DB,notice.sender_id)
+ if(person)try{await permitted(env.DB,person,notice.proposal_id);return person}catch{}
+ const owner=await env.DB.prepare("SELECT id FROM oa_operators WHERE role='owner' AND status='active' ORDER BY id LIMIT 1").first<string>('id')
+ return owner?await actorById(env.DB,owner):undefined
+}
 export async function flushNotifications(env:Bindings) {
  const db=env.DB,rows=(await db.prepare("SELECT * FROM p_notification_outbox WHERE status='pending' ORDER BY created_at,id LIMIT 100").all<any>()).results
  for(const row of rows){
@@ -48,7 +55,7 @@ export async function flushNotifications(env:Bindings) {
   const allowed=async()=>{
    if(row.event_key.startsWith('collab:')){const { activeCollaboration }=await import('../collaboration');if(!await activeCollaboration(env,row))return false}
    if(row.watcher_id&&!await activeWatcher(env,row))return false
-   if(row.event_key.startsWith('returned:')&&!await db.prepare("SELECT 1 FROM p_bounce_notices n JOIN oa_operators o ON o.id=n.sender_id WHERE 'returned:'||n.id=? AND n.closed_at IS NULL AND o.status='active' AND o.email=?").bind(row.event_key,row.recipient).first())return false
+   if(row.event_key.startsWith('returned:')){const n=await db.prepare("SELECT sender_id,proposal_id FROM p_bounce_notices WHERE 'returned:'||id=? AND closed_at IS NULL").bind(row.event_key).first<{sender_id:string;proposal_id:string}>();if(!n||(await returnedReader(env,n))?.email!==row.recipient)return false}
    if(row.event_key.startsWith('renewal:')){const { activeRenewalNotice }=await import('./renewal');if(!await activeRenewalNotice(env,row))return false}
    if(row.event_key.startsWith('expiry:')){const { activeExpiryNotice }=await import('./expiry');if(!await activeExpiryNotice(env,row))return false}
    if(row.request_id){const r=await db.prepare('SELECT r.* FROM p_approval_requests r JOIN p_notification_authority a ON a.request_id=r.id WHERE r.id=?').bind(row.request_id).first<any>();if(!r||!await activeRequest(env,r))return false;body=requestBody(env,r,await actorById(db,r.approver_id),row.event_key.endsWith(':overdue'));const has=await clientOffer(db,r.proposal_id);if(has)body+='\n'+has.says;if(row.recipient){const person=await actorById(db,r.approver_id);if(person?.email!==row.recipient)return false}}

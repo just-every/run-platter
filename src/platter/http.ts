@@ -44,6 +44,8 @@ import { libraryReaders } from './library'
 import { permitted, administrators, reporters, senders } from './permissions'
 import { currentTime } from './expiry-time'
 import { previewResponse } from './preview'
+import { firmName } from './firm-name'
+import { ownNoSql } from './withdrawal'
 import { declinedPage, newVersionPage, withdrawnPage, replacedInvitationPage } from './ui/withdrawal'
 import { comingVersion } from './open-offer'
 import { openQuestions } from './questions'
@@ -121,7 +123,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   if(request.method==='POST'&&!isAgent)need(request.headers.get('origin')===env.AUTH_ORIGIN&&request.headers.get('sec-fetch-site')!=='cross-site','Cross-site request refused',403)
   if(isHosted)return await hostedSigningResponse(env,request,()=>body(request))
   if(isSigningForm){
-   if(request.method==='GET'&&/^\/forms\/[a-f0-9]{64}\/submitted$/.test(path))return publicSigningSubmitted()
+   if(request.method==='GET'&&/^\/forms\/[a-f0-9]{64}\/submitted$/.test(path))return publicSigningSubmitted(await firmName(env))
    const match=path.match(/^\/forms\/([a-f0-9]{64})$/)
    need(match,'Signing form not found',404)
    if(request.method==='POST'){
@@ -129,10 +131,10 @@ export async function platterResponse(request:Request,original:Bindings):Promise
     return new Response(null,{status:303,headers:{...headers,location:path+'/submitted'}})
    }
    const link=await openSigningForm(env.DB,match[1])
-   return publicSigningPage(path,JSON.parse(link.snapshot).title)
+   return publicSigningPage(path,JSON.parse(link.snapshot).title,200,undefined,await firmName(env))
   }
   if(path.startsWith('/p/copy/'))return await signedCopyResponse(env,request,url,()=>body(request))
-  if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare('SELECT contact_email,client_locale FROM p_withdrawn_links WHERE token=?').bind(match[1]).first<{contact_email:string;client_locale:string}>();if(withdrawn)return path.endsWith('.json')?json({error:'Proposal withdrawn',contact:withdrawn.contact_email},410):withdrawnPage(withdrawn.contact_email,clientLocale(withdrawn));const replaced=await env.DB.prepare(`SELECT l.proposal_id AS id,l.revision,COALESCE(l.client_locale,lang.locale) AS client_locale,
+  if(isClient){const match=path.match(/^\/p\/([a-f0-9]{64})(\/stakeholder|\/engagement|\/action|\/agreement\.pdf|\/certificate\.json|\/certificate\.pdf|\/payment\.json|\/payment-consent\.json|\/payment-status\.json|\/download\.pdf|\/data\.json|\/invoices\.json|\/attachments\/([\w-]+)|\/media\/([\w-]+))?$/);need(match,'Invitation not found',404);const withdrawn=await env.DB.prepare(`SELECT w.contact_email,w.client_locale,${ownNoSql('w.token')} AS declined FROM p_withdrawn_links w WHERE w.token=?`).bind(match[1]).first<{contact_email:string;client_locale:string;declined:number}>();if(withdrawn)return path.endsWith('.json')?json({error:withdrawn.declined?'You declined this proposal':'Proposal withdrawn',contact:withdrawn.contact_email},410):(withdrawn.declined?declinedPage:withdrawnPage)(withdrawn.contact_email,clientLocale(withdrawn),await firmName(env));const replaced=await env.DB.prepare(`SELECT l.proposal_id AS id,l.revision,COALESCE(l.client_locale,lang.locale) AS client_locale,
     CASE WHEN p.recipient_plan='[]' AND NOT EXISTS(SELECT 1 FROM p_signer_replacements s WHERE s.proposal_id=l.proposal_id AND s.revision=l.revision) THEN 404 ELSE 410 END AS status
     FROM p_replaced_links l JOIN p_proposals p ON p.id=l.proposal_id LEFT JOIN p_client_locales lang ON lang.proposal_id=p.id WHERE l.token=?`).bind(match[1]).first<{id:string;revision:number;client_locale:string;status:number}>()
    if(replaced){
@@ -140,11 +142,11 @@ export async function platterResponse(request:Request,original:Bindings):Promise
     if(coming){
      const told='A new version of this offer is coming'
      await recordRefusal(env,replaced,'open',false,410,told).catch(problem=>console.error(problem))
-     return path.endsWith('.json')?json({error:told,...(coming.contact?{contact:coming.contact}:{})},410):newVersionPage(coming.contact,clientLocale(replaced))
+     return path.endsWith('.json')?json({error:told,...(coming.contact?{contact:coming.contact}:{})},410):newVersionPage(coming.contact,clientLocale(replaced),await firmName(env))
     }
     const told='This signer invitation was replaced'
     await recordRefusal(env,replaced,'open',false,replaced.status,told).catch(problem=>console.error(problem))
-    return path.endsWith('.json')?json({error:told},replaced.status):replacedInvitationPage(clientLocale(replaced),replaced.status)
+    return path.endsWith('.json')?json({error:told},replaced.status):replacedInvitationPage(clientLocale(replaced),replaced.status,await firmName(env))
    }
    context=await clientContext(env,match[1],request)
    if(context.publicSubmission&&!context.verified)need((request.method==='GET'&&!match[2])||
@@ -165,7 +167,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(match[2]==='/download.pdf'){const input=request.method==='POST'?await body(request):Object.fromEntries(url.searchParams);return await clientPdf(env,context,String(input.optionId??''),input)}
    if(request.method==='GET'&&match[3]){if(context.progress)need(context.verified,'Verify your mailbox before downloading attachments',401);const file=copyAttachments(snapshot(context.row).attachments).find(f=>f.id===match[3]);need(file,'Attachment not found',404);const response=await downloadAttachment(env.DB,file);const viewId=url.searchParams.get('viewId');if(viewId)await attachmentOpen(env,context,viewId,file);await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},'attachment.download',context.row.id);return response}
    if(request.method==='GET'&&!match[2]){const measured=await recordView(env,context,request);await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},'proposal.view',context.row.id);return renderClient({...await clientView(env,context),measured},match[1])}
-   if(request.method==='POST'&&match[2]==='/action'){const upload=url.searchParams.get('name')==='input.answer'&&request.headers.get('content-type')?.includes('multipart/form-data');if(upload)canAnswer(context);const sent=upload?await readInputForm(request):{fields:await body(request),file:undefined};const result=await clientCommand(env,context,url.searchParams.get('name')??'',sent.fields,sent.file);if((result as any).declined)return declinedPage((result as any).contact,clientLocale(context.row));if(!/^(question|input)\./.test(url.searchParams.get('name')??''))await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},url.searchParams.get('name')==='accept'?'proposal.accept':String(url.searchParams.get('name')),context.row.id);const cookie=(result as any).cookie;const response=renderClient(await clientView(env,await clientContext(env,match[1],cookie?new Request(request.url,{headers:{cookie:cookie.split(';')[0]}}):request)),match[1],{message:(result as any).message??'Saved.'});if(cookie)response.headers.set('set-cookie',cookie);return response}
+   if(request.method==='POST'&&match[2]==='/action'){const upload=url.searchParams.get('name')==='input.answer'&&request.headers.get('content-type')?.includes('multipart/form-data');if(upload)canAnswer(context);const sent=upload?await readInputForm(request):{fields:await body(request),file:undefined};const result=await clientCommand(env,context,url.searchParams.get('name')??'',sent.fields,sent.file);if((result as any).declined)return declinedPage((result as any).contact,clientLocale(context.row),await firmName(env));if(!/^(question|input)\./.test(url.searchParams.get('name')??''))await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},url.searchParams.get('name')==='accept'?'proposal.accept':String(url.searchParams.get('name')),context.row.id);const cookie=(result as any).cookie;const response=renderClient(await clientView(env,await clientContext(env,match[1],cookie?new Request(request.url,{headers:{cookie:cookie.split(';')[0]}}):request)),match[1],{message:(result as any).message??'Saved.'});if(cookie)response.headers.set('set-cookie',cookie);return response}
    fail('Not found',404)
   }
   if(path==='/api/platter/crm/card')return await hubspotCardResponse(env,request)
@@ -295,8 +297,8 @@ export async function platterResponse(request:Request,original:Bindings):Promise
   const step=context&&request.method==='POST'?buyingStep(path,url.searchParams.get('name')):null
   // The buyer still gets the answer they were owed when the note of it cannot be kept.
   if(step)await recordRefusal(env,context.row,step,context.verified,status,message).catch(problem=>console.error(problem))
-  if(isSigningForm&&status===410)return publicSigningPage(path,'Signing link unavailable',410)
-  if(isSigningForm&&status===400)return publicSigningPage(path,'Public signing form',400,message)
+  if(isSigningForm&&status===410)return publicSigningPage(path,'Signing link unavailable',410,undefined,await firmName(env))
+  if(isSigningForm&&status===400)return publicSigningPage(path,'Public signing form',400,message,await firmName(env))
   if(isClient&&path.endsWith('.json'))return json({error:context?clientText(message,clientLocale(context.row)):message},status)
   if(isClient&&context&&status!==403&&(!context.publicSubmission||context.verified||path.endsWith('/action'))){const r=renderClient(await clientView(env,context),context.token,{error:message});return new Response(r.body,{status,headers:r.headers})}
   if((path==='/app/attachment'||path==='/app/document-media'||path==='/app/paper-acceptance')&&actor){return renderPrivateApp(env,actor,back,{error:message,status})}

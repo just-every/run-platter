@@ -149,7 +149,7 @@ export default {
  "Tax address (": "Steueradresse (",
  "One-off total: ": "Einmaliger Gesamtbetrag: ",
  "First-year value: ": "Wert des ersten Jahres: ",
- " · renewal date ": " · Verlängerungsdatum ",
+ " · ends before ": " · endet vor dem ",
  "state": "Bundesstaat",
  "county": "Landkreis",
  "city": "Stadt",

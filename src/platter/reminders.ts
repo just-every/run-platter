@@ -7,7 +7,7 @@ import { actorById } from './credentials'
 import { commit, exact, hash, need, text, type Actor } from './model'
 import { administrators, permitted, senders } from './permissions'
 import { currentTime, localDate } from './expiry-time'
-import { expiryFor, expiryOpenSql, warningFrom } from './expiry'
+import { expiryFor, expiryOpenSql, openedAgainOn, warningFrom } from './expiry'
 import { validZone } from './reports/zone'
 import { reminderSlots, reminderQuiet, slotsAhead } from './reminder-schedule'
 export { reminderQuiet } from './reminder-schedule'
@@ -130,6 +130,7 @@ async function dispatchReminders(env:Bindings,leaseId:string){
   if(await db.prepare("SELECT 1 FROM p_reminder_runs WHERE proposal_id=? AND recipient=? AND local_date=?").bind(s.proposal_id,s.recipient,today).first())continue
   const warned=s.warning_sent_at??(s.warning_days!==null&&s.deadline_at!==null?warningFrom(s.deadline_at,s.warning_days,s.time_zone,policy):null)
   if(warned!==null&&localDate(warned,s.time_zone)===today&&(s.warning_sent_at!==null||warned>now))continue
+  if(await openedAgainOn(db,s.proposal_id,s.time_zone)===today)continue
   const slots=reminderSlots(settings,s.sent_at,s.time_zone,{date:s.expires_on,deadlineAt:s.deadline_at},policy)
   for(const slot of slots.filter(slot=>slot.at<=now).sort((a,b)=>a.at-b.at)){
    try{const copy=await scheduledReminderCopy(db,actor,row,s);await queueReminder(env,actor,row,{...copy,zone:s.time_zone,kind:'scheduled',slot:slot.id,requestId:crypto.randomUUID(),at:now,settingsVersion:s.version,cap:settings.cap})}catch(error){if([400,403,409,429].includes((error as any).status))continue;throw error}

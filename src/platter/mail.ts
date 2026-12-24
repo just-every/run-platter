@@ -14,7 +14,8 @@ import { demoEffect } from '../modules/demo/index.mjs'
 import branding from '#platter-branding'
 // Local development captures mail for the outbox; a demo sends it through the demo guard instead.
 export const capturesMail=(env:Bindings)=>env.AUTH_LOCAL==='true'&&env.RER_DEMO!=='1'
-export const proposalMail=(title:string,shareUrl:string,locale:ClientLocale='en'):[string,string]=>[clientText('Your proposal: ',locale)+title,(branding.invitationIntro ? branding.invitationIntro+'\n\n' : '')+clientText('Review your proposal and verify your email before accepting:',locale)+'\n'+shareUrl]
+/** `firm` is the company's own name. It comes first, unless the application has an opening of its own. */
+export const proposalMail=(title:string,shareUrl:string,locale:ClientLocale='en',firm=''):[string,string]=>[clientText('Your proposal: ',locale)+title,(branding.invitationIntro||firm ? (branding.invitationIntro||firm)+'\n\n' : '')+clientText('Review your proposal and verify your email before accepting:',locale)+'\n'+shareUrl]
 export function queueMail(env:Bindings,proposalId:string,to:string,subject:string,body:string,senderId:string|null=null,replyTo:SealedReplyAddress|null=null,mailId=crypto.randomUUID(),requiresApproval=false,replyConsent=false){return env.DB.prepare('INSERT INTO p_mail(id,proposal_id,recipient,subject,body,status,created_at,sender_id,provider,reply_to,requires_approval,reply_consent,proposal_revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,(SELECT revision FROM p_proposals WHERE id=?))').bind(mailId,proposalId,to,subject,body,capturesMail(env)?'local':'pending',Date.now(),senderId,env.MAIL_PROVIDER??null,replyTo,requiresApproval?1:0,replyConsent?1:0,proposalId)}
 /** Mail `m` about a payment that failed or is asked for again. */
 const moneySql='(EXISTS(SELECT 1 FROM p_payment_failure_deliveries d WHERE d.mail_id=m.id) OR EXISTS(SELECT 1 FROM p_deposit_recovery r WHERE r.mail_id=m.id))'

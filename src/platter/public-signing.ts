@@ -149,7 +149,7 @@ export async function submitSigningForm(env: Bindings, token: string, input: Rec
    FROM p_approval_decisions WHERE proposal_id=? AND revision=1`).bind(id,review.id),
   ...(invitation?.writes??[
    db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,1,?,?)').bind(id,share,mailbox),
-   ...invitationMail(env,actor,{},draft.row,mailbox,env.AUTH_ORIGIN+'/p/'+share,at),
+   ...await invitationMail(env,actor,{},draft.row,mailbox,env.AUTH_ORIGIN+'/p/'+share,at),
   ]),
   db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,'unidentified','invitation','public-signing.submit',?,?)")
    .bind(crypto.randomUUID(),id,at),

@@ -1,3 +1,4 @@
+import { companyName } from './firm-name'
 import type { Bindings } from '../auth.server'
 import { approvalPlan } from './approvals'
 import { deliveryScopes, revisionScopes } from './agent-registry'
@@ -102,7 +103,7 @@ export async function deliveryIntent(env: Bindings, actor: Actor, row: any, plan
  const expiry = facts.date ? startOfDate(facts.date,facts.zone) : Number.MAX_SAFE_INTEGER
  const at = await currentTime(db)
  needKnown(at<expiry && at<=discountDeadline(snapshot(row).options),'The offer or discount expired. Ask staff to revise it.',{code:'offer_expired',next:'Ask the person you work for which new date holds. '+again})
- const [subject,body] = proposalMail(row.title,'',clientLocale(row))
+ const [subject,body] = proposalMail(row.title,'',clientLocale(row),await companyName(env))
  needKnown(!/[\r\n]/.test(subject),'Have staff correct the invitation title.',{code:'title_not_one_line',next:'The title must be one line. '+again})
  const preview = {
   id:row.id, revision:row.revision, version:row.version-(queued?1:0),
@@ -160,7 +161,7 @@ export async function verifyDelivery(env: Bindings, mail:any, row:any, plan:Plan
  need(grant.agent,'Delivery requires an agent credential',403)
  const actor:Actor = {role:'agent',id:saved.owner_id,email:saved.email,keyId:saved.key_id,scopes:grant.scopes}
  const {preview} = await deliveryIntent(env,actor,row,plan,true)
- const [subject,body] = proposalMail(row.title,env.AUTH_ORIGIN+'/p/'+saved.token,clientLocale(row))
+ const [subject,body] = proposalMail(row.title,env.AUTH_ORIGIN+'/p/'+saved.token,clientLocale(row),await companyName(env))
  need(preview.digest===saved.digest && mail.recipient===preview.recipient && mail.subject===subject &&
   mail.body===body && !mail.reply_consent && !mail.reply_to,'The delegated offer, recipient or invitation changed',403)
 }

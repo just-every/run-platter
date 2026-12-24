@@ -51,7 +51,7 @@ export async function clientContext(env:Bindings,token:string,request:Request,ho
  if(progress)row.customerEmail=row.publicSignerName?recipientPlan(row).find(r=>r.id===progress.clientSlot)?.email:customerEmail
  const cookie=request.headers.get('cookie')?.split(';').map(v=>v.trim()).find(v=>v.startsWith(cookieName+'='))?.slice(cookieName.length+1),verified=Boolean(cookie&&share.session_hash&&share.session_expires>await currentTime(env.DB)&&await hash(cookie)===share.session_hash)
  let smsValid=true;if(verified&&share.session_method==='SMS code'){try{await smsCodeContext(env,row.id,false)}catch{smsValid=false}}
- const params=Object.fromEntries(new URL(request.url).searchParams);const embedded=!hosted&&params.embed==='1';need(!embedded||share.embed_origin,'Embedding is not authorized for this invitation',403);const options=JSON.parse(row.options),optionId=progress?.choice?.optionId??params.optionId??options[0]?.id??'',selection=documentSelection(row,optionId,progress?.choice?.items??reviewItems(params));const hostedProof=hosted?.session
+ const params=Object.fromEntries(new URL(request.url).searchParams);const embedded=!hosted&&params.embed==='1';need(!embedded||share.embed_origin,'Embedding is not authorized for this invitation',403);const options=JSON.parse(row.options),optionId=progress?.choice?.optionId??params.optionId??options[0]?.id??'',selection=documentSelection(row,optionId,progress?.choice?.items??reviewItems({...params,optionId},options));const hostedProof=hosted?.session
  let hostedVerified=hosted&&(!hosted.method||Boolean(hostedProof?.verified_at&&hostedProof.verification_method===hosted.method))
  if(hostedVerified&&hosted?.method==='SMS code'){
   try{await smsCodeContext(env,row.id,false,hosted)}catch(error){
@@ -167,6 +167,8 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   need(owner,'Contact the firm to decline this proposal',409)
   const actor={id:row.client_id,email:row.clientEmail,role:'client'}
   const writes=await withdrawalStatements(env,row,actor,owner.email,reason,false,at,'proposal.decline')
+  // Their own link is kept as the one they closed, so that opening it again still says that their no arrived.
+  writes.push(db.prepare('INSERT INTO p_replaced_links(token,proposal_id,revision,client_locale) VALUES(?,?,?,?) ON CONFLICT(token) DO NOTHING').bind(share.token,row.id,row.revision,clientLocale(row)))
   writes.push(outcomeStatement(db,row,actor,'declined',reason,at))
   // The firm hears about a no the way it hears about a question.
   writes.push(queueMail(env,row.id,owner.email,'Proposal declined: '+row.title,`${row.clientEmail} declined revision ${row.revision}.\n\nReason:\n${reason}\n\nOpen in Platter:\n${env.AUTH_ORIGIN}/app/proposal?id=${encodeURIComponent(row.id)}`))

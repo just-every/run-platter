@@ -11,6 +11,10 @@ export function outcomeStatement(db:D1Database,row:any,actor:{id:string,email:st
  return db.prepare('INSERT INTO p_outcome_records(proposal_id,revision,kind,actor_id,actor_role,actor_email,occurred_at,reason) VALUES(?,?,?,?,?,?,?,?)').bind(row.id,row.revision,kind,actor.id,actor.role,actor.email,at,reason)
 }
 
+/** True for the link through which a client said no themselves: `decline` closes it last on that revision, and no link follows on it. */
+export const ownNoSql=(token:string)=>`EXISTS(SELECT 1 FROM p_replaced_links l JOIN p_outcome_records o ON o.proposal_id=l.proposal_id AND o.revision=l.revision AND o.kind='declined'
+ WHERE l.token=${token} AND l.rowid=(SELECT MAX(z.rowid) FROM p_replaced_links z WHERE z.proposal_id=l.proposal_id AND z.revision=l.revision))`
+
 /** Both outcome doors use the same link revocation, queue closure and retained history as SEND-010. */
 export async function withdrawalStatements(env:Bindings,row:any,actor:{id:string,email:string,role:string},contact:string,reason:string,notice:boolean,at:number,action='proposal.withdraw') {
  const db=env.DB,eventId=crypto.randomUUID()

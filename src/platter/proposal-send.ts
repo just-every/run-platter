@@ -72,7 +72,7 @@ async function send(env:Bindings, actor:Actor, input:Record<string,unknown>, at:
    retireInvitations(db,row.id),
    db.prepare("INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?) ON CONFLICT(proposal_id,slot_id) DO UPDATE SET token=excluded.token,revision=excluded.revision,recipient=excluded.recipient,code_hash=NULL,code_expires=NULL,code_attempts=0,code_generation=0,code_sent_at=NULL,session_hash=NULL,session_expires=NULL")
     .bind(row.id,row.revision,token,intent?.preview.recipient??recipient),
-   ...invitationMail(env,actor,input,row,recipient??client.email,shareUrl,at,unmailed,delivery?.mailId),
+   ...await invitationMail(env,actor,input,row,recipient??client.email,shareUrl,at,unmailed,delivery?.mailId),
   )
  }
  writes.push(...await expirySendStatements(db,row.id,actor.id,at),fulfilRequests(db,actor,row.id,row.revision,at))

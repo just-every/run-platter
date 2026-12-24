@@ -13,10 +13,21 @@ export function selectionItems(input: Record<string, any>): unknown {
  return Object.keys(input).filter(key => key.startsWith('add.')).map(key => ({ id: key.slice(4), quantity: input['qty.' + key.slice(4)] }))
 }
 
-/** Review forms carry the package whose item controls were rendered. */
-export function reviewItems(input: Record<string, any>): unknown {
- if (input.items === undefined && typeof input.itemsOptionId === 'string' && input.itemsOptionId !== input.optionId) return []
- return selectionItems(input)
+/** Review forms carry the package whose item controls were rendered. After a change of package, a ticked extra stays
+ * when the new package offers the same one: the same name, price, billing and tax, in a quantity it allows. */
+export function reviewItems(input: Record<string, any>, options: any[]): unknown {
+ const chosen = selectionItems(input)
+ if (input.items !== undefined || typeof input.itemsOptionId !== 'string' || input.itemsOptionId === input.optionId) return chosen
+ const offered = (id: unknown): any[] => options.find(option => option.id === id)?.optionalItems ?? []
+ const same = (item: any) => JSON.stringify([item.label, item.unitCents, item.recurrence ?? null, taxFlags(item)])
+ const seen = new Set<string>()
+ return (chosen as { id: string; quantity: unknown }[]).flatMap(({ id, quantity }) => {
+  const before = offered(input.itemsOptionId).find(item => item.id === id), n = Number(quantity)
+  const item = before && offered(input.optionId).find(item => same(item) === same(before) && !seen.has(item.id))
+  if (!item || !(item.editable ? n >= item.min && n <= item.max : n === item.quantity)) return []
+  seen.add(item.id)
+  return [{ id: item.id, quantity }]
+ })
 }
 
 /** One server calculation for preview, review, PDF and the frozen agreement. */

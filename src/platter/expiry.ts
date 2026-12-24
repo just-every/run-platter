@@ -129,9 +129,35 @@ export async function expiryCommand(env: Bindings, a: Actor, name: string, p: Re
  VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(proposal_id) DO UPDATE SET mode=excluded.mode,period_days=excluded.period_days,expires_on=excluded.expires_on,time_zone=excluded.time_zone,sent_at=excluded.sent_at,deadline_at=excluded.deadline_at,warning_days=excluded.warning_days,owner_id=excluded.owner_id,warning_hold=0,warning_agent=NULL`)
   .bind(row.id, mode, days, expiresOn, zone, sentAt, deadlineAt, warningDays, a.id),
   db.prepare('UPDATE p_proposals SET version=version+1 WHERE id=?').bind(row.id),deliveryChange(db,a,row,name,{mode,days,date:expiresOn,timeZone:zone,warningDays},at)]
- if (deadlineAt === null || deadlineAt > at) writes.push(db.prepare('UPDATE p_reopen_requests SET resolved_at=?,resolution=? WHERE proposal_id=? AND resolved_at IS NULL').bind(at, mode === 'never' ? 'removed' : 'extended', row.id))
+ if (deadlineAt === null || deadlineAt > at) writes.push(...await openAgainMail(env, a, row, expiresOn, zone), db.prepare('UPDATE p_reopen_requests SET resolved_at=?,resolution=? WHERE proposal_id=? AND resolved_at IS NULL').bind(at, mode === 'never' ? 'removed' : 'extended', row.id))
  await commit(db, a, writes, true, { sql: "EXISTS(SELECT 1 FROM p_proposals WHERE id=? AND version=? AND status IN ('draft','approved','sent'))", values: [row.id, row.version] })
+ await dispatchMail(env, row.id)
  return { id: row.id, version: row.version + 1, expiry: await expiryFor(db, row, at) }
+}
+
+/** The answer to a client who asked for more time: one mail each time their request is granted. Whoever said stop, stopped
+ * reminders on this offer or cannot be reached gets none, and nobody reads that a closed or stopped offer is open. */
+async function openAgainMail(env: Bindings, a: Actor, row: any, expiresOn: string | null, zone: string) {
+ const db = env.DB
+ if (row.status !== 'sent' || !await db.prepare('SELECT 1 FROM p_reopen_requests WHERE proposal_id=? AND revision=? AND resolved_at IS NULL').bind(row.id, row.revision).first()) return []
+ // The request does not say which of several signers made it, so everybody who has not signed is told.
+ const waiting = (await db.prepare(`SELECT s.slot_id,s.token,COALESCE(s.recipient,c.email) AS recipient FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id
+  WHERE p.id=? AND s.revision=p.revision AND NOT ${stoppedSql('COALESCE(s.recipient,c.email)')} AND NOT ${bouncedSql('p.id', 'COALESCE(s.recipient,c.email)')}
+  AND (p.recipient_plan='[]' OR EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE json_extract(r.value,'$.id')=s.slot_id AND json_extract(r.value,'$.role')='signer'))
+  AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures sig WHERE sig.proposal_id=p.id AND sig.revision=p.revision AND sig.slot_id=s.slot_id)
+  AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts x WHERE x.proposal_id=p.id AND x.revision=p.revision AND x.recipient=COALESCE(s.recipient,c.email))`).bind(row.id).all<any>()).results
+ return Promise.all(waiting.map(async share => {
+  const locale = await recipientMailLocale(db, row.id, share.slot_id, share.recipient)
+  return queueMail(env, row.id, share.recipient, clientText('Your proposal is open again: ', locale) + row.title,
+   clientText('You asked for more time, and this proposal can be accepted again.', locale)
+   + (expiresOn ? '\n' + clientText('This proposal expires at the start of ', locale) + expiresOn + ' (' + zone + clientText('). Verify your email to review and accept before that date.', locale) : '')
+   + '\n' + env.AUTH_ORIGIN + '/p/' + share.token, a.id)
+ }))
+}
+/** The day such a mail went to the client, so that no reminder or warning follows on the same one. */
+export const openedAgainOn = async (db: D1Database, id: string, zone: string) => {
+ const at = await db.prepare("SELECT MAX(resolved_at) AS at FROM p_reopen_requests WHERE proposal_id=? AND resolution IN ('extended','removed')").bind(id).first<number | null>('at')
+ return at == null ? null : localDate(at, zone)
 }
 
 /** Client context must come from clientContext; the session and expiration are rechecked atomically. */
@@ -140,6 +166,10 @@ export async function requestReopen(env: Bindings, c: any) {
  const db = env.DB, at = await currentTime(db), id = crypto.randomUUID()
  const saved = await db.prepare('SELECT deadline_at FROM p_expiry WHERE proposal_id=?').bind(c.row.id).first<any>()
  need(c.row.status === 'sent' && saved?.deadline_at != null && saved.deadline_at <= at, 'Only an expired unsigned offer can be reopened', 409)
+ const message = 'Your request to reopen this proposal has been saved for the firm.'
+ if (await db.prepare('SELECT 1 FROM p_reopen_requests WHERE proposal_id=? AND revision=? AND deadline_at=?').bind(c.row.id, c.row.revision, saved.deadline_at).first()) return { message }
+ // The firm hears about it the way it hears about a no.
+ const owner = await db.prepare("SELECT email FROM oa_operators WHERE role='owner' AND status='active' ORDER BY id LIMIT 1").first<{ email: string }>()
  try {
   await db.batch([
    db.prepare(`INSERT INTO p_guard(ok) VALUES((EXISTS(SELECT 1 FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_expiry e ON e.proposal_id=p.id
@@ -147,11 +177,13 @@ export async function requestReopen(env: Bindings, c: any) {
     AND s.session_hash=? AND s.session_expires>MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))
     AND e.deadline_at=? AND NOT (${expiryOpenSql('p')}))))`)
     .bind(c.token, c.row.id, c.row.revision, c.share.session_hash, at, saved.deadline_at, at),
-   db.prepare('INSERT INTO p_reopen_requests(id,proposal_id,revision,deadline_at,requested_at) VALUES(?,?,?,?,?) ON CONFLICT(proposal_id,revision,deadline_at) DO NOTHING').bind(id, c.row.id, c.row.revision, saved.deadline_at, at),
+   db.prepare('INSERT INTO p_reopen_requests(id,proposal_id,revision,deadline_at,requested_at) VALUES(?,?,?,?,?)').bind(id, c.row.id, c.row.revision, saved.deadline_at, at),
+   ...(owner ? [queueMail(env, c.row.id, owner.email, 'Client asks for more time: ' + c.row.title, `${c.row.clientEmail} asks to reopen revision ${c.row.revision}, which has expired.\n\nExtend or remove the expiry to open it again, or send a revised offer:\n${env.AUTH_ORIGIN}/app/proposal?id=${encodeURIComponent(c.row.id)}`)] : []),
    db.prepare('DELETE FROM p_guard'),
   ])
- } catch (e) { if (String(e).includes('CHECK constraint')) fail('The proposal or verification changed. Reload before continuing.', 409); throw e }
- return { message: 'Your request to reopen this proposal has been saved for the firm.' }
+ } catch (e) { if (/CHECK constraint|UNIQUE constraint/.test(String(e))) fail('The proposal or verification changed. Reload before continuing.', 409); throw e }
+ await dispatchMail(env, c.row.id)
+ return { message }
 }
 
 /** Only server.ts supplies this argument from CronController.scheduledTime. */
@@ -181,7 +213,7 @@ export async function runExpiry(env: Bindings, at: number) {
   if(handled.has(e.proposal_id))continue
   // The client's allowed hours, where their time zone is known, and the offer's own zone otherwise.
   const zone = e.buyer_zone ?? e.time_zone
-  if (warningFrom(e.deadline_at, e.warning_days, zone, policy) > now || reminderQuiet(now, zone, policy) || !await warningAccess(db, e)) continue
+  if (warningFrom(e.deadline_at, e.warning_days, zone, policy) > now || reminderQuiet(now, zone, policy) || !await warningAccess(db, e) || await openedAgainOn(db, e.proposal_id, zone) === localDate(now, zone)) continue
   handled.add(e.proposal_id)
   const owner = await actorById(db,e.owner_id)
   if(owner){try{await permitted(db,owner,e.proposal_id,'send')}catch{continue}}

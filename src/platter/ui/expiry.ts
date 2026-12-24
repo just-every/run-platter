@@ -28,7 +28,7 @@ export function expiryPanel(state: any, p: any): string {
   + '<button>Save expiry</button>')
  if (expiry.mode !== 'never') html += form('expiry.remove', returnTo, identity + '<button class="secondary">Remove expiry</button>')
  const requests = expiry.reopenRequests ?? []
- if (requests.length) html += `<h3>Reopen requests</h3><ol class="records">${requests.map((r: any) => `<li><p>Revision ${escape(r.revision)} · Requested ${date(r.requestedAt)}</p><p>${r.resolvedAt ? `${escape(r.resolution)} · ${date(r.resolvedAt)}` : 'Waiting for your response. Extend the expiry or remove it to reopen the same links, or prepare and send a negotiated revision to reissue.'}</p></li>`).join('')}</ol>`
+ if (requests.length) html += `<h3>Reopen requests</h3><ol class="records">${requests.map((r: any) => `<li><p>Revision ${escape(r.revision)} · Requested ${date(r.requestedAt)}</p><p>${r.resolvedAt ? `${escape(r.resolution)} · ${date(r.resolvedAt)}` : 'Waiting for your response. Extend the expiry or remove it to reopen the same links: the client is told by email once, unless they asked for no email. Or prepare and send a negotiated revision to reissue.'}</p></li>`).join('')}</ol>`
  return panel('Expiry and reopening', html)
 }
 

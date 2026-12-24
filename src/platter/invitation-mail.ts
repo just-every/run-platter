@@ -1,4 +1,5 @@
 import { clientLocale, clientText } from './locales'
+import { companyName } from './firm-name'
 import { resendReplyAvailable } from './question-reply-mail'
 import type { Bindings } from '../auth.server'
 import { mailOff } from '../mail.server.mjs'
@@ -36,15 +37,15 @@ export async function linkNotMailed(env:Bindings,id:string,shareUrl:string,byHan
 }
 
 /** Queue transport and retain link-free invitation text in the caller's atomic send. */
-export function invitationMail(
+export async function invitationMail(
  env: Bindings, actor: Actor, input: Record<string, unknown>,
  offer: { id: string; title: string; revision: number; client_locale?: string },
  recipient: string, shareUrl: string, at: number, unmailed: false|'sms'|'by_hand'=false, mailId=crypto.randomUUID(),
-): D1PreparedStatement[] {
+): Promise<D1PreparedStatement[]> {
  if(unmailed)return [env.DB.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(),actor.id,actor.role,unmailed==='sms'?'sms.invitation.prepare':'invitation.by-hand',offer.id,at)]
  let subject: string, message: string, body: string
  if (input.localizedDefaults === 'yes' || input.mailSubject === undefined && input.mailMessage === undefined) {
-  const defaults = proposalMail(offer.title, shareUrl, clientLocale(offer))
+  const defaults = proposalMail(offer.title, shareUrl, clientLocale(offer), await companyName(env))
   subject = defaults[0]
   body = defaults[1]
   message = body.slice(0, -(shareUrl.length + 1))

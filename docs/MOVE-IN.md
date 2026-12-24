@@ -195,9 +195,9 @@ proposal, or its PDF on paper, whose signed copy the person uploads. An agent ca
 **VAT at a reduced rate.** A line that names no rate is at the standard one. A company whose usual work is at the reduced
 rate needs `reduced` on every such line.
 
-**The name your clients see.** The top line of the client page is the `name` in
-[src/branding.json](ADAPT.md) of your installation, which is Platter until somebody changes it. The company name sent
-by a Business stands on the sign-in page, not on client pages. Look at **Preview client page** before you approve the first offer,
+**The name your clients see.** The top line and browser tab of the client page and the first line of the invitation email
+name your company: the `name` in [src/branding.json](ADAPT.md) of your installation or, while that still says Platter, the
+company name your Business sent. With neither, the page says Platter and the email names nobody. Look at **Preview client page** before you approve the first offer,
 because a change to an offer needs a new approval. **Brand kit** sets the name inside one offer's document.
 
 ## Reviewed PandaDoc move-in (`MIG-001`)

@@ -194,7 +194,7 @@ export const spanish: Record<string, string> = {
  'Tax address (': 'Dirección fiscal (',
  'One-off total: ': 'Total de pago único: ',
  'First-year value: ': 'Valor del primer año: ',
- ' · renewal date ': ' · fecha de renovación ',
+ ' · ends before ': ' · termina antes del ',
  'state': 'estado',
  'county': 'condado',
  'city': 'ciudad',
@@ -652,6 +652,18 @@ const mailTranslations:Record<string,string[]> = {
   "\nContact : ",
   "\nKontakt: ",
   "\nContato: "
+ ],
+ "Your proposal is open again: ": [
+  "Su propuesta está abierta de nuevo: ",
+  "Votre proposition est de nouveau ouverte : ",
+  "Ihr Angebot ist wieder offen: ",
+  "Sua proposta está aberta novamente: "
+ ],
+ "You asked for more time, and this proposal can be accepted again.": [
+  "Pidió más tiempo y esta propuesta puede aceptarse de nuevo.",
+  "Vous avez demandé plus de temps et cette proposition peut de nouveau être acceptée.",
+  "Sie haben um mehr Zeit gebeten, und dieses Angebot kann wieder angenommen werden.",
+  "Você pediu mais tempo e esta proposta pode ser aceita novamente."
  ],
  "Expiry warning: ": [
   "Aviso de vencimiento: ",

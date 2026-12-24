@@ -142,7 +142,7 @@ export async function negotiationCommand(env: Bindings, actor: Actor, name: stri
   db.prepare('UPDATE p_proposals SET section_conditions=?,document=?,payment_terms=?,payment_days=?,no_deposit=? WHERE id=?').bind(JSON.stringify(next.section_conditions??{}),JSON.stringify(documentOf(next)),next.payment_terms?JSON.stringify(next.payment_terms):null,next.payment_days??null,depositColumns(next.deposit_bps)[1],offer.id),
   voidSignatureStatement(db,offer.id,offer.revision,at,'Revision replaced'),
   ...(invitations?invitations.writes:[retireInvitations(db,offer.id),db.prepare('DELETE FROM p_shares WHERE proposal_id=?').bind(offer.id),
-  db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(offer.id, next.revision, token,recipient),...invitationMail(env,actor,input,{...next,id:offer.id},recipient,shareUrl,at,unmailed,delivery?.mailId)]),
+  db.prepare('INSERT INTO p_shares(proposal_id,revision,token,recipient) VALUES(?,?,?,?)').bind(offer.id, next.revision, token,recipient),...await invitationMail(env,actor,input,{...next,id:offer.id},recipient,shareUrl,at,unmailed,delivery?.mailId)]),
   db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(offer.id),
   ...questionAnswer,
   ...await expirySendStatements(db,offer.id,actor.id,at,true),

@@ -1,3 +1,4 @@
+import { companyName } from '../firm-name'
 import type { Bindings } from '../../auth.server'
 import { mailOff } from '../../mail.server.mjs'
 import type { ApprovalSummary, ClassAndFacts, ToolContext, ToolDefinition } from '../../modules/agent-door/index'
@@ -201,7 +202,7 @@ const sending = (needs: readonly string[], [kind, allows]: [string, string], che
   const later = args.reminders && await unlessRefused(async () => ({ days: scheduleWords(await requestedSchedule(env.DB, args.id, args.reminders)), mail: await reminderMail(env.DB, current, args.reminders, privateLink, true) }))
   const warning = await warned(env, args.id, { open: false, buyerZone: args.reminders?.timeZone, title: current.title, locale: clientLocale(current) })
   return { target: { id: args.id, name: current.title, email: row?.email }, recipients: row ? [row.email] : [], amount: { value: offer.cents, currency: offer.currency },
-   text: [written(proposalMail(current.title, privateLink, clientLocale(current))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
+   text: [written(proposalMail(current.title, privateLink, clientLocale(current), await companyName(env))), ...(later ? ['Then each reminder email:\n\n' + written(later.mail)] : []), ...(warning ? [warning.text] : [])].join('\n\n\n'),
    items: [...missing, later ? later.days : args.reminders ? 'The reminder emails asked for can no longer be scheduled' : 'No reminder emails with this send', ...(warning ? [warning.item] : []), ...priceItems(offer), ...(current.negotiating ? await meanwhile(env, args.id) : []),
     ...(elsewhere.openElsewhere ?? []).map(open => `Already open with this buyer in the old product: ${open.title}`.slice(0, 200)),
     ...(elsewhere.signedElsewhere?.offers ?? []).map(signed => `This buyer already accepted in the old product: ${signed.title}`.slice(0, 200))] }

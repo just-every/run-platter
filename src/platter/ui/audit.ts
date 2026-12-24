@@ -20,7 +20,7 @@ const verbs: Record<string, string> = {
  'proposal.data':'read structured proposal data for',
  'invitation.by-hand': 'made a client link to pass on without email for',
  'sms.invitation.prepare':'prepared a text-only invitation for', 'sms.reenable':'SMS number explicitly re-enabled', 'sms.consent': 'recorded recipient SMS assent for', 'sms.revoke': 'revoked SMS authorization for',
- 'client.save': 'saved the client', 'client.stop': 'recorded who asked for no email', 'client.unstop': 'recorded that a person wants email again', 'client.erase': 'erased an unused client',
+ 'client.save': 'saved the client', 'client.correct': 'corrected the saved address of', 'client.stop': 'recorded who asked for no email', 'client.unstop': 'recorded that a person wants email again', 'client.erase': 'erased an unused client',
  'proposal.prepare': 'prepared', 'proposal.prepare-discovery': 'drafted from discovery notes:', 'proposal.revise': 'saved a new revision of', 'proposal.restore': 'restored an earlier revision of',
  'template.public.publish': 'published a public signing form for', 'template.public.disable': 'disabled the public signing form for',
  'public-signing.submit': 'requested a public signing invitation for',

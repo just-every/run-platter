@@ -4,7 +4,7 @@ import { deliveryScopes } from './agent-registry'
 import { installationZone } from './installation-zone'
 import { dispatchMail } from './mail'
 import { isRefused, refusalNext, refusalReason } from './mail-outcome'
-import { agentAuthority, hash, need, type Actor } from './model'
+import { agentAuthority, hash, need, needKnown, type Actor, type Refusal } from './model'
 import { scope } from './permissions'
 import { askedReminders, type ReminderRequest } from './agent-reminders'
 import { reminderOutlook } from './reminder-outlook'
@@ -43,6 +43,10 @@ function whatHappened(submission:string, event:string|null, at:number|null, zone
  return 'Not known: nobody can say yet whether the offer email left.'
 }
 
+/** The send is on record, but its receipt is no longer this agent's to read, as when the offer moved to another seller while it left. */
+const unreadable:[string,Refusal,number] = ['This offer email may have been sent, and its receipt is no longer yours to read.',{code:'send_not_readable',uncertain:true,
+ next:'Do not send this offer again. Tell the owner: they look at the proposal page and at the mail service’s own log.'},404]
+
 export async function deliveryOperation(env: Bindings, actor: Actor, input: Record<string,any>, send?: (delivery:Delivery)=>Promise<void>) {
  const db = env.DB
  need(actor.role==='agent' && actor.keyId && deliveryScopes.every(s=>actor.scopes?.includes(s)), 'Proposal read and delivery grants required',403)
@@ -79,7 +83,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
     ORDER BY s.terminal DESC,s.occurred_at DESC LIMIT 1`)
    .bind(...visible.values,...grant.values,env.AUTH_ORIGIN,...identity).first<any>()
   if (!row) return
-  need(row.status,'No accessible delivery receipt. Reconcile with the owner.',404)
+  needKnown(row.status,...unreadable)
   need(!send || row.id===id && row.revision===revision && row.version===version && row.digest===digest
     && (row.asked??null)===(reminders?JSON.stringify(askedReminders(reminders)):null),
    'Operation key already used for different input. Look up its original receipt.',409)
@@ -121,6 +125,6 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
  // interrupted submission must never rotate the invitation or replay the POST.
  await dispatchMail(env,id,mailId)
  const receipt = await lookup()
- need(receipt,'Receipt no longer accessible. Reconcile with the issuing owner.',404)
+ needKnown(receipt,...unreadable)
  return receipt
 }

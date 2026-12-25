@@ -22,7 +22,7 @@ import { warningAsked } from '../expiry'
 import { clientLocale } from '../locales'
 import { paymentTerms } from '../payment-terms'
 import { proposalMail } from '../mail'
-import { hash, isUnpriced, need, proposal as savedOffer, type Actor } from '../model'
+import { hash, isUnpriced, need, proposal as savedOffer, type Actor, type Refusal } from '../model'
 import { compatibilityTools, deliveryScopes, revisionScopes } from '../agent-registry'
 import { moveinApply, moveinFile, moveinPreview, moveinRecords, moveinStatus, moveinUndo, moveinUpload, newOffers } from '../movein/agent'
 import { buyerElsewhere } from '../movein/elsewhere'
@@ -122,9 +122,11 @@ const askable = (name: keyof typeof inputPlans) => checkedFirst((args, { env, ac
 // Platter's own receipt for a send or a notes draft is keyed too. Both keys come from the one the agent chose.
 const operation = async (key: string) => 'door_' + await hash(key)
 // An agent looking up a lost answer needs to hear that nothing happened as plainly as that something did.
+// A record it may no longer read is neither, so that refusal stays one.
 const lookedUp = async (work: Promise<unknown>, none: string) => {
  try { return { found: true, ...await work as object } } catch (error) {
-  if ((error as { status?: number }).status === 404) return { found: false, next: none }
+  const { status, refusal } = error as { status?: number; refusal?: Refusal }
+  if (status === 404 && !refusal?.uncertain) return { found: false, next: none }
   throw error
  }
 }
@@ -383,7 +385,7 @@ const definitions = [
   description: 'See what became of one platter.proposals.send or platter.revisions.send: queued, submission, any delivery event and the client’s response. Use it after a lost or uncertain response, before anything else. Pass the idempotency_key of that send as originalKey. It finds only sends this agent made under its current connection. accepted means the mail provider took it, never that the buyer received or read it.',
   input: schema({ originalKey }), output: { found: { type: 'boolean' } },
   run: async (args, { env, actor }) => lookedUp(deliveryOperation(env, actor, { operationKey: await operation(args.originalKey) }),
-   'No send with this key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
+   'No send with this idempotency_key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
   present: value => ({ ...value, next: doorWords(value.next) }) }),
  write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { ...sending(deliveryScopes, ['platter.offers.first',
    'Agents may email a client the first version of an offer once Platter’s own approval steps for it are done, with any reminder emails named in the same request, and the one automatic warning email of an offer set to warn before it expires.']),
@@ -428,7 +430,7 @@ const definitions = [
   description: 'Post one plain-text answer to a buyer’s open question on their signed agreement while a balance remains. Pass the identifiers, acceptedAt and followupStamp from platter.followups.list and a question id from platter.followups.inspect. No links, payment instructions or revised terms. No email goes out.',
   stamped: true, summary: async (args, env) => ({ ...await aboutProposal(args, env), text: String(args.text).trim() }) }),
  write('Write to a client who signed', 'platter.clients.message', messageScope, { needs: ['proposals.read', messageScope], clauses: ['FOLLOW-004'],
-  ...checkedFirst((args, { env, actor }) => checkMessage(env, actor, args)),
+  ...checkedFirst((args, { env, actor, ctx }) => checkMessage(env, actor, args, ctx.idempotencyKey)),
   description: 'Email one plain message to the person who signed an offer, for example with a start date or an access time. They get exactly your subject and text at the address on the signature. Say only what the firm told you. No links and no account details. It changes nothing on the agreement: record an agreed lower price with platter.agreements.change, ask for items with platter.inputs.request and answer their question with platter.questions.answer. Refused before anyone signed, while email is off and for a person who asked not to be emailed. ' +
    'status accepted means the mail service took it, never that it was read. Read message for what became of it, and do not send the same words again under a new key.',
   input: schema({ id: string, subject: { type: 'string', minLength: 1, maxLength: 200 }, text: { type: 'string', minLength: 1, maxLength: 5000 } }),

@@ -219,7 +219,9 @@ export async function saveOfferAnswer(env: Bindings, actor: Actor, input: OfferR
  // The answer is saved. A mail problem is reported as its recorded status, not as a failed answer.
  try { await dispatchMail(env, id, answerId) } catch { /* The row below holds the outcome. */ }
  const notice = await db.prepare(`SELECT ${mailStatusSql()} AS status,held_reason AS heldReason FROM p_mail m WHERE id=?`).bind(answerId).first<{status:string;heldReason:string|null}>()
- return { id, revision, version, questionId, answerId, limitRecorded: limit ? { optionId: limit.option.id, currency: limit.currency, cents: limit.cents } : null, notice:notice && isRefused(notice.heldReason) ? { ...notice, reason: refusalReason(notice.heldReason), next: 'The answer is on the proposal page, so do not answer again.' + (refusedForGood(notice.heldReason) ? ' ' + refusalNext(notice.heldReason) : '') + ' A person tells the buyer another way.' } : notice }
+ const unclear = notice && !notice.heldReason && ['sending', 'uncertain'].includes(notice.status)
+ return { id, revision, version, questionId, answerId, limitRecorded: limit ? { optionId: limit.option.id, currency: limit.currency, cents: limit.cents } : null, notice:unclear
+  ? { ...notice, next: 'The answer is on the proposal page, and the email about it may have been sent. Do not answer again. Tell the owner, who can look at the mail service’s own log.' } : notice && isRefused(notice.heldReason) ? { ...notice, reason: refusalReason(notice.heldReason), next: 'The answer is on the proposal page, so do not answer again.' + (refusedForGood(notice.heldReason) ? ' ' + refusalNext(notice.heldReason) : '') + ' A person tells the buyer another way.' } : notice }
 }
 
 /** Called only after a real native session or authenticated inbound-mail edge resolves the owner.

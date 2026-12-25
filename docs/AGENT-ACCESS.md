@@ -664,7 +664,8 @@ With approvals off, the answer appears on the buyer's page and the buyer gets
 the same notice as for a staff answer. `notice.status` is the recorded mail outcome. `accepted`
 means the mail provider took it, not that it arrived or was read. `pending`
 means it has not left. `local` means a development install captured it. `rejected` means it was refused and not
-sent. `uncertain` needs a person to check. `heldReason` says why when known, and
+sent. `sending` and `uncertain` mean the email may have been sent: tell the owner, who
+looks at the mail service's own log. `heldReason` says why when known, and
 `reason` explains a refusal. The answer is saved in every case, so do not send it again.
 
 Each open question takes one answer from an agent. A price, scope or term that

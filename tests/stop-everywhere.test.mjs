@@ -288,7 +288,7 @@ test('FOLLOW-012 the company’s mail relay hears each stop once with its own da
  const writer = agent({ scopes: [...scopes, 'messages.send'] })
  await writer.call('platter.clients.message', { ...plain, ...once() }); assert.equal(letters(), 1)
  relay.meanwhile = () => pause(true)
- assert.match((await writer.call('platter.clients.message', { ...plain, ...once() })).message, /^Not sent\. The right to send it ended/)
+ assert.match((await writer.call('platter.clients.message', { ...plain, text: 'We start at 9.', ...once() })).message, /^Not sent\. The right to send it ended/)
  relay.meanwhile = undefined; await pause(false)
  assert.equal((await h.db.prepare('SELECT held_reason FROM p_mail WHERE proposal_id=? ORDER BY rowid DESC').bind(hers.id).first()).held_reason, 'sender_not_authorized')
  assert.equal((await h.cmd('client.message', { ...plain, requestId: 'two' })).status, 'accepted'); assert.equal(letters(), 2)

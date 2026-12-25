@@ -87,6 +87,7 @@ import type { Feedback } from './ui/shared'
 import { need,fail,type Actor } from './model'
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers})
+const commandPaths=['/app/action','/api/platter/command','/api/platter/agent/command']
 const pages=new Set(['/app/template-learning','/app/switch-preview','/app/crm-card','/app','/app/proposal','/app/clients','/app/import','/app/access','/app/audit','/app/settings','/app/team','/app/approvals','/app/library','/app/catalog'])
 async function renderPrivateApp(env:Bindings,actor:Actor,path:string,feedback?:Feedback){
  const current=await state(env,actor),url=new URL(path,env.AUTH_ORIGIN)
@@ -278,7 +279,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    if(isAgent)need(actor.scopes?.includes('proposals.read'),'Proposal context access required',403)
    if(path==='/api/platter/state'||path==='/api/platter/agent/context')return json(await state(env,actor))
    const file=path.match(/^\/api\/platter\/invoices\/([\w-]+)\.csv$/);if(file){need(actor.role==='owner','Only the owner downloads exports',403);const row=await env.DB.prepare('SELECT csv FROM p_invoices WHERE id=?').bind(file[1]).first<any>();need(row,'Export not found',404);await recordAudit(env.DB,actor,'invoice.download',file[1]);return new Response(row.csv,{headers:{...headers,'content-type':'text/csv; charset=utf-8','content-disposition':'attachment; filename="platter-deposit.csv"'}})}
-  }else if(['/app/action','/api/platter/command','/api/platter/agent/command'].includes(path)){
+  }else if(commandPaths.includes(path)){
    const p=await body(request,path==='/app/action'&&url.searchParams.get('name')?.startsWith('business-import.')?6_200_000:150000),name=path==='/app/action'?url.searchParams.get('name')??'':String(p.name??''),input=path==='/app/action'?p:p.input as Record<string,unknown>;need(input&&typeof input==='object'&&!Array.isArray(input),'Provide an input object');submitted=input
    if(isAgent)need(['proposal.prepare','proposal.revise','proposal.prepare-discovery','client.save'].includes(name),'No grant for this action',403)
    let result=name==='proposal.origin'?await saveOrigin(env.DB,actor,input):name==='member.invite'?await inviteMember(env,actor,input,request):name==='send-request.resolve'?await resolveSendRequest(env.DB,actor,input):name.startsWith('agent.')?await credentialCommand(env.DB,actor,name,input):name.startsWith('document-import.')?await documentImportCommand(env.DB,actor,name,input):name.startsWith('import.')?await importCommand(env.DB,actor,name,input):await command(env,actor,name,input)
@@ -293,7 +294,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    return json(result)
   }
   return path.startsWith('/app')?renderMissing():json({error:'Not found'},404)
- }catch(error){const status=Number((error as any)?.status)||500;const message=status<500?(error as Error).message:'The change could not be completed. Reload and try again.';if(status>=500)console.error(error)
+ }catch(error){const status=Number((error as any)?.status)||500;const message=status<500?(error as Error).message:commandPaths.includes(path)?'Platter could not confirm this. It may be saved, and a message or refund may already have left. Reload and check the record before you do it again.':'The change could not be completed. Reload and try again.';if(status>=500)console.error(error)
   const step=context&&request.method==='POST'?buyingStep(path,url.searchParams.get('name')):null
   // The buyer still gets the answer they were owed when the note of it cannot be kept.
   if(step)await recordRefusal(env,context.row,step,context.verified,status,message).catch(problem=>console.error(problem))

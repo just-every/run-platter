@@ -90,6 +90,19 @@ sums and [what a person does about it](AGENT-ACCESS.md#when-stripe-reports-anoth
    means the mail provider took the message. Only a delivery event shows it arrived, and only the
    client's response shows an answer.
 
+### When it is unclear whether a message was sent
+
+The mail service can take a message and Platter can still fail to record it. The agent then reads `sending` or
+`uncertain`, a failed call whose effect is unknown, or a refusal with `uncertain: true`. In each case the message
+may have been sent:
+
+1. Look at its record: `platter.deliveries.lookup` for an offer, `platter.followups.inspect` for an answer, and
+   for a plain message the proposal page, under **Write to the client**.
+2. Do not send it again, under the same key, a new one or in other words.
+3. Tell the owner. They look at the mail service's own log or ask the client, and a person decides.
+
+A refusal without `uncertain` sent nothing.
+
 No reminder follows a send by itself. To include them, pass `reminders` with the client's time zone. The
 person approving sees the days, and that yes covers the reminders named there. Each planned reminder
 counts as one more email under the company's limits. Every answer about an open offer has `reminders`:
@@ -322,6 +335,10 @@ It is also refused before the agreement is complete, on an offer another person 
 asked not to be emailed. Then nobody is asked. An approved message that has not left is held when the
 permission ends. Repeat a call with the same `idempotency_key` and the client still gets one message. `message` in
 the answer says what became of it.
+
+An agent cannot send the same words to the same client again under a new key. While an earlier one may have been sent the
+refusal is `may_have_been_sent` with `uncertain: true`. For a day after the mail service took it, it is `already_sent`. See
+[When it is unclear whether a message was sent](#when-it-is-unclear-whether-a-message-was-sent).
 
 A person writes to the client on the proposal page, under **Write to the client**, which lists every message with its
 words. **Audit log** names who wrote each one. A message changes nothing on the signed agreement.

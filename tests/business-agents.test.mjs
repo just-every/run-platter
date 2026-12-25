@@ -206,6 +206,12 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  const found = await s.call('platter.deliveries.lookup', { originalKey: revised.idempotency_key })
  assert.deepEqual([found.found, found.submission, found.revision], [true, 'uncertain', 2])
  assert.match(found.next, /Do not resend/)
+ // Once the offer is another seller's, the agent hears that it may have been sent, never that no send or offer is on record.
+ const heldBy = await h.db.prepare('SELECT sales_owner_id FROM p_proposals WHERE id=?').bind(id).first('sales_owner_id'), give = to => h.db.prepare('UPDATE p_proposals SET sales_owner_id=? WHERE id=?').bind(to, id).run()
+ await h.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('second','second@studio.example','Second','member','active',?)").bind(Date.now()).run()
+ await give('second')
+ assert.match((await s.refused('send_not_readable', 'platter.deliveries.lookup', { originalKey: revised.idempotency_key })).text, /"uncertain":true/)
+ await give(heldBy)
  await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '*/15 * * * *' })
  assert.equal(mail.length, count + 1)
  assert.ok((await page()).includes('1,100.00'))

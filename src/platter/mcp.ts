@@ -482,6 +482,11 @@ export async function handleMcp(request: Request, env: Bindings, actor: Actor): 
   return result({ content: [{ type: 'text', text: JSON.stringify(value) }], ...(metadata ? { _meta: metadata } : {}) })
  } catch (error) {
   const status = Number((error as any)?.status) || 500, known = (error as { refusal?: Refusal }).refusal
-  return result({ isError: true, content: [{ type: 'text', text: status < 500 ? `${(error as Error).message} (${status})` + (known ? ` Code: ${known.code}. Next: ${known.next}` : '') : tool.name==='platter.proposals.send' ? 'Outcome unknown. Look up operationKey with inspect_delivery before retrying.' : 'The tool could not be completed. Reload current state before trying again.' }] })
+  return result({ isError: true, content: [{ type: 'text', text: status < 500 ? `${(error as Error).message} (${status})` + (known ? ` Code: ${known.code}. Next: ${known.next}` : '') : unconfirmed[tool.name] ?? 'The tool could not be completed. Reload current state before trying again.' }] })
  }
+}
+/** A tool that emails a buyer may have done so before it failed. */
+const unconfirmed: Record<string, string> = {
+ 'platter.proposals.send': 'Outcome unknown. The offer may have been sent. Look up this operationKey with inspect_delivery, and do not send the offer again. Tell the owner, who can look at the mail service’s own log.',
+ 'platter.offers.answer': 'Outcome unknown. The answer may be saved and the buyer emailed. Read the question again. If your answer is on it, do not answer again. Tell the owner, who can look at the mail service’s own log.',
 }

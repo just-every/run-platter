@@ -36,5 +36,5 @@ export function refusal(error: unknown): unknown {
  const status = Number((error as { status?: number })?.status)
  if (error instanceof ToolRefusal || !(status >= 400 && status < 500)) return error
  const known = (error as { refusal?: Refusal }).refusal, [code, next] = kinds[status] ?? kinds[400]
- return new ToolRefusal(known?.code ?? code, doorWords((error as Error).message), { next: known ? doorWords(known.next) : next })
+ return new ToolRefusal(known?.code ?? code, doorWords((error as Error).message), { next: known ? doorWords(known.next) : next, ...(known?.uncertain ? { uncertain: true } : {}) })
 }

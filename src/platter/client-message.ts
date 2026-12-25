@@ -3,7 +3,7 @@ import { carriesLink } from './agent-words'
 import { namesAccount } from './inputs/ask'
 import { actorRow, hiddenCharacters, plain } from './inputs/model'
 import { dispatchMail, queueMail } from './mail'
-import { isRefused, mailStatusSql, refusalNext, refusalReason } from './mail-outcome'
+import { isRefused, mailStatusSql, notSentSql, refusalNext, refusalReason } from './mail-outcome'
 import { agentAuthority, commit, hash, need, needKnown, text, type Actor } from './model'
 import { mailLeaves } from './no-mail'
 import { permitted, scope } from './permissions'
@@ -47,14 +47,36 @@ export async function messageStanding(env: Bindings, actor: Actor, row: Signed) 
  return signer
 }
 
+/** A message and its history entry share one id, made from who asks, the offer and the request. */
+async function messageIdFor(actor: Actor, id: string, requestId: unknown) {
+ const key = await hash([event, actorRow(actor).id, id, text(requestId, 'a request id')].join('\n'))
+ return `${key.slice(0, 8)}-${key.slice(8, 12)}-${key.slice(12, 16)}-${key.slice(16, 20)}-${key.slice(20, 32)}` as const
+}
+
+/** The same words to the same person under another request: with no time limit while they may have left, and for a day once the mail service took them. */
+const sameWords = (id: string, recipient: string, [subject, body]: [string, string], mailId: string) => ({
+ sql: `FROM p_mail m JOIN p_audit e ON e.id=m.id AND e.action='${event}' WHERE m.proposal_id=? AND m.recipient=? AND m.subject=? AND m.body=? AND m.id<>?
+  AND NOT ${notSentSql()} AND (m.status<>'accepted' OR m.created_at>?)`, values: [id, recipient, subject, body, mailId, Date.now() - 86400000] })
+
+/** An agent that lost an answer may ask again under a new key. The client still gets those words once. A person sees each message on the page and decides. */
+async function notRepeated(db: D1Database, same: ReturnType<typeof sameWords>) {
+ const earlier = await db.prepare(`SELECT m.id,m.status ${same.sql} ORDER BY m.status='accepted' LIMIT 1`).bind(...same.values).first<{ id: string; status: string }>()
+ needKnown(!earlier || earlier.status !== 'accepted', `These exact words already went to this client within the last day (message ${earlier?.id}). Nothing was sent again.`,
+  { code: 'already_sent', next: 'Do not send them again. If the client should get them twice, a person sends them from the proposal page.' })
+ needKnown(!earlier, `These exact words may already have been sent to this client (message ${earlier?.id}): how that ended is not known. Nothing was sent again.`,
+  { code: 'may_have_been_sent', uncertain: true, next: 'Do not repeat it, also in other words. Tell the owner: they look at the message on the proposal page, under Write to the client, and at the mail service’s own log.' })
+}
+
 /** Everything that would refuse this message, read before a person is asked and again when it is sent. */
-export async function checkMessage(env: Bindings, actor: Actor, input: Record<string, unknown>) {
+export async function checkMessage(env: Bindings, actor: Actor, input: Record<string, unknown>, requestId: unknown) {
  const agent = actor.role === 'agent'
  need(!agent || actor.keyId && actor.scopes?.includes(messageScope), 'No grant for this action', 403)
  const row = await permitted(env.DB, actor, input.id, agent ? 'view' : 'send')
  need(!agent || row.sales_owner_id === actor.id, 'Another person sells this offer. They write to this client.', 403)
- const words = messageWords(input, agent)
- return { row, words, signer: await messageStanding(env, actor, row) }
+ const words = messageWords(input, agent), signer = await messageStanding(env, actor, row)
+ const same = agent ? sameWords(row.id, signer.email, words, await messageIdFor(actor, row.id, requestId)) : null
+ if (same) await notRepeated(env.DB, same)
+ return { row, words, signer, same }
 }
 
 /** What must still hold in the write that saves it and again as it leaves: the same signer and, for an agent, its live access, folders and sales owner. */
@@ -80,22 +102,25 @@ export const messageOutcome = ({ status, held_reason }: Outcome) => isRefused(he
  : status === 'accepted' ? 'Sent. The mail service took it, which does not prove that it arrived or was read.'
  : status === 'withheld' ? 'Not sent. The right to send it ended before it left.'
  : status === 'local' ? 'Kept in the local outbox. Nothing was emailed.'
- : status === 'sending' || status === 'pending' ? 'Still on its way out. Look again in a minute. If this stays, check with the client before anything is sent again.'
- : 'It is not certain that this was sent. A person checks with the client before anything is sent again.'
+ : status === 'pending' ? 'Not sent yet. It is saved and may still leave. Do not send it again.'
+ : 'It may have been sent: Platter has no answer from the mail service on record. Do not send it again. A person looks at the mail service’s own log or asks the client first.'
 
-/** One message to the person who signed, once for each request. The letter and its history entry share one id, made from the request. */
+/** One message to the person who signed, once for each request. */
 export async function sendMessage(env: Bindings, actor: Actor, input: Record<string, unknown>, requestId: unknown) {
- const db = env.DB, by = actorRow(actor), id = text(input.id, 'a proposal'), key = await hash([event, by.id, id, text(requestId, 'a request id')].join('\n'))
- const mailId = `${key.slice(0, 8)}-${key.slice(8, 12)}-${key.slice(12, 16)}-${key.slice(16, 20)}-${key.slice(20, 32)}` as const
+ const db = env.DB, by = actorRow(actor), id = text(input.id, 'a proposal'), mailId = await messageIdFor(actor, id, requestId)
  const saved = () => db.prepare(`SELECT m.recipient,m.subject,m.body,m.held_reason,${statusSql} AS status FROM p_mail m WHERE m.id=?`).bind(mailId).first<Outcome & { recipient: string; subject: string; body: string }>()
  if (!await saved()) {
-  const { signer, words } = await checkMessage(env, actor, input)
+  const { signer, words, same } = await checkMessage(env, actor, input, requestId), holds = stillHolds(actor, id, signer.email)
+  if (same) { holds.sql += ` AND NOT EXISTS(SELECT 1 ${same.sql})`; holds.values.push(...same.values) }
   try {
    await commit(db, actor, [
     queueMail(env, id, signer.email, ...words, actor.id, null, mailId),
     db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)').bind(mailId, by.id, by.role, event, id, await currentTime(db)),
-   ], false, stillHolds(actor, id, signer.email))
-  } catch (error) { if (!await saved()) throw error /* The same request came twice at once, and the other one saved it. */ }
+   ], false, holds)
+  } catch (error) {
+   // The same request came twice at once, and the other one saved it. The same words under another request are refused by name.
+   if (!await saved()) { if (same) await notRepeated(db, same); throw error }
+  }
  }
  const [subject, body] = messageWords(input, actor.role === 'agent'), asked = (await saved())!
  need(asked.subject === subject && asked.body === body, 'This request already sent other words. Reload before writing again.', 409)

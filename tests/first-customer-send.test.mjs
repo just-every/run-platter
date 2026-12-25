@@ -199,6 +199,20 @@ async function plainMessages({ h, mail, agent, policy }, { id, clientId, email }
  assert.deepEqual(got(), [words])
  await s.call(tool, ask({ text: 'We come at 9.' }))
 
+ // The mail service takes one and saving that fails. Neither the same key nor a new one sends it again, and the agent reads that it may have left.
+ const sent = subject => mail.filter(message => message.subject === subject).length, lost = ask({ subject: 'Tuesday' })
+ await h.db.prepare("CREATE TRIGGER unsaved BEFORE UPDATE ON p_mail WHEN OLD.status='sending' BEGIN SELECT RAISE(ABORT,'unsaved'); END").run()
+ assert.equal((await s.call(tool, lost)).status, 'sending')
+ await h.db.prepare('DROP TRIGGER unsaved').run()
+ assert.equal((await s.call(tool, lost)).status, 'sending')
+ assert.match((await s.refused('may_have_been_sent', tool, { ...lost, ...once() })).text, /"uncertain":true/)
+ assert.equal(sent('Tuesday'), 1)
+ // Two requests at once for the same words send one, also when the mail service took it.
+ const twice = await Promise.all([1, 2].map(() => s.answer(tool, ask({ subject: 'Wednesday' }))))
+ assert.equal(twice.filter(answer => !answer.code).length, 1, twice.map(answer => answer.text).join())
+ await s.refused('already_sent', tool, ask({ subject: 'Wednesday' }))
+ assert.equal(sent('Wednesday'), 1)
+
  // A person writes from the app. Pressed twice it goes once, and the page and the log show who wrote what.
  const requestId = randomUUID(), press = text => h.send('/api/platter/command', { name: 'client.message', input: { id, requestId, subject: 'Monday', text } }, h.owner)
  assert.deepEqual((await Promise.all([press('See https://studio.example/map'), press('See https://studio.example/map')])).map(answer => answer.status), [200, 200])
@@ -208,7 +222,7 @@ async function plainMessages({ h, mail, agent, policy }, { id, clientId, email }
  assert.equal(setup.status, 303)
  const shown = (await h.send('/app/proposal?id=' + id, undefined, h.owner, { accept: 'text/html' })).text
  assert.match(shown, /We come at 9\.[\s\S]*Written by an agent/); assert.match(shown, /studio\.example\/map[\s\S]*Written by a person/)
- assert.deepEqual((await h.db.prepare("SELECT actor_role FROM p_audit WHERE action='client.message' AND subject=? ORDER BY rowid").bind(id).all()).results.map(entry => entry.actor_role), ['agent', 'agent', 'owner'])
+ assert.deepEqual((await h.db.prepare("SELECT actor_role FROM p_audit WHERE action='client.message' AND subject=? ORDER BY rowid").bind(id).all()).results.map(entry => entry.actor_role), ['agent', 'agent', 'agent', 'agent', 'owner'])
 
  // Whoever asked not to be emailed gets nothing, and nobody is asked to approve it.
  await s.call('platter.clients.stop', { emails: [email], reason: 'By phone', ...once() })

@@ -163,7 +163,8 @@ key. This call never creates an invitation or submits pending mail.
 | --- | --- |
 | `pending` | Untouched mail. Check the sender configuration. Repeat only the identical send arguments to resume this row. Live authority and content are rechecked. |
 | `local` | Development capture only. There was no provider submission. |
-| `sending` or `uncertain` | The provider may have received the message. Reconcile with the owner. Never rotate or retry the invitation. |
+| `sending` or `uncertain` | The message may have been sent. Tell the owner, who looks at the mail service's own log. Never rotate or retry the invitation. |
+| `Code: send_not_readable` | The send is on record, but the offer is no longer this key's to read. It may have been sent. Tell the owner and do not send it again. |
 | `withheld` or `rejected` | Stop. Have staff check permission, the invitation, suppression and transport settings. |
 | `submission: accepted` | The provider accepted submission. Check the separate signed `deliveryEvent` and `eventAt` for that mail ID. Null means no recorded delivery event. |
 | `deliveryEvent: delivered` | Provider-reported delivery. Reading remains unknown. A bounce, rejection or complaint stops further delegated invitations to that mailbox. |
@@ -172,8 +173,8 @@ key. This call never creates an invitation or submits pending mail.
 A 409 names its cause in `Code` and what to do in `Next`. Reload the exact offer
 and reconcile any staff action only for `record_changed` or when no code is given. For `mail_off`, email is
 off: a person [sends the offer and passes the link on](BUSINESS-AGENTS.md#sell-without-email). Never
-substitute a new key to force a send. A 404 lookup can mean missing,
-in-flight or inaccessible. Check with the owner before retrying the exact
+substitute a new key to force a send. A 404 lookup without a code can mean missing
+or in-flight. Check with the owner before retrying the exact
 stored submission. Access ends on expiry, revocation, Stop or an owner
 account change. A replacement key cannot recover another key's operation.
 

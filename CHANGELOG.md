@@ -1,5 +1,25 @@
 # Changes
 
+## 0.1.40 (25 Dec 2026)
+
+**For every company whose agents write to clients who have signed.** An agent can no longer email a client the same message twice after an unclear send. Before, when the mail service took a message but Platter could not save the result, the agent could send the same words again under a new key. This was found in tests with invented data, and no live case is known. There is no migration.
+
+What an agent reads now:
+
+- `may_have_been_sent` with `uncertain: true`, when an earlier send of the same words may have left. Do not send again. Tell the owner, who looks at the mail service's own log.
+- `already_sent`, for a day after the mail service took the same words for the same client.
+- `send_not_readable`, when an offer moved to another seller while its email was leaving. Before, Platter said that no send was on record.
+
+What the owner reads. When a result cannot be saved, the page says that the message or refund may already have left. Before, it asked to try again. Look at the mail service or at Stripe first.
+
+A person can still send the same message again on the proposal page, which lists each message and its outcome.
+
+What you need to do. Answer waiting requests, back up and update. List the tools again in each connected client. There is no new permission or setting.
+
+Limits. An agent that changes the words is told not to send again, but is not stopped. A person who makes a new refund or text invitation after an unclear one can still send a second. No real provider was contacted in the tests. The known money faults listed under 0.1.37, 0.1.36 and 0.1.35 are unchanged, with the same advice.
+
+Undo. Run 0.1.39 on the same database. No record has to change, but the fault comes back.
+
 ## 0.1.39 (24 Dec 2026)
 
 **For every company whose agents email clients through Business.** When the owner takes back a lasting yes, it now stays taken back, also when an earlier yes was still on its way. Before, that earlier yes could finish afterwards and put the permission back, and the next email of that kind then went out without asking. This was found in tests with invented data, and no live case is known. There is no migration.

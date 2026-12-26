@@ -106,11 +106,14 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
  if(paymentDaysSentence(view))pdf.text(paymentDaysSentence(view))
  for (const option of displayOptions(options)) {
   pdf.gap(8)
-  pdf.text(`${option.id === optionId ? 'Selected option' : 'Option'}: ${option.label}`, 12)
+  // Only the selection above includes the chosen quantities. These are the original offers.
+  const chosen = option.id === optionId
+  const label = signer ? (chosen ? 'Base package' : 'Not chosen') : (chosen ? 'Selected option' : 'Option')
+  pdf.text(`${label}: ${option.label}`, 12)
   const total=packageTotal(option),included=packageTaxNote(option,cents=>amount(cents,currency))
-  pdf.text(`Total: ${amount(total, currency)}${included?` (${included})`:''}`)
+  pdf.text(`${signer?'Base price':'Total'}: ${amount(total, currency)}${included?` (${included})`:''}`)
   if(option.discountExpiresOn)pdf.text(`Offer price expires on ${option.discountExpiresOn} (UTC)`)
-  dueOnSigning(total)
+  if(!signer)dueOnSigning(total)
   for(const [tableIndex,table] of (option.tables??[]).entries()){
    if(doc.blocks.some(b=>b.type==='pricing'&&b.optionId===option.id&&b.tableIndex===tableIndex))continue
    pdf.heading(table.name)
@@ -120,7 +123,7 @@ export async function offerPdf(view: any, optionId: string, fontBytes: (Uint8Arr
    pdf.text(`Table subtotal: ${amount(table.subtotalCents,currency)}`,12)
   }
   if(option.discount)pdf.text(`Package discount: ${option.discount.bps/100}% off ${amount(option.discount.grossCents,currency)}; discount ${amount(option.discount.cents,currency)}${option.discount.fixedCents?`; fixed reduction ${amount(option.discount.fixedCents,currency)}`:''}`)
-  if(option.tables?.length)pdf.text(`Package grand total: ${amount(total,currency)}`,13)
+  if(option.tables?.length)pdf.text(`${signer?'Base package total':'Package grand total'}: ${amount(total,currency)}`,13)
  }
  }
 

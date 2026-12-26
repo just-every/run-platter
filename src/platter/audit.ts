@@ -1,8 +1,12 @@
 import { need, type Actor } from './model'
 
-export async function recordAudit(db: D1Database, actor: Pick<Actor, 'id'> & { role: string; keyId?: string }, action: string, subject: string) {
- await db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)')
-  .bind(crypto.randomUUID(), actor.keyId ? `agent:${actor.keyId}` : actor.id, actor.role, action, subject, Date.now()).run()
+type AuditActor = Pick<Actor, 'id'> & { role: string; keyId?: string }
+export function auditStatement(db: D1Database, actor: AuditActor, action: string, subject: string, at: number) {
+ return db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)')
+  .bind(crypto.randomUUID(), actor.keyId ? `agent:${actor.keyId}` : actor.id, actor.role, action, subject, at)
+}
+export async function recordAudit(db: D1Database, actor: AuditActor, action: string, subject: string) {
+ await auditStatement(db, actor, action, subject, Date.now()).run()
 }
 export async function auditRows(db: D1Database, actor: Actor, query: URLSearchParams) {
  need(['owner','admin'].includes(actor.role), 'Only the owner reads the audit log', 403)

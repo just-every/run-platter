@@ -1,4 +1,4 @@
-import { recordAudit } from './audit'
+import { auditStatement, recordAudit } from './audit'
 import { agreementPosition } from './agreement-position'
 import { clientOfflineInvoices } from './offline-invoice-view'
 import { workspaceCurrency } from './currency-setting'
@@ -243,7 +243,7 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+signingDecision(row);const policy=option?await collectionPolicy(db,row.id):undefined;if(policy?.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
   const {method,verifiedAt}=signatureMethod(c),verification=verificationGuard(c,at)
   await atomic(env,c,[...handBack(db,c),
-   ...(c.hosted?[]:[db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,'client','proposal.accept',?,?)").bind(crypto.randomUUID(),row.client_id,row.id,at)]),
+   ...(c.hosted?[]:[auditStatement(db,{id:row.client_id,role:'client'},'proposal.accept',row.id,at)]),
    db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option?.id??'',option?.cents??0,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,method,verifiedAt,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`${verification.sql} AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[...verification.values,at,discountDeadline(option?[option]:[]),at],false,(c.hosted?c.hosted.method:method)==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy?.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':option?'Proposal accepted. Your agreed version is frozen.':'Document signed. Your agreed revision is frozen.'}
  }
  fail('Unknown client action',404)
@@ -260,7 +260,13 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  if(recipient.role==='countersigner')need(await db.prepare("SELECT 1 FROM oa_operators WHERE lower(email)=? AND role='owner' AND status='active'").bind(row.clientEmail.toLowerCase()).first(),'Only the current owner countersigns',403)
  const prior=await recipientSignatures(db,row.id,row.revision)
  need(!prior.some(s=>s.voided_at),'These signatures were voided. Ask for a new revision.',409)
- if(prior.some(s=>s.slot_id===recipient.id))return {message:'Your decision is already retained.'}
+ // A recipient's decision can precede completion by several signing groups.
+ const actor={id:row.id+':'+row.revision+':'+recipient.id,role:'recipient'}
+ const decision=recipient.role==='approver'?'recipient.approve':'recipient.sign'
+ if(prior.some(s=>s.slot_id===recipient.id)){
+  if(!c.hosted)await recordAudit(db,actor,row.status==='accepted'?'proposal.accept.replay':decision+'.replay',row.id)
+  return {message:'Your decision is already retained.'}
+ }
  need(row.status==='sent','This agreement is already complete',409)
  need(progress.ready,'Wait for the preceding signing group to finish',409)
  need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
@@ -284,11 +290,13 @@ async function multiRecipientAccept(env:Bindings,c:Awaited<ReturnType<typeof cli
  const {method,verifiedAt}=signatureMethod(c),verification=verificationGuard(c,at)
  const writes=[
   ...handBack(db,c),
+  ...(c.hosted?[]:[auditStatement(db,actor,decision,row.id,at)]),
   db.prepare('INSERT INTO p_recipient_signatures(proposal_id,revision,slot_id,role,name,email,signed_at,method,verified_at,consent,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,recipient.id,recipient.role,signer,row.clientEmail,at,method,verifiedAt,consent,JSON.stringify(evidence)),
   db.prepare("UPDATE p_proposals SET version=version+1"+(complete?",status='accepted'":"")+" WHERE id=?").bind(row.id),
   ...invitations,
  ]
  if(complete){
+  if(!c.hosted)writes.push(auditStatement(db,{id:row.client_id,role:'client'},'proposal.accept',row.id,at))
   const first=prior.find(s=>s.role==='signer')??{name:signer,email:row.clientEmail,method,verified_at:verifiedAt,consent,snapshot:JSON.stringify(evidence)}
   const signatures=prior.map(s=>{
    const saved=JSON.parse(s.snapshot)

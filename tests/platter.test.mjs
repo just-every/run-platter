@@ -677,6 +677,137 @@ test('SIGN-002 / INV-001 / TEAM-004 a lost acceptance response and repeated expo
  assert.match(page.text,/retrieved the existing deposit invoice/)
  assert.deepEqual(await history(),events)
 })
+test('NEG-001 / SIGN-004 / INV-001 a revised package has one signed price, deposit and completion after retries', {timeout:120000}, async t=>{
+ const {verifyRecipient}=await import('./recipients-http.mjs')
+ const restart=await persistentWorker(t,()=>assert.fail('Unexpected outbound request'),{entry:'tests/worker.ts',assetsDirectory:'public',cf:false})
+ const first=await restart()
+ const setup=await first.mf.dispatchFetch(first.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:first.origin,cookie:first.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+ assert.equal(setup.status,303)
+ const {client,p:{id}}=await draft(first)
+ const control=await first.cmd('proposal.prepare',{...offer,clientId:client.id,title:'Separate shoot'})
+ await first.cmd('proposal.approve',{id:control.id,revision:1,version:1})
+ await first.cmd('proposal.send',{id:control.id,version:2})
+ const recipients=[
+  {id:'buyer',name:'Avery Chen',email:'avery@northstar.example',role:'signer',group:1},
+  {id:'partner',name:'Blake Test',email:'blake@partner.example',role:'signer',group:2},
+ ]
+ await first.cmd('payment.collection',{id,version:1,completion:'off'})
+ const plan=await first.cmd('recipient.save',{id,version:2,recipients})
+ const approve=({version,revision})=>first.cmd('proposal.approve',{id,version,revision})
+ const send=async version=>(await first.cmd('proposal.send',{id,version})).recipients.map(r=>new URL(r.shareUrl).pathname)
+ await approve(plan)
+ const [old,oldPartner]=await send(plan.version+1),previous=await verifyRecipient(first,old)
+ // The first signer chose Campaign. The second signer can only confirm that choice.
+ const original={name:recipients[0].name,optionId:'two',consent:true}
+ const action=path=>path+'/action?name=accept'
+ assert.equal((await first.send(action(old),original,previous)).status,200)
+ const prior=await first.db.prepare('SELECT * FROM p_recipient_signatures WHERE proposal_id=?').bind(id).first()
+ const waiting=await first.send(oldPartner,undefined,await verifyRecipient(first,oldPartner))
+ assert.deepEqual(waiting.text.match(/name="optionId" value="[^"]+" checked/g),['name="optionId" value="two" checked'])
+ assert.doesNotMatch(waiting.text,/name="optionId" value="one"/)
+
+ // Approval alone leaves the previous revision open. Sending voids its partial signature.
+ const next=await first.cmd('proposal.negotiate',{id,clientId:client.id,version:plan.version+3,title:offer.title,
+  scope:'Two studio days',terms:'Exclusive campaign licence',sectionConditions:{terms:'two'},depositPercent:30,paymentDays:7,packages:[
+   {id:'two',label:'Full campaign',price:'4800'},
+   {id:'one',label:'Studio essentials',price:'3100',optionalItems:[{id:'print',label:'Print',min:1,max:4,quantity:1,editable:true,unitPrice:'150'}]},
+  ]})
+ assert.deepEqual([plan.revision,next.revision],[2,3])
+ await first.cmd('proposal.approve',{id,version:next.version,revision:2},first.owner,409)
+ await approve(next)
+ const live=(await first.send(old+'/data.json',undefined,previous)).value
+ assert.deepEqual([live.revision,live.options[0].id,live.selection.optionId,live.selection.totalCents,live.selection.depositCents],[2,'one','two',420000,105000])
+ const [buyer,partner]=await send(next.version+1)
+ assert.equal((await first.send(action(old),original,previous)).status,410)
+
+ const a=await verifyRecipient(first,buyer),b=await verifyRecipient(first,partner)
+ const items=[{id:'print',quantity:2}],sign=({name})=>({name,optionId:'one',items,consent:true})
+ const review=(await first.send(buyer+'/data.json?optionId=one&items='+encodeURIComponent(JSON.stringify(items)),undefined,a)).value
+ assert.deepEqual([review.revision,review.options.map(o=>o.id),review.terms,review.selection.totalCents,review.selection.depositCents],[3,['two','one'],'',340000,102000])
+ assert.equal((await first.send(action(partner),sign(recipients[1]),b)).status,409)
+ for(let i=0;i<2;i++)assert.equal((await first.send(action(buyer),sign(recipients[0]),a)).status,200)
+ const partial=(await first.send('/api/platter/audit?subject='+id,undefined,first.owner)).value.rows
+ assert.equal(partial.filter(r=>r.action==='proposal.accept').length,0)
+ assert.equal((await first.db.prepare("SELECT count(*) n FROM p_void_signatures WHERE proposal_id=? AND revision=2").bind(id).first()).n,1)
+ await first.cmd('invoice.export',{id},first.owner,409)
+ assert.equal((await first.send(action(partner),{...sign(recipients[1]),optionId:'two',items:[]},b)).status,409)
+ const lost=await first.mf.dispatchFetch(first.origin+action(partner),{method:'POST',headers:{origin:first.origin,cookie:b,'content-type':'application/json'},body:JSON.stringify(sign(recipients[1]))})
+ assert.equal(lost.status,200)
+ await lost.body.cancel()
+
+ const h=await restart()
+ const read=async path=>{
+  const r=await h.send(path,undefined,h.owner)
+  assert.equal(r.status,200)
+  return r.value
+ }
+ const rows=async table=>(await h.db.prepare('SELECT * FROM '+table+' WHERE proposal_id=? ORDER BY rowid').bind(id).all()).results
+ const retained=()=>Promise.all(['p_revisions','p_approvals','p_recipient_signatures','p_acceptances','p_signature_facts','p_invoices','p_payment_records'].map(rows))
+ const certificate=await read('/api/platter/certificate.json?id='+id)
+ assert.deepEqual([certificate.revision,certificate.signers.map(s=>s.name)],[3,recipients.map(r=>r.name)])
+ const download=async (url,cookie)=>{
+  const r=await h.mf.dispatchFetch(h.origin+url,{headers:{cookie}})
+  assert.equal(r.status,200)
+  return Buffer.from(await r.arrayBuffer())
+ }
+ const proof=await download('/api/platter/certificate.pdf?id='+id,h.owner)
+ const pdf=await download('/api/platter/agreement.pdf?id='+id,h.owner)
+ assert.equal(createHash('sha256').update(pdf).digest('hex'),certificate.documentSha256)
+ const text=(await pdfPages(pdf)).join(' ').replace(/\s+/g,' ')
+ for(const part of ['Selected option: Studio essentials','Selected option total: USD 3,400.00','Print: 2','Two studio days'])assert.ok(text.includes(part),part)
+ assert.doesNotMatch(text,/Exclusive campaign licence/)
+
+ const invoice=await h.cmd('invoice.export',{id}),csv=()=>read('/api/platter/invoices/'+invoice.id+'.csv')
+ assert.equal(await csv(),invoice.csv)
+ assert.match(invoice.csv,/,1020\.00,200,No Tax,USD/)
+ const receipt={id,revision:3,currency:'USD',method:'wire',amount:'200',reference:'Synthetic print receipt',receivedOn:new Date().toISOString().slice(0,10),consent:true,requestId:crypto.randomUUID()}
+ const payment=await h.cmd('payment.record',receipt)
+ const saved=await retained(),accepted=saved[3][0],frozen=JSON.parse(accepted.snapshot)
+ assert.deepEqual(saved.map(r=>r.length),[3,2,3,1,1,1,1])
+ assert.deepEqual(saved[2][0],prior)
+ assert.deepEqual(saved[1].map(r=>r.revision),[2,3])
+ assert.deepEqual([frozen.approvedAt,frozen.payment_days,frozen.terms,frozen.hiddenSections],[saved[1][1].approved_at,7,'',['terms']])
+ assert.deepEqual([accepted.revision,accepted.option_id,accepted.total_cents,accepted.deposit_cents],[3,'one',340000,102000])
+ // A retry after a lost reply may read the decision, but cannot add a signature or move money.
+ assert.equal((await h.send(action(old),original,previous)).status,410)
+ assert.equal((await h.send(action(partner),sign(recipients[1]),b)).status,200)
+ const returned=(await h.send(partner+'/data.json?optionId=two',undefined,b)).value
+ assert.deepEqual(returned.selection,review.selection)
+ assert.deepEqual(await h.cmd('invoice.export',{id}),invoice)
+ assert.equal(await csv(),invoice.csv)
+ assert.deepEqual(await h.cmd('payment.record',receipt),payment)
+ await h.cmd('payment.record',{...receipt,amount:'230'},h.owner,409)
+ assert.deepEqual(await retained(),saved)
+ const completed=await h.db.prepare("SELECT proposal_revision,recipient,status FROM p_mail WHERE proposal_id=? AND subject LIKE 'Agreement complete:%' ORDER BY recipient").bind(id).all()
+ const destinations=[...recipients.map(r=>r.email),h.auth.OWNER_EMAIL].sort()
+ assert.deepEqual(completed.results,destinations.map(recipient=>({proposal_revision:3,recipient,status:'local'})))
+ assert.deepEqual(await read('/api/platter/certificate.json?id='+id),certificate)
+ assert.ok(proof.equals(await download(partner+'/certificate.pdf',b)))
+ assert.ok(pdf.equals(await download(partner+'/agreement.pdf',b)))
+ const separate=(await h.state()).proposals.find(p=>p.id===control.id)
+ assert.deepEqual([separate.status,separate.revision,separate.acceptance,separate.invoice],['sent',1,undefined,undefined])
+
+ const revenue=(await read('/api/platter/pipeline?view=recorded-revenue')).rows
+ assert.deepEqual(revenue.map(r=>[r.id,r.valueCents,r.recordedRevenue.exportedDepositCents,r.recordedRevenue.receivedCents]),[[id,340000,102000,20000]])
+ const page=await read('/app/proposal?id='+id)
+ const clientPage=await h.send(partner,undefined,b)
+ assert.match(clientPage.text,/<dt>Agreed deposit<\/dt><dd>\$1,020.00 USD/)
+ assert.doesNotMatch(clientPage.text,/Deposit due: <output/)
+ assert.doesNotMatch(page.match(/<article class="tier scope-tier">.*?<\/article>/s)[0],/Exclusive campaign licence/)
+ const chosen=page.match(/<article class="tier raised">.*?<\/article>/s)[0]
+ const summary=page.match(/<p class="receipt-sum">.*?<\/p>/s)[0]
+ assert.match(page,/\$820\.00 USD still open/)
+ const events=(await read('/api/platter/audit')).rows.filter(r=>[id,invoice.id,payment.id].includes(r.subject))
+ assert.equal(events.find(r=>r.action==='proposal.accept').occurred_at,accepted.accepted_at)
+ assert.equal(new Set(events.filter(r=>r.action==='recipient.sign').map(r=>r.actor_id)).size,3)
+ const actions=['recipient.sign','recipient.sign.replay','proposal.accept','proposal.accept.replay','invoice.export','invoice.export.replay','payment.record','payment.record.replay']
+ const due=new Date(accepted.accepted_at+7*86400000).toISOString().slice(0,10).split('-').reverse().join('/')
+ assert.deepEqual(actions.map(action=>events.filter(r=>r.action===action).length),[3,1,1,1,1,1,1,1])
+ assert.deepEqual(text.match(/Deposit due: USD [\d,.]+/g),['Deposit due: USD 1,020.00'])
+ assert.equal(invoice.csv.split('\r\n')[1].split(',')[6],due)
+ assert.deepEqual(chosen.match(/\$[\d,.]+/g),['$3,400.00','$1,020.00','$2,380.00'])
+ assert.deepEqual(summary.match(/\$[\d,.]+/g),['$3,400.00','$1,020.00'])
+})
 test('SIGN-001 complete verified-mailbox acceptance journey',async()=>{
  const delivered=[]
  const h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-10002'},outboundService:async request=>{

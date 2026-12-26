@@ -1,3 +1,4 @@
+import { auditStatement, recordAudit } from './audit'
 import { changeFromForm } from './agreement-changes'
 import { shareOfflineInvoice } from './offline-invoice-view'
 import { prepareOfflineInvoice, issueOfflineInvoice } from './offline-invoice-issue'
@@ -38,10 +39,6 @@ function paymentDate(value: unknown) {
 type Guard = { sql: string; values: unknown[] }
 // Receipts name the accountable operator. The audit entry names the key that acted.
 const auditActor = (a: Actor) => a.keyId ? 'agent:' + a.keyId : a.id
-const agentAudit = (db: D1Database, a: Actor, action: string, subject: string) => a.keyId ? [
- db.prepare('INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,?,?,?,?)')
-  .bind(crypto.randomUUID(), auditActor(a), a.role, action, subject, Date.now()),
-] : []
 
 export async function recordReceipt(db:D1Database,a:Actor,p:Record<string,unknown>,guard?:Guard){
  const id=(await permitted(db,a,p.id)).id,accepted=await db.prepare('SELECT * FROM p_acceptances WHERE proposal_id=?').bind(id).first<any>();need(accepted,'Accept the proposal before recording payment',409)
@@ -52,7 +49,11 @@ export async function recordReceipt(db:D1Database,a:Actor,p:Record<string,unknow
  need((p.revision===undefined||Number(p.revision)===accepted.revision)&&(p.currency===undefined||p.currency===accepted.currency),'The accepted agreement changed. Reload before recording.',409)
  need(p.consent===true||p.consent==='yes','Confirm that the money was received')
  const previous=await db.prepare('SELECT * FROM p_payment_records WHERE request_id=?').bind(requestId).first<any>()
- if(previous){need(previous.proposal_id===id&&previous.revision===accepted.revision&&previous.currency===accepted.currency&&previous.cents===cents&&previous.method===storedMethod(method)&&previous.method_name===methodName&&previous.reference===reference&&previous.received_on===receivedOn,'This request id already names a different receipt',409);return{id:previous.id,proposalId:id,recorded:true}}
+ if(previous){
+  need(previous.proposal_id===id&&previous.revision===accepted.revision&&previous.currency===accepted.currency&&previous.cents===cents&&previous.method===storedMethod(method)&&previous.method_name===methodName&&previous.reference===reference&&previous.received_on===receivedOn,'This request id already names a different receipt',409)
+  if(!a.keyId)await recordAudit(db,a,'payment.record.replay',previous.id)
+  return{id:previous.id,proposalId:id,recorded:true}
+ }
  // An agent is asked before this. A person is asked here when the same money may stand under another method.
  if(a.role!=='agent'&&p.separate!==true&&p.separate!=='yes'){
   const twin=likelySame({proposalId:id,cents,receivedOn,requestId,method,methodName,reference},true)
@@ -60,7 +61,12 @@ export async function recordReceipt(db:D1Database,a:Actor,p:Record<string,unknow
   need(!same,(same?twinWords(same):'')+' If this is a second payment, choose “Record it, this is a second payment” and record it again. Nothing was recorded.',409)
   guard={sql:`NOT EXISTS(SELECT 1 ${twin.sql})`,values:twin.values}
  }
- await commit(db,a,[...agentAudit(db,a,'payment.record',recordId),db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,method_name,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,storedMethod(method),methodName,reference,receivedOn,a.id,Date.now(),requestId),settledByHand(db,id,accepted.revision,reference)],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
+ const at=Date.now()
+ await commit(db,a,[
+  auditStatement(db,a,'payment.record',recordId,at),
+  db.prepare('INSERT INTO p_payment_records(id,proposal_id,revision,currency,cents,method,method_name,reference,received_on,recorded_by,recorded_at,request_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(recordId,id,accepted.revision,accepted.currency,cents,storedMethod(method),methodName,reference,receivedOn,a.id,at,requestId),
+  settledByHand(db,id,accepted.revision,reference),
+ ],false,{sql:'EXISTS(SELECT 1 FROM p_acceptances WHERE proposal_id=? AND revision=? AND currency=? AND snapshot=?)'+(guard?' AND '+guard.sql:''),values:[id,accepted.revision,accepted.currency,accepted.snapshot,...(guard?.values??[])]})
  return {id:recordId,proposalId:id,recorded:true}
 }
 

@@ -175,9 +175,9 @@ export async function platterResponse(request:Request,original:Bindings):Promise
     const sent=upload?await readInputForm(request):{fields:await body(request),file:undefined}
     const result=await clientCommand(env,context,name,sent.fields,sent.file)
     if((result as any).declined)return declinedPage((result as any).contact,clientLocale(context.row),await firmName(env))
-    // Single-signer acceptance records the original decision in its own transaction.
-    const auditedByCommand=/^(question|input)\./.test(name)||(name==='accept'&&!context.progress)
-    if(!auditedByCommand)await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},name==='accept'?'proposal.accept':name,context.row.id)
+    // Signing records decisions and completion in the transaction that retains them.
+    const auditedByCommand=/^(question|input)\./.test(name)||name==='accept'||name==='recipient.approve'
+    if(!auditedByCommand)await recordAudit(env.DB,{id:context.verified?context.row.client_id:'unidentified',role:context.verified?'client':'invitation'},name,context.row.id)
     const cookie=(result as any).cookie
     const response=renderClient(await clientView(env,await clientContext(env,match[1],cookie?new Request(request.url,{headers:{cookie:cookie.split(';')[0]}}):request)),match[1],{message:(result as any).message??'Saved.'})
     if(cookie)response.headers.set('set-cookie',cookie)
@@ -297,7 +297,7 @@ export async function platterResponse(request:Request,original:Bindings):Promise
    const p=await body(request,path==='/app/action'&&url.searchParams.get('name')?.startsWith('business-import.')?6_200_000:150000),name=path==='/app/action'?url.searchParams.get('name')??'':String(p.name??''),input=path==='/app/action'?p:p.input as Record<string,unknown>;need(input&&typeof input==='object'&&!Array.isArray(input),'Provide an input object');submitted=input
    if(isAgent)need(['proposal.prepare','proposal.revise','proposal.prepare-discovery','client.save'].includes(name),'No grant for this action',403)
    let result=name==='proposal.origin'?await saveOrigin(env.DB,actor,input):name==='member.invite'?await inviteMember(env,actor,input,request):name==='send-request.resolve'?await resolveSendRequest(env.DB,actor,input):name.startsWith('agent.')?await credentialCommand(env.DB,actor,name,input):name.startsWith('document-import.')?await documentImportCommand(env.DB,actor,name,input):name.startsWith('import.')?await importCommand(env.DB,actor,name,input):await command(env,actor,name,input)
-   const subject=String(name==='member.zone'?actor.id:name==='workspace.defaults'?'installation':(result as any)?.job?.id??(result as any)?.id??input.id??'clients');if(name!=='invoice.export'&&name!=='proposal.origin'&&name!=='dispute.authorize'&&name!=='payment.recovery-send'&&name!=='payment.reverse'&&!name.startsWith('question.')&&!name.startsWith('input.')&&name!=='proposal.withdraw'&&name!=='proposal.hold'&&name!=='proposal.lose'&&name!=='proposal.test-mail'&&name!=='signer.owner-code'&&name!=='client.message')await recordAudit(env.DB,actor,name,subject)
+   const subject=String(name==='member.zone'?actor.id:name==='workspace.defaults'?'installation':(result as any)?.job?.id??(result as any)?.id??input.id??'clients');if(name!=='invoice.export'&&name!=='proposal.origin'&&name!=='dispute.authorize'&&name!=='payment.recovery-send'&&name!=='payment.record'&&name!=='payment.reverse'&&!name.startsWith('question.')&&!name.startsWith('input.')&&name!=='proposal.withdraw'&&name!=='proposal.hold'&&name!=='proposal.lose'&&name!=='proposal.test-mail'&&name!=='signer.owner-code'&&name!=='client.message')await recordAudit(env.DB,actor,name,subject)
    if(path==='/app/action'&&name.startsWith('pricing.delivery.')){
     const location=new URL(back,env.AUTH_ORIGIN)
     location.searchParams.set('deliverySaved',name==='pricing.delivery.apply'?'revision':'evidence')

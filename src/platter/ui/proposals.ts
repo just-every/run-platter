@@ -1,3 +1,4 @@
+import { selectedContent } from '../conditional'
 import { originPanel } from './proposal-origin'
 import { recipientPlan } from '../recipients'
 import { depositMismatchNotice, failureHistoryPanel } from './collection'
@@ -80,8 +81,24 @@ export function proposalEyebrow(state: any, id: string): string {
 
 function offerCards(p: any): string {
   const chosen = p.acceptance?.optionId, asked = upFront(p)
-  const card = (o: any, i: number) => `<article class="tier${(chosen ? o.id === chosen : i === 1) ? ' raised' : ''}"><p class="tier-legend">${i ? 'Option two' : 'Option one'}${o.id === chosen ? ' · chosen' : ''}</p><h2 class="tier-title">${escape(o.label)}</h2><p class="tier-amount">${money(packageTotal(o), p.currency)}</p>${taxNote(o, p.currency)}${asked==='nothing'?'':`<dl class="tier-lines"><dt>${asked==='full'?'Full price':'Deposit'} at acceptance</dt><dd>${money(depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd>${asked==='full'?'':`<dt>${balanceLabel(o)}</dt><dd>${money(packageTotal(o) - depositCents(packageTotal(o),p.deposit_bps,p), p.currency)}</dd>`}</dl>`}<p class="chip sage"><span class="tick" aria-hidden="true"></span>${asked==='nothing'?'No deposit':asked==='full'?'Paid in full on signing':paymentTerms(p)?.depositFixedCents!=null?'Fixed deposit':escape(Number(p.deposit_bps) / 100)+'% deposit'}${o.id === chosen ? ` · chosen by ${escape(p.acceptance.name)}` : ''}</p></article>`
-  return `<div class="tiers">${(p.options ?? []).map(card).join('')}${paymentDaysSentence(p)?`<p>${escape(paymentDaysSentence(p))}</p>`:''}<article class="tier scope-tier"><h2 class="tier-legend">Scope of work</h2><p class="preserve">${escape(p.scope)}</p><h2 class="tier-legend">Terms</h2><p class="preserve">${escape(p.terms || 'No additional terms.')}</p></article></div>`
+  const card = (o: any, i: number) => {
+    const signed = o.id === chosen ? p.acceptance : undefined
+    const total = signed?.totalCents ?? packageTotal(o)
+    const deposit = signed?.depositCents ?? depositCents(total, p.deposit_bps, p)
+    const full = deposit === total
+    const raised = chosen ? Boolean(signed) : i === 1
+    const legend = chosen ? (signed ? 'Chosen option' : 'Not chosen') : (['Option one', 'Option two'][i] ?? 'Option ' + (i+1))
+    const price = `<h2 class="tier-title">${escape(o.label)}</h2><p class="tier-amount">${money(total, p.currency)}</p>`
+    const note = signed?.selection?.items?.length ? '<p>Includes selected optional items</p>' : taxNote(o, p.currency)
+    const amounts = deposit ? `<dl class="tier-lines"><dt>${full?'Full price':'Deposit'} at acceptance</dt><dd>${money(deposit, p.currency)}</dd>${full?'':`<dt>${balanceLabel(o)}</dt><dd>${money(total - deposit, p.currency)}</dd>`}</dl>` : ''
+    const kind = asked==='nothing'?'No deposit':full?'Full price due on signing':paymentTerms(p)?.depositFixedCents!=null?'Fixed deposit':escape(Number(p.deposit_bps) / 100)+'% deposit'
+    const chip = `<p class="chip sage"><span class="tick" aria-hidden="true"></span>${kind}</p>`
+    return `<article class="tier${raised ? ' raised' : ''}"><p class="tier-legend">${legend}</p>${price}${note}${chosen&&!signed?'':amounts+chip}</article>`
+  }
+  const scope = p.hiddenSections?.includes('scope') ? '' : `<h2 class="tier-legend">Scope of work</h2><p class="preserve">${escape(p.scope)}</p>`
+  const terms = p.hiddenSections?.includes('terms') ? '' : `<h2 class="tier-legend">Terms</h2><p class="preserve">${escape(p.terms || 'No additional terms.')}</p>`
+  const sections = scope || terms ? `<article class="tier scope-tier">${scope}${terms}</article>` : ''
+  return `<div class="tiers">${(p.options ?? []).map(card).join('')}${paymentDaysSentence(p)?`<p>${escape(paymentDaysSentence(p))}</p>`:''}${sections}</div>`
 }
 
 /** A person's name on record, from the email Platter stores for them. */
@@ -131,7 +148,12 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
   const frozen = p.status === 'sent' || p.status === 'accepted' || p.status === 'expired' || p.status === 'withdrawn'
   const unpriced = p.options.length === 0
   const offerTax = optionTax(p.options), pricing = unpriced ? 'Document for signing.' : isCompanyTax(offerTax) ? escape(companyPricesSentence(offerTax, p.currency)) : firstRelease(p.currency, state.workspaceCurrency) ? 'All prices are GST-free in AUD.' : pricesSentence(p.currency, Boolean(p.options?.some((o:any)=>o.tax)))
-  const sum = unpriced ? '<p class="receipt-sum">Document without pricing</p>' : receiptSum(p.options ?? [], Number(p.deposit_bps), p.currency, p.acceptance?.optionId,p,state.workspaceCurrency)
+  const accepted = p.acceptance
+  const content = accepted ? selectedContent(p, accepted.optionId, accepted.selection?.items) : p
+  const chosen = p.options.find((o: any) => o.id === accepted?.optionId)
+  const sum = unpriced ? '<p class="receipt-sum">Document without pricing</p>'
+    : chosen ? `<p class="receipt-sum"><span class="picked"><strong class="serif">${escape(chosen.label)}</strong> ${money(accepted.totalCents,p.currency)}</span>${accepted.depositCents?` · ${accepted.depositCents===accepted.totalCents?'Full price':'Agreed deposit'} ${money(accepted.depositCents,p.currency)}`:''}</p>`
+    : receiptSum(p.options, Number(p.deposit_bps), p.currency, undefined, p, state.workspaceCurrency)
   const withdrawn = p.withdrawals?.some((w: any) => w.revision === p.sentRevision)
   const clientView = owner && p.shareToken && !withdrawn ? `<div class="band-actions"><a class="button-link secondary" href="/p/${encodeURIComponent(p.shareToken)}">Open revision ${escape(p.sentRevision)} as ${escape(p.clientName)} sees it</a></div>` : ''
   const has = p.clientHas
@@ -149,10 +171,10 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
     const fresh = p.canSend && ['sent', 'expired'].includes(p.status) ? `<button form="invitation-${escape(p.id)}" class="secondary">Send fresh client link</button>` : ''
     const note = frozen ? `${pricing} ${unpriced?'This document is frozen.':'This offer is frozen. Its scope, options, and prices can no longer be revised.'}${fresh ? ' A fresh invitation replaces any previous client link and verification session while keeping the offer frozen.' : ''}` : pricing
     const stopped = has?.state === 'stopped' ? `<div class="band caution" role="note"><p>${escape(has.says)}</p></div>` : ''
-    html += `<div class="composer-page frozen">${offerCards(p)}${stopped}${exceptionBand(state, p, feedback, `negotiate-${p.id}`) ?? notices(feedback)}${receipt(sum, fresh + share, note)}</div>`
+    html += `<div class="composer-page frozen">${offerCards(content)}${stopped}${exceptionBand(state, p, feedback, `negotiate-${p.id}`) ?? notices(feedback)}${receipt(sum, fresh + share, note)}</div>`
   }
   if(['owner','admin'].includes(state.actor.role))html+=panel('Proposal folder',form('proposal.folder',proposalPath(p.id),hidden('id',p.id)+hidden('version',p.version)+hidden('folderVersion',p.folderVersion)+folderSelect(state,'proposal',p.folderId)+'<label><input type="checkbox" name="shareConsent" value="yes" required>I confirm this folder audience. Existing proposal permissions still apply.</label><button>File proposal</button>'))
-  html += !frozen&&person?blockEditor(p):documentBlocks(p,'/api/platter/document-media/'+encodeURIComponent(p.id)+'/')
+  html += !frozen&&person?blockEditor(p):documentBlocks(content,'/api/platter/document-media/'+encodeURIComponent(p.id)+'/')
   const itemised = pricingTables(p.options ?? [], p.currency)
   const dossier: string[] = [failureHistoryPanel(p.collection),expiryNoticePanel(state,p),renewalNoticePanel(state,p),trackingPanel(state,p),collaborationPanel(state,p),p.canSend&&!unpriced?collectionPolicyPanel(p):'',p.acceptance&&p.collection?.enabled?panel('Deposit status',depositMismatchNotice(p)+(p.collection.closed?'<p>The price changed after signing, so the signed deposit is no longer requested online. Last Stripe status: '+escape(p.collection.payment?.status??'none')+'.</p>':'<p>'+escape(p.collection.depositRecorded?'Deposit paid, recorded under Payments':p.collection.payment?.status??'Deposit due')+' · '+(p.collection.complete?'Acceptance complete':'Acceptance waiting for payment')+'</p>')):'',libraryInsertion(state,p),disputesPanel(state,p),unpriced?'':catalogPanel(state,p),sectionLocksPanel(state,p),unpriced?'':paymentsPanel(state,p),limitsPanel(p),unpriced?'':internalPricingPanel(p,selection.get('costOption')),unpriced?'':deliveryFeasibilityPanel(p,state.deliveryReview,selection),approvalPanel(p),sharingPanel(state,p),followupPanel(state, p), withdrawalPanel(state, p), itemised ? `<section class="panel wide"><h2>Itemised pricing</h2>${itemised}</section>` : '', panel('Offer record', people(state, p)), proposalAttachments(state, p), p.status === 'withdrawn' ? '' : pdfPanel(state, p), expiryPanel(state, p), reminderPanel(state,p),smsPanel(p)]
   dossier.push(originPanel(p, state.bookingOrigin))
@@ -168,7 +190,7 @@ export function proposalPage(state: any, id: string, selection = new URLSearchPa
     +(recipientPlan(p).length?'':field('Name of the person signing','signerName',p.clientName,'required maxlength="200" autocomplete="off"'))
     +(inPerson.codes?'<label class="choice"><input type="checkbox" name="requireMailbox" value="yes"><span>Require a code for each signer. Codes go by email unless text verification is already required.</span></label>':'')+'<button>Start in-person signing</button></form>')))
   dossier.push(paperAcceptanceForm(state, p, selection))
-  if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd>${unpriced?'<dt>Agreed amount</dt><dd>No amount agreed</dd>':`<dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd>${p.acceptance.depositCents?`<dt>${p.acceptance.depositCents===p.acceptance.totalCents?'Full price due on signing':p.collection?.enabled?'Agreed deposit':'Deposit due'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd>`:''}`}<dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>${signedCopyLinks(p)}`))
+  if (p.acceptance) dossier.push(panel(p.collection?.enabled?'Signature record':'Client acceptance', `<dl><dt>${p.collection?.enabled?'Signed by':'Accepted by'}</dt><dd>${escape(p.acceptance.name)}${p.acceptance.method === 'upload' ? '' : ` · ${escape(p.acceptance.email)}`}</dd>${unpriced?'<dt>Agreed amount</dt><dd>No amount agreed</dd>':`<dt>Chosen option</dt><dd>${escape(p.options?.find((o: any) => o.id === p.acceptance.optionId)?.label)}</dd><dt>Total</dt><dd>${money(p.acceptance.totalCents, p.currency)}</dd>${p.acceptance.depositCents?`<dt>${p.acceptance.depositCents===p.acceptance.totalCents?'Full price due on signing':'Agreed deposit'}</dt><dd>${money(p.acceptance.depositCents, p.currency)}</dd>`:''}`}<dt>${p.collection?.enabled?'Signed at':'Accepted at'}</dt><dd>${date(p.acceptance.acceptedAt)}</dd>${acceptanceMethod(p.acceptance, '/api/platter/attachments/' + encodeURIComponent(p.id) + '/')}</dl><p>${p.collection?.enabled?'The signature record is permanent.':'The accepted agreement is permanent.'}</p>${signedCopyLinks(p)}`))
   if(p.acceptance?.paymentSchedule)dossier.push(schedulePanel(p.acceptance.paymentSchedule,p.currency,p.acceptance.totalCents))
   if (p.acceptance?.selection) dossier.push(selectedSummary(p.acceptance.selection, p.currency))
   if (owner && p.acceptance?.depositCents && !unpriced) dossier.push(panel('Invoice export', form('invoice.export', path, hidden('id', p.id) + '<button>Export invoice CSV</button>') + (p.invoice ? `<p>Invoice ${escape(p.invoice.number)} · Exported ${date(p.invoice.exported_at)}</p><a href="/api/platter/invoices/${encodeURIComponent(p.invoice.id)}.csv">Download deposit invoice CSV</a>` : '')))

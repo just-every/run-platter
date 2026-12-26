@@ -14,6 +14,7 @@ const verbs: Record<string, string> = {
  'workspace.defaults':'changed workspace defaults for','approval.policy':'changed the approval policy for','approval.rule':'saved the approval rule','approval.rule.delete':'removed the approval rule',
  'pricing.cost':'saved private costing for','pricing.export':'downloaded private costing for','provider.connect':'verified the provider connection','provider.disconnect':'disconnected the provider',
  'payment.reverse':'recorded a confirmed offline payment reversal','payment.change':'recorded an agreed lower price or cancellation on',
+ 'payment.record.replay':'returned to the existing payment record',
  'payment.record':'recorded received money','payment.status':'recorded what Stripe reported about the deposit for','payment.matched':'saw the accepted deposit sum at Stripe again for','payment.bind':'verified a Stripe deposit','payment.refund':'requested the deposit refund','dispute.import':'verified the Stripe dispute','dispute.submit':'submitted the available dispute evidence','dispute.evidence':'downloaded available dispute evidence for',
 
  'proposal.origin':'updated the private booking link for', 'api.proposal.origin.read':'read the private booking history of',
@@ -26,6 +27,8 @@ const verbs: Record<string, string> = {
  'public-signing.submit': 'requested a public signing invitation for',
  'proposal.approve': 'approved', 'proposal.send': 'sent', 'proposal.negotiate': 'prepared a negotiated revision of',
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.hold': 'stopped signing until a new version is sent on', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
+ 'recipient.sign':'signed a copy of', 'recipient.sign.replay':'returned to their existing signature on',
+ 'recipient.approve':'approved as a recipient of', 'recipient.approve.replay':'returned to their existing approval of',
  'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'proposal.accept.replay': 'returned to the existing acceptance of', 'acceptance.upload': 'recorded the signed paper copy of',
  'code.request': 'asked for a verification code for', 'code.verify': 'verified their email for',
  'client.message': 'wrote to the client who signed', 'question.agreement': 'asked a payment question on a signed agreement',
@@ -59,6 +62,7 @@ function actor(row: any, names: AuditNames): string {
  if (id.startsWith('agent:')) return `<strong>${escape(names.keys.get(id.slice(6)) ?? 'An agent key')}</strong> (agent)`
  if (row.actor_role === 'email') return '<strong>An email sender (identity unproven)</strong>'
  if (row.actor_role === 'client') return `<strong>${escape(names.clients.get(id) ?? 'The client')}</strong> (client)`
+ if (row.actor_role === 'recipient') return '<strong>A verified recipient</strong>'
  if (row.actor_role === 'invitation') return '<strong>Someone with the client link</strong>'
  if (id === 'scheduler') return '<strong>Platter</strong>'
  if (row.actor_role === 'visitor') return '<strong>A visitor</strong>'

@@ -1,3 +1,4 @@
+import { recordAudit } from './audit'
 import { agreementPosition } from './agreement-position'
 import { clientOfflineInvoices } from './offline-invoice-view'
 import { workspaceCurrency } from './currency-setting'
@@ -228,7 +229,11 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
  }
  if(name==='accept'){
   if(c.progress)return multiRecipientAccept(env,c,p,at)
-  need(c.verified,'Verify your email before accepting',401);const a=await db.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id WHERE a.proposal_id=?').bind(row.id).first<any>();if(a)return{acceptance:acceptanceView(a)}
+  need(c.verified,'Verify your email before accepting',401);const a=await db.prepare('SELECT a.*,f.method AS verification_method FROM p_acceptances a LEFT JOIN p_signature_facts f ON f.proposal_id=a.proposal_id WHERE a.proposal_id=?').bind(row.id).first<any>()
+  if(a){
+   if(!c.hosted)await recordAudit(db,{id:row.client_id,role:'client'},'proposal.accept.replay',row.id)
+   return{acceptance:acceptanceView(a)}
+  }
   need(!c.expiry.expired,'This proposal has expired. Ask the firm to reopen it.',409)
   need(!(await electronicState(db,row,share)).blocked,'Electronic consent is withdrawn. Request paper or give fresh electronic consent before signing.',409)
   need(p.consent===true||['on','yes'].includes(String(p.consent)),'Confirm that you accept this proposal');const signer=signerName(c,p.name),{option,deposit,frozen}=acceptanceTerms(row,p.optionId,p,at)
@@ -237,7 +242,9 @@ export async function clientCommand(env:Bindings,c:Awaited<ReturnType<typeof cli
   if(signatureMark)Object.assign(frozen,{signatureMark})
   const language=clientLocale(row);Object.assign(frozen,{language,electronicRecords:{disclosure:electronicDisclosure(language)}});const shownConsent=electronicConsent(language)+signingDecision(row);const policy=option?await collectionPolicy(db,row.id):undefined;if(policy?.enabled)Object.assign(frozen,{collectionPolicy:policy});if(fieldValues)Object.assign(frozen,{fieldValues})
   const {method,verifiedAt}=signatureMethod(c),verification=verificationGuard(c,at)
-  await atomic(env,c,[...handBack(db,c),db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option?.id??'',option?.cents??0,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,method,verifiedAt,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`${verification.sql} AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[...verification.values,at,discountDeadline(option?[option]:[]),at],false,(c.hosted?c.hosted.method:method)==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy?.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':option?'Proposal accepted. Your agreed version is frozen.':'Document signed. Your agreed revision is frozen.'}
+  await atomic(env,c,[...handBack(db,c),
+   ...(c.hosted?[]:[db.prepare("INSERT INTO p_audit(id,actor_id,actor_role,action,subject,occurred_at) VALUES(?,?,'client','proposal.accept',?,?)").bind(crypto.randomUUID(),row.client_id,row.id,at)]),
+   db.prepare('INSERT INTO p_acceptances(proposal_id,revision,snapshot,name,email,option_id,total_cents,deposit_cents,accepted_at,consent,currency) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(row.id,row.revision,JSON.stringify(frozen),signer,row.clientEmail,option?.id??'',option?.cents??0,deposit,at,shownConsent,frozen.currency),db.prepare('INSERT INTO p_signature_facts(proposal_id,revision,method,verified_at,language,context) VALUES(?,?,?,?,?,?)').bind(row.id,row.revision,method,verifiedAt,language,JSON.stringify(c.signingContext)),db.prepare("UPDATE p_proposals SET status='accepted',version=version+1 WHERE id=?").bind(row.id),db.prepare('DELETE FROM p_negotiations WHERE proposal_id=?').bind(row.id),...archiveCompletion(db,row.id),...completionMailStatements(env,row.id),...completionSmsStatements(env,row.id)],`${verification.sql} AND ${electronicOpenSql} AND ${expiryOpenSql('p')} AND ?>=MAX(?,COALESCE((SELECT observed_at FROM p_expiry_clock WHERE singleton=1),0))`,[...verification.values,at,discountDeadline(option?[option]:[]),at],false,(c.hosted?c.hosted.method:method)==='SMS code');await dispatchMail(env,row.id);await queueCompletionSms(env,row.id);await flushSms(env);return{message:policy?.enabled&&policy.completion==='required'&&deposit>0?'Your signature is retained. Complete the deposit payment below.':option?'Proposal accepted. Your agreed version is frozen.':'Document signed. Your agreed revision is frozen.'}
  }
  fail('Unknown client action',404)
 }

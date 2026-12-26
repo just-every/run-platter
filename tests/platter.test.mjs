@@ -15,6 +15,7 @@ import { crc32 } from 'node:zlib'
 import { readFile, readdir } from 'node:fs/promises'
 import { unstable_splitSqlQuery } from 'wrangler'
 import { run, harness } from './harness.mjs'
+import { persistentWorker } from './settlement-journey.mjs'
 import { pdfPages, signatureImage } from './pdf-document.mjs'
 import { ignitionFullExportJourney, ignitionImportJourney } from './ignition-import-journey.mjs'
 test('MIG-004 Ignition proposal history preserves source rows and isolates replay, overlap and undo by owner', { timeout: 120000 }, () => run(ignitionImportJourney))
@@ -595,6 +596,87 @@ test('email verification precedes acceptance, code is single-use, immutable opti
  const exports=await Promise.all([h.cmd('invoice.export',{id:p.id}),h.cmd('invoice.export',{id:p.id})]);assert.equal(exports[0].id,exports[1].id);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM p_invoices').first()).n,1)
  r=await h.send('/api/platter/invoices/'+exports[0].id+'.csv',undefined,h.owner);assert.equal(r.status,200);assert.match(r.text,/1050\.00/);assert.match(r.text,/No Tax,USD/);assert.match(r.text,/Northstar Coffee/)
 }))
+test('SIGN-002 / INV-001 / TEAM-004 a lost acceptance response and repeated exports keep one signature and one invoice in history', {timeout:60000}, async t=>{
+ const restart=await persistentWorker(t,()=>assert.fail('Unexpected outbound request'),{entry:'tests/worker.ts',assetsDirectory:'public',cf:false})
+ const first=await restart()
+ const setup=await first.mf.dispatchFetch(first.origin+'/setup',{method:'POST',redirect:'manual',headers:{origin:first.origin,cookie:first.owner,'content-type':'application/x-www-form-urlencoded'},body:'confirm=yes'})
+ assert.equal(setup.status,303)
+ const {client,p}=await draft(first)
+ const control=await first.cmd('proposal.prepare',{...offer,title:offer.title+' control',clientId:client.id})
+ async function send(id){
+  await first.cmd('payment.collection',{id,version:1,completion:'off'})
+  await first.cmd('proposal.approve',{id,version:2,revision:1})
+  return new URL((await first.cmd('proposal.send',{id,version:3})).shareUrl).pathname
+ }
+ await send(control.id)
+ const path=await send(p.id),cookie=await verified(first,path)
+ const terms=({revision,approved_at,approved_by,scope,options,currency,deposit_bps})=>({revision,approved_at,approved_by,scope,options,currency,deposit_bps})
+ const approved=terms((await first.state()).proposals.find(row=>row.id===p.id))
+ const lost=await first.mf.dispatchFetch(first.origin+path+'/action?name=accept',{method:'POST',headers:{origin:first.origin,cookie,'content-type':'application/json'},body:JSON.stringify({name:'Avery Chen',optionId:'two',consent:true})})
+ await lost.body.cancel()
+
+ const h=await restart(),owner=await h.signIn(h.auth.OWNER_EMAIL)
+ async function read(route){
+  const r=await h.send('/api/platter/'+route,undefined,owner)
+  assert.equal(r.status,200,route)
+  return r.value
+ }
+ const {rows}=await read('pipeline?q=Northstar')
+ assert.deepEqual(rows.map(r=>[r.status,r.nextAction]),[['accepted','export-deposit'],['sent','await-client']])
+ const [{id},unsigned]=rows
+ assert.equal(id,p.id)
+ await h.cmd('invoice.export',{id:unsigned.id},owner,409)
+ const proposal=async()=>(await h.state(owner)).proposals.find(row=>row.id===id)
+ const signed=await proposal(),a=signed.acceptance
+ assert.deepEqual(terms(signed),approved)
+ assert.deepEqual([a.revision,a.name,a.optionId,a.totalCents,a.depositCents,a.currency,signed.invoice],[1,'Avery Chen','two',420000,105000,'USD',undefined])
+ const certificate=await read('certificate.json?id='+id)
+ assert.equal(certificate.signers[0].acceptedAt,a.acceptedAt)
+ const history=async()=>(await read('audit')).rows.filter(r=>r.action.startsWith('proposal.accept')||r.action.startsWith('invoice.'))
+ const original=await history()
+ const agreement=async(url,session)=>{
+  const r=await h.mf.dispatchFetch(h.origin+url,{headers:{cookie:session}})
+  assert.equal(r.status,200)
+  return createHash('sha256').update(new Uint8Array(await r.arrayBuffer())).digest('hex')
+ }
+ assert.equal(await agreement('/api/platter/agreement.pdf?id='+id,owner),certificate.documentSha256)
+ const exportDeposit=()=>h.cmd('invoice.export',{id},owner)
+ const [invoice,concurrent]=await Promise.all([exportDeposit(),exportDeposit()])
+ assert.deepEqual(concurrent,invoice)
+ const exported=await history()
+ const download=()=>read('invoices/'+invoice.id+'.csv')
+ assert.equal(await download(),invoice.csv)
+ assert.match(invoice.csv,/,1050\.00,200,No Tax,USD/)
+ const retry=await h.send(path+'/action?name=accept',{name:'Changed Name',optionId:'one',consent:true},cookie)
+ assert.equal(retry.status,200)
+ const returned=(await h.send(path+'/data.json',undefined,cookie)).value
+ assert.deepEqual([returned.status,returned.selection.optionId,returned.acceptance.name,returned.acceptance.acceptedAt],['accepted','two','Avery Chen',a.acceptedAt])
+ assert.deepEqual(await read('certificate.json?id='+id),certificate)
+ assert.equal(await agreement(path+'/agreement.pdf',cookie),certificate.documentSha256)
+ assert.deepEqual(await exportDeposit(),invoice)
+ assert.equal(await download(),invoice.csv)
+ const retained=await proposal()
+ assert.deepEqual(retained.acceptance,a)
+ assert.equal(retained.invoice.id,invoice.id)
+ const revenue=(await read('pipeline?view=recorded-revenue')).rows
+ assert.deepEqual(revenue.map(r=>[r.id,r.nextAction,r.valueCents,r.recordedRevenue.exportedDepositCents,r.recordedRevenue.receivedCents]),[[id,'complete',420000,105000,0]])
+
+ const events=await history(),byAction=action=>events.filter(r=>r.action===action)
+ assert.deepEqual(['proposal.accept','proposal.accept.replay','invoice.export','invoice.export.replay','invoice.download'].map(action=>byAction(action).length),[1,1,1,2,2])
+ assert.deepEqual(byAction('proposal.accept'),original)
+ assert.equal(original[0].occurred_at,a.acceptedAt)
+ assert.equal(byAction('invoice.export')[0].occurred_at,invoice.exported_at)
+ assert.deepEqual(byAction('invoice.export'),exported.filter(r=>r.action==='invoice.export'))
+ assert.ok(events.every(r=>r.action.startsWith('invoice.')?r.subject===invoice.id&&r.actor_role==='owner':r.subject===id&&r.actor_id===signed.client_id&&r.actor_role==='client'))
+ const invoiceHistory=events.filter(r=>r.subject===invoice.id)
+ const csv=await read('audit.csv?subject='+invoice.id)
+ assert.deepEqual(csv.trim().split('\r\n').slice(1).map(line=>line.split('"')[1]),invoiceHistory.map(r=>r.id))
+ const page=await h.send('/app/audit?subject='+invoice.id,undefined,owner)
+ assert.equal(page.status,200)
+ assert.ok(page.text.includes(invoice.number)&&page.text.includes(offer.title))
+ assert.match(page.text,/retrieved the existing deposit invoice/)
+ assert.deepEqual(await history(),events)
+})
 test('SIGN-001 complete verified-mailbox acceptance journey',async()=>{
  const delivered=[]
  const h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-10002'},outboundService:async request=>{

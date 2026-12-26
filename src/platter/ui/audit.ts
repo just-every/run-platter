@@ -3,7 +3,7 @@ import { date, escape, field, panel } from './shared'
 
 // Each recorded action reads as a sentence: who did it, what they did and to which proposal, client, key or
 // person. The raw action, actor and subject ids stay under it for search; the CSV and JSON keep the stored rows.
-export interface AuditNames { proposals: Map<string, string>; clients: Map<string, string>; people: Map<string, string>; keys: Map<string, string> }
+export interface AuditNames { proposals: Map<string, string>; clients: Map<string, string>; people: Map<string, string>; keys: Map<string, string>; invoices: Map<string, string> }
 
 const verbs: Record<string, string> = {
  'mail.client-reply':'recorded an email reply for',
@@ -26,7 +26,7 @@ const verbs: Record<string, string> = {
  'public-signing.submit': 'requested a public signing invitation for',
  'proposal.approve': 'approved', 'proposal.send': 'sent', 'proposal.negotiate': 'prepared a negotiated revision of',
  'proposal.duplicate': 'duplicated', 'proposal.withdraw': 'withdrew', 'proposal.hold': 'stopped signing until a new version is sent on', 'proposal.view': 'opened', 'proposal.preview': 'previewed the client page of',
- 'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'acceptance.upload': 'recorded the signed paper copy of',
+ 'proposal.pdf.download': 'downloaded the PDF of', 'proposal.accept': 'accepted', 'proposal.accept.replay': 'returned to the existing acceptance of', 'acceptance.upload': 'recorded the signed paper copy of',
  'code.request': 'asked for a verification code for', 'code.verify': 'verified their email for',
  'client.message': 'wrote to the client who signed', 'question.agreement': 'asked a payment question on a signed agreement',
  'question.create': 'asked a question', 'question.answer': 'answered a client question', 'question.email': 'emailed an answer to a client question',
@@ -37,7 +37,7 @@ const verbs: Record<string, string> = {
  'input.draft-notice': 'drafted a reminder about items on', 'input.discard-notice': 'discarded a reminder draft on', 'input.send-notice': 'sent a reminder about items on',
  'input.stop-emails': 'stopped email reminders for', 'input.download': 'downloaded a buyer file from',
  'suggestions.allow': 'changed client suggestions on', 'suggestion.create': 'suggested a change to', 'suggestion.resolve': 'resolved a suggestion on',
- 'invoice.export': 'exported the deposit invoice for', 'invoice.download': 'downloaded a deposit invoice',
+ 'invoice.export': 'exported the deposit invoice for', 'invoice.export.replay': 'retrieved the existing deposit invoice for', 'invoice.download': 'downloaded the deposit invoice for',
  'expiry.set': 'set the expiry of', 'expiry.warning': 'warned that this offer expires soon:',
  'attachment.upload': 'attached a file to', 'attachment.download': 'downloaded an attachment', 'attachments.refresh': 'refreshed the attachments of',
  'vendor-document.save': 'saved a vendor document', 'pdf.downloads': 'changed PDF downloads for',
@@ -67,7 +67,7 @@ function actor(row: any, names: AuditNames): string {
 
 function subject(row: any, names: AuditNames): string {
  const id = String(row.subject ?? '')
- const named = names.proposals.get(id) ?? names.clients.get(id) ?? names.keys.get(id) ?? names.people.get(id)
+ const named = names.invoices.get(id) ?? names.proposals.get(id) ?? names.clients.get(id) ?? names.keys.get(id) ?? names.people.get(id)
  return named ? ` <em class="audit-subject">${escape(named)}</em>` : ''
 }
 

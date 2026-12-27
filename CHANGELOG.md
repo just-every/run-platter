@@ -1,5 +1,28 @@
 # Changes
 
+## 0.1.41 (27 Dec 2026)
+
+**For every company whose clients choose between options or add extras.** The signed proposal now shows which option the client chose, the total with its extras and the agreed deposit. Before, the option at the top of your page showed the price and deposit without the extras. The signed amounts themselves were right. This was found in tests with invented data, and no live case is known. There is no migration.
+
+An example. A client signs Studio essentials at $3,100.00 with $300.00 of prints and a 30% deposit. The page now reads $3,400.00 and an agreed deposit of $1,020.00. Before, the option read $3,100.00 and $930.00. After a $200.00 receipt, $820.00 of the deposit is open, in both versions.
+
+What you see now:
+
+- **The chosen option** by its name, also when a later revision changed the order. The other options read Not chosen, and terms that belong only to them are left out.
+- **Agreed deposit**, on your page and the client's. That is the deposit as signed. What is still owed stands under Agreed and received.
+- **A new signed copy** gives the total and the deposit once, at the top. A package without its extras reads Base price.
+- **The audit log** tells a completed agreement, invoice or receipt from somebody who came back to it. With several signers, each signature has its own line, and accepted appears once, when the last person signed.
+- **A later signer** sees only the option the first signer chose.
+- **A deposit invoice CSV** you now export for the first time for a US dollar agreement is due on the signing day plus the days to pay. Before, it was due on the day you exported it.
+
+What stays as it was. Signed copies already made keep every byte, and invoices already exported keep their due date. Old lines in the audit log are not rewritten: there, accepted can also mean one signature of several, or a repeat.
+
+What you need to do. Answer waiting requests, back up and update. Then look once at signed agreements with extras: compare what you billed with the agreed deposit on the signed copy, and compare the due date of invoices exported before with the agreed days to pay. Correct a difference in your accounting tool, not with a second invoice. The guide has the steps under Check a signed agreement. There is no new permission or setting, and nothing changes in what agents may do.
+
+Limits. The audit log does not name which of several signers signed: the certificate does. It shows the start of signing in person, not the signature, and it does not mark an agent's repeated receipt. A copy that was held for an online deposit is made when the deposit clears, in the layout of the version running then. Stripe, mail and accounting tools were not contacted in the tests. The limits of 0.1.40 still hold: a person who makes a new refund or text invitation after an unclear one can still send a second, so look at Stripe or the mail service first. The known money faults listed under 0.1.37, 0.1.36 and 0.1.35 are unchanged, with the same advice.
+
+Undo. Run 0.1.40 on the same database. No record has to change, but there the option shows the price and deposit without extras again, and a repeat reads like a new acceptance, invoice or receipt. Before you go, pause and write down what is owed, as the updating guide says. In a trial on one store, up, back and up again, signatures, invoices, receipts, balances and signed copies stayed the same.
+
 ## 0.1.40 (25 Dec 2026)
 
 **For every company whose agents write to clients who have signed.** An agent can no longer email a client the same message twice after an unclear send. Before, when the mail service took a message but Platter could not save the result, the agent could send the same words again under a new key. This was found in tests with invented data, and no live case is known. There is no migration.

@@ -144,6 +144,31 @@ Workspace methods are copied into blank proposals. Personal and shared templates
 
 Wallet availability depends on the device, wallet and Stripe account configuration. Current release evidence and outstanding bank verification and wallet proofs are recorded under PAY-001 in [CONTRACT.md](../CONTRACT.md).
 
+## Check a signed agreement
+
+Open the signed proposal as an owner or admin. Go by the name of the option, not by its place: a later revision can change the order.
+
+1. **What was agreed.** The option marked **Chosen option** shows the total with the extras the client picked, and the deposit on it. **Client acceptance** (**Signature record** when the deposit is collected online) has the same total and the **Agreed deposit**. **Your selection** lists the extras. Compare them with **Selected option total** and **Deposit due** at the top of the **Signed agreement PDF**.
+2. **Who signed.** Open the **Certificate of completion** from the same panel. It names each signer with their address, the way they were verified and the time. With several signers, **Recipients and signing** shows whose decision is retained and which signatures of an earlier revision are void. The audit log says only "A verified recipient".
+3. **What is still owed.** Read **Agreed and received** under **Payments and refunds**. The agreed deposit does not go down when money arrives. The amount **still open** does.
+
+For example, a client chose Studio essentials at $3,100.00 with $300.00 of prints. The total is $3,400.00, and the 30% deposit is $1,020.00. After a $200.00 receipt, $820.00 of the deposit is still open. The 30% of the package alone, $930.00, is not owed by anybody.
+
+**Two agreements with one client.** Each proposal has its own option, signed copy, deposit invoice and balance. Match them by the proposal and its invoice number, not by the client's name or the amount, and record each payment on the proposal it belongs to. A signature or receipt on one changes nothing on the other.
+
+**A repeat or a completion.** When an answer got lost, people press the button again. That returns what is already there and adds no signature, invoice or receipt. The **Audit log** shows the difference:
+
+| Completed, once | A repeat that changed nothing |
+| --- | --- |
+| accepted (`proposal.accept`) | returned to the existing acceptance of (`proposal.accept.replay`) |
+| signed a copy of (`recipient.sign`), once for each signer | returned to their existing signature on (`recipient.sign.replay`) |
+| exported the deposit invoice for (`invoice.export`) | retrieved the existing deposit invoice for (`invoice.export.replay`) |
+| recorded received money (`payment.record`) | returned to the existing payment record (`payment.record.replay`) |
+
+With several signers, the agreement is complete only when **accepted** appears, after the last signature. Lines from before 0.1.41 do not tell the two apart: there, **accepted** can be one signature of several, or a repeat. Signing in person shows only its start, and an agent's repeated receipt is not marked. When in doubt, count the signers on the certificate and the receipts under **Payments and refunds**, not the lines.
+
+**Signed copies from before 0.1.41** stay exactly as they were signed. In such a copy, each package further down can show its own **Total** and **Deposit due** without the extras. The **Selected option total** and the **Deposit due** right after it count.
+
 ## Apply a received payment
 
 At the top of **Payments and refunds** on a signed proposal, owner, admin and
@@ -190,6 +215,8 @@ The signed document stays as it is. Balances, reports and the client's page then
 After acceptance, open the owner's proposal and choose **Export invoice CSV**, then **Download deposit invoice CSV**. Repeating the export returns the same retained invoice; downloading it again does not create another invoice.
 
 The CSV uses Xero sales-invoice columns and account code `200`. Original AUD invoices retain `GST Free Income`; new USD invoices use `No Tax`, since sales tax is not calculated. Confirm these match your books before importing. Import the invoice into your accounting system once: Platter cannot prevent a downloaded file being imported twice.
+
+In this CSV the invoice of a US dollar agreement is due on the signing day, in your company's time zone, plus the agreed days to pay. Before 0.1.41 it was due on the day of the export. An invoice exported then keeps that date, so correct it in your accounting system if the agreement gives more time. Original AUD invoices are still due on the day of the export.
 
 This export records the deposit invoice. Platter does not collect the deposit, calculate sales tax or sync directly with Xero.
 

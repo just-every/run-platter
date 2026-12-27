@@ -324,6 +324,45 @@ Preview the exact unsent revision before approving. Package and optional-item co
 
 Test qualification uses test-only `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` injected into `node ./tests/stripe-sandbox.mjs`. After `pnpm build`, `node ./tests/collection-browser.mjs` exercises the real Payment Element at 1440 and 390. The journeys refund successful test charges and cancel unfinished intents; Stripe retains those records. They create no webhook endpoint.
 
+### Reuse a personal template for separate drafts
+
+Keep a working draft for the reusable wording. In **Document blocks**, put the
+room description, display sequence and each example in separate blocks. Try
+`Start in {{Custom.Room}}.` in a **Text** block. For two alternative examples,
+enter `Custom.Example` without braces in **Visibility variable (optional)** on
+both blocks. Set **Required variable value** to `Ink` on one and `Clay` on the
+other. The spelling and case must match the value you fill.
+
+1. Choose **Save document**, wait for the saved revision and reload. Under
+   **Save a personal template**, check that revision, enter a **Template name**
+   such as *Exhibition outline* and choose **Save personal template**.
+2. In **Proposals** → **Personal templates**, note the version, give the draft
+   a distinct title and choose **Start from Exhibition outline**. Repeat for
+   the second event. Each draft has its own blocks and order.
+3. In each draft's **Variables**, fill `Custom.Room` and `Custom.Example`, then
+   choose **Fill proposal variables**. Check which examples say **Shown in this
+   draft**. Use **Move up** or **Move down** to change the sequence. Variable
+   values belong to the draft. After saving, reload and check the block numbers
+   beside each placeholder in **Variables**. If you edit the sentence itself,
+   keep `{{Custom.Room}}` where you want future drafts to fill the room.
+4. To correct the starter, edit and save the working draft. If you can’t
+   identify it, start a fresh copy from the current template and make only
+   the correction. A replacement also copies any event-specific wording you
+   typed directly. Check the saved draft revision, open **Replace an existing
+   personal template** and check the template version. Choose **Replace
+   Exhibition outline with this revision**. Confirm the new version under
+   **Personal templates** before starting the next event. Earlier drafts
+   keep their own content.
+
+**Undo** steps back through edits while the editor stays open. If a save fails,
+copy any changes you need to keep and reload to check the saved draft before
+replacing a template. To compare saved revisions, use **Revision history** →
+**Compare from** and **Compare to**, then **Compare revisions**. To bring back
+just one example, fill its earlier value in **Variables** and leave the other
+fields blank. **Deliberately clear** saves an empty value. **Restore revision**
+brings back the earlier draft’s contents together as a new revision, including
+the old block order. Save and reload before comparing.
+
 ### One-off and recurring pricing
 
 A pricing line or optional item can recur weekly, monthly, quarterly or annually.

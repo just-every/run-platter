@@ -5,10 +5,43 @@
   const payload=form.elements.document,container=form.querySelector('[data-document-blocks]'),status=form.querySelector('[data-document-status]'),error=form.querySelector('[data-document-error]'),undo=form.querySelector('[data-block-undo]');
   const showError=message=>{error.textContent=message;error.hidden=!message;};
   let doc=JSON.parse(payload.value),options=JSON.parse(form.dataset.options),media=JSON.parse(form.dataset.media??'[]'),history=[],saved=JSON.stringify(doc),pending=false,timer,halted=false,dragged,savePromise;
+  const templateStatus=Array.from(document.querySelectorAll('[data-template-source]')).find(node=>node.dataset.templateSource===form.elements.id.value);
+  // A details save in this tab can advance the revision without saving blocks.
+  // Keep the source of a replacement clear, including while an edit is pending.
+  new MutationObserver(changes=>{
+   const {revision,saveState}=form.dataset;
+   if(saveState==='saved'&&!pending&&changes.some(change=>change.attributeName==='data-revision')){
+    status.textContent='Revision '+revision+' saved. Changes autosave after a pause.';
+   }
+   if(!templateStatus)return;
+   const message=saveState==='error'?'Check the failed save in Document blocks before saving a template.'
+    :saveState==='saved'?'Saved draft revision '+revision+'.'
+    :'Document changes are not saved yet. Wait for a saved revision before saving a template.';
+   if(templateStatus.textContent!==message)templateStatus.textContent=message;
+  }).observe(form,{attributes:true,attributeFilter:['data-save-state','data-revision']});
   const element=(tag,attrs={},text)=>{const node=document.createElement(tag);for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);if(text!==undefined)node.textContent=text;return node;};
   const checkpoint=()=>{const value=JSON.stringify(doc);if(history.at(-1)!==value)history.push(value);if(history.length>20)history.shift();undo.disabled=!history.length;};
   const dirty=()=>JSON.stringify(doc)!==saved;
-  const schedule=()=>{if(!dirty()&&!pending){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}form.dataset.saveState='unsaved';payload.value=JSON.stringify(doc);status.textContent='Unsaved document changes.';clearTimeout(timer);if(!halted)timer=setTimeout(save,800);};
+  const unchanged=()=>{
+   // Returning to the last confirmed content cannot confirm a failed write.
+   form.dataset.saveState=halted?'error':'saved';
+   if(halted){
+    showError('');
+    status.textContent='Back at revision '+form.dataset.revision+' in this tab. The last save was not confirmed. Reload to check the saved document.';
+   }else status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';
+  };
+  const schedule=()=>{
+   clearTimeout(timer);
+   // Undo can return to the saved document before the autosave runs.
+   payload.value=JSON.stringify(doc);
+   if(payload.value===saved&&!pending)return unchanged();
+   if(halted){
+    status.textContent='Unsaved document changes. Automatic saving paused. Choose Save document to retry.';
+    return;
+   }
+   form.dataset.saveState='unsaved';status.textContent='Unsaved document changes.';
+   timer=setTimeout(save,800);
+  };
   const control=(label,key,value,oninput,tag='input')=>{
    const wrap=element('label',{},label),node=element(tag,{'data-block-field':key,'aria-label':label});
    if(tag==='textarea'){node.rows=4;node.maxLength=10000;}else node.maxLength=['url','alt'].includes(key)?1000:200;
@@ -16,7 +49,41 @@
   };
   const button=(label,symbol,action)=>{const tip=element('span',{class:'document-tool'}),node=element('button',{type:'button',class:'secondary','aria-label':label},symbol),tooltip=element('span',{role:'tooltip',class:'document-tooltip'},label);tooltip.id='tip-'+crypto.randomUUID();node.setAttribute('aria-describedby',tooltip.id);node.addEventListener('click',action);tip.append(node,tooltip);return {tip,node};};
   const renumber=(first,last)=>{for(let i=first;i<=last;i++){const card=container.children[i];const label=(i+1)+'. '+names[doc.blocks[i].type],heading=card.querySelector('h3');if(heading.textContent!==label)heading.textContent=label;const aria=names[doc.blocks[i].type]+' block '+(i+1);if(card.getAttribute('aria-label')!==aria)card.setAttribute('aria-label',aria);for(const direction of [-1,1])card.querySelector(`[data-move="${direction}"]`).disabled=i+direction<0||i+direction>=doc.blocks.length;}};
-  const place=(id,index)=>{const from=doc.blocks.findIndex(b=>b.id===id);if(from<0||from===index)return;checkpoint();const [block]=doc.blocks.splice(from,1);doc.blocks.splice(index,0,block);const node=container.querySelector(`[data-block-id="${id}"]`);node.remove();container.insertBefore(node,container.children[index]??null);renumber(Math.min(from,index),Math.max(from,index));schedule();};
+  // Saved variable patterns address positions. Use the same permutation for
+  // blocks and patterns, including both destinations of a duplicated block.
+  const positions=()=>doc.blocks.map((_,i)=>i);
+  const arrange=order=>{
+   checkpoint();
+   const destinations=new Map();
+   doc.blocks=order.map((source,index)=>{
+    const block=doc.blocks[source],existing=destinations.get(source);
+    if(existing){
+     existing.push(index);
+     return {...structuredClone(block),id:crypto.randomUUID()};
+    }
+    destinations.set(source,[index]);
+    return block;
+   });
+   if(!doc.merge)return;
+   const patterns={};
+   for(const [path,pattern] of Object.entries(doc.merge.patterns)){
+    const match=/^\/document\/blocks\/(\d+)(\/.*)$/.exec(path);
+    if(!match){patterns[path]=pattern;continue;}
+    for(const index of destinations.get(Number(match[1]))??[]){
+     patterns['/document/blocks/'+index+match[2]]=pattern;
+    }
+   }
+   doc.merge.patterns=patterns;
+  };
+  const place=(id,index)=>{
+   const from=doc.blocks.findIndex(b=>b.id===id);
+   if(from<0||from===index)return;
+   const order=positions();
+   order.splice(from,1);order.splice(index,0,from);arrange(order);
+   const node=container.querySelector(`[data-block-id="${id}"]`);
+   node.remove();container.insertBefore(node,container.children[index]??null);
+   renumber(Math.min(from,index),Math.max(from,index));schedule();
+  };
   const moved=(id,direction)=>{const at=doc.blocks.findIndex(b=>b.id===id),next=at+direction;if(next<0||next>=doc.blocks.length)return;place(id,next);const control=container.querySelector(`[data-block-id="${id}"] [data-move="${direction}"]`);(control.disabled?container.querySelector(`[data-block-id="${id}"] [data-block-drag]`):control).focus();};
   function render(){
    container.replaceChildren();
@@ -30,8 +97,19 @@
     drag.node.addEventListener('dragstart',event=>{dragged=block.id;event.dataTransfer.setData('text/plain',block.id);event.dataTransfer.effectAllowed='move';card.classList.add('document-dragging');});
     drag.node.addEventListener('dragend',()=>{dragged=undefined;card.classList.remove('document-dragging');});bar.append(drag.tip);
     for(const [label,symbol,direction] of [['Move up','↑',-1],['Move down','↓',1]]){const b=button(label,symbol,()=>moved(block.id,direction));b.node.dataset.move=String(direction);b.node.disabled=index+direction<0||index+direction>=doc.blocks.length;bar.append(b.tip);}
-    const duplicate=button('Duplicate block','⧉',()=>{checkpoint();doc.blocks.splice(doc.blocks.findIndex(b=>b.id===block.id)+1,0,{...structuredClone(block),id:crypto.randomUUID()});render();schedule();});duplicate.node.disabled=locked;bar.append(duplicate.tip);
-    const remove=button('Delete block','×',()=>{checkpoint();const position=doc.blocks.findIndex(b=>b.id===block.id);doc.blocks.splice(position,1);render();const next=container.querySelectorAll('[data-block-id]')[Math.min(position,doc.blocks.length-1)];(next?.querySelector('input,textarea,button')??form.querySelector('[data-block-add]')).focus();schedule();});remove.node.disabled=locked;bar.append(remove.tip);card.append(bar);
+    const duplicate=button('Duplicate block','⧉',()=>{
+     const position=doc.blocks.findIndex(b=>b.id===block.id),order=positions();
+     order.splice(position+1,0,position);arrange(order);render();schedule();
+    });
+    duplicate.node.disabled=locked;bar.append(duplicate.tip);
+    const remove=button('Delete block','×',()=>{
+     const position=doc.blocks.findIndex(b=>b.id===block.id),order=positions();
+     order.splice(position,1);arrange(order);render();
+     const next=container.querySelectorAll('[data-block-id]')[Math.min(position,doc.blocks.length-1)];
+     (next?.querySelector('input,textarea,button')??form.querySelector('[data-block-add]')).focus();
+     schedule();
+    });
+    remove.node.disabled=locked;bar.append(remove.tip);card.append(bar);
     card.addEventListener('dragover',event=>{if(dragged&&dragged!==block.id){event.preventDefault();event.dataTransfer.dropEffect='move';}});
     card.addEventListener('drop',event=>{if(!dragged||dragged===block.id)return;event.preventDefault();const from=doc.blocks.findIndex(b=>b.id===dragged);if(from<0)return;const target=doc.blocks.findIndex(b=>b.id===block.id),bounds=card.getBoundingClientRect(),after=event.clientY>bounds.top+bounds.height/2,to=target+(after?1:0)-(from<target+(after?1:0)?1:0),id=dragged;dragged=undefined;place(id,to);});
     if(block.type!=='page_break'){
@@ -68,7 +146,29 @@
      const conditions=new Map();for(const o of options){conditions.set(o.id,'Only '+o.label);for(const i of o.optionalItems??[])conditions.set('item:'+i.id,'Only with '+i.label);}
      for(const [id,label] of conditions){const opt=element('option',{value:id},label);opt.selected=block.condition===id;select.append(opt);}select.addEventListener('change',()=>{checkpoint();if(select.value)block.condition=select.value;else delete block.condition;schedule();});wrap.append(select);card.append(wrap);
     }
-    if(!['field','signature'].includes(block.type)){const match=/^variable:([^=]+)=(.*)$/.exec(block.condition??'');let variable=match?.[1]??'',expected=match?.[2]??'';const update=()=>{if(variable)block.condition='variable:'+variable+'='+expected;else delete block.condition;};card.append(control('Visibility variable (optional)','visibilityVariable',variable,v=>{variable=v;update();}),control('Required variable value','visibilityValue',expected,v=>{expected=v;update();}));}
+    if(!['field','signature'].includes(block.type)){
+     const match=/^variable:([^=]+)=(.*)$/.exec(block.condition??'');
+     let variable=match?.[1]??'',expected=match?.[2]??'';
+     const choice=element('p',{class:'muted preserve'});
+     const describe=()=>{
+      choice.hidden=!variable;
+      if(!variable)return;
+      const values=doc.merge?.values??{};
+      if(!Object.hasOwn(values,variable)){
+       choice.textContent='Hidden until you fill '+variable+' in Variables.';
+       return;
+      }
+      choice.textContent=values[variable]===expected?'Shown in this draft.':'Hidden in this draft.';
+     };
+     const update=()=>{
+      if(variable)block.condition='variable:'+variable+'='+expected;
+      else delete block.condition;
+      describe();
+     };
+     const name=control('Visibility variable (optional)','visibilityVariable',variable,v=>{variable=v;update();});
+     const value=control('Required variable value','visibilityValue',expected,v=>{expected=v;update();});
+     card.append(name,value,choice);describe();
+    }
     if(locked){card.append(element('p',{class:'muted'},block.type==='embed'?'Only the owner or an admin changes external content.':'This section is locked. You can move this section; ask an owner, admin or team manager to unlock it before changing its content.'));for(const node of card.querySelectorAll('input,textarea,select'))node.disabled=true;}
     container.append(card);
    }
@@ -81,7 +181,7 @@
   undo.addEventListener('click',()=>{const previous=history.pop();if(!previous)return;doc=JSON.parse(previous);render();fillBrand();schedule();});
   form.querySelector('[data-brand-apply]').addEventListener('click',()=>{const fields=Array.from(form.querySelectorAll('[data-brand]'));if(fields.some(f=>!f.reportValidity()))return;checkpoint();doc.brand=Object.fromEntries(fields.filter(node=>node.dataset.brand!=='logoId'||node.value).map(node=>[node.dataset.brand,node.value]));schedule();});
   async function save(){
-   clearTimeout(timer);if(pending)return savePromise;if(!dirty()){form.dataset.saveState='saved';status.textContent='Revision '+form.dataset.revision+' saved. No unsaved document changes.';return;}
+   clearTimeout(timer);if(pending)return savePromise;if(!dirty())return unchanged();
    pending=true;form.dataset.saveState='saving';halted=false;showError('');status.textContent='Saving document…';
    const written=JSON.stringify(doc);
    savePromise=(async()=>{
@@ -95,7 +195,11 @@
      if(!dirty())payload.value=written;else status.textContent='Saving latest document changes…';
      form.dispatchEvent(new Event('platter:document-saved'));
     });}catch(reason){halted=true;form.dataset.saveState='error';showError(reason.message+' Your edits remain here. Reload only after copying any changes you need to keep.');status.textContent='Document not saved. Automatic saving paused.';}
-    finally{pending=false;if(dirty()&&!halted)timer=setTimeout(save,800);}
+    finally{
+     pending=false;
+     if(halted&&!dirty())unchanged();
+     if(!halted&&dirty())timer=setTimeout(save,800);
+    }
    })();return savePromise;
   }
   form.addEventListener('submit',event=>{event.preventDefault();save();});

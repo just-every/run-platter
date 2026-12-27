@@ -231,4 +231,56 @@ async function variableTemplateJourney({ page, app, browser, state, cmd, width, 
   assert.equal(accepted.scope,third.scope)
   await capture(clientPage,'accepted')
  }finally{await clientContext.close()}
+ await exhibitionDraft({page,app,state,cmd},earlier,template.id)
+}
+
+// Reopen an unsent draft made before replacement. Only its document changes.
+async function exhibitionDraft({page,app,state,cmd},[draft,other],templateId){
+ const id=draft.id,read=async()=>(await state()).proposals.find(p=>p.id===id)
+ const starter=s=>s.templates.find(t=>t.id===templateId)
+ const original=starter(await state())
+ const blocks=[
+  {id:'room',type:'text',title:'Room',text:'Enter the {{Custom.Room}}.'},
+  {id:'sequence',type:'columns',title:'Sequence',text:'Paper leaves',second:'Shadows in the {{Custom.Room}}.'},
+  {id:'ink',type:'case_study',title:'Ink study',text:'Indigo fronds.',condition:'variable:Custom.Example=Ink'},
+  {id:'clay',type:'case_study',title:'Clay study',text:'Pressed leaves.',condition:'variable:Custom.Example=Clay'},
+ ]
+ await cmd('proposal.variables',{id,version:draft.version,fields:{document:{...draft.document,blocks:[...draft.document.blocks,...blocks]}},values:{'Custom.Room':'fern room','Custom.Example':'Ink'}})
+ await page.goto(app.origin+'/app/proposal?id='+id)
+ const editor=page.locator('[data-document-editor]'),card=name=>editor.locator(`[data-block-id="${name}"]`)
+ const save=async()=>{
+  await editor.getByRole('button',{name:'Save document',exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector('[data-document-editor]').dataset.saveState==='saved')
+ }
+ await card('room').getByRole('button',{name:'Move down'}).click()
+ await save()
+ const earlier=await read()
+ await page.reload()
+ await page.getByLabel('Custom.Room',{exact:true}).fill('glass room')
+ await page.getByLabel('Custom.Example',{exact:true}).fill('Clay')
+ await page.getByRole('button',{name:'Fill proposal variables',exact:true}).click()
+ assert.deepEqual((await read()).document.blocks.slice(-4).map(b=>b.id),['sequence','room','ink','clay'])
+ assert.equal(await card('room').getByLabel('Block text').inputValue(),'Enter the glass room.')
+ assert.equal(await card('sequence').getByLabel('Second column').inputValue(),'Shadows in the glass room.')
+ for(const [name,label] of [['ink','Hidden in this draft.'],['clay','Shown in this draft.']]){
+  await card(name).scrollIntoViewIfNeeded()
+  await card(name).getByText(label,{exact:true}).waitFor({state:'visible'})
+ }
+ // Bring back one example without undoing the later room description.
+ await page.getByLabel('Custom.Example',{exact:true}).fill('Ink')
+ await page.getByRole('button',{name:'Fill proposal variables',exact:true}).click()
+ assert.equal(await card('room').getByLabel('Block text').inputValue(),'Enter the glass room.')
+ await card('ink').scrollIntoViewIfNeeded()
+ await card('ink').getByText('Shown in this draft.',{exact:true}).waitFor({state:'visible'})
+ await card('sequence').getByLabel('Block heading').fill('Evening sequence')
+ await save()
+ const latest=await read()
+ assert.equal(await page.locator('[data-template-source]').innerText(),'Saved draft revision '+latest.revision+'.')
+ await page.getByRole('button',{name:'Restore revision '+earlier.revision,exact:true}).click()
+ const after=await state(),restored=after.proposals.find(p=>p.id===id)
+ assert.equal(restored.revision,latest.revision+1)
+ assert.deepEqual(restored.document,earlier.document,'restore keeps the chosen revision after a later autosave')
+ assert.deepEqual(after.proposals.find(p=>p.id===other.id).document,other.document)
+ assert.equal(starter(after).version,original.version)
+ assert.deepEqual(starter(after).snapshot.document,original.snapshot.document)
 }

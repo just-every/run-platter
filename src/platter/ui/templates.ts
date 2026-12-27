@@ -75,9 +75,11 @@ export function savePersonalTemplate(state: any, p: any): string {
  const replace = (state.templates ?? []).filter((t:any)=>!t.shared||resourceEditors.includes(state.actor.role)).map((t: any) => form('template.save', proposalPath(p.id), source
   + hidden('templateId', t.id) + hidden('templateVersion', t.version) + hidden('name', t.name) + fixedRecipients(state,p)
   + (t.shared?folderSelect(state,'template',t.folder_id)+'<label><input type="checkbox" name="shareConsent" value="yes">I authorize sharing with the selected folder audience if it widens access.</label>':'')
+  + (!t.shared&&p.status==='draft'?`<p>Current template version ${escape(t.version)}. Only future drafts will use this replacement.</p>`:'')
   + `<button class="secondary">Replace ${escape(t.name)} with this revision</button>`)).join('')
  const signingHelp=recipientPlan(p).length?'<p>Saving this revision keeps its named signing roles, assigned document fields and signing groups. Fill any empty client mailboxes on the draft.'+(state.actor.role==='owner'?' To preassign the owner countersigner, enter your mailbox in that slot under Recipients and signing before saving.':'')+'</p>':''
  return panel('Save a personal template', '<p>Keep this displayed revision’s content, packages, attachments, PDF-download choice and expiry settings for future drafts. Variable patterns refill from the new client and sender. Filled variable values, approvals and signing links are not copied.</p>'+signingHelp
+  + (p.status==='draft'?`<p data-template-source="${escape(p.id)}" role="status">Saved draft revision ${escape(p.revision)}.</p>`:'')
   + form('template.save', proposalPath(p.id), source + field('Template name', 'name', p.title, 'required maxlength="200"') + fixedRecipients(state,p) + '<button>Save personal template</button>')
   + (resourceEditors.includes(state.actor.role)?form('template.save',proposalPath(p.id),source+hidden('shared','yes')+field('Shared template name','name',p.title,'required maxlength="200"')+folderSelect(state,'template')+fixedRecipients(state,p)+'<label><input type="checkbox" name="shareConsent" value="yes" required>I authorize sharing this content with the selected audience.</label><button>Save shared template</button>'):'')
   + (replace ? `<details><summary>Replace an existing personal template</summary>${replace}</details>` : ''))

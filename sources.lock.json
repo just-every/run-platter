@@ -194,7 +194,7 @@
       "executable": false
     },
     "docs/PROPOSALS.md": {
-      "sha256": "35cc2b4c785fd37484f8d09f4babd6edb7042e483813c17bc8d4c012d983c9d0",
+      "sha256": "a1c00ed6e40fa5dc9c53191aa40ba8132d9e083dd0fd08386610c7a4d035c58b",
       "executable": false
     },
     "docs/README.md": {
@@ -1022,7 +1022,7 @@
       "executable": false
     },
     "public/document-editor.js": {
-      "sha256": "5972bb04d13001235ed41317414f3da8f522192da05c86bf4e5a5b58580e5118",
+      "sha256": "c9e5044a77e6d159603a40b20b608c1448d1c08b0e66ef280d4db6b083681590",
       "executable": false
     },
     "public/document-movein.js": {
@@ -4566,7 +4566,7 @@
       "executable": false
     },
     "src/platter/ui/blocks.ts": {
-      "sha256": "c05da782f5f7238cbbee7cfee955e427b9a865ee0e7ef099be32d5a32098d236",
+      "sha256": "b9b9703340d15c23ab82faeca2881b4bfe40152464dea2fd03d2ad0291ac1c70",
       "executable": false
     },
     "src/platter/ui/business-import.ts": {
@@ -4678,7 +4678,7 @@
       "executable": false
     },
     "src/platter/ui/history.ts": {
-      "sha256": "95fad91c5981b78839b6144f9cbb2e132ebd73ef38c453a59bc067c370054c3b",
+      "sha256": "18d35f4aef14de0402082a6fd24feb3b97dff17f8edb14144612706a1f17a9d2",
       "executable": false
     },
     "src/platter/ui/ignition-movein.ts": {
@@ -4838,7 +4838,7 @@
       "executable": false
     },
     "src/platter/ui/templates.ts": {
-      "sha256": "9511343a1515cd5604202f3166030c9e3a4333cee4d117def56464a0bcaf45b6",
+      "sha256": "dfa1040908867dfd3370b4ee0fd331e4f6f6ef231307bbf239793ce3d4297ef5",
       "executable": false
     },
     "src/platter/ui/test-mail.ts": {
@@ -4850,7 +4850,7 @@
       "executable": false
     },
     "src/platter/ui/variables.ts": {
-      "sha256": "2e9de149397ce82c71cc61d553dfa46de1aeaf924a689c0324a591e1c55400b5",
+      "sha256": "f1ce0d3aae59a940852ba3870f9ec5b53ce0594dd4491e3bb81a907cfcd8524f",
       "executable": false
     },
     "src/platter/ui/withdrawal.ts": {
@@ -5682,7 +5682,7 @@
       "executable": false
     },
     "tests/templates-journey.mjs": {
-      "sha256": "07abd3e293d860f2d02fad84a3fb5db35703271c52f3ad550c0df6f60256e7cb",
+      "sha256": "a171ec7264e0d93cb52f20addc665af24cf336427f1e6ca28ab96cd00a58e5e2",
       "executable": false
     },
     "tests/tracking-browser.mjs": {

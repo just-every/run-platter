@@ -361,7 +361,33 @@ replacing a template. To compare saved revisions, use **Revision history** →
 just one example, fill its earlier value in **Variables** and leave the other
 fields blank. **Deliberately clear** saves an empty value. **Restore revision**
 brings back the earlier draft’s contents together as a new revision, including
-the old block order. Save and reload before comparing.
+the old block order, client, prices and terms. Save and reload before comparing.
+
+**Check a draft before you use it.** Do this for every client, also when the
+template was fine last time:
+
+1. Reload the proposal and note the saved revision.
+2. In **Variables**, read the saved value of each placeholder and the blocks
+   that use it. No name should be listed as unfilled. If a sentence shows a
+   room but **Variables** doesn't ask for one, the placeholder is gone and the
+   words belong to whoever was there before.
+3. Open **Preview client page**, for each package. Check the client, the room,
+   the order, the one example you chose, the prices and the terms. Look for the
+   name or wording of another client.
+4. Approve that revision only when the preview is right. An edit or a restore
+   makes a new revision, and that one needs its own approval.
+
+**Go back safely.** Note the revision you are leaving before you choose
+**Restore revision**. No revision is removed, so you can restore that one too.
+Then go through the check above again. A restore changes neither the template
+nor any other draft. What a client was sent or has signed stays as it is.
+
+**Drafts and templates from before 0.1.42.** Moving, copying or deleting a
+block could drop its placeholders there, and the update doesn't bring them
+back. Start a fresh draft from each template and check it as above. If a
+placeholder is missing, restore a revision from before the move, or type
+`{{Custom.Room}}` into the text again. Then save, reload and replace the
+template.
 
 ### One-off and recurring pricing
 

@@ -1,5 +1,28 @@
 # Changes
 
+## 0.1.42 (27 Dec 2026)
+
+**For every company that reuses one personal template for several clients.** Placeholders such as `{{Custom.Room}}` now stay with their text when you move, copy or delete a block, and **Restore revision** brings back the revision you chose. Before, moving a block could drop its placeholders without a word, and a restore right after a save was refused. This was found in tests with invented data, and no live case is known. There is no migration.
+
+An example. One starter says *Start in `{{Custom.Room}}`.* and holds an Ink and a Clay example. You start a draft for each of two galleries, fill in the room, choose the example and move the room below the sequence. Change the room later and the moved sentence follows. Before, it kept the first room, and **Variables** no longer asked for one.
+
+What you see now:
+
+- **Undo** brings back the blocks and their placeholders together.
+- **Variables** shows for each `Custom` placeholder of a draft its saved value and the blocks that use it.
+- **Each example** says whether it is shown in this draft.
+- **A save that failed** stays marked as not confirmed, also after Undo.
+- **Revision history** names the example each draft revision showed.
+- **Save a personal template** names the saved revision it takes, and replacing one names its current version.
+
+What stays as it was. Replacing a template changes only drafts you start afterwards. Sent and signed proposals do not change. The update repairs no draft or template on its own.
+
+What you need to do. Answer waiting requests, back up and update. Then check each personal and shared template once: start a draft from it and look for wording of an earlier client. A template saved from a draft whose blocks were moved on an older version can carry that client's wording into the next draft. The guide has the steps under Reuse a personal template for separate drafts. There is no new permission or setting, and nothing changes in what agents may do.
+
+Limits. **Restore revision** brings back the whole draft of that time, with its client, prices and terms. Wording you type yourself goes into the template as you typed it. Mail, Stripe and accounting tools were not contacted in the tests. The advice of 0.1.41 on signed agreements with extras still holds, and so do the limits of 0.1.40: look at Stripe or the mail service before you repeat an unclear refund or message. The known money faults listed under 0.1.37, 0.1.36 and 0.1.35 are unchanged, with the same advice.
+
+Undo. Run 0.1.41 on the same database. No record has to change, but there a moved block loses its placeholders again, and a restore works only after you reload the page. Before you go, note the good revision of each open draft, as the updating guide says. In a trial on one store, back and forward again, starting either version changed no draft, revision or template.
+
 ## 0.1.41 (27 Dec 2026)
 
 **For every company whose clients choose between options or add extras.** The signed proposal now shows which option the client chose, the total with its extras and the agreed deposit. Before, the option at the top of your page showed the price and deposit without the extras. The signed amounts themselves were right. This was found in tests with invented data, and no live case is known. There is no migration.

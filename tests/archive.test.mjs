@@ -1926,7 +1926,12 @@ test('PORT-002 / AUTO-002 populated product archive retains exact document archi
   }
   const {pdfPages}=await import('./pdf-document.mjs')
   const agreementText=(await pdfPages(artifacts.agreement)).join(' '),certificateText=(await pdfPages(artifacts.certificate)).join(' ')
-  assert.match(agreementText,/Signed agreement, revision 4/);assert.match(agreementText,/Total: USD 350\.00/);assert.match(agreementText,/Signed by: Synthetic archive signer/)
+  assert.match(agreementText,/Signed agreement, revision 4/)
+  // A package price can equal the signed amount here, but excludes any chosen extras.
+  assert.deepEqual(agreementText.match(/Selected option total: \S+ \S+/g),['Selected option total: USD 350.00'])
+  assert.deepEqual(agreementText.match(/Deposit due: \S+ \S+/g),['Deposit due: USD 87.50'])
+  assert.doesNotMatch(agreementText,/\bTotal: USD /)
+  assert.match(agreementText,/Signed by: Synthetic archive signer/)
   assert.match(certificateText,/Certificate of completion/);assert.match(certificateText,/Verification method: mailbox code/);assert.match(certificateText,/Synthetic archive signer/)
   const certificate=(await h.send(completed.path+'/certificate.json',undefined,completed.cookie)).value
   assert.equal(certificate.documentSha256,hash(artifacts.agreement));assert.equal(certificate.signers[0].method,'mailbox code')

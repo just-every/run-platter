@@ -29,11 +29,12 @@ export async function hostedSigningBrowser(){
    return Response.json({id:'synthetic-platter-'+sentMail.length})
   },
  })
- const browser=await chromium.launch({headless:true,executablePath:process.env.PLATTER_CHROMIUM_PATH,args:['--no-sandbox','--use-mock-keychain','--password-store=basic','--ignore-certificate-errors']})
- const newContext=()=>browser.newContext({viewport:{width:390,height:844},ignoreHTTPSErrors:true})
- const office=await newContext(),phone=await newContext(),remote=await newContext()
- for(const c of [office,phone,remote])c.setDefaultTimeout(15000)
+ let browser
  try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.PLATTER_CHROMIUM_PATH,args:['--no-sandbox','--use-mock-keychain','--password-store=basic','--ignore-certificate-errors']})
+  const newContext=()=>browser.newContext({viewport:{width:390,height:844},ignoreHTTPSErrors:true})
+  const office=await newContext(),phone=await newContext(),remote=await newContext()
+  for(const c of [office,phone,remote])c.setDefaultTimeout(15000)
   const post=(c,path,data)=>c.request.post(app.origin+path,{headers:{origin:app.origin},data,maxRedirects:0})
   const cmd=async(c,name,input)=>{
    const r=await post(c,'/api/platter/command',{name,input})
@@ -213,7 +214,6 @@ export async function hostedSigningBrowser(){
   await expect(clientPage.getByRole('heading',{name:'Proposal accepted'})).toBeVisible()
   await expect(clientPage.getByRole('button',{name:'Accept proposal'})).toHaveCount(0)
  }finally{
-  await browser.close()
-  await app.close()
+  try{await browser?.close()}finally{await app.close()}
  }
 }

@@ -812,8 +812,18 @@ test('EDIT-003 linked and detached library insertion, frozen sending and scoped 
     await page.goto(app.origin+'/setup');await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Finish setup'}).click()
     const cmd=async(name,input)=>{const r=await request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}});assert.equal(r.status(),200,await r.text());return r.json()}
     const state=async()=>{const r=await request.get(app.origin+'/api/platter/state');assert.equal(r.status(),200);return r.json()}
+    const saveItem=async(button,title,kind,version)=>{
+     // A click can finish at navigation commit, before the POST document has a root.
+     await Promise.all([page.waitForEvent('domcontentloaded'),button.click()])
+     assert.equal(await page.getByRole('alert').count(),0)
+     const article=page.getByRole('article').filter({has:page.getByRole('heading',{name:title,exact:true})})
+     assert.equal(await article.count(),1,'Saved library item: '+title)
+     assert.equal(await article.getByLabel('Content type',{exact:true}).inputValue(),kind)
+     assert.equal(await article.locator('input[name=version]').inputValue(),String(version))
+    }
     const capture=async name=>{await page.evaluate(()=>document.fonts.ready);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no overflow '+name);if(screenshots){await page.screenshot({path:join(screenshots,`EDIT-003-${name}-${width}.png`),fullPage:true});const target=['search','rich-library'].includes(name)?page.locator('section').filter({has:page.getByRole('heading',{name:'Shared content library',exact:true})}):name==='rich-preview'?page.locator('[aria-label="Proposal document"]'):name==='rich-insertion'?page.locator('section').filter({has:page.getByRole('heading',{name:'Insert library content',exact:true})}):name==='insertion'?page.locator('section').filter({has:page.getByRole('heading',{name:'Insert library content',exact:true})}):name==='usage'?page.locator('section').filter({has:page.getByRole('heading',{name:'Shared content library',exact:true})}):name==='frozen'?page.locator('[aria-label="Proposal document"]'):page.locator('[data-document-editor]');await target.screenshot({path:join(screenshots,`EDIT-003-${name}-${width}-panel.png`)})}}
-    await page.goto(app.origin+'/app/library');await page.getByLabel('Item title',{exact:true}).fill('Synthetic case study');await page.getByLabel('Content type',{exact:true}).selectOption('case_study');await page.getByLabel('Library text',{exact:true}).fill('Original client story');await page.getByLabel('Tags (comma separated)',{exact:true}).fill('studio, reusable');await page.getByRole('button',{name:'Create library item',exact:true}).click();assert.equal(await page.getByRole('alert').count(),0)
+    await page.goto(app.origin+'/app/library');await page.getByLabel('Item title',{exact:true}).fill('Synthetic case study');await page.getByLabel('Content type',{exact:true}).selectOption('case_study');await page.getByLabel('Library text',{exact:true}).fill('Original client story');await page.getByLabel('Tags (comma separated)',{exact:true}).fill('studio, reusable')
+    await saveItem(page.getByRole('button',{name:'Create library item',exact:true}),'Synthetic case study','case_study',1)
     const client=await cmd('client.save',{name:'Synthetic client',email:'client@synthetic-platter.example'})
     const make=title=>cmd('proposal.prepare',{title,clientId:client.id,scope:'Synthetic project scope',optionOne:'First',priceOne:'100',optionTwo:'Second',priceTwo:'200',depositPercent:'25'})
     const linked=await make('Linked draft'),detached=await make('Detached draft'),sent=await make('Sent story')
@@ -828,7 +838,8 @@ test('EDIT-003 linked and detached library insertion, frozen sending and scoped 
      if(mode==='linked'&&p.id===linked.id)await capture('insertion')
     }
     let p=(await state()).proposals.find(p=>p.id===sent.id);await cmd('proposal.approve',{id:p.id,version:p.version,revision:p.revision});p=(await state()).proposals.find(p=>p.id===sent.id);await cmd('proposal.send',{id:p.id,version:p.version})
-    await page.goto(app.origin+'/app/library');const edit=page.locator('form:has(input[name=id])').first();await edit.getByLabel('Library text',{exact:true}).fill('Updated client story');await edit.getByRole('button',{name:'Save library item',exact:true}).click();assert.equal(await page.getByRole('alert').count(),0)
+    await page.goto(app.origin+'/app/library');const edit=page.locator('form:has(input[name=id])').first();await edit.getByLabel('Library text',{exact:true}).fill('Updated client story')
+    await saveItem(edit.getByRole('button',{name:'Save library item',exact:true}),'Synthetic case study','case_study',2)
     const content=await page.locator('main').innerText();for(const title of ['Linked draft','Detached draft','Sent story'])assert.ok(content.includes(title));assert.match(content,/detached/);assert.match(content,/frozen/);assert.match(content,/Changed/);await capture('usage')
     for(const [proposal,text] of [[linked,'Updated client story'],[detached,'Original client story'],[sent,'Original client story']]){
      await page.goto(app.origin+'/app/proposal?id='+proposal.id)
@@ -844,8 +855,12 @@ test('EDIT-003 linked and detached library insertion, frozen sending and scoped 
     await cmd('proposal.document',{id:source.id,version:1,document:{version:1,blocks:[{id:'image',type:'image',title:'Studio image',text:'Library image',assetId:image.id,alt:'Synthetic studio mark'},{id:'video',type:'video',title:'Studio video',text:'Library video',assetId:video.id,posterId:image.id,alt:'Synthetic studio introduction'},{id:'pricing',type:'pricing',title:'Services',text:'Library pricing',optionId:'one',tableIndex:0}]}})
     const rich=await make('Rich library draft')
     for(const kind of ['image','video','pricing']){
-     await page.goto(app.origin+'/app/library');const create=page.locator('section').filter({has:page.getByRole('heading',{name:'Create library item',exact:true})});await create.getByLabel('Item title',{exact:true}).fill('Reusable '+kind);await create.getByLabel('Content type',{exact:true}).selectOption(kind);await create.getByLabel('Source block',{exact:true}).selectOption(source.id+':'+kind);await create.getByLabel('Tags (comma separated)',{exact:true}).fill('rich, studio');await create.locator('[name=shareConsent]').check();await create.getByRole('button',{name:'Create library item',exact:true}).click();assert.equal(await page.getByRole('alert').count(),0);await capture('rich-library')
+     await page.goto(app.origin+'/app/library');const create=page.locator('section').filter({has:page.getByRole('heading',{name:'Create library item',exact:true})});await create.getByLabel('Item title',{exact:true}).fill('Reusable '+kind);await create.getByLabel('Content type',{exact:true}).selectOption(kind);await create.getByLabel('Source block',{exact:true}).selectOption(source.id+':'+kind);await create.getByLabel('Tags (comma separated)',{exact:true}).fill('rich, studio');await create.locator('[name=shareConsent]').check()
+     await saveItem(create.getByRole('button',{name:'Create library item',exact:true}),'Reusable '+kind,kind,1)
+     await capture('rich-library')
      const item=(await state()).libraryItems.find(i=>i.title==='Reusable '+kind)
+     assert.ok(item,'Saved library item in workspace state: '+kind)
+     assert.equal(item.kind,kind)
      await page.goto(app.origin+'/app/proposal?id='+rich.id);const insertion=page.locator('section').filter({has:page.getByRole('heading',{name:'Insert library content',exact:true})});await insertion.getByLabel('Library item',{exact:true}).selectOption(item.id+':1');await insertion.getByLabel('Pricing package',{exact:true}).selectOption('two');await insertion.locator('[name=consent]').check();await capture('rich-insertion');await insertion.getByRole('button',{name:'Insert library item',exact:true}).click();assert.equal(await page.getByRole('alert').count(),0)
     }
     const richView=(await state()).proposals.find(p=>p.id===rich.id);assert.equal(richView.options[1].cents,2002);assert.equal(richView.document.blocks.length,3)

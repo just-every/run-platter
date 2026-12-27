@@ -5,12 +5,14 @@ import { join } from 'node:path'
 import { installedApp } from './site-harness.mjs'
 
 export async function replacementBrowser(){
- const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
  const screenshots=process.env.PLATTER_SCREENSHOTS
  if(screenshots)await mkdir(screenshots,{recursive:true})
+ const browser=await chromium.launch({headless:true,args:['--use-mock-keychain','--password-store=basic']})
  try{for(const width of [1440,390]){
-  const app=await installedApp(),context=await browser.newContext({viewport:{width,height:900}})
+  const app=await installedApp()
+  let context
   try{
+   context=await browser.newContext({viewport:{width,height:900}})
    const page=await context.newPage(),cmd=async(name,input,status=200)=>{const r=await context.request.post(app.origin+'/api/platter/command',{headers:{origin:app.origin},data:{name,input}});assert.equal(r.status(),status,await r.text());return r.json()}
    const capture=async name=>{await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(screenshots)await page.screenshot({path:join(screenshots,`SEND-007-${name}-${width}.png`),fullPage:true})}
    assert.equal((await context.request.post(app.origin+'/auth/bootstrap',{headers:{origin:app.origin},data:{token:app.token,displayName:'Jordan Northstar'},maxRedirects:0})).status(),303)
@@ -37,6 +39,8 @@ export async function replacementBrowser(){
    await cmd('signer.replace',{id:p.id,version:latest.version,recipient:'other@northstar.example',reason:'Forbidden'},409)
    // Every control on this frozen screen uses visible words; icon controls require a tooltip.
    const unlabeled=await page.locator('button,a[role="button"]').evaluateAll(nodes=>nodes.filter(n=>!n.textContent.trim()&&!n.querySelector('[data-tooltip]')&&!n.hasAttribute('data-tooltip')).map(n=>n.outerHTML));assert.deepEqual(unlabeled,[])
-  }finally{await context.close();await app.close()}
+  }finally{
+   try{await context?.close()}finally{await app.close()}
+  }
  }}finally{await browser.close()}
 }

@@ -5310,7 +5310,7 @@
       "executable": false
     },
     "tests/hosted-signing-browser.mjs": {
-      "sha256": "75c4a0503bbd668e16605449eea7c68fb293f75f7ba1976e8712726fc6db0f81",
+      "sha256": "35e44153495cdd4ea71da64ce6694861c051f389fd08728852542f6a0abd7314",
       "executable": false
     },
     "tests/hubspot-archive.mjs": {
@@ -5522,7 +5522,7 @@
       "executable": false
     },
     "tests/recipients-browser.mjs": {
-      "sha256": "ff11f787a37b92be0c48739f10e7d599a128ae716c627b2a61c12ab4331bebbc",
+      "sha256": "261f6c98879eed4c20231d5933c418daa139f011db28dbec3f3e243a04fbc352",
       "executable": false
     },
     "tests/recipients-http.mjs": {
@@ -5602,7 +5602,7 @@
       "executable": false
     },
     "tests/signer-replacement-journey.mjs": {
-      "sha256": "49393fcea6f999357a7d7435d8f5ae76d9761a25ee471db2fbd8f01345444ae0",
+      "sha256": "6badaa53c2d8177ac414325557dc5e6ec64bf10e2a537f25b6c61c5a40281939",
       "executable": false
     },
     "tests/single-offer.test.mjs": {
@@ -5610,7 +5610,7 @@
       "executable": false
     },
     "tests/site-documents.mjs": {
-      "sha256": "8f9af499119c9cdb96f8f98031f6da857f517e1bbcf369f3c7326bc3741a9722",
+      "sha256": "97ae7489e39ad4c434c66f0f5a99d34d5d9a5db5f3dc9be3548fe4de75deb1f2",
       "executable": false
     },
     "tests/site-harness.mjs": {

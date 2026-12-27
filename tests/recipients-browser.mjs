@@ -8,13 +8,14 @@ import { installedApp } from './site-harness.mjs'
 const address=n=>'synthetic-platter-'+n+String.fromCharCode(64)+'example.test'
 export async function recipientsBrowser(width=1440){
  const app=await installedApp({scheduled:true})
- const browser=await chromium.launch({headless:true,executablePath:process.env.PLATTER_CHROMIUM_PATH,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
- const context=await browser.newContext({viewport:{width,height:1000}})
- context.setDefaultTimeout(15000)
  const clients=[]
- const screenshots=process.env.PLATTER_SCREENSHOTS
- if(screenshots)await mkdir(screenshots,{recursive:true})
+ let browser,context
  try{
+  browser=await chromium.launch({headless:true,executablePath:process.env.PLATTER_CHROMIUM_PATH,args:['--no-sandbox','--use-mock-keychain','--password-store=basic']})
+  context=await browser.newContext({viewport:{width,height:1000}})
+  context.setDefaultTimeout(15000)
+  const screenshots=process.env.PLATTER_SCREENSHOTS
+  if(screenshots)await mkdir(screenshots,{recursive:true})
   const page=await context.newPage()
   const capture=async name=>{
    await page.waitForLoadState('load');await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})
@@ -236,7 +237,11 @@ export async function recipientsBrowser(width=1440){
   assert.equal(await secondSigner.getByRole('heading',{name:'Proposal withdrawn',exact:true}).count(),1)
 
  }finally{
-  for(const ctx of clients)await ctx.close()
-  await context.close();await browser.close();await app.close()
+  try{
+   for(const ctx of clients)await ctx.close()
+   await context?.close()
+  }finally{
+   try{await browser?.close()}finally{await app.close()}
+  }
  }
 }

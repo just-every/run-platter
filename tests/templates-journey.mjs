@@ -248,6 +248,16 @@ async function exhibitionDraft({page,app,state,cmd},[draft,other],templateId){
  await cmd('proposal.variables',{id,version:draft.version,fields:{document:{...draft.document,blocks:[...draft.document.blocks,...blocks]}},values:{'Custom.Room':'fern room','Custom.Example':'Ink'}})
  await page.goto(app.origin+'/app/proposal?id='+id)
  const editor=page.locator('[data-document-editor]'),card=name=>editor.locator(`[data-block-id="${name}"]`)
+ // What the client would see decides which example is in use, not the editor's wording.
+ const shown=async()=>{
+  const {revision}=await read()
+  return page.evaluate(async path=>{
+   const response=await fetch(path,{cache:'no-store'})
+   if(response.status!==200)throw new Error('GET '+path+' returned '+response.status)
+   const html=new DOMParser().parseFromString(await response.text(),'text/html')
+   return Array.from(html.querySelectorAll('[data-document-block]'),node=>node.dataset.documentBlock).filter(id=>['room','sequence','ink','clay'].includes(id))
+  },`/app/preview/client?id=${id}&revision=${revision}&optionId=one`)
+ }
  const save=async()=>{
   await editor.getByRole('button',{name:'Save document',exact:true}).click()
   await page.waitForFunction(()=>document.querySelector('[data-document-editor]').dataset.saveState==='saved')
@@ -255,6 +265,7 @@ async function exhibitionDraft({page,app,state,cmd},[draft,other],templateId){
  await card('room').getByRole('button',{name:'Move down'}).click()
  await save()
  const earlier=await read()
+ assert.deepEqual(await shown(),['sequence','room','ink'])
  await page.reload()
  await page.getByLabel('Custom.Room',{exact:true}).fill('glass room')
  await page.getByLabel('Custom.Example',{exact:true}).fill('Clay')
@@ -262,25 +273,35 @@ async function exhibitionDraft({page,app,state,cmd},[draft,other],templateId){
  assert.deepEqual((await read()).document.blocks.slice(-4).map(b=>b.id),['sequence','room','ink','clay'])
  assert.equal(await card('room').getByLabel('Block text').inputValue(),'Enter the glass room.')
  assert.equal(await card('sequence').getByLabel('Second column').inputValue(),'Shadows in the glass room.')
- for(const [name,label] of [['ink','Hidden in this draft.'],['clay','Shown in this draft.']]){
-  await card(name).scrollIntoViewIfNeeded()
-  await card(name).getByText(label,{exact:true}).waitFor({state:'visible'})
- }
+ assert.deepEqual(await shown(),['sequence','room','clay'])
  // Bring back one example without undoing the later room description.
  await page.getByLabel('Custom.Example',{exact:true}).fill('Ink')
  await page.getByRole('button',{name:'Fill proposal variables',exact:true}).click()
  assert.equal(await card('room').getByLabel('Block text').inputValue(),'Enter the glass room.')
- await card('ink').scrollIntoViewIfNeeded()
- await card('ink').getByText('Shown in this draft.',{exact:true}).waitFor({state:'visible'})
+ assert.deepEqual(await shown(),['sequence','room','ink'])
  await card('sequence').getByLabel('Block heading').fill('Evening sequence')
  await save()
  const latest=await read()
- assert.equal(await page.locator('[data-template-source]').innerText(),'Saved draft revision '+latest.revision+'.')
- await page.getByRole('button',{name:'Restore revision '+earlier.revision,exact:true}).click()
+ assert.ok(latest.revision>earlier.revision+1)
+ assert.equal(latest.document.blocks.find(b=>b.id==='sequence').title,'Evening sequence')
+ // Without a reload, a template saved now takes the revision just saved.
+ const sources=await page.locator('form[action*="name=template.save"] [name=version]').evaluateAll(nodes=>nodes.map(node=>node.value))
+ assert.ok(sources.length>1);assert.deepEqual([...new Set(sources)],[String(latest.version)])
+ const [restore]=await Promise.all([
+  page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).searchParams.get('name')==='proposal.restore'),
+  page.getByRole('button',{name:'Restore revision '+earlier.revision,exact:true}).click(),
+ ])
+ assert.deepEqual(new URLSearchParams(restore.postData()).getAll('revision'),[String(earlier.revision)],'the request names the revision that was chosen')
+ await page.waitForFunction(revision=>document.querySelector('[data-document-editor]')?.dataset.revision===revision,String(latest.revision+1))
  const after=await state(),restored=after.proposals.find(p=>p.id===id)
+ const chosen=after.revisions.find(r=>r.proposal_id===id&&r.revision===earlier.revision).snapshot
  assert.equal(restored.revision,latest.revision+1)
- assert.deepEqual(restored.document,earlier.document,'restore keeps the chosen revision after a later autosave')
- assert.deepEqual(after.proposals.find(p=>p.id===other.id).document,other.document)
+ assert.deepEqual(restored.document,chosen.document,'restore brings back the chosen revision after a later save')
+ assert.deepEqual(restored.document,earlier.document)
+ assert.notDeepEqual(restored.document,latest.document)
+ assert.deepEqual(await shown(),['sequence','room','ink'])
+ assert.equal(await card('room').getByLabel('Block text').inputValue(),'Enter the fern room.')
+ assert.deepEqual(after.proposals.find(p=>p.id===other.id),other)
  assert.equal(starter(after).version,original.version)
  assert.deepEqual(starter(after).snapshot.document,original.snapshot.document)
 }

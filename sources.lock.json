@@ -5682,7 +5682,7 @@
       "executable": false
     },
     "tests/templates-journey.mjs": {
-      "sha256": "a171ec7264e0d93cb52f20addc665af24cf336427f1e6ca28ab96cd00a58e5e2",
+      "sha256": "9e4fc9403e6dc0ecf91ef4cc51b9f641ca30f5511253403732f72b227d364d08",
       "executable": false
     },
     "tests/tracking-browser.mjs": {

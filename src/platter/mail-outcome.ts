@@ -4,6 +4,7 @@ const refusals:Record<string,string>={
  provider_rate_limited:'The mail service refused this message because a sending limit was reached, so it was not sent.',
  mail_not_supported:'The mail service in use cannot carry this message, so it was not sent.',
  mail_off:'Sending is off for this company, so nothing was sent.',
+ reopening_changed:'The invitation, expiry or signer eligibility changed before the reopening email left. Nothing was sent.',
 }
 // The relay's own names for a refusal, with what each one means and what to do.
 const named:Record<string,{reason:string;next:string;stop?:true}>={

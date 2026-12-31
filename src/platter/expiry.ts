@@ -1,4 +1,5 @@
-import { clientText, recipientMailLocale, type ClientLocale } from './locales'
+import { clientLocales, clientText, recipientMailLocale, type ClientLocale } from './locales'
+import { electronicOpenSql } from './electronic-records'
 import { deliveryChange } from './delivery-settings'
 import { actorById } from './credentials'
 import { permitted, senders } from './permissions'
@@ -135,27 +136,53 @@ export async function expiryCommand(env: Bindings, a: Actor, name: string, p: Re
  return { id: row.id, version: row.version + 1, expiry: await expiryFor(db, row, at) }
 }
 
-/** The answer to a client who asked for more time: one mail each time their request is granted. Whoever said stop, stopped
- * reminders on this offer or cannot be reached gets none, and nobody reads that a closed or stopped offer is open. */
-async function openAgainMail(env: Bindings, a: Actor, row: any, expiresOn: string | null, zone: string) {
- const db = env.DB
- if (row.status !== 'sent' || !await db.prepare('SELECT 1 FROM p_reopen_requests WHERE proposal_id=? AND revision=? AND resolved_at IS NULL').bind(row.id, row.revision).first()) return []
- // The request does not say which of several signers made it, so everybody who has not signed is told.
- const waiting = (await db.prepare(`SELECT s.slot_id,s.token,COALESCE(s.recipient,c.email) AS recipient FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id
-  WHERE p.id=? AND s.revision=p.revision AND NOT ${stoppedSql('COALESCE(s.recipient,c.email)')} AND NOT ${bouncedSql('p.id', 'COALESCE(s.recipient,c.email)')}
+// The request names no signer. Check each invitation both when granting more time and when the mail leaves.
+const reopeningSigners = () => `FROM p_shares s JOIN p_proposals p ON p.id=s.proposal_id JOIN p_clients c ON c.id=p.client_id
+  JOIN p_expiry e ON e.proposal_id=p.id
+  WHERE p.id=? AND p.status='sent' AND s.revision=p.revision AND ${electronicOpenSql}
+  AND NOT EXISTS(SELECT 1 FROM p_withdrawals w WHERE w.proposal_id=p.id AND w.revision=p.revision)
+  AND NOT EXISTS(SELECT 1 FROM p_acceptances a WHERE a.proposal_id=p.id)
+  AND NOT ${bouncedSql('p.id', 'COALESCE(s.recipient,c.email)')}
   AND (NOT EXISTS(SELECT 1 FROM p_public_signing_submissions pub WHERE pub.proposal_id=p.id)
    OR EXISTS(SELECT 1 FROM p_invitation_messages m WHERE m.proposal_id=p.id AND m.revision=p.revision AND m.recipient=COALESCE(s.recipient,c.email)))
   AND (p.recipient_plan='[]' OR EXISTS(SELECT 1 FROM json_each(p.recipient_plan) r WHERE json_extract(r.value,'$.id')=s.slot_id AND json_extract(r.value,'$.role')='signer'))
   AND NOT EXISTS(SELECT 1 FROM p_recipient_signatures sig WHERE sig.proposal_id=p.id AND sig.revision=p.revision AND sig.slot_id=s.slot_id)
-  AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts x WHERE x.proposal_id=p.id AND x.revision=p.revision AND x.recipient=COALESCE(s.recipient,c.email))`).bind(row.id).all<any>()).results
+  AND NOT EXISTS(SELECT 1 FROM p_reminder_optouts x WHERE x.proposal_id=p.id AND x.revision=p.revision AND x.recipient=COALESCE(s.recipient,c.email))`
+
+const reopeningSubject = (locale: ClientLocale) => clientText('Your proposal is open again: ', locale)
+const reopeningIntro = (locale: ClientLocale) => clientText('You asked for more time, and this proposal can be accepted again.', locale)
+const reopeningBody = (locale: ClientLocale, expiresOn: string | null, zone: string, link: string) => reopeningIntro(locale)
+ + (expiresOn ? '\n' + clientText('This proposal expires at the start of ', locale) + expiresOn + ' (' + zone + clientText('). Verify your email to review and accept before that date.', locale) : '')
+ + '\n' + link
+
+async function openAgainMail(env: Bindings, a: Actor, row: any, expiresOn: string | null, zone: string) {
+ const db = env.DB
+ if (row.status !== 'sent' || !await db.prepare('SELECT 1 FROM p_reopen_requests WHERE proposal_id=? AND revision=? AND resolved_at IS NULL').bind(row.id, row.revision).first()) return []
+ const waiting = (await db.prepare(`SELECT s.slot_id,s.token,COALESCE(s.recipient,c.email) AS recipient ${reopeningSigners()}
+  AND NOT ${stoppedSql('COALESCE(s.recipient,c.email)')}`).bind(row.id).all<any>()).results
  return Promise.all(waiting.map(async share => {
   const locale = await recipientMailLocale(db, row.id, share.slot_id, share.recipient)
-  return queueMail(env, row.id, share.recipient, clientText('Your proposal is open again: ', locale) + row.title,
-   clientText('You asked for more time, and this proposal can be accepted again.', locale)
-   + (expiresOn ? '\n' + clientText('This proposal expires at the start of ', locale) + expiresOn + ' (' + zone + clientText('). Verify your email to review and accept before that date.', locale) : '')
-   + '\n' + env.AUTH_ORIGIN + '/p/' + share.token, a.id)
+  return queueMail(env, row.id, share.recipient, reopeningSubject(locale) + row.title,
+   reopeningBody(locale, expiresOn, zone, env.AUTH_ORIGIN + '/p/' + share.token), a.id, null, `reopen-${crypto.randomUUID()}`)
  }))
 }
+
+/** An old pending row has no kind. Match the fixed localized letter and its final link, excluding editable invitations
+ * and plain messages. A fresh invitation, even on the same revision to the same person, cannot authorize the old link. */
+export async function reopeningAuthority(env: Bindings, mail: {
+ id: string; proposal_id: string; proposal_revision: number; recipient: string; subject: string; body: string; requires_approval: number
+}) {
+ const marked = mail.id.startsWith('reopen-')
+ if (!marked && (mail.requires_approval || !/\/p\/[a-f0-9]{64}$/.test(mail.body))) return
+ const locale = clientLocales.find(l => mail.subject.startsWith(reopeningSubject(l)) && mail.body.startsWith(reopeningIntro(l) + '\n'))
+ if (!marked && (!locale || await env.DB.prepare("SELECT 1 FROM p_audit WHERE id=? AND action='client.message'").bind(mail.id).first())) return
+ const { results } = await env.DB.prepare(`SELECT s.token,e.expires_on,e.time_zone ${reopeningSigners()}
+  AND p.revision=? AND COALESCE(s.recipient,c.email)=? AND ${expiryOpenSql()}`)
+  .bind(mail.proposal_id, mail.proposal_revision, mail.recipient, Date.now()).all<{ token: string; expires_on: string | null; time_zone: string }>()
+ if (!locale || !results.some(s => mail.body === reopeningBody(locale, s.expires_on, s.time_zone, env.AUTH_ORIGIN + '/p/' + s.token)))
+  throw Object.assign(new Error('The reopening invitation changed'), { held: 'reopening_changed' })
+}
+
 /** The day such a mail went to the client, so that no reminder or warning follows on the same one. */
 export const openedAgainOn = async (db: D1Database, id: string, zone: string) => {
  const at = await db.prepare("SELECT MAX(resolved_at) AS at FROM p_reopen_requests WHERE proposal_id=? AND resolution IN ('extended','removed')").bind(id).first<number | null>('at')

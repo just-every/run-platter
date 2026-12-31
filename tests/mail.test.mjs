@@ -896,7 +896,7 @@ test('FOLLOW-008 / TEAM-001 manual reminders require live send scope, editable t
 })
 
 test('SEND-001 / TEAM-001 reminder sending rechecks opt-out, acceptance, withdrawal, invitation rotation and sender role after mailbox refresh', {timeout:120000}, async()=>{
- let race=null,h;const sent=[]
+ let race=null,h;const sent=[],installation=[]
  h=await harness({origin:'https://platter.example',auth:{AUTH_LOCAL:'false',MAIL_PROVIDER:'resend',MAIL_API_KEY:'synthetic-platter-6600',GOOGLE_MAIL_CLIENT_ID:'synthetic-platter-6601',GOOGLE_MAIL_CLIENT_SECRET:'synthetic-platter-6602'},outboundService:async request=>{
   const url=new URL(request.url)
   if(url.hostname==='oauth2.googleapis.com'){
@@ -906,13 +906,27 @@ test('SEND-001 / TEAM-001 reminder sending rechecks opt-out, acceptance, withdra
   }
   if(url.hostname==='openidconnect.googleapis.com')return Response.json({sub:'synthetic-platter-6605',email:'race-mailbox@synthetic-platter.example',email_verified:true})
   if(url.hostname==='gmail.googleapis.com'){const raw=Buffer.from((await request.json()).raw,'base64url').toString('utf8');assert.match(raw,/^From: race-mailbox@synthetic-platter.example\r\n/);sent.push(Buffer.from(raw.match(/Subject: =\?UTF-8\?B\?([^?]+)\?=/)[1],'base64').toString('utf8'));return Response.json({id:'synthetic-platter-'+(6700+sent.length)})}
-  assert.equal(url.hostname,'api.resend.com');return Response.json({id:'synthetic-platter-6606'})
+  assert.equal(url.hostname,'api.resend.com');installation.push(await request.json());return Response.json({id:'synthetic-platter-6606'})
  }})
  try{
   await finishSetup(h);await h.cmd('approval.policy',{version:0,required:false,defaultRole:'owner'})
   const address='sender@synthetic-platter.example';await h.send('/auth/invite',{email:address,displayName:'Reminder sender',role:'member',returnTo:'/app'},h.owner);const cookie=await h.signIn(address),person=(await h.state(cookie)).actor
   const start=await h.send('/api/platter/mailbox/authorize',{provider:'gmail',consent:true},cookie),state=new URL(start.headers.get('location')).searchParams.get('state');assert.equal((await h.send('/api/platter/mailbox/callback?'+new URLSearchParams({state,code:'synthetic-platter-6607'}),undefined,cookie)).status,303)
   const client=await h.cmd('client.save',{name:'Race client',email:recipient})
+  // SEND-004: the extension commits and dispatch claims its mail, then the firm withdraws during refresh.
+  const {id}=await h.cmd('proposal.prepare',{...offer,title:'Race reopening',clientId:client.id},cookie)
+  const link=await h.cmd('proposal.send',{id,version:1},cookie),action=new URL(link.shareUrl).pathname+'/action?name='
+  const expired=await h.cmd('expiry.set',{id,version:2,mode:'date',date:'2020-01-01'},cookie)
+  assert.equal((await h.send(action+'code.request',{})).status,200)
+  const verified=await h.send(action+'code.verify',{code:installation.at(-1).text.match(/\b\d{6}\b/)[0]})
+  assert.equal((await h.send(action+'expiry.reopen',{},verified.cookie)).status,200)
+  const before=[sent.length,installation.length]
+  race=async()=>h.cmd('proposal.withdraw',{id,version:expired.version+1,reason:'Dates taken',notice:false},cookie)
+  await h.cmd('expiry.set',{id,version:expired.version,mode:'date',date:'2099-01-01'},cookie)
+  assert.equal(race,null)
+  assert.equal(await h.db.prepare('SELECT notice FROM p_withdrawals WHERE proposal_id=?').bind(id).first('notice'),0)
+  assert.deepEqual([sent.length,installation.length],before,'no mailbox submission or fallback after withdrawal')
+  assert.equal(await h.db.prepare("SELECT held_reason FROM p_mail WHERE proposal_id=? AND subject='Your proposal is open again: Race reopening'").bind(id).first('held_reason'),'reopening_changed')
   for(const action of ['optout','accepted','withdrawn','rotated','role']){
    const p=await h.cmd('proposal.prepare',{...offer,title:'Race '+action,clientId:client.id},cookie);await h.cmd('reminder.configure',{id:p.id,version:1,enabled:false,timeZone:'America/Los_Angeles'},cookie)
    const link=await h.cmd('proposal.send',{id:p.id,version:2},cookie),path=new URL(link.shareUrl).pathname

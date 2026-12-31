@@ -84,11 +84,13 @@ sums and [what a person does about it](AGENT-ACCESS.md#when-stripe-reports-anoth
    The first one waits for the owner (see [The first email of each kind](#the-first-email-of-each-kind)), and
    company policy may hold any. Give the person the approval link and leave that send until they
    answer. Other offers need not wait for it: ask for each now, and each gets its own yes.
-5. Once approved, repeat the same call with the same key. It returns the same held request and then its
-   receipt, also after the agent has signed in again, and never sends twice.
-   `platter.deliveries.lookup` finds only sends made under the current sign-in. `submission: accepted`
-   means the mail provider took the message. Only a delivery event shows it arrived, and only the
-   client's response shows an answer.
+5. After approval, check the send with `platter.deliveries.lookup` on the original Business connection.
+   Pass the send's `idempotency_key` as `originalKey`. This also works for `platter.revisions.send`.
+   A receipt with `submission: pending` means the email was queued. Repeating the write with the same key
+   can return the saved result without dispatching mail. Lookup reads the current record and sends nothing.
+   If mail stays queued, ask the owner to check it. Do not resend.
+   `submission: accepted` means the mail provider took the message. Only a delivery event shows it arrived,
+   and only the client's response shows an answer.
 
 ### When it is unclear whether a message was sent
 
@@ -96,8 +98,9 @@ The mail service can take a message and Platter can still fail to record it. The
 `uncertain`, a failed call whose effect is unknown, or a refusal with `uncertain: true`. In each case the message
 may have been sent:
 
-1. Look at its record: `platter.deliveries.lookup` for an offer, `platter.followups.inspect` for an answer, and
-   for a plain message the proposal page, under **Write to the client**.
+1. For an offer, use `platter.deliveries.lookup` as above. If the original connection is gone or no receipt
+   is visible, the outcome can still be unknown. For an answer use `platter.followups.inspect`. For a plain
+   message look on the proposal page under **Write to the client**.
 2. Do not send it again, under the same key, a new one or in other words.
 3. Tell the owner. They look at the mail service's own log or ask the client, and a person decides.
 

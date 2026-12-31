@@ -12,7 +12,7 @@ import { newMoney } from '../billing/sync'
 import { checkMessage, messageScope, messageWords, sendMessage, signerOf } from '../client-message'
 import { currencies } from '../currency'
 import { inspectDelivery } from '../delivery-intent'
-import { deliveryOperation } from '../delivery-receipt'
+import { businessLookup, deliveryOperation } from '../delivery-receipt'
 import { offerGaps } from '../offer-gaps'
 import { openAgreementQuestion, openOfferQuestion, readClosedQuestions } from '../followup/agent'
 import { downloadInput } from '../inputs'
@@ -158,7 +158,7 @@ async function revisedOffer(env: Bindings, args: Args) {
   'This is not a waiting revision of an offer the buyer has. Read the proposal again. A first offer goes out with platter.deliveries.inspect and platter.proposals.send.', 409)
 }
 const sendRules = 'No reminder follows unless you pass reminders here, and the same yes covers them. An offer set to warn before it expires also emails one automatic warning, which the request for the yes names with its day. Company policy may hold it for a person, and the workspace’s own approval steps must be complete. ' +
- 'If the outcome is unclear, use platter.deliveries.lookup with this idempotency_key and do not send again. The mail provider accepting it proves neither delivery nor a reply, a signature or payment.'
+ 'If mail is queued or the outcome is unclear, do not resend. ' + businessLookup + ' Reconcile any uncertainty with the owner. The mail provider accepting it proves neither delivery nor a reply, a signature or payment.'
 /** Reminders are their own permission. A send without it still sends, and refuses only reminders asked for with it. */
 const withReminders = (actor: Actor, ctx: ToolContext): Actor => ctx.scopes.includes(reminderScope) ? { ...actor, scopes: [...actor.scopes ?? [], reminderScope] } : actor
 /** Each check answers only for the send it leads to, whatever else the token holds. */
@@ -385,7 +385,7 @@ const definitions = [
   description: 'See what became of one platter.proposals.send or platter.revisions.send: queued, submission, any delivery event and the client’s response. Use it after a lost or uncertain response, before anything else. Pass the idempotency_key of that send as originalKey. It finds only sends this agent made under its current connection. accepted means the mail provider took it, never that the buyer received or read it.',
   input: schema({ originalKey }), output: { found: { type: 'boolean' } },
   run: async (args, { env, actor }) => lookedUp(deliveryOperation(env, actor, { operationKey: await operation(args.originalKey) }),
-   'No send with this idempotency_key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it: read the proposal’s status before sending.'),
+   'No send with this idempotency_key is recorded under your current connection. It may be waiting for a person’s approval, or an earlier connection may have sent it. Check the original connection and reconcile with the owner. Do not resend.'),
   present: value => ({ ...value, next: doorWords(value.next) }) }),
  write('Send an offer to its client', 'platter.proposals.send', 'proposals.deliver', { ...sending(deliveryScopes, ['platter.offers.first',
    'Agents may email a client the first version of an offer once Platter’s own approval steps for it are done, with any reminder emails named in the same request, and the one automatic warning email of an offer set to warn before it expires.']),

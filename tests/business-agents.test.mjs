@@ -1,11 +1,39 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { businessLab, autonomous, once, package_, selling } from './business-lab.mjs'
+import { businessLab, autonomous, letsSendsGo, once, package_, selling } from './business-lab.mjs'
 import { waitingApprovals } from './business-waits.mjs'
 import { namedSignersThroughDoor } from './named-signers.mjs'
 import { pdfPages } from './pdf-document.mjs'
 
 const held = { id: 'offers', class: 'commitment', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }
+
+test('A pending Business send can replay its saved receipt while lookup reads the current offer', async t => {
+ const { h, settings, policy, agent, mail } = await businessLab(t, { provider: 'development' })
+ await settings()
+ await policy([letsSendsGo, autonomous])
+ const seller = agent({ scopes: selling })
+ const { id: clientId } = await h.cmd('client.save', { name: 'Avery Buyer', email: 'avery@buyer.example' })
+ const draft = await h.cmd('proposal.prepare', { clientId, title: 'Site', scope: 'Site refresh', depositPercent: 25, packages: package_ })
+ await h.cmd('proposal.approve', draft)
+ const offer = { id: draft.id, revision: 1, version: 2 }
+ const { digest } = await seller.call('platter.deliveries.inspect', offer)
+ const submission = { ...offer, digest, ...once() }
+ const sent = await seller.call('platter.proposals.send', submission)
+ assert.equal(sent.submission, 'pending')
+ await h.cmd('proposal.withdraw', { id: draft.id, version: sent.sentVersion, reason: 'Dates taken', notice: false })
+ const replay = await seller.call('platter.proposals.send', submission)
+ const current = await seller.call('platter.deliveries.lookup', { originalKey: submission.idempotency_key })
+ assert.deepEqual([sent.withdrawn, replay.withdrawn, current.withdrawn], [false, false, true])
+ assert.equal(mail.length, 0)
+ for (const receipt of [sent, replay, current]) {
+  assert.equal(receipt.mailId, sent.mailId)
+  assert.match(receipt.next, /platter\.deliveries\.lookup/)
+  assert.match(receipt.next, /original connection/)
+  assert.match(receipt.next, /originalKey/)
+  assert.match(receipt.next, /do not resend/i)
+  assert.doesNotMatch(receipt.next, /retry|resume/i)
+ }
+})
 
 test('AI-003 / ACCESS-001 a paired Business sells through its own policy, approval, Pause and Stop without a key, and a held send waits days for a person', async t => {
  const { h, origin, mail, settings, policy, agent, decide, pause } = await businessLab(t)
@@ -205,6 +233,7 @@ test('NEG-001 / PROP-002 / FOLLOW-005 through the Business an agent suggests, a 
  await s.refused('record_changed', 'platter.revisions.send', { ...revised, ...once() })
  const found = await s.call('platter.deliveries.lookup', { originalKey: revised.idempotency_key })
  assert.deepEqual([found.found, found.submission, found.revision], [true, 'uncertain', 2])
+ assert.match(found.next, /platter\.deliveries\.lookup on the original connection/)
  assert.match(found.next, /Do not resend/)
  // Once the offer is another seller's, the agent hears that it may have been sent, never that no send or offer is on record.
  const heldBy = await h.db.prepare('SELECT sales_owner_id FROM p_proposals WHERE id=?').bind(id).first('sales_owner_id'), give = to => h.db.prepare('UPDATE p_proposals SET sales_owner_id=? WHERE id=?').bind(to, id).run()

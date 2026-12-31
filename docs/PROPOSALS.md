@@ -59,9 +59,13 @@ To change a draft or approved offer, edit **Revise proposal** and choose **Save 
 
 Choose **Send approved proposal** or **Send proposal** when no approval is required. Sending freezes the scope, options and prices. The **Shared offer** section shows the mail status, and **Open client proposal** opens the private invitation.
 
+Open invitations do not reserve days, so check your capacity before promising the same dates twice.
+
 Set the day the offer closes before you send it, on the proposal under **Expiry and reopening**. A person does this, not an agent, and an approval you already gave stands. The offer closes at the start of that day, so choose **Specific date**, enter the day after the last one on which the client may accept, and press **Save expiry**. The page then names the last day to accept. One automatic warning email goes to the client before it closes, unless you leave **Warning lead days** blank.
 
-After it closes, a client who has verified their email can ask for more time on the same page. The owner gets one email about it. When a person then sets a later day, each person who has not signed gets one email that the offer is open again, and no other letter that day.
+After it closes, a client who has verified their email can ask for more time on the same page. Platter emails the owner once. Extending or removing the expiry queues one update for each eligible signer who has yet to sign. No reminder or expiry warning follows that day.
+
+Platter checks the invitation again before sending the update. It holds the email if the offer has closed, the link or deadline has changed, or the signer is no longer eligible. A change during submission can come too late to stop the email. Platter cannot recall a message the mail service has taken.
 
 A client who changes the package keeps an optional item they had ticked when the new package offers the same item at the same price. After a client declines, their own link says that their answer arrived.
 

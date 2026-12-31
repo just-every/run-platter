@@ -5,6 +5,7 @@ import { prepareClientReply } from './client-mail-replies'
 import { cannotCarryFiles, notSupported, refusedForGood, relaySilent, resultReason } from './mail-outcome'
 import { askRelay, recordRefusedStop } from './stop-round'
 import { mailPurpose } from './mail-purpose'
+import { reopeningAuthority } from './expiry'
 import { graphFileBytes, signedCopyLinkBody } from './signed-copy'
 import { sendingActor, memberMailbox, sendMailbox, recordSender } from './mailboxes'
 import type { Bindings } from '../auth.server'
@@ -38,6 +39,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
   ]);if(!claimed.meta.changes)continue
   let route='installation',address=env.MAIL_FROM??'',fallback=false
   try{
+   await reopeningAuthority(env,row)
    const asked=await askRelay(env,row)
    let actor=await sendingActor(env,row)
    let attachments=await completionAttachments(env,row)
@@ -64,6 +66,7 @@ export async function dispatchMail(env:Bindings,proposalId:string,mailId?:string
     await sendingActor(env,row,true)
     if(!sender){await env.DB.batch([env.DB.prepare("UPDATE p_mail SET status='pending' WHERE id=?").bind(row.id),failureDeliveryStatement(env,row.id,'pending'),env.DB.prepare('UPDATE p_deposit_recovery SET claimed_at=NULL WHERE mail_id=?').bind(row.id)]);continue}
     const purpose=await mailPurpose(env.DB,row)
+    await reopeningAuthority(env,row)
     const submit=()=>demoEffect(()=>sender.send({...purpose,from:env.MAIL_FROM!,to:[row.recipient],deliveryId:row.id,subject:row.subject,text:row.body,html:row.body.replace(/[&<>]/g,(c:string)=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]!)),headers:{},...(attachments?{attachments}:{}),...(replyTo?{replyTo}:{})}),()=>({provider:'demo',status:'accepted' as const,providerMessageId:null}))
     try{result=await submit()}
     catch(error){

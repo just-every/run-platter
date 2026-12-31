@@ -6,6 +6,7 @@ import { messageAuthority } from './client-message'
 import { mailboxMime, type MailAttachment } from '../mail.server.mjs'
 import { reminderPolicy, reminderQuiet } from './reminders'
 import { currentTime } from './expiry-time'
+import { reopeningAuthority } from './expiry'
 import { verifyDelivery } from './delivery-intent'
 import { approvalPlan } from './approvals'
 import type { Bindings } from '../auth.server'
@@ -163,6 +164,7 @@ export async function sendMailbox(env:Bindings,a:Actor,row:any,mailbox:NonNullab
  const c=mailbox.connection
  need(await env.DB.prepare("SELECT id FROM p_connections WHERE id=? AND version=? AND status='connected' AND broken_at IS NULL").bind(c.id,c.version).first(),'The mailbox connection changed',403)
  await unbound(env.DB,a,c.mailbox_email)
+ await reopeningAuthority(env,row)
  const from=email(c.mailbox_email),to=email(row.recipient)
  let response:Response
  const credential={connection:c,secret:{token:mailbox.token}}

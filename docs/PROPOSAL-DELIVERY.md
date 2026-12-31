@@ -152,7 +152,12 @@ An offer with several recipients gets no reminder email.
 
 ## Reconcile without resending
 
-Even after restart, use the original credential and only the saved operation
+**Business agents** use [the original Business connection](BUSINESS-AGENTS.md#when-it-is-unclear-whether-a-message-was-sent)
+and call `platter.deliveries.lookup` with the send's `idempotency_key` as `originalKey`.
+Repeating a Business write can return a saved pending receipt without dispatch.
+If the outcome is unclear, reconcile with the owner without resending.
+
+**Native MCP** uses the original credential and only the saved operation
 key. This call never creates an invitation or submits pending mail.
 
 ```json
@@ -161,7 +166,7 @@ key. This call never creates an invitation or submits pending mail.
 
 | Evidence | Operator action |
 | --- | --- |
-| `pending` | Untouched mail. Check the sender configuration. Repeat only the identical send arguments to resume this row. Live authority and content are rechecked. |
+| `pending` | Check the sender configuration. On native MCP, the identical submission with the original credential and operation key can resume untouched mail after fresh authority and content checks. |
 | `local` | Development capture only. There was no provider submission. |
 | `sending` or `uncertain` | The message may have been sent. Tell the owner, who looks at the mail service's own log. Never rotate or retry the invitation. |
 | `Code: send_not_readable` | The send is on record, but the offer is no longer this key's to read. It may have been sent. Tell the owner and do not send it again. |

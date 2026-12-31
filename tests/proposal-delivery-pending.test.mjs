@@ -1,6 +1,87 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { deliver,inspect,lab,rpc } from './proposal-delivery-lab.mjs'
+import { buyer,deliver,inspect,lab,rpc } from './proposal-delivery-lab.mjs'
+
+async function requestMoreTime(l,title,locale='en'){
+ const {id}=await l.draft({title})
+ await l.h.cmd('proposal.locale',{id,version:1,locale})
+ const offer=await l.approve({id,revision:1,version:2})
+ const {shareUrl}=await l.h.cmd('proposal.send',offer)
+ const {version}=await l.h.cmd('expiry.set',{id,version:4,mode:'date',date:'2020-01-01'})
+ const action=new URL(shareUrl).pathname+'/action?name='
+ assert.equal((await l.h.send(action+'code.request',{})).status,200)
+ const {cookie}=await l.h.send(action+'code.verify',{code:l.mail.at(-1).text.match(/\b\d{6}\b/)[0]})
+ assert.equal((await l.h.send(action+'expiry.reopen',{},cookie)).status,200)
+ return {id,version,action,cookie,shareUrl}
+}
+
+async function queuedReopening(t){
+ const l=await lab(t,{persistent:true})
+ const {id,version,shareUrl}=await requestMoreTime(l,'Consultation')
+ const before=l.mail.length,extension={id,mode:'date',date:'2099-01-01'}
+ // Leave the committed row untouched, as when the Worker stops before dispatch.
+ await l.restart({MAIL_PROVIDER:'development'})
+ const saved=await l.h.cmd('expiry.set',{...extension,version})
+ assert.equal(saved.expiry.reopenRequests[0].resolution,'extended')
+ assert.equal(await l.count('p_mail',"status='pending'"),1)
+ assert.equal(l.mail.length,before)
+ await l.restart({MAIL_PROVIDER:'resend'})
+ return {l,before,extension,saved,shareUrl}
+}
+
+test('SEND-004 queued reopening reaches an unsigned signer once on the same live invitation',async t=>{
+ const {l,before,extension,saved,shareUrl}=await queuedReopening(t)
+ const again=await l.h.cmd('expiry.set',{...extension,version:saved.version})
+ await l.h.cmd('expiry.set',{...extension,version:again.version})
+ assert.deepEqual(l.mail.slice(before).map(m=>[m.to,m.subject]),[[[buyer],'Your proposal is open again: Consultation']])
+ assert.ok(l.mail.at(-1).text.endsWith(shareUrl))
+ assert.match(l.mail.at(-1).text,/2099-01-01/)
+})
+
+test('SEND-004 / SEND-010 queued reopening must not reach transport after withdrawal',async t=>{
+ const {l,before,saved}=await queuedReopening(t)
+ await l.h.cmd('proposal.withdraw',{id:saved.id,version:saved.version,reason:'Dates taken',notice:false})
+ assert.equal(await l.count('p_shares'),0)
+ assert.deepEqual(l.mail.slice(before).map(m=>m.subject),[])
+ assert.equal(await l.count('p_mail',"held_reason='reopening_changed'"),1)
+ assert.equal(await l.count('p_mail',"status='pending'"),0)
+})
+
+test('SEND-004 queued reopening from 0.1.42 follows the exact link, expiry and signer in every language',async t=>{
+ const l=await lab(t,{persistent:true})
+ const live=await requestMoreTime(l,'Live','es'), closed=await requestMoreTime(l,'Closed')
+ const rotated=await requestMoreTime(l,'Rotated','fr'), expired=await requestMoreTime(l,'Expired','de')
+ const optedOut=await requestMoreTime(l,'Opted out','pt'), changedDate=await requestMoreTime(l,'New deadline')
+ const before=l.mail.length
+ await l.restart({MAIL_PROVIDER:'development'})
+ for(const offer of [live,closed,rotated,expired,optedOut,changedDate]){
+  const {id,version}=offer
+  const saved=offer===live ? await l.h.cmd('expiry.remove',{id,version})
+   : await l.h.cmd('expiry.set',{id,version,mode:'date',date:'2099-01-01'})
+  offer.version=saved.version
+  // Same outbox format and localized text as 0.1.42, with an unmarked UUID.
+  const changed=await l.h.db.prepare("UPDATE p_mail SET id=? WHERE proposal_id=? AND status='pending'").bind(crypto.randomUUID(),id).run()
+  assert.equal(changed.meta.changes,1)
+ }
+ assert.equal(l.mail.length,before)
+ await l.restart({MAIL_PROVIDER:'resend'})
+ await l.h.cmd('expiry.remove',{id:live.id,version:live.version})
+ assert.ok(l.mail.at(-1).text.endsWith(live.shareUrl))
+ await l.h.cmd('proposal.withdraw',{id:closed.id,version:closed.version,reason:'Dates taken',notice:true})
+ const fresh=await l.h.cmd('proposal.send',{id:rotated.id,version:rotated.version})
+ assert.ok(l.mail.at(-1).text.includes(fresh.shareUrl))
+ assert.equal((await l.h.send(optedOut.action+'reminder.opt-out',{},optedOut.cookie)).status,200)
+ await l.h.cmd('expiry.set',{id:optedOut.id,version:optedOut.version,mode:'date',date:'2099-01-01'})
+ await l.h.cmd('expiry.set',{id:changedDate.id,version:changedDate.version,mode:'date',date:'2099-01-02'})
+ // Even with the link and date unchanged, the invitation closes at the deadline.
+ await (await l.h.mf.getWorker()).scheduled({scheduledTime:new Date('2099-01-01T00:00:00Z'),cron:'*/15 * * * *'})
+ await l.h.cmd('expiry.set',{id:expired.id,version:expired.version,mode:'date',date:'2099-01-01'})
+ assert.deepEqual(l.mail.slice(before).map(m=>m.subject),[
+  'Su propuesta está abierta de nuevo: Live','Proposal withdrawn: Closed','Votre proposition : Rotated',
+ ])
+ assert.equal(await l.count('p_mail',"held_reason='reopening_changed'"),5)
+ assert.equal(await l.count('p_mail',"status='pending'"),0)
+})
 
 test('Built Worker delivery — queued invitations resume once only under current policy, content and folder, and mail disabled refuses the freeze',async t=>{
  const l=await lab(t,{persistent:true,provider:'development'})
@@ -19,6 +100,8 @@ test('Built Worker delivery — queued invitations resume once only under curren
  await l.restart({MAIL_PROVIDER:'resend'})
  const pending=await l.lookup(open)
  assert.equal(pending.submission,'pending')
+ assert.match(pending.next,/same operation key/)
+ assert.doesNotMatch(pending.next,/platter\.deliveries\.lookup/)
  assert.equal(l.mail.length,0,'Receipt lookup cannot drain the outbox')
  const results=await Promise.all([l.call(deliver,open),l.call(deliver,open)])
  assert.ok(results.every(r=>r.mailId===pending.mailId))

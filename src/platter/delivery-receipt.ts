@@ -20,14 +20,19 @@ export type Delivery = {
 
 type Submission = { id:string; revision:number; version:number; digest:string; operationKey:string; reminders?:ReminderRequest }
 
-function nextAction(submission:string, event:string|null, refused:string|null) {
+export const businessLookup = 'Use platter.deliveries.lookup on the original connection with the send’s idempotency_key as originalKey.'
+
+function nextAction(submission:string, event:string|null, refused:string|null, business:boolean) {
  if (event && ['bounced','rejected','complained','failed'].includes(event))
   return 'Stop. Ask the sender to review the delivery event and recipient.'
  if (refused) return refused + ' Do not retry this delivery.'
- if (submission==='pending') return 'Queued only. Retry the exact submission with the same operation key to resume untouched mail.'
+ const lookup = business ? businessLookup : 'Use inspect_delivery with the original credential and operationKey.'
+ if (submission==='pending') return business
+  ? 'Queued only. Repeating the write can return this saved result without sending. ' + lookup + ' Reconcile with staff. Do not resend.'
+  : 'Queued only. An identical submission with the same operation key and credential can resume untouched mail after fresh checks.'
  if (submission==='local') return 'Local capture only. No transport submission.'
  if (submission==='withheld' || submission==='rejected') return 'Held or rejected. Ask staff to review access, invitation and mail settings. Do not retry delivery.'
- if (submission!=='accepted' && !event) return 'Outcome unknown. Look up this operation later and reconcile with staff. Do not resend.'
+ if (submission!=='accepted' && !event) return 'Outcome unknown. ' + lookup + ' Reconcile with staff. Do not resend.'
  return 'Check client response separately. Provider evidence does not establish reading, agreement or payment.'
 }
 
@@ -62,6 +67,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
   // with live visibility may learn its receipt, even after a competing commit.
   const row = await db.prepare(`SELECT d.proposal_id AS id,d.revision,d.version,d.digest,d.mail_id AS mailId,d.queued_at AS queuedAt,
     p.status,p.revision AS currentRevision,m.recipient,m.status AS submission,m.held_reason,
+    EXISTS(SELECT 1 FROM p_door_keys k WHERE k.key_id=d.key_id) AS business,
     (SELECT occurred_at FROM p_mail_attributions t WHERE t.mail_id=m.id AND t.outcome='accepted') AS takenAt,
     s.status AS event,s.occurred_at AS eventAt,
     EXISTS(SELECT 1 FROM p_acceptances a WHERE a.proposal_id=p.id AND a.revision=d.revision) AS accepted,
@@ -96,7 +102,7 @@ export async function deliveryOperation(env: Bindings, actor: Actor, input: Reco
    clientResponse:row.accepted?'accepted':row.declined?'declined':'none_recorded',
    // Whether later reminders go is its own fact. Sending the offer never implies them.
    ...(row.currentRevision===row.revision?{reminders:await reminderOutlook(env,row.id,actor)}:{}),
-   withdrawn:Boolean(row.withdrawn), revenue:'not_assessed', next:nextAction(submission,row.event,refusalNext(row.held_reason)),
+   withdrawn:Boolean(row.withdrawn), revenue:'not_assessed', next:nextAction(submission,row.event,refusalNext(row.held_reason),Boolean(row.business)),
   }
  }
 

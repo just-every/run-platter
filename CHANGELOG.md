@@ -1,5 +1,22 @@
 # Changes
 
+## 0.1.43 (31 Dec 2026)
+
+**If you reopened a proposal and then withdrew it, check whether the client was already emailed.** A withdrawal can still come too late if it happens after the last check. Platter cannot recall mail the service has taken. An open invitation reserves no days, so check capacity before promising the same dates twice.
+
+When a client asks for more time and you grant it, Platter queues an email for each eligible signer who has yet to sign. Before sending, it checks that the offer is still open and the revision, invitation link, deadline and signer still match. It holds a stale email. This includes reopening emails left pending by 0.1.42 in all five supported languages. The update itself neither clears nor sends that queue.
+
+In an offline test we saved an extension, interrupted sending and then withdrew the proposal with the withdrawal notice off. Before the fix, Platter still submitted one reopening email. With this fix it submitted none for the withdrawn offer and one for a valid extension. The test used a simulated mail service.
+
+**If an agent sent an offer or revision, check the receipt.** A pending receipt means the mail was queued. If the outcome is unclear, reconcile it with the owner against the mail service’s log. Do not resend, even with a different key.
+
+- **Business** agents should call `platter.deliveries.lookup` on the original connection with the send’s `idempotency_key` as `originalKey`. Repeating the write can return the saved receipt without sending. If the connection or receipt is gone, the outcome can still be unknown.
+- **Native MCP** agents can look up the send with `inspect_delivery`, the original credential and only the saved `operationKey`. An identical native submission with that credential and key can resume untouched pending mail after fresh checks. Neither lookup sends mail.
+
+**Update from 0.1.42.** Pause agents, writes and mail dispatch. Let work in progress finish, check pending and uncertain mail with the owner and back up the current store. Keep the same database and bindings. There is no migration, new permission or setting. Check the queue before allowing dispatch again. Earlier update cautions still apply.
+
+**To go back**, pause the same work and back up again. Reconcile pending and uncertain mail first. If any outcome is unclear, stay paused on this version. Use signed v0.1.42 with its own lock on the same paused, current store. Keep all history and stops. The risk of emailing a closed link returns, as does the old Business retry advice. Keep using the lookup above. Do not restore older data, undo migrations or replay sends, approvals or payments.
+
 ## 0.1.42 (27 Dec 2026)
 
 **For every company that reuses one personal template for several clients.** Placeholders such as `{{Custom.Room}}` now stay with their text when you move, copy or delete a block, and **Restore revision** brings back the revision you chose. Before, moving a block could drop its placeholders without a word, and a restore right after a save was refused. This was found in tests with invented data, and no live case is known. There is no migration.
